@@ -1,4 +1,4 @@
-// T2.13: detalle de barbería del cliente (BUS-05, BUS-06, BUS-07, BUS-08, BUS-10, HU-BUS-02, D-26).
+// T2.13 y T3.7: detalle de barbería del cliente (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26).
 // Se simula fetch para comprobar las tres consultas reales: detalle, servicios y barberos.
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
@@ -57,6 +57,7 @@ const BARBERIA: DetalleBarberia = {
     },
     { diaSemana: 6, horaApertura: '10:00', horaCierre: '14:00', inicioPausa: null, finPausa: null },
   ],
+  zonaHoraria: 'America/Guayaquil',
   // 08:00 a 18:00 en America/Guayaquil (UTC-5).
   cierres: [{ iniciaEn: '2026-12-24T13:00:00.000Z', terminaEn: '2026-12-24T23:00:00.000Z' }],
 };
@@ -103,10 +104,6 @@ describe('T2.13: Detalle de barbería', () => {
     jest.clearAllMocks();
     fetchSimulado.mockReset();
     globalThis.fetch = fetchSimulado as unknown as typeof fetch;
-  });
-
-  afterEach(() => {
-    jest.useRealTimers();
   });
 
   it('BUS-05: muestra esqueletos y luego datos, estado, horario, cierres, servicios y barberos', async () => {
@@ -253,19 +250,40 @@ describe('T2.13: Detalle de barbería', () => {
     expect(screen.getByTestId('horario-0').props.accessibilityLabel).toBe('Domingo, cerrado');
   });
 
-  it('BUS-10: Reservar muestra el aviso breve sin navegar y luego se oculta', async () => {
+  it('T3.7: los cierres se muestran en la zona horaria de la barbería', async () => {
+    // Madrid en diciembre es UTC+1: 13:00Z a 23:00Z son 14:00 a 24:00 locales.
+    api({ ...BARBERIA, zonaHoraria: 'Europe/Madrid' });
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    const cierres = within(screen.getByTestId('seccion-cierres'));
+    expect(cierres.getByText(/24 dic.*14:00 a 24:00$/)).toBeTruthy();
+  });
+
+  it('BUS-10 (T3.7): Reservar cita abre el paso 1 de la reserva', async () => {
     api();
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
-    jest.useFakeTimers();
 
     await fireEvent.press(screen.getByRole('button', { name: 'Reservar cita' }));
 
-    expect(screen.getByTestId('aviso-reservar')).toBeTruthy();
-    expect(screen.getByText('Pronto podrás reservar aquí.')).toBeTruthy();
-    expect(mockEmpujar).not.toHaveBeenCalled();
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: ID },
+    });
+    expect(screen.queryByText('Pronto podrás reservar aquí.')).toBeNull();
+  });
 
-    await act(() => jest.advanceTimersByTime(3000));
-    expect(screen.queryByTestId('aviso-reservar')).toBeNull();
+  it('BUS-10 (T3.7): tocar un servicio abre directo el paso 2 con ese servicio', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Corte, 30 min, $25.00' }));
+
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id },
+    });
   });
 });

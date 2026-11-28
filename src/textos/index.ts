@@ -107,11 +107,42 @@ export const textos = {
     etiquetaBarbero: (nombre: string, servicios: string) =>
       servicios ? `${nombre}, ${servicios}` : nombre,
     reservar: 'Reservar cita',
-    // BUS-10: la reserva llega en E2.C; por ahora solo se avisa.
-    prontoReservar: 'Pronto podrás reservar aquí.',
+    pistaServicio: 'Reserva una cita con este servicio',
     noDisponibleTitulo: 'Esta barbería no está disponible',
     noDisponible: 'Puede que ya no reciba reservas o que el enlace no sea correcto.',
     reintentar: 'Reintentar',
+  },
+  reserva: {
+    paso: (paso: number, total: number) => `Paso ${paso} de ${total}`,
+    reintentar: 'Reintentar',
+    servicio: {
+      titulo: 'Elige el servicio',
+      subtitulo: 'Un servicio por cita.',
+      cargando: 'Cargando servicios',
+      sinServicios: 'Esta barbería aún no publica servicios.',
+      pista: 'Continúa con la elección del barbero',
+    },
+    barbero: {
+      titulo: 'Elige tu barbero',
+      resumenServicio: (nombre: string, duracion: string, precio: string) =>
+        `${nombre} · ${duracion} · ${precio}`,
+      cargando: 'Cargando barberos',
+      cualquiera: 'Cualquiera disponible',
+      cualquieraDetalle: 'Te asignamos un barbero libre en el horario que elijas.',
+      pista: 'Continúa con la fecha y la hora',
+      sinBarberos: 'Ningún barbero ofrece este servicio por ahora. Elige otro.',
+      servicioNoDisponible: 'Este servicio ya no está disponible. Elige otro.',
+      otroServicio: 'Elegir otro servicio',
+      barberoNoDisponible: 'Ese barbero ya no está disponible para este servicio. Elige otro.',
+      otroBarbero: 'Elegir otro barbero',
+    },
+    fechaHora: {
+      titulo: 'Elige fecha y hora',
+      servicio: 'Servicio',
+      barbero: 'Barbero',
+      // T3.8 trae el calendario y los horarios; por ahora solo se muestra lo elegido.
+      pronto: 'Pronto podrás elegir la fecha y la hora aquí.',
+    },
   },
   inicioBarbero: {
     saludo: (nombre: string) => `Hola, ${nombre}`,
