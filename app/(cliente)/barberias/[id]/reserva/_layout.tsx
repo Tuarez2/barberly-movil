@@ -16,6 +16,9 @@ export default function LayoutReserva() {
         animationDuration: reducir ? movimiento.duracionRapida : movimiento.duracionBase,
         contentStyle: { backgroundColor: colores.colorFondo },
       }}
-    />
+    >
+      {/* La cita ya existe: sin gesto para volver al resumen (exito.tsx maneja atrás). */}
+      <Stack.Screen name="exito" options={{ gestureEnabled: false }} />
+    </Stack>
   );
 }

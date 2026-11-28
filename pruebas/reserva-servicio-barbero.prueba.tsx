@@ -1,11 +1,11 @@
-// T3.7: reserva pasos 1 y 2 (RES-01, RES-02, RN-23, BUS-10, D-26) y el paso 3 provisional.
+// T3.7: reserva pasos 1 y 2 (RES-01, RES-02, RN-23, BUS-10, D-26). El paso 3 se prueba en
+// reserva-fecha-hora.prueba.tsx (T3.8).
 // Se simula fetch para usar las consultas reales de servicios y barberos de la barbería.
 import { fireEvent, screen, within } from '@testing-library/react-native';
 
 import type { BarberoBarberia, ServicioBarberia } from '@/api/contrato';
 
 import ReservaBarbero from '../app/(cliente)/barberias/[id]/reserva/barbero';
-import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
 import { renderConConsultas } from './utilidades';
 
@@ -229,24 +229,6 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     expect(await screen.findByTestId('barberia-no-disponible')).toBeTruthy();
   });
 
-  it('el paso 3 provisional muestra lo elegido, con Cualquiera disponible si no hay barbero', async () => {
-    mockParametros = { id: ID, servicioId: CORTE.id };
-    api();
-    await renderConConsultas(<ReservaFechaHora />);
-
-    expect(await screen.findByLabelText('Servicio: Corte')).toBeTruthy();
-    expect(screen.getByLabelText('Barbero: Cualquiera disponible')).toBeTruthy();
-    expect(screen.getByText('Paso 3 de 4')).toBeTruthy();
-  });
-
-  it('el paso 3 provisional muestra el barbero elegido', async () => {
-    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id };
-    api();
-    await renderConConsultas(<ReservaFechaHora />);
-
-    expect(await screen.findByLabelText('Barbero: Luis')).toBeTruthy();
-  });
-
   it('Volver sin historial (enlace directo) reemplaza por el detalle de la barbería', async () => {
     mockPuedeVolver = false;
     api();
@@ -270,49 +252,5 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
 
     expect(await screen.findByTestId('barberia-no-disponible')).toBeTruthy();
     expect(screen.queryByTestId('boton-reintentar')).toBeNull();
-  });
-
-  it('el paso 3 sin servicioId pide elegir otro servicio', async () => {
-    mockParametros = { id: ID };
-    api();
-    await renderConConsultas(<ReservaFechaHora />);
-
-    expect(await screen.findByTestId('servicio-no-disponible')).toBeTruthy();
-    expect(screen.queryByTestId('aviso-fecha-hora')).toBeNull();
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otro servicio' }));
-    expect(mockReemplazar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
-      params: { id: ID },
-    });
-  });
-
-  it('el paso 3 con un barberoId inexistente pide elegir otro barbero', async () => {
-    mockParametros = {
-      id: ID,
-      servicioId: CORTE.id,
-      barberoId: '99999999-9999-4999-8999-999999999999',
-    };
-    api();
-    await renderConConsultas(<ReservaFechaHora />);
-
-    expect(await screen.findByTestId('barbero-no-disponible')).toBeTruthy();
-    expect(screen.queryByTestId('aviso-fecha-hora')).toBeNull();
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otro barbero' }));
-    expect(mockReemplazar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
-      params: { id: ID, servicioId: CORTE.id },
-    });
-  });
-
-  it('RN-23: el paso 3 con un barbero que no ofrece el servicio pide elegir otro barbero', async () => {
-    // Mario existe pero no ofrece Barba.
-    mockParametros = { id: ID, servicioId: BARBA.id, barberoId: MARIO.id };
-    api();
-    await renderConConsultas(<ReservaFechaHora />);
-
-    expect(await screen.findByTestId('barbero-no-disponible')).toBeTruthy();
-    expect(screen.queryByLabelText('Barbero: Mario')).toBeNull();
   });
 });

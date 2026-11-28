@@ -1,0 +1,433 @@
+// T3.8 parte A: reserva paso 3 Fecha y hora (RES-03, RES-04, RES-02, RN-23, D-26) y el resumen
+// provisional. Se simula fetch para usar las consultas reales; solo Date es falso (hoy fijo).
+import { fireEvent, screen, within } from '@testing-library/react-native';
+
+import type {
+  BarberoBarberia,
+  DetalleBarberia,
+  DiaDisponible,
+  ServicioBarberia,
+} from '@/api/contrato';
+
+import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
+import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
+import { renderConConsultas } from './utilidades';
+
+const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
+const mockEmpujar = jest.fn();
+const mockReemplazar = jest.fn();
+let mockParametros: Record<string, string> = {};
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParametros,
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: mockReemplazar,
+    canGoBack: () => true,
+  }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
+const CORTE: ServicioBarberia = {
+  id: '11111111-1111-4111-8111-111111111111',
+  nombre: 'Corte',
+  descripcion: null,
+  precio: '25.00',
+  duracionMinutos: 30,
+};
+const BARBA: ServicioBarberia = {
+  id: '22222222-2222-4222-8222-222222222222',
+  nombre: 'Barba',
+  descripcion: null,
+  precio: '10.50',
+  duracionMinutos: 20,
+};
+const LUIS: BarberoBarberia = {
+  id: '33333333-3333-4333-8333-333333333333',
+  nombreVisible: 'Luis',
+  urlFoto: null,
+  servicios: [CORTE.id, BARBA.id],
+};
+const MARIO: BarberoBarberia = {
+  id: '44444444-4444-4444-8444-444444444444',
+  nombreVisible: 'Mario',
+  urlFoto: null,
+  servicios: [CORTE.id],
+};
+
+function detalle(zonaHoraria: string): DetalleBarberia {
+  return {
+    id: ID,
+    nombre: 'La Navaja',
+    descripcion: null,
+    direccion: 'Av. Amazonas 123',
+    telefono: '0991234567',
+    urlPortada: null,
+    abierta: true,
+    horarios: [],
+    cierres: [],
+    zonaHoraria,
+  };
+}
+
+// Hoy: martes 1 de diciembre de 2026, 10:00 en Guayaquil (UTC-5).
+const AHORA = new Date('2026-12-01T15:00:00.000Z');
+const HOY = '2026-12-01';
+const ULTIMO = '2026-12-31'; // 31 días contando hoy (MAXIMO_DIAS_DISPONIBILIDAD).
+
+// Diciembre completo: hoy ya sin horarios, el 2 y el 3 con horario libre según /dias.
+function diasDiciembre(disponibles: string[] = ['2026-12-02', '2026-12-03']): DiaDisponible[] {
+  return Array.from({ length: 31 }, (_, indice) => {
+    const fecha = `2026-12-${String(indice + 1).padStart(2, '0')}`;
+    return { fecha, disponible: disponibles.includes(fecha) };
+  });
+}
+
+const HORARIOS: Record<string, string[]> = {
+  // 09:00, 09:15, 13:00 y 18:30 en Guayaquil.
+  '2026-12-02': [
+    '2026-12-02T14:00:00.000Z',
+    '2026-12-02T14:15:00.000Z',
+    '2026-12-02T18:00:00.000Z',
+    '2026-12-02T23:30:00.000Z',
+  ],
+  // /dias lo marcó libre, pero se ocupó antes de pedir los horarios.
+  '2026-12-03': [],
+};
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
+
+function errorApi(status: number, codigo: string) {
+  return respuesta(status, { error: { codigo, mensaje: 'x' } });
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+interface OpcionesApi {
+  zona?: string;
+  dias?: DiaDisponible[];
+  // Respuesta forzada de /disponibilidad (sin /dias).
+  horarios?: () => Promise<Response>;
+}
+
+function api({ zona = 'America/Guayaquil', dias = diasDiciembre(), horarios }: OpcionesApi = {}) {
+  fetchSimulado.mockImplementation(async (url) => {
+    const { pathname: ruta, searchParams } = new URL(url);
+    if (ruta.endsWith('/servicios')) return respuesta(200, { datos: [CORTE, BARBA] });
+    if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS, MARIO] });
+    if (ruta.endsWith('/disponibilidad/dias')) return respuesta(200, { datos: dias });
+    if (ruta.endsWith('/disponibilidad')) {
+      if (horarios) return horarios();
+      const fecha = searchParams.get('fecha') ?? '';
+      const lista = HORARIOS[fecha] ?? [];
+      return respuesta(200, {
+        datos: { fecha, horarios: lista.map((iniciaEn) => ({ iniciaEn })) },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: detalle(zona) });
+    return errorApi(404, 'NO_ENCONTRADO');
+  });
+}
+
+function llamadas(sufijo: string): URL[] {
+  return fetchSimulado.mock.calls
+    .map(([url]) => new URL(url))
+    .filter((url) => url.pathname.endsWith(sufijo));
+}
+
+function consulta(url: URL | undefined): Record<string, string> {
+  return Object.fromEntries(url?.searchParams ?? []);
+}
+
+describe('T3.8: reserva, paso 3 Fecha y hora', () => {
+  beforeAll(() => {
+    // Solo el reloj de Date: React Query y Reanimated siguen con temporizadores reales.
+    jest.useFakeTimers({
+      now: AHORA,
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+  });
+
+  afterAll(() => jest.useRealTimers());
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+    mockParametros = { id: ID, servicioId: CORTE.id };
+  });
+
+  it('RES-03: pide los próximos 31 días desde hoy en la zona de la barbería y bloquea los que no tienen horario', async () => {
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
+    const hoy = await screen.findByTestId(`dia-${HOY}`);
+    expect(screen.getByText('Paso 3 de 4')).toBeTruthy();
+    expect(screen.getByText('Corte · Cualquiera disponible')).toBeTruthy();
+    expect(screen.getByText('Diciembre de 2026')).toBeTruthy();
+
+    const [dias] = llamadas('/disponibilidad/dias');
+    expect(dias?.pathname).toBe(`/api/v1/barberias/${ID}/disponibilidad/dias`);
+    // RES-02: Cualquiera disponible no envía barberoId.
+    expect(consulta(dias)).toEqual({ servicioId: CORTE.id, desde: HOY, hasta: ULTIMO });
+
+    expect(hoy.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByLabelText('martes, 1 de diciembre, sin horarios libres')).toBeTruthy();
+    expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toMatchObject({
+      disabled: false,
+      selected: true,
+    });
+
+    // Un día bloqueado no se puede elegir: no pide sus horarios.
+    await fireEvent.press(hoy);
+    expect(llamadas('/disponibilidad').every((url) => url.searchParams.get('fecha') !== HOY)).toBe(
+      true,
+    );
+  });
+
+  it('RES-04: muestra los horarios del primer día libre en la hora de la barbería, en bloques', async () => {
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('09:00')).toBeTruthy();
+    expect(screen.getByText('Horarios del miércoles, 2 de diciembre')).toBeTruthy();
+    const [horarios] = llamadas('/disponibilidad');
+    expect(horarios?.pathname).toBe(`/api/v1/barberias/${ID}/disponibilidad`);
+    expect(consulta(horarios)).toEqual({ servicioId: CORTE.id, fecha: '2026-12-02' });
+
+    const manana = within(screen.getByTestId('bloque-manana'));
+    expect(manana.getByText('Mañana')).toBeTruthy();
+    expect(manana.getByText('09:00')).toBeTruthy();
+    expect(manana.getByText('09:15')).toBeTruthy();
+    expect(within(screen.getByTestId('bloque-tarde')).getByText('13:00')).toBeTruthy();
+    expect(within(screen.getByTestId('bloque-noche')).getByText('18:30')).toBeTruthy();
+  });
+
+  it('RES-02, RES-04: con un barbero elegido, días y horarios se piden con su barberoId', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('09:00')).toBeTruthy();
+    expect(screen.getByText('Corte · Luis')).toBeTruthy();
+    expect(consulta(llamadas('/disponibilidad/dias')[0])).toEqual({
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      desde: HOY,
+      hasta: ULTIMO,
+    });
+    expect(consulta(llamadas('/disponibilidad')[0])).toEqual({
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      fecha: '2026-12-02',
+    });
+  });
+
+  it('RES-04: las horas salen en la zona horaria de la barbería, no en una fija', async () => {
+    // Madrid en diciembre es UTC+1: 14:00Z son las 15:00 y "hoy" ya es el 1 de diciembre allí.
+    api({ zona: 'Europe/Madrid' });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('15:00')).toBeTruthy();
+    expect(screen.queryByText('09:00')).toBeNull();
+    expect(within(screen.getByTestId('bloque-tarde')).getByText('15:15')).toBeTruthy();
+    expect(within(screen.getByTestId('bloque-noche')).getByText('19:00')).toBeTruthy();
+    // 23:30Z son las 00:30 del día siguiente en Madrid: cae en la mañana.
+    expect(within(screen.getByTestId('bloque-manana')).getByText('00:30')).toBeTruthy();
+  });
+
+  it('RES-03: elegir otro día pide sus horarios con esa fecha; sin horarios muestra el vacío', async () => {
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+    await screen.findByText('09:00');
+
+    await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+
+    expect(await screen.findByTestId('sin-horarios')).toBeTruthy();
+    expect(screen.getByText('Ya no quedan horarios libres este día. Elige otro.')).toBeTruthy();
+    expect(screen.queryByText('09:00')).toBeNull();
+    expect(screen.getByTestId('dia-2026-12-03').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    const ultima = llamadas('/disponibilidad').at(-1);
+    expect(consulta(ultima)).toEqual({ servicioId: CORTE.id, fecha: '2026-12-03' });
+  });
+
+  it('sin ningún día libre en el rango ofrece elegir otro barbero', async () => {
+    api({ dias: diasDiciembre([]) });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('sin-dias')).toBeTruthy();
+    expect(llamadas('/disponibilidad')).toHaveLength(0);
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otro barbero' }));
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id },
+    });
+  });
+
+  it('un error de red en los días se muestra con Reintentar', async () => {
+    api();
+    const normal = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      if (new URL(url).pathname.endsWith('/disponibilidad/dias')) {
+        throw new TypeError('Network request failed');
+      }
+      return normal!(url, opciones);
+    });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('error-dias')).toBeTruthy();
+    expect(
+      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
+    ).toBeTruthy();
+
+    api();
+    await fireEvent.press(screen.getByTestId('error-dias-reintentar'));
+    expect(await screen.findByText('09:00')).toBeTruthy();
+  });
+
+  it('un error en los horarios se muestra con Reintentar sin perder el calendario', async () => {
+    api({ horarios: async () => errorApi(500, 'INTERNO') });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('error-horarios')).toBeTruthy();
+    expect(screen.getByTestId('calendario')).toBeTruthy();
+
+    api();
+    await fireEvent.press(screen.getByTestId('error-horarios-reintentar'));
+    expect(await screen.findByText('09:00')).toBeTruthy();
+  });
+
+  it('RN-23: SERVICIO_NO_OFRECIDO de la disponibilidad pide elegir otro barbero, sin Reintentar', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: MARIO.id };
+    api();
+    const normal = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, opciones) =>
+      new URL(url).pathname.endsWith('/disponibilidad/dias')
+        ? errorApi(422, 'SERVICIO_NO_OFRECIDO')
+        : normal!(url, opciones),
+    );
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('barbero-no-disponible')).toBeTruthy();
+    expect(screen.queryByTestId('error-dias')).toBeNull();
+  });
+
+  it('elegir una hora abre el resumen con iniciaEn en UTC', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    await fireEvent.press(await screen.findByText('13:00'));
+
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/resumen',
+      params: {
+        id: ID,
+        servicioId: CORTE.id,
+        barberoId: LUIS.id,
+        iniciaEn: '2026-12-02T18:00:00.000Z',
+      },
+    });
+  });
+
+  it('el paso 3 sin servicioId pide elegir otro servicio', async () => {
+    mockParametros = { id: ID };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('servicio-no-disponible')).toBeTruthy();
+    expect(llamadas('/disponibilidad/dias')).toHaveLength(0);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otro servicio' }));
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: ID },
+    });
+  });
+
+  it('el paso 3 con un barberoId inexistente pide elegir otro barbero', async () => {
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      barberoId: '99999999-9999-4999-8999-999999999999',
+    };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('barbero-no-disponible')).toBeTruthy();
+    expect(llamadas('/disponibilidad/dias')).toHaveLength(0);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otro barbero' }));
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id },
+    });
+  });
+
+  it('RN-23: el paso 3 con un barbero que no ofrece el servicio pide elegir otro barbero', async () => {
+    // Mario existe pero no ofrece Barba.
+    mockParametros = { id: ID, servicioId: BARBA.id, barberoId: MARIO.id };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('barbero-no-disponible')).toBeTruthy();
+    expect(llamadas('/disponibilidad/dias')).toHaveLength(0);
+  });
+});
+
+describe('T3.8: resumen provisional', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  it('muestra lo elegido con la fecha y la hora en la zona de la barbería', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: '2026-12-02T18:00:00.000Z' };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByLabelText('Servicio: Corte')).toBeTruthy();
+    expect(screen.getByLabelText('Barbero: Cualquiera disponible')).toBeTruthy();
+    expect(screen.getByLabelText('Fecha: miércoles, 2 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Hora: 13:00')).toBeTruthy();
+    expect(screen.getByText('Paso 4 de 4')).toBeTruthy();
+  });
+
+  it('sin iniciaEn pide volver a elegir la hora conservando servicio y barbero', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByTestId('sin-hora')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otra hora' }));
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: { id: ID, servicioId: CORTE.id, barberoId: LUIS.id },
+    });
+  });
+});

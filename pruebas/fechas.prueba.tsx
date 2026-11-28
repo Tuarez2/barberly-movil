@@ -1,5 +1,5 @@
 // BUS-08, T3.7: rango local de un cierre en la zona horaria de la barbería (`zonaHoraria`).
-import { rangoLocal } from '@/utilidades/fechas';
+import { fechaLocal, horaLocal, partesFecha, rangoLocal, sumarDias } from '@/utilidades/fechas';
 
 const ZONA = 'America/Guayaquil'; // UTC-5, sin horario de verano.
 
@@ -64,5 +64,33 @@ describe('BUS-08: rangoLocal', () => {
     );
     expect(desde).toMatch(/24 dic.*, 08:00$/);
     expect(hasta).toBe('18:00');
+  });
+});
+
+describe('T3.8: fechas del calendario de la reserva', () => {
+  it('fechaLocal da el día en la zona de la barbería', () => {
+    // 03:00Z del 2 de diciembre todavía es 1 de diciembre en Guayaquil (UTC-5).
+    expect(fechaLocal(new Date('2026-12-02T03:00:00.000Z'), ZONA)).toBe('2026-12-01');
+    expect(fechaLocal(new Date('2026-12-02T03:00:00.000Z'), 'Europe/Madrid')).toBe('2026-12-02');
+  });
+
+  it('horaLocal da HH:mm en 24 horas', () => {
+    expect(horaLocal('2026-12-02T23:30:00.000Z', ZONA)).toBe('18:30');
+    expect(horaLocal('2026-12-02T14:05:00.000Z', ZONA)).toBe('09:05');
+  });
+
+  it('sumarDias cruza meses y años', () => {
+    expect(sumarDias('2026-12-01', 30)).toBe('2026-12-31');
+    expect(sumarDias('2026-12-15', 30)).toBe('2027-01-14');
+    expect(sumarDias('2028-02-28', 1)).toBe('2028-02-29');
+  });
+
+  it('partesFecha arma las etiquetas del día', () => {
+    expect(partesFecha('2026-12-05')).toEqual({
+      diaSemana: 'Sáb',
+      dia: '5',
+      completa: 'sábado, 5 de diciembre',
+      mesAnio: 'Diciembre de 2026',
+    });
   });
 });

@@ -16,7 +16,7 @@ interface PropiedadesChip {
   testID?: string;
 }
 
-const ALTURA_CHIP = 36;
+export const ALTURA_CHIP = 36;
 // Alcanza los 44 pt tactiles sin agrandar el chip.
 const MARGEN_TACTIL = (44 - ALTURA_CHIP) / 2;
 
