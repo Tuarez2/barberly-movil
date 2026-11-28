@@ -54,12 +54,34 @@ export const textos = {
   },
   avisoPanel:
     'Eres propietario: administra tu barbería, tu equipo y tus estadísticas desde el panel web de Barberly.',
-  inicioCliente: {
+  explorar: {
     saludo: (nombre: string) => `Hola, ${nombre}`,
     subtitulo: '¿Listo para tu próximo corte?',
-    pronto:
-      'Muy pronto: explora barberías cerca de ti, mira sus horarios libres y reserva en segundos.',
     perfil: 'Mi perfil',
+    buscar: 'Buscar barbería',
+    pistaBuscar: 'Escribe el nombre',
+    filtros: 'Filtros',
+    abiertaAhora: 'Abierta ahora',
+    // `servicio` busca por nombre en cada barbería (busqueda.md, Duda 1): sugerencias fijas.
+    servicios: ['Corte', 'Barba', 'Afeitado', 'Cejas'],
+    abierta: 'Abierta',
+    cerrada: 'Cerrada',
+    etiquetaFila: (nombre: string, direccion: string, estado: string) =>
+      `${nombre}, ${direccion}, ${estado}`,
+    pistaFila: 'Abre el detalle de la barbería',
+    cargando: 'Cargando barberías',
+    sinResultadosTitulo: 'Sin resultados',
+    sinResultados: (busqueda: string) =>
+      busqueda
+        ? `No encontramos barberías con «${busqueda}». Prueba con otro nombre o quita los filtros.`
+        : 'No encontramos barberías con esos filtros. Prueba quitando alguno.',
+    sinBarberias: 'Aún no hay barberías para reservar. Vuelve pronto.',
+    quitarFiltros: 'Quitar filtros',
+    reintentar: 'Reintentar',
+    errorMas: 'No pudimos cargar más barberías.',
+  },
+  detalleBarberia: {
+    pronto: 'El detalle de la barbería llega muy pronto.',
   },
   inicioBarbero: {
     saludo: (nombre: string) => `Hola, ${nombre}`,

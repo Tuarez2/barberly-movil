@@ -20,6 +20,11 @@ const mockSesion = {
 };
 
 jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => mockSesion }));
+// Explorar pide GET /barberias al abrir (T2.12): aquí basta con que quede cargando.
+jest.mock('@/api/barberias', () => ({
+  LIMITE_BARBERIAS: 10,
+  useBarberias: () => ({ data: undefined, isPending: true }),
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -89,14 +94,14 @@ describe('T1.12: entrada según el rol', () => {
     await render(<Inicio />);
     expect(screen.getByText('redirige a /explorar')).toBeTruthy();
 
-    await render(<Explorar />);
+    await renderConConsultas(<Explorar />);
     expect(screen.getByText('Hola, Ana')).toBeTruthy();
     expect(screen.getByTestId('aviso-panel')).toBeTruthy();
   });
 
   it('un cliente no ve el aviso del panel', async () => {
     mockSesion.perfil = perfilCon([]);
-    await render(<Explorar />);
+    await renderConConsultas(<Explorar />);
     expect(screen.queryByTestId('aviso-panel')).toBeNull();
   });
 

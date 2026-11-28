@@ -3,6 +3,15 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { Chip } from '@/componentes/chip';
+import { EsqueletoFilaBarberia, FilaBarberia } from '@/componentes/fila-barberia';
+
+let mockReducir = false;
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
+}));
 
 describe('D-26: componentes base', () => {
   it('Boton llama a alPresionar', async () => {
@@ -43,5 +52,44 @@ describe('D-26: componentes base', () => {
     await render(<Aviso mensaje="Correo o contraseña incorrectos." />);
 
     expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
+  it('Chip anuncia si está seleccionado y llama a alPresionar', async () => {
+    const alPresionar = jest.fn();
+    await render(<Chip etiqueta="Abierta ahora" seleccionado alPresionar={alPresionar} />);
+
+    const chip = screen.getByRole('button', { name: 'Abierta ahora' });
+    await fireEvent.press(chip);
+
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+    expect(chip.props.accessibilityState).toMatchObject({ selected: true });
+  });
+
+  it('D-26: con "reducir movimiento" la tarjeta y el esqueleto se muestran sin animar', async () => {
+    mockReducir = true;
+    const alPresionar = jest.fn();
+    await render(
+      <>
+        <EsqueletoFilaBarberia />
+        <FilaBarberia
+          barberia={{
+            id: 'b1',
+            nombre: 'Clásica Norte',
+            direccion: 'Av. Amazonas 100',
+            urlPortada: null,
+            abierta: true,
+          }}
+          alPresionar={alPresionar}
+        />
+      </>,
+    );
+
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Clásica Norte, Av. Amazonas 100, Abierta' }),
+    );
+
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('portada-vacia')).toBeTruthy();
+    mockReducir = false;
   });
 });
