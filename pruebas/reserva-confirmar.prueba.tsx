@@ -1,0 +1,503 @@
+// T3.8 parte B: resumen y confirmación (RES-05, RES-06, RES-12, D2) y reserva exitosa (RES-06, D-26).
+// Se simula fetch para usar las consultas y la mutación reales; solo Date es falso (hoy fijo).
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import type {
+  BarberoBarberia,
+  Cita,
+  DetalleBarberia,
+  EntradaCrearCita,
+  ServicioBarberia,
+} from '@/api/contrato';
+
+import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
+import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
+import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
+import { claveCita } from '@/api/citas';
+
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
+const CITA_ID = '66666666-6666-4666-8666-666666666666';
+const INICIA_EN = '2026-12-02T18:00:00.000Z'; // 13:00 en Guayaquil
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+const mockEmpujar = jest.fn();
+const mockReemplazar = jest.fn();
+const mockDescartarHasta = jest.fn();
+const mockCambiarParametros = jest.fn();
+let mockParametros: Record<string, string> = {};
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParametros,
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: mockReemplazar,
+    dismissTo: mockDescartarHasta,
+    setParams: mockCambiarParametros,
+    canGoBack: () => true,
+  }),
+  // Sin navegador real: el efecto corre al montar, como al recibir el foco.
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
+const CORTE: ServicioBarberia = {
+  id: '11111111-1111-4111-8111-111111111111',
+  nombre: 'Corte',
+  descripcion: null,
+  precio: '25.00',
+  duracionMinutos: 30,
+};
+const LUIS: BarberoBarberia = {
+  id: '33333333-3333-4333-8333-333333333333',
+  nombreVisible: 'Luis',
+  urlFoto: null,
+  servicios: [CORTE.id],
+};
+const DETALLE: DetalleBarberia = {
+  id: ID,
+  nombre: 'La Navaja',
+  descripcion: null,
+  direccion: 'Av. Amazonas 123',
+  telefono: '0991234567',
+  urlPortada: null,
+  abierta: true,
+  horarios: [],
+  cierres: [],
+  zonaHoraria: 'America/Guayaquil',
+};
+const CITA: Cita = {
+  id: CITA_ID,
+  estado: 'CONFIRMADA',
+  iniciaEn: INICIA_EN,
+  terminaEn: '2026-12-02T18:30:00.000Z',
+  duracionReserva: 30,
+  precioReserva: '25.00',
+  notas: null,
+  anticipoVenceEn: null,
+  barberia: { id: ID, nombre: 'La Navaja', direccion: 'Av. Amazonas 123', telefono: '0991234567' },
+  servicio: { id: CORTE.id, nombre: 'Corte' },
+  // Con Cualquiera disponible la API asigna un barbero (CU-07 A3).
+  barbero: { id: LUIS.id, nombreVisible: 'Luis', urlFoto: null },
+  canceladaEn: null,
+  motivoCancelacion: null,
+  puedeCancelar: true,
+};
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
+
+function errorApi(status: number, codigo: string, detalles?: unknown) {
+  return respuesta(status, { error: { codigo, mensaje: 'x', detalles } });
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+// `crear` responde a POST /citas; por defecto, 201 con la cita.
+function api(crear: () => Promise<Response> = async () => respuesta(201, { datos: CITA })) {
+  fetchSimulado.mockImplementation(async (url, opciones) => {
+    const { pathname: ruta, searchParams } = new URL(url);
+    if (ruta === '/api/v1/citas' && opciones?.method === 'POST') return crear();
+    if (ruta.endsWith('/servicios')) return respuesta(200, { datos: [CORTE] });
+    if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS] });
+    if (ruta.endsWith('/disponibilidad/dias')) {
+      return respuesta(200, { datos: [{ fecha: '2026-12-02', disponible: true }] });
+    }
+    if (ruta.endsWith('/disponibilidad')) {
+      const fecha = searchParams.get('fecha') ?? '';
+      return respuesta(200, { datos: { fecha, horarios: [{ iniciaEn: INICIA_EN }] } });
+    }
+    if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: DETALLE });
+    return errorApi(404, 'NO_ENCONTRADO');
+  });
+}
+
+function envios(): EntradaCrearCita[] {
+  return fetchSimulado.mock.calls
+    .filter(
+      ([url, opciones]) => new URL(url).pathname === '/api/v1/citas' && opciones?.method === 'POST',
+    )
+    .map(([, opciones]) => JSON.parse(String(opciones.body)) as EntradaCrearCita);
+}
+
+// GET /citas/:id no existe hasta E2.D: la app no debe llamarlo.
+function pedidosCita(): number {
+  return fetchSimulado.mock.calls.filter(([url]) =>
+    new URL(url).pathname.startsWith('/api/v1/citas/'),
+  ).length;
+}
+
+function pedidosHorarios(): number {
+  return fetchSimulado.mock.calls.filter(([url]) =>
+    new URL(url).pathname.endsWith('/disponibilidad'),
+  ).length;
+}
+
+const RUTA_FECHA_HORA = '/(cliente)/barberias/[id]/reserva/fecha-hora';
+
+beforeAll(() => {
+  jest.useFakeTimers({
+    now: new Date('2026-12-01T15:00:00.000Z'),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'requestIdleCallback',
+      'cancelIdleCallback',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+});
+
+afterAll(() => jest.useRealTimers());
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN };
+});
+
+describe('T3.8: resumen y confirmación', () => {
+  it('RES-05: el resumen muestra barbería, servicio, barbero, fecha, hora, duración y precio', async () => {
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByLabelText('Barbería: La Navaja')).toBeTruthy();
+    expect(screen.getByLabelText('Servicio: Corte')).toBeTruthy();
+    expect(screen.getByLabelText('Barbero: Cualquiera disponible')).toBeTruthy();
+    expect(screen.getByLabelText('Fecha: miércoles, 2 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Hora: 13:00')).toBeTruthy();
+    expect(screen.getByLabelText('Duración: 30 min')).toBeTruthy();
+    expect(screen.getByLabelText('Precio: $25.00')).toBeTruthy();
+    expect(screen.getByText('Paso 4 de 4')).toBeTruthy();
+    expect(screen.getByText('0/200')).toBeTruthy();
+  });
+
+  it('RES-06, RES-12: Confirmar envía el cuerpo de POST /citas y abre el éxito', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, iniciaEn: INICIA_EN };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), '  Degradado bajo  ');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    const [cuerpo] = envios();
+    expect(cuerpo).toEqual({
+      barberiaId: ID,
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      iniciaEn: INICIA_EN,
+      notas: 'Degradado bajo',
+      claveIdempotencia: expect.stringMatching(UUID),
+    });
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/exito',
+      params: { id: ID, citaId: CITA_ID },
+    });
+  });
+
+  it('RES-02: con Cualquiera disponible y sin notas, el cuerpo no lleva barberoId ni notas', async () => {
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    const [cuerpo] = envios();
+    expect(Object.keys(cuerpo ?? {}).sort()).toEqual(
+      ['barberiaId', 'claveIdempotencia', 'iniciaEn', 'servicioId'].sort(),
+    );
+  });
+
+  it('D2: un doble toque en Confirmar envía una sola solicitud', async () => {
+    let responder: (valor: Response) => void = () => undefined;
+    api(() => new Promise<Response>((resolver) => (responder = resolver)));
+    await renderConConsultas(<ReservaResumen />);
+    const boton = await screen.findByTestId('boton-confirmar');
+
+    // Mientras POST /citas sigue en curso, los toques siguientes no envían otra solicitud.
+    await fireEvent.press(boton);
+    await fireEvent.press(boton);
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() => expect(envios()).toHaveLength(1));
+    await act(async () => responder(respuesta(201, { datos: CITA })));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    expect(envios()).toHaveLength(1);
+  });
+
+  it('D2: tras un error de red, reintentar usa la misma claveIdempotencia', async () => {
+    let intentos = 0;
+    api(async () => {
+      intentos += 1;
+      if (intentos === 1) throw new TypeError('Network request failed');
+      return respuesta(201, { datos: CITA });
+    });
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    expect(await screen.findByTestId('aviso-resumen')).toBeTruthy();
+    expect(
+      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
+    ).toBeTruthy();
+    expect(mockReemplazar).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    const [primero, segundo] = envios();
+    expect(segundo?.claveIdempotencia).toBe(primero?.claveIdempotencia);
+  });
+
+  it('HORARIO_OCUPADO vuelve a fecha-hora con el aviso y recarga la disponibilidad', async () => {
+    api(async () => errorApi(409, 'HORARIO_OCUPADO'));
+    // El paso 3 sigue montado debajo del resumen, como en la pila real.
+    await renderConConsultas(
+      <>
+        <ReservaFechaHora />
+        <ReservaResumen />
+      </>,
+    );
+    // "13:00" sale dos veces (hora del paso 3 y fila del resumen): se busca el chip.
+    await screen.findByTestId(`hora-${INICIA_EN}`);
+    const antes = pedidosHorarios();
+
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(mockDescartarHasta).toHaveBeenCalledWith({
+        pathname: RUTA_FECHA_HORA,
+        params: { id: ID, servicioId: CORTE.id, ocupado: '1' },
+      }),
+    );
+    await waitFor(() => expect(pedidosHorarios()).toBeGreaterThan(antes));
+    expect(screen.queryByTestId('aviso-resumen')).toBeNull();
+  });
+
+  it('22:1589: fecha-hora con ocupado muestra el aviso y lo quita al elegir otro día u hora', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, ocupado: '1' };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
+    expect(screen.getByText('Ese horario acaba de ocuparse. Elige otro.')).toBeTruthy();
+
+    await fireEvent.press(await screen.findByText('13:00'));
+    expect(mockCambiarParametros).toHaveBeenCalledWith({ ocupado: undefined });
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/resumen',
+      params: { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN },
+    });
+  });
+
+  it('CRUCE_DEL_CLIENTE muestra su mensaje y ofrece elegir otra hora', async () => {
+    api(async () => errorApi(409, 'CRUCE_DEL_CLIENTE'));
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    expect(
+      await screen.findByText('Ya tienes una cita a esa hora. Elige otro horario.'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('boton-confirmar').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await fireEvent.press(screen.getByTestId('boton-salida-otra-hora'));
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: RUTA_FECHA_HORA,
+      params: { id: ID, servicioId: CORTE.id },
+    });
+    expect(mockReemplazar).not.toHaveBeenCalled();
+  });
+
+  it('LIMITE_DE_CITAS muestra su mensaje en español', async () => {
+    api(async () => errorApi(409, 'LIMITE_DE_CITAS'));
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    expect(
+      await screen.findByText(
+        'Ya tienes el máximo de citas activas. Cancela una para reservar otra.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('RES-12: DATOS_INVALIDOS de las notas se marca en el campo', async () => {
+    api(async () =>
+      errorApi(400, 'DATOS_INVALIDOS', [{ campo: 'notas', mensaje: 'Notas no válidas' }]),
+    );
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Hola');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    expect(await screen.findByText('Notas no válidas')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-resumen')).toBeNull();
+  });
+
+  it('sin iniciaEn pide volver a elegir la hora conservando servicio y barbero', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByTestId('sin-hora')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otra hora' }));
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: RUTA_FECHA_HORA,
+      params: { id: ID, servicioId: CORTE.id, barberoId: LUIS.id },
+    });
+    expect(envios()).toHaveLength(0);
+  });
+});
+
+describe('T3.8: revisión de seguridad del resumen', () => {
+  it('D6: un iniciaEn fuera del bloque de 15 minutos pide elegir la hora, sin POST', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: '2026-12-02T18:07:00.000Z' };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByTestId('sin-hora')).toBeTruthy();
+    expect(screen.queryByTestId('boton-confirmar')).toBeNull();
+  });
+
+  it('un iniciaEn que no es ISO con zona pide elegir la hora', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: '2026-12-02 13:00' };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByTestId('sin-hora')).toBeTruthy();
+  });
+
+  it('DATOS_INVALIDOS que no es de las notas ofrece elegir otra hora', async () => {
+    api(async () =>
+      errorApi(400, 'DATOS_INVALIDOS', [{ campo: 'iniciaEn', mensaje: 'Fuera de bloque' }]),
+    );
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    expect(await screen.findByTestId('boton-salida-otra-hora')).toBeTruthy();
+    expect(screen.getByText('Revisa los datos marcados.')).toBeTruthy();
+  });
+
+  it('RN-23: NO_ENCONTRADO con un barbero elegido ofrece elegir otro barbero', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, iniciaEn: INICIA_EN };
+    api(async () => errorApi(404, 'NO_ENCONTRADO'));
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await fireEvent.press(await screen.findByTestId('boton-salida-barbero'));
+
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id },
+    });
+  });
+
+  it('RECURSO_INACTIVO con Cualquiera disponible ofrece elegir otro servicio', async () => {
+    api(async () => errorApi(409, 'RECURSO_INACTIVO'));
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await fireEvent.press(await screen.findByTestId('boton-salida-servicio'));
+
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: ID },
+    });
+  });
+
+  it('LIMITE_DE_CITAS solo ofrece Volver a Explorar', async () => {
+    api(async () => errorApi(409, 'LIMITE_DE_CITAS'));
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await fireEvent.press(await screen.findByTestId('boton-salida-explorar'));
+
+    expect(screen.queryByTestId('boton-salida-otra-hora')).toBeNull();
+    expect(mockDescartarHasta).toHaveBeenCalledWith('/(cliente)/explorar');
+  });
+
+  it('D2: tras un error de red las notas se bloquean para reintentar lo mismo', async () => {
+    api(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await renderConConsultas(<ReservaResumen />);
+
+    expect((await screen.findByTestId('campo-notas')).props.editable).toBe(true);
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await screen.findByTestId('aviso-resumen');
+    expect(screen.getByTestId('campo-notas').props.editable).toBe(false);
+  });
+
+  it('las notas son de una sola línea y el contador se lee completo', async () => {
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect((await screen.findByTestId('campo-notas')).props.multiline).toBeFalsy();
+    expect(screen.getByLabelText('0 de 200 caracteres')).toBeTruthy();
+  });
+});
+
+describe('T3.8: reserva exitosa', () => {
+  it('RES-06: resumen → éxito muestra la cita de la caché con el barbero asignado, sin GET /citas/:id', async () => {
+    api();
+    const cliente = crearClienteConsultas();
+    const resumen = await renderConConsultas(<ReservaResumen />, cliente);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    await resumen.unmount();
+
+    mockParametros = { id: ID, citaId: CITA_ID };
+    await renderConConsultas(<ReservaExito />, cliente);
+
+    expect(await screen.findByLabelText('Barbero: Luis')).toBeTruthy();
+    expect(screen.getByText('Tu cita está reservada')).toBeTruthy();
+    expect(screen.getByLabelText('Fecha: miércoles, 2 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Hora: 13:00')).toBeTruthy();
+    expect(screen.getByLabelText('Estado: Confirmada')).toBeTruthy();
+    expect(pedidosCita()).toBe(0);
+  });
+
+  it('con la cita en la caché no pide nada a /citas', async () => {
+    mockParametros = { id: ID, citaId: CITA_ID };
+    api();
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveCita(CITA_ID), CITA);
+    await renderConConsultas(<ReservaExito />, cliente);
+
+    expect(await screen.findByLabelText('Barbería: La Navaja')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-sin-detalle')).toBeNull();
+    expect(pedidosCita()).toBe(0);
+  });
+
+  it('sin la cita en la caché muestra el aviso propio y Volver a Explorar, sin llamar a la API', async () => {
+    mockParametros = { id: ID, citaId: CITA_ID };
+    api();
+    await renderConConsultas(<ReservaExito />);
+
+    expect(await screen.findByTestId('aviso-sin-detalle')).toBeTruthy();
+    expect(screen.getByText('Tu cita se creó. Pronto podrás verla en Mis citas.')).toBeTruthy();
+    expect(fetchSimulado).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-explorar'));
+    expect(mockDescartarHasta).toHaveBeenCalledWith('/(cliente)/explorar');
+  });
+});

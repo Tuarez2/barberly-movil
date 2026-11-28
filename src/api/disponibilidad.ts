@@ -1,0 +1,66 @@
+// Disponibilidad de una barbería (RES-03, RES-04, T3.8): días del calendario con horario libre y
+// horarios libres de una fecha. Sin barberoId = Cualquiera disponible (RES-02). Exigen sesión (Pub).
+import { useQuery } from '@tanstack/react-query';
+
+import { claveBarberia } from './barberias';
+import { pedir } from './cliente';
+import type {
+  ConsultaDiasDisponibles,
+  ConsultaDisponibilidad,
+  DiaDisponible,
+  Disponibilidad,
+} from './contrato';
+
+function parametros(consulta: Record<string, string | undefined>): string {
+  return Object.entries(consulta)
+    .filter((par): par is [string, string] => par[1] !== undefined)
+    .map(([clave, valor]) => `${clave}=${encodeURIComponent(valor)}`)
+    .join('&');
+}
+
+function rutaDisponibilidad(barberiaId: string): string {
+  return `/barberias/${encodeURIComponent(barberiaId)}/disponibilidad`;
+}
+
+export async function listarDiasDisponibles(
+  barberiaId: string,
+  consulta: ConsultaDiasDisponibles,
+): Promise<DiaDisponible[]> {
+  const { datos } = await pedir<DiaDisponible[]>(
+    `${rutaDisponibilidad(barberiaId)}/dias?${parametros({ ...consulta })}`,
+    { autenticado: true },
+  );
+  return datos;
+}
+
+export async function obtenerDisponibilidad(
+  barberiaId: string,
+  consulta: ConsultaDisponibilidad,
+): Promise<Disponibilidad> {
+  const { datos } = await pedir<Disponibilidad>(
+    `${rutaDisponibilidad(barberiaId)}?${parametros({ ...consulta })}`,
+    { autenticado: true },
+  );
+  return datos;
+}
+
+function claveDisponibilidad(barberiaId: string) {
+  return [...claveBarberia(barberiaId), 'disponibilidad'] as const;
+}
+
+// null: aún falta lo necesario para consultar (servicio validado, zona de la barbería o fecha).
+export function useDiasDisponibles(barberiaId: string, consulta: ConsultaDiasDisponibles | null) {
+  return useQuery({
+    queryKey: [...claveDisponibilidad(barberiaId), 'dias', consulta],
+    queryFn: () => listarDiasDisponibles(barberiaId, consulta as ConsultaDiasDisponibles),
+    enabled: consulta !== null,
+  });
+}
+
+export function useDisponibilidad(barberiaId: string, consulta: ConsultaDisponibilidad | null) {
+  return useQuery({
+    queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
+    queryFn: () => obtenerDisponibilidad(barberiaId, consulta as ConsultaDisponibilidad),
+    enabled: consulta !== null,
+  });
+}

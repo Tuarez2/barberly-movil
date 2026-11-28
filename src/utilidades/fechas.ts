@@ -1,27 +1,56 @@
-// Fechas para mostrar: la API entrega ISO 8601 UTC y la app las muestra en America/Guayaquil.
-// Usa Intl (Hermes lo trae) porque Luxon aún no está instalado en la app.
-const ZONA = 'America/Guayaquil';
+// Fechas para mostrar: la API entrega ISO 8601 UTC y la app las muestra en la zona horaria de la
+// barbería (`zonaHoraria` del detalle, T3.7). Usa Intl (Hermes lo trae) porque Luxon aún no está
+// instalado en la app.
 const IDIOMA = 'es-EC';
+// Si Intl no reconoce la zona que llega, se usa la de Ecuador, la que la app mostraba antes de T3.7.
+const ZONA_RESPALDO = 'America/Guayaquil';
 
-const formatoFecha = new Intl.DateTimeFormat(IDIOMA, {
-  timeZone: ZONA,
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-const formatoHora = new Intl.DateTimeFormat(IDIOMA, {
-  timeZone: ZONA,
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-// en-CA da "AAAA-MM-DD": sirve para comparar días locales.
-const formatoDia = new Intl.DateTimeFormat('en-CA', {
-  timeZone: ZONA,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+interface Formatos {
+  fecha: Intl.DateTimeFormat;
+  hora: Intl.DateTimeFormat;
+  dia: Intl.DateTimeFormat;
+}
+
+// Crear un Intl.DateTimeFormat es costoso: uno por zona y se reutiliza.
+const formatosPorZona = new Map<string, Formatos>();
+
+function formatos(zona: string): Formatos {
+  const guardados = formatosPorZona.get(zona);
+  if (guardados) return guardados;
+  let nuevos: Formatos;
+  try {
+    nuevos = crearFormatos(zona);
+  } catch {
+    // RangeError: zona IANA inválida.
+    nuevos = crearFormatos(ZONA_RESPALDO);
+  }
+  formatosPorZona.set(zona, nuevos);
+  return nuevos;
+}
+
+function crearFormatos(zona: string): Formatos {
+  return {
+    fecha: new Intl.DateTimeFormat(IDIOMA, {
+      timeZone: zona,
+      weekday: 'short',
+      day: 'numeric',
+      month: 'short',
+    }),
+    hora: new Intl.DateTimeFormat(IDIOMA, {
+      timeZone: zona,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }),
+    // en-CA da "AAAA-MM-DD": sirve para comparar días locales.
+    dia: new Intl.DateTimeFormat('en-CA', {
+      timeZone: zona,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }),
+  };
+}
 
 const MEDIANOCHE = '00:00';
 const FIN_DEL_DIA = '24:00';
@@ -29,14 +58,74 @@ const FIN_DEL_DIA = '24:00';
 // Rango local de un cierre: "jue, 24 dic, 08:00" y "18:00" si es el mismo día; si no, fecha completa.
 // Un fin a las 00:00 cierra el día anterior completo: se muestra como 24:00 de ese día, no como
 // 00:00 del siguiente.
-export function rangoLocal(iniciaEn: string, terminaEn: string): [string, string] {
+export function rangoLocal(iniciaEn: string, terminaEn: string, zona: string): [string, string] {
+  const { fecha, hora, dia } = formatos(zona);
   const inicio = new Date(iniciaEn);
   const fin = new Date(terminaEn);
-  const aMedianoche = formatoHora.format(fin) === MEDIANOCHE && fin > inicio;
+  const aMedianoche = hora.format(fin) === MEDIANOCHE && fin > inicio;
   // Un milisegundo antes cae en el día que termina.
   const diaFin = aMedianoche ? new Date(fin.getTime() - 1) : fin;
-  const horaFin = aMedianoche ? FIN_DEL_DIA : formatoHora.format(fin);
-  const desde = `${formatoFecha.format(inicio)}, ${formatoHora.format(inicio)}`;
-  const mismoDia = formatoDia.format(inicio) === formatoDia.format(diaFin);
-  return [desde, mismoDia ? horaFin : `${formatoFecha.format(diaFin)}, ${horaFin}`];
+  const horaFin = aMedianoche ? FIN_DEL_DIA : hora.format(fin);
+  const desde = `${fecha.format(inicio)}, ${hora.format(inicio)}`;
+  const mismoDia = dia.format(inicio) === dia.format(diaFin);
+  return [desde, mismoDia ? horaFin : `${fecha.format(diaFin)}, ${horaFin}`];
+}
+
+// Fecha local AAAA-MM-DD de un instante en la zona de la barbería (T3.8: el "hoy" del calendario).
+export function fechaLocal(instante: Date, zona: string): string {
+  return formatos(zona).dia.format(instante);
+}
+
+// Hora local "HH:mm" de un instante ISO UTC en la zona de la barbería (RES-04).
+export function horaLocal(iso: string, zona: string): string {
+  return formatos(zona).hora.format(new Date(iso));
+}
+
+// Fechas AAAA-MM-DD sin zona (las del calendario): se calculan y se muestran en UTC al mediodía,
+// así ningún cambio de horario mueve el día.
+function mediodiaUtc(fecha: string): Date {
+  const [anio, mes, dia] = fecha.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(anio, mes - 1, dia, 12));
+}
+
+export function sumarDias(fecha: string, dias: number): string {
+  const resultado = mediodiaUtc(fecha);
+  resultado.setUTCDate(resultado.getUTCDate() + dias);
+  return resultado.toISOString().slice(0, 10);
+}
+
+const formatosFecha = {
+  diaSemana: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', weekday: 'short' }),
+  completa: new Intl.DateTimeFormat(IDIOMA, {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }),
+  mesAnio: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'long', year: 'numeric' }),
+};
+
+function mayuscula(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+export interface PartesFecha {
+  // "Mar", "Sáb": sin el punto que algunos motores agregan a la abreviatura.
+  diaSemana: string;
+  // "1"
+  dia: string;
+  // "martes, 1 de diciembre"
+  completa: string;
+  // "Diciembre de 2026"
+  mesAnio: string;
+}
+
+export function partesFecha(fecha: string): PartesFecha {
+  const instante = mediodiaUtc(fecha);
+  return {
+    diaSemana: mayuscula(formatosFecha.diaSemana.format(instante).replace(/\.$/, '')),
+    dia: String(instante.getUTCDate()),
+    completa: formatosFecha.completa.format(instante),
+    mesAnio: mayuscula(formatosFecha.mesAnio.format(instante)),
+  };
 }

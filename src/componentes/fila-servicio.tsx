@@ -1,30 +1,30 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { ServicioBarberia } from '@/api/contrato';
+import { FilaPresionable } from '@/componentes/fila-presionable';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
 
 interface PropiedadesFilaServicio {
   servicio: ServicioBarberia;
+  // Con él la fila es un botón: en el detalle abre la reserva con este servicio (BUS-10).
+  alPresionar?: () => void;
+  pista?: string;
 }
 
 // Servicio del catálogo (Figma 10:221, BUS-06): nombre, descripción corta, duración y precio.
-// Reservar desde un servicio (BUS-10) llega con la reserva en E2.C.
-export function FilaServicio({ servicio }: PropiedadesFilaServicio) {
+export function FilaServicio({ servicio, alPresionar, pista }: PropiedadesFilaServicio) {
   const { colores } = useTema();
   const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
   const precio = textos.detalleBarberia.precio(servicio.precio);
 
   return (
-    <View
-      accessible
-      accessibilityLabel={textos.detalleBarberia.etiquetaServicio(
-        servicio.nombre,
-        duracion,
-        precio,
-      )}
+    <FilaPresionable
+      etiqueta={textos.detalleBarberia.etiquetaServicio(servicio.nombre, duracion, precio)}
+      pista={pista}
+      alPresionar={alPresionar}
       testID={`fila-servicio-${servicio.id}`}
-      style={estilos.fila}
+      estilo={estilos.fila}
     >
       <View style={estilos.datos}>
         <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
@@ -47,7 +47,7 @@ export function FilaServicio({ servicio }: PropiedadesFilaServicio) {
       <Text style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTinta }]}>
         {precio}
       </Text>
-    </View>
+    </FilaPresionable>
   );
 }
 

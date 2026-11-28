@@ -2,7 +2,7 @@
 // próximos, servicios y barberos, con Reservar fijo abajo (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26).
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +24,7 @@ import { FilaBarbero } from '@/componentes/fila-barbero';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { FilaServicio } from '@/componentes/fila-servicio';
 import { textos } from '@/textos';
+import { rutaPaso } from '@/reserva/estado-reserva';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { rangoLocal } from '@/utilidades/fechas';
@@ -31,7 +32,6 @@ import { rangoLocal } from '@/utilidades/fechas';
 const ALTO_PORTADA = 200;
 // La semana empieza el lunes; diaSemana 0 es el domingo (busqueda.md, Modelo).
 const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];
-const DURACION_AVISO = 3000;
 const t = textos.detalleBarberia;
 
 export default function DetalleBarberia() {
@@ -43,11 +43,6 @@ export default function DetalleBarberia() {
   const detalle = useBarberia(id);
   const servicios = useServiciosBarberia(id);
   const barberos = useBarberosBarberia(id);
-  const [avisoReservar, setAvisoReservar] = useState(false);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  useEffect(() => () => clearTimeout(temporizador.current), []);
-
   const consultas = [detalle, servicios, barberos];
   const noEncontrada = consultas.some(
     (c) => c.error instanceof ErrorApi && c.error.codigo === 'NO_ENCONTRADO',
@@ -65,12 +60,11 @@ export default function DetalleBarberia() {
     for (const c of consultas) void c.refetch();
   };
 
-  // BUS-10: la reserva llega en E2.C; mientras tanto, un aviso breve sin navegar.
-  const reservar = () => {
-    clearTimeout(temporizador.current);
-    setAvisoReservar(true);
-    temporizador.current = setTimeout(() => setAvisoReservar(false), DURACION_AVISO);
-  };
+  // BUS-10 (T3.7): Reservar abre el paso 1; un servicio abre directo el paso 2 con él elegido.
+  const reservar = () =>
+    router.push(rutaPaso('servicio', { barberiaId: id, servicioId: null, barberoId: null }));
+  const reservarServicio = (servicioId: string) =>
+    router.push(rutaPaso('barbero', { barberiaId: id, servicioId, barberoId: null }));
 
   const cabecera = (
     <View style={estilos.volver}>
@@ -150,7 +144,12 @@ export default function DetalleBarberia() {
         {refrescoFallido ? (
           <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
         ) : null}
-        <Contenido barberia={detalle.data} servicios={servicios.data} barberos={barberos.data} />
+        <Contenido
+          barberia={detalle.data}
+          servicios={servicios.data}
+          barberos={barberos.data}
+          alReservarServicio={reservarServicio}
+        />
       </ScrollView>
       <View
         style={[
@@ -162,9 +161,6 @@ export default function DetalleBarberia() {
           },
         ]}
       >
-        {avisoReservar ? (
-          <Aviso tipo="informacion" mensaje={t.prontoReservar} testID="aviso-reservar" />
-        ) : null}
         <Boton etiqueta={t.reservar} alPresionar={reservar} testID="boton-reservar" />
       </View>
     </View>
@@ -175,9 +171,10 @@ interface PropiedadesContenido {
   barberia: Detalle;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
+  alReservarServicio: (servicioId: string) => void;
 }
 
-function Contenido({ barberia, servicios, barberos }: PropiedadesContenido) {
+function Contenido({ barberia, servicios, barberos, alReservarServicio }: PropiedadesContenido) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
@@ -248,7 +245,11 @@ function Contenido({ barberia, servicios, barberos }: PropiedadesContenido) {
         <Entrada indice={3}>
           <Seccion titulo={t.cierres} testID="seccion-cierres">
             {barberia.cierres.map((cierre, indice) => {
-              const [desde, hasta] = rangoLocal(cierre.iniciaEn, cierre.terminaEn);
+              const [desde, hasta] = rangoLocal(
+                cierre.iniciaEn,
+                cierre.terminaEn,
+                barberia.zonaHoraria,
+              );
               return (
                 <Text
                   key={`${cierre.iniciaEn}-${indice}`}
@@ -275,7 +276,11 @@ function Contenido({ barberia, servicios, barberos }: PropiedadesContenido) {
           ) : (
             servicios.map((servicio, indice) => (
               <Separada key={servicio.id} primera={indice === 0}>
-                <FilaServicio servicio={servicio} />
+                <FilaServicio
+                  servicio={servicio}
+                  pista={t.pistaServicio}
+                  alPresionar={() => alReservarServicio(servicio.id)}
+                />
               </Separada>
             ))
           )}

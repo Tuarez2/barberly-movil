@@ -14,6 +14,16 @@ const MENSAJES: Record<string, string> = {
   CODIGO_INVALIDO: 'El código no es válido o ya venció. Revísalo o pide otro.',
   DEMASIADAS_SOLICITUDES: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
   HORARIO_OCUPADO: 'Ese horario ya fue tomado. Elige otro.',
+  // Reserva (T3.8): docs/errores.md.
+  HORARIO_PASADO: 'Ese horario ya pasó. Elige otro.',
+  ANTICIPACION_INSUFICIENTE: 'Ese horario está muy cerca. Elige uno con más anticipación.',
+  FECHA_DEMASIADO_LEJANA: 'Esa fecha está muy lejos para reservar. Elige una más cercana.',
+  FUERA_DE_HORARIO: 'La barbería no atiende a esa hora. Elige otro horario.',
+  BARBERO_NO_DISPONIBLE: 'El barbero no atiende en ese horario. Elige otro.',
+  CRUCE_DEL_CLIENTE: 'Ya tienes una cita a esa hora. Elige otro horario.',
+  LIMITE_DE_CITAS: 'Ya tienes el máximo de citas activas. Cancela una para reservar otra.',
+  RECURSO_INACTIVO: 'Este servicio o barbero ya no está disponible.',
+  SERVICIO_NO_OFRECIDO: 'Ese barbero no ofrece este servicio.',
   INTERNO: 'Algo salió mal de nuestro lado. Intenta de nuevo.',
 };
 
