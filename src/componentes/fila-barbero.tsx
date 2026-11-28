@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import type { BarberoBarberia } from '@/api/contrato';
+import { FilaPresionable } from '@/componentes/fila-presionable';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 
@@ -10,22 +11,26 @@ interface PropiedadesFilaBarbero {
   barbero: BarberoBarberia;
   // Nombres de los servicios que ofrece, ya resueltos desde el catálogo.
   servicios: string[];
+  // Con él la fila es un botón: en la reserva elige a este barbero (RES-02).
+  alPresionar?: () => void;
+  pista?: string;
 }
 
 const TAMANO_FOTO = 44;
 
 // Barbero de la barbería (Figma 10:228, BUS-07): foto opcional o su inicial, nombre y servicios.
-export function FilaBarbero({ barbero, servicios }: PropiedadesFilaBarbero) {
+export function FilaBarbero({ barbero, servicios, alPresionar, pista }: PropiedadesFilaBarbero) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const lista = servicios.join(' · ');
 
   return (
-    <View
-      accessible
-      accessibilityLabel={textos.detalleBarberia.etiquetaBarbero(barbero.nombreVisible, lista)}
+    <FilaPresionable
+      etiqueta={textos.detalleBarberia.etiquetaBarbero(barbero.nombreVisible, lista)}
+      pista={pista}
+      alPresionar={alPresionar}
       testID={`fila-barbero-${barbero.id}`}
-      style={estilos.fila}
+      estilo={estilos.fila}
     >
       {barbero.urlFoto ? (
         <Image
@@ -56,7 +61,7 @@ export function FilaBarbero({ barbero, servicios }: PropiedadesFilaBarbero) {
           </Text>
         ) : null}
       </View>
-    </View>
+    </FilaPresionable>
   );
 }
 
