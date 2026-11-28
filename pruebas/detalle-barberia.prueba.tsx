@@ -1,0 +1,271 @@
+// T2.13: detalle de barbería del cliente (BUS-05, BUS-06, BUS-07, BUS-08, BUS-10, HU-BUS-02, D-26).
+// Se simula fetch para comprobar las tres consultas reales: detalle, servicios y barberos.
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
+
+import type { BarberoBarberia, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
+
+import Detalle from '../app/(cliente)/barberias/[id]/index';
+import { renderConConsultas } from './utilidades';
+
+const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
+const mockEmpujar = jest.fn();
+const mockVolver = jest.fn();
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90' }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: mockVolver,
+    replace: jest.fn(),
+    canGoBack: () => true,
+  }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+
+const CORTE: ServicioBarberia = {
+  id: '11111111-1111-4111-8111-111111111111',
+  nombre: 'Corte',
+  descripcion: 'Corte a tijera y máquina',
+  precio: '25.00',
+  duracionMinutos: 30,
+};
+const BARBA: ServicioBarberia = {
+  id: '22222222-2222-4222-8222-222222222222',
+  nombre: 'Barba',
+  descripcion: null,
+  precio: '10.50',
+  duracionMinutos: 20,
+};
+
+const BARBERIA: DetalleBarberia = {
+  id: ID,
+  nombre: 'Clásica Norte',
+  descripcion: 'Barbería de barrio desde 1998.',
+  direccion: 'Av. Amazonas 123',
+  telefono: '+593991234567',
+  urlPortada: null,
+  abierta: true,
+  horarios: [
+    {
+      diaSemana: 1,
+      horaApertura: '09:00',
+      horaCierre: '18:00',
+      inicioPausa: '13:00',
+      finPausa: '14:00',
+    },
+    { diaSemana: 6, horaApertura: '10:00', horaCierre: '14:00', inicioPausa: null, finPausa: null },
+  ],
+  // 08:00 a 18:00 en America/Guayaquil (UTC-5).
+  cierres: [{ iniciaEn: '2026-12-24T13:00:00.000Z', terminaEn: '2026-12-24T23:00:00.000Z' }],
+};
+
+const BARBEROS: BarberoBarberia[] = [
+  {
+    id: '33333333-3333-4333-8333-333333333333',
+    nombreVisible: 'Luis',
+    urlFoto: null,
+    servicios: [CORTE.id, BARBA.id],
+  },
+  {
+    id: '44444444-4444-4444-8444-444444444444',
+    nombreVisible: 'Mario',
+    urlFoto: 'https://archivos.prueba/mario.jpg',
+    servicios: [CORTE.id],
+  },
+];
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+// Responde según la ruta, como haría la API.
+function api(detalle: DetalleBarberia = BARBERIA) {
+  fetchSimulado.mockImplementation(async (url) => {
+    const ruta = new URL(url).pathname;
+    if (ruta.endsWith('/servicios')) {
+      return respuesta(200, { datos: [BARBA, CORTE], meta: { total: 2 } });
+    }
+    if (ruta.endsWith('/barberos')) return respuesta(200, { datos: BARBEROS, meta: { total: 2 } });
+    return respuesta(200, { datos: detalle });
+  });
+}
+
+function rutasPedidas(): string[] {
+  return fetchSimulado.mock.calls.map(([url]) => new URL(url).pathname);
+}
+
+describe('T2.13: Detalle de barbería', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('BUS-05: muestra esqueletos y luego datos, estado, horario, cierres, servicios y barberos', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+
+    expect(screen.getByTestId('esqueleto-detalle')).toBeTruthy();
+    expect(await screen.findByText('Clásica Norte')).toBeTruthy();
+    expect(screen.queryByTestId('esqueleto-detalle')).toBeNull();
+
+    // Las tres consultas salen en paralelo.
+    expect(rutasPedidas().sort()).toEqual(
+      [
+        `/api/v1/barberias/${ID}`,
+        `/api/v1/barberias/${ID}/barberos`,
+        `/api/v1/barberias/${ID}/servicios`,
+      ].sort(),
+    );
+
+    expect(screen.getByText('Abierta')).toBeTruthy();
+    expect(screen.getByText('Av. Amazonas 123')).toBeTruthy();
+    expect(screen.getByText('+593991234567')).toBeTruthy();
+    expect(screen.getByText('Barbería de barrio desde 1998.')).toBeTruthy();
+    expect(screen.getByTestId('portada-vacia')).toBeTruthy();
+  });
+
+  it('BUS-08: el horario semanal muestra la pausa, los días sin fila cerrados y los cierres sin motivo', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    const lunes = within(screen.getByTestId('horario-1'));
+    expect(lunes.getByText('Lunes')).toBeTruthy();
+    expect(lunes.getByText('09:00 – 18:00')).toBeTruthy();
+    expect(lunes.getByText('Pausa 13:00 – 14:00')).toBeTruthy();
+
+    const sabado = within(screen.getByTestId('horario-6'));
+    expect(sabado.getByText('10:00 – 14:00')).toBeTruthy();
+    expect(sabado.queryByText(/Pausa/)).toBeNull();
+
+    expect(within(screen.getByTestId('horario-0')).getByText('Cerrado')).toBeTruthy();
+    expect(within(screen.getByTestId('horario-3')).getByText('Cerrado')).toBeTruthy();
+
+    const cierres = within(screen.getByTestId('seccion-cierres'));
+    expect(cierres.getByText(/24 dic.*08:00 a 18:00$/)).toBeTruthy();
+  });
+
+  it('sin cierres próximos no muestra esa sección', async () => {
+    api({ ...BARBERIA, cierres: [], urlPortada: 'https://archivos.prueba/norte.jpg' });
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    expect(screen.queryByTestId('seccion-cierres')).toBeNull();
+    expect(screen.getByTestId('portada-barberia')).toBeTruthy();
+  });
+
+  it('HU-BUS-02 y BUS-07: lista servicios con duración y precio, y barberos con foto o inicial y sus servicios', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    const corte = within(screen.getByTestId(`fila-servicio-${CORTE.id}`));
+    expect(corte.getByText('Corte')).toBeTruthy();
+    expect(corte.getByText('30 min')).toBeTruthy();
+    expect(corte.getByText('$25.00')).toBeTruthy();
+    expect(corte.getByText('Corte a tijera y máquina')).toBeTruthy();
+    expect(screen.getByLabelText('Barba, 20 min, $10.50')).toBeTruthy();
+
+    const luis = within(screen.getByTestId(`fila-barbero-${BARBEROS[0]?.id}`));
+    expect(luis.getByText('Luis')).toBeTruthy();
+    expect(luis.getByText('Corte · Barba')).toBeTruthy();
+    expect(luis.getByTestId('inicial-barbero')).toBeTruthy();
+    expect(luis.getByText('L')).toBeTruthy();
+
+    const mario = within(screen.getByTestId(`fila-barbero-${BARBEROS[1]?.id}`));
+    expect(mario.getByTestId('foto-barbero')).toBeTruthy();
+    expect(mario.getByText('Corte')).toBeTruthy();
+  });
+
+  it('NO_ENCONTRADO muestra que la barbería no está disponible y Volver regresa', async () => {
+    fetchSimulado.mockImplementation(async () =>
+      respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontrado' } }),
+    );
+    await renderConConsultas(<Detalle />);
+
+    expect(await screen.findByTestId('barberia-no-disponible')).toBeTruthy();
+    expect(screen.getByText('Esta barbería no está disponible')).toBeTruthy();
+    expect(screen.queryByTestId('boton-reservar')).toBeNull();
+
+    await fireEvent.press(
+      within(screen.getByTestId('barberia-no-disponible')).getByRole('button', { name: 'Volver' }),
+    );
+    expect(mockVolver).toHaveBeenCalledTimes(1);
+  });
+
+  it('un error de red muestra el mensaje y Reintentar vuelve a pedir solo lo que falló', async () => {
+    api();
+    fetchSimulado.mockImplementationOnce(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await renderConConsultas(<Detalle />);
+
+    expect(await screen.findByTestId('error-detalle')).toBeTruthy();
+    expect(
+      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('boton-reservar')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-reintentar'));
+
+    expect(await screen.findByText('Clásica Norte')).toBeTruthy();
+    expect(screen.queryByTestId('error-detalle')).toBeNull();
+    expect(fetchSimulado).toHaveBeenCalledTimes(4);
+  });
+
+  it('si falla un refresco con datos ya cargados, conserva el detalle y lo avisa encima', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    fetchSimulado.mockImplementationOnce(async () => {
+      throw new TypeError('Network request failed');
+    });
+    const desplazable = screen.getByTestId('detalle-barberia');
+    await act(() => desplazable.props.refreshControl.props.onRefresh());
+
+    expect(await screen.findByTestId('error-refresco')).toBeTruthy();
+    expect(screen.queryByTestId('error-detalle')).toBeNull();
+    expect(screen.getByText('Clásica Norte')).toBeTruthy();
+    expect(screen.getByTestId('boton-reservar')).toBeTruthy();
+  });
+
+  it('BUS-08: cada día del horario se anuncia completo', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    expect(screen.getByTestId('horario-1').props.accessibilityLabel).toBe(
+      'Lunes, de 09:00 a 18:00, pausa de 13:00 a 14:00',
+    );
+    expect(screen.getByTestId('horario-6').props.accessibilityLabel).toBe(
+      'Sábado, de 10:00 a 14:00',
+    );
+    expect(screen.getByTestId('horario-0').props.accessibilityLabel).toBe('Domingo, cerrado');
+  });
+
+  it('BUS-10: Reservar muestra el aviso breve sin navegar y luego se oculta', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+    jest.useFakeTimers();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Reservar cita' }));
+
+    expect(screen.getByTestId('aviso-reservar')).toBeTruthy();
+    expect(screen.getByText('Pronto podrás reservar aquí.')).toBeTruthy();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    await act(() => jest.advanceTimersByTime(3000));
+    expect(screen.queryByTestId('aviso-reservar')).toBeNull();
+  });
+});

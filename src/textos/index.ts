@@ -81,7 +81,37 @@ export const textos = {
     errorMas: 'No pudimos cargar más barberías.',
   },
   detalleBarberia: {
-    pronto: 'El detalle de la barbería llega muy pronto.',
+    cargando: 'Cargando barbería',
+    telefono: (telefono: string) => `Teléfono ${telefono}`,
+    horario: 'Horario',
+    // diaSemana: 0 = domingo a 6 = sábado (busqueda.md, Modelo).
+    dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
+    rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+    pausa: (desde: string, hasta: string) => `Pausa ${desde} – ${hasta}`,
+    cerradoDia: 'Cerrado',
+    etiquetaDiaCerrado: (dia: string) => `${dia}, cerrado`,
+    etiquetaRango: (desde: string, hasta: string, pausa?: [string, string]) =>
+      pausa
+        ? `de ${desde} a ${hasta}, pausa de ${pausa[0]} a ${pausa[1]}`
+        : `de ${desde} a ${hasta}`,
+    cierres: 'Cierres próximos',
+    cierre: (desde: string, hasta: string) => `${desde} a ${hasta}`,
+    servicios: 'Servicios',
+    sinServicios: 'Esta barbería aún no publica servicios.',
+    duracion: (minutos: number) => `${minutos} min`,
+    precio: (precio: string) => `$${precio}`,
+    etiquetaServicio: (nombre: string, duracion: string, precio: string) =>
+      `${nombre}, ${duracion}, ${precio}`,
+    barberos: 'Barberos',
+    sinBarberos: 'Aún no hay barberos disponibles.',
+    etiquetaBarbero: (nombre: string, servicios: string) =>
+      servicios ? `${nombre}, ${servicios}` : nombre,
+    reservar: 'Reservar cita',
+    // BUS-10: la reserva llega en E2.C; por ahora solo se avisa.
+    prontoReservar: 'Pronto podrás reservar aquí.',
+    noDisponibleTitulo: 'Esta barbería no está disponible',
+    noDisponible: 'Puede que ya no reciba reservas o que el enlace no sea correcto.',
+    reintentar: 'Reintentar',
   },
   inicioBarbero: {
     saludo: (nombre: string) => `Hola, ${nombre}`,
