@@ -40,6 +40,7 @@ export function PantallaPaso({
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
       <ScrollView
         testID={testID}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           estilos.contenido,
           {
@@ -146,26 +147,33 @@ export function ListaTarjeta({ children }: { children: ReactNode }) {
 
 interface PropiedadesVolverAElegir {
   // Paso al que se vuelve: se borra lo elegido desde ahí en adelante.
-  paso: 'servicio' | 'barbero';
+  paso: 'servicio' | 'barbero' | 'fecha-hora';
   texto: string;
   testID: string;
 }
 
-// Lo elegido ya no vale (servicio inactivo, barbero sin ese servicio o un enlace manipulado).
+const ETIQUETA_VOLVER = {
+  servicio: textos.reserva.barbero.otroServicio,
+  barbero: textos.reserva.barbero.otroBarbero,
+  'fecha-hora': textos.reserva.fechaHora.otraHora,
+} as const;
+
+// Lo elegido ya no vale (servicio inactivo, barbero sin ese servicio, una hora que falta o un
+// enlace manipulado).
 export function VolverAElegir({ paso, texto, testID }: PropiedadesVolverAElegir) {
   const router = useRouter();
   const estado = useEstadoReserva();
-  const t = textos.reserva.barbero;
   const destino = {
     ...estado,
     servicioId: paso === 'servicio' ? null : estado.servicioId,
-    barberoId: null,
+    barberoId: paso === 'fecha-hora' ? estado.barberoId : null,
+    iniciaEn: null,
   };
   return (
     <View style={estilos.estado} testID={testID}>
       <MensajeVacio texto={texto} />
       <Boton
-        etiqueta={paso === 'servicio' ? t.otroServicio : t.otroBarbero}
+        etiqueta={ETIQUETA_VOLVER[paso]}
         tipo="secundario"
         alPresionar={() => router.replace(rutaPaso(paso, destino))}
       />

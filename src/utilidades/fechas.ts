@@ -70,3 +70,62 @@ export function rangoLocal(iniciaEn: string, terminaEn: string, zona: string): [
   const mismoDia = dia.format(inicio) === dia.format(diaFin);
   return [desde, mismoDia ? horaFin : `${fecha.format(diaFin)}, ${horaFin}`];
 }
+
+// Fecha local AAAA-MM-DD de un instante en la zona de la barbería (T3.8: el "hoy" del calendario).
+export function fechaLocal(instante: Date, zona: string): string {
+  return formatos(zona).dia.format(instante);
+}
+
+// Hora local "HH:mm" de un instante ISO UTC en la zona de la barbería (RES-04).
+export function horaLocal(iso: string, zona: string): string {
+  return formatos(zona).hora.format(new Date(iso));
+}
+
+// Fechas AAAA-MM-DD sin zona (las del calendario): se calculan y se muestran en UTC al mediodía,
+// así ningún cambio de horario mueve el día.
+function mediodiaUtc(fecha: string): Date {
+  const [anio, mes, dia] = fecha.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(anio, mes - 1, dia, 12));
+}
+
+export function sumarDias(fecha: string, dias: number): string {
+  const resultado = mediodiaUtc(fecha);
+  resultado.setUTCDate(resultado.getUTCDate() + dias);
+  return resultado.toISOString().slice(0, 10);
+}
+
+const formatosFecha = {
+  diaSemana: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', weekday: 'short' }),
+  completa: new Intl.DateTimeFormat(IDIOMA, {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }),
+  mesAnio: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'long', year: 'numeric' }),
+};
+
+function mayuscula(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+export interface PartesFecha {
+  // "Mar", "Sáb": sin el punto que algunos motores agregan a la abreviatura.
+  diaSemana: string;
+  // "1"
+  dia: string;
+  // "martes, 1 de diciembre"
+  completa: string;
+  // "Diciembre de 2026"
+  mesAnio: string;
+}
+
+export function partesFecha(fecha: string): PartesFecha {
+  const instante = mediodiaUtc(fecha);
+  return {
+    diaSemana: mayuscula(formatosFecha.diaSemana.format(instante).replace(/\.$/, '')),
+    dia: String(instante.getUTCDate()),
+    completa: formatosFecha.completa.format(instante),
+    mesAnio: mayuscula(formatosFecha.mesAnio.format(instante)),
+  };
+}
