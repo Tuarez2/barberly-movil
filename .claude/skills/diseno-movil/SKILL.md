@@ -13,7 +13,8 @@ user-invocable: false
 ## Antes de construir una pantalla
 1. Busca su nodo en `../api/docs/pantallas.md` (fileKey en ese archivo).
 2. Abre la sesión con `create_session` y el fileKey de `../api/docs/pantallas.md`. Luego carga la skill `/figma-design-to-code` con `Skill` (plugin de Figma); si no está instalada, lee el recurso MCP `skill://figma/figma-design-to-code/SKILL.md` con `ReadMcpResourceTool` (servidor `claude.ai Figma`). En segundo plano esa herramienta no existe: lee la misma URI con `get_figma_skill`.
-3. Consulta el nodo con `get_design_context` y `get_screenshot`; usa `get_metadata` para ver la estructura de un marco y `get_variable_defs` si dudas de un token.
+   Figma puede estar conectado como `claude.ai Figma` (`mcp__claude_ai_Figma__*`) o como el plugin de diseño (`mcp__plugin_design_figma__*`); usa el que tengas. Si no tienes ninguno, dilo en Dudas y pide al orquestador capturas de los nodos.
+3. Consulta el nodo con `get_design_context` y `get_screenshot`; usa `get_metadata` para ver la estructura de un marco y `get_variable_defs` si dudas de un token. `get_screenshot` entrega una URL de corta duración: descárgala con `curl -f -L -o /tmp/<nombre>.png "<url>"` y ábrela con `Read`.
 4. El codigo de referencia de Figma se adapta a los componentes y tokens del proyecto; nunca se copia tal cual.
 
 ## Tema (`src/tema/`)
