@@ -1,0 +1,250 @@
+// T2.12: Explorar del cliente (BUS-01, BUS-02, BUS-03, HU-BUS-01, HU-BUS-03, D-26).
+// Se simula fetch para comprobar la consulta real que llega a GET /barberias.
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
+
+import Explorar from '../app/(cliente)/explorar';
+import { renderConConsultas } from './utilidades';
+
+const mockEmpujar = jest.fn();
+
+const PERFIL: PerfilUsuario = {
+  id: 'u1',
+  nombre: 'Ana Pérez',
+  correo: 'ana@barberly.test',
+  telefono: '+593991234567',
+  consentimientoIaEn: null,
+  membresias: [],
+};
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: jest.fn() }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ perfil: PERFIL }) }));
+
+function barberia(numero: number, cambios: Partial<BarberiaListada> = {}): BarberiaListada {
+  return {
+    id: `b${numero}`,
+    nombre: `Barbería ${String(numero).padStart(2, '0')}`,
+    direccion: `Av. Principal ${numero}`,
+    urlPortada: null,
+    abierta: false,
+    ...cambios,
+  };
+}
+
+const CLASICA = barberia(1, { nombre: 'Clásica Norte', abierta: true });
+const SUR = barberia(2, { nombre: 'Barber Sur', urlPortada: 'https://archivos.prueba/sur.jpg' });
+
+function exito(datos: BarberiaListada[], pagina: number, total: number) {
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve({ datos, meta: { pagina, limite: 10, total } }),
+  } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+// Responde según la consulta, como haría la API (búsqueda sin tildes ni mayúsculas, BUS-02).
+function api(barberias: BarberiaListada[]) {
+  fetchSimulado.mockImplementation(async (url) => {
+    const parametros = new URL(url).searchParams;
+    const q = parametros.get('q');
+    const pagina = Number(parametros.get('pagina'));
+    const normalizar = (texto: string) =>
+      texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const filtradas = barberias.filter(
+      (b) =>
+        (!q || normalizar(b.nombre).includes(normalizar(q))) &&
+        (parametros.get('abierta') !== 'true' || b.abierta),
+    );
+    return exito(filtradas.slice((pagina - 1) * 10, pagina * 10), pagina, filtradas.length);
+  });
+}
+
+function consultas(): URLSearchParams[] {
+  return fetchSimulado.mock.calls.map(([url]) => new URL(url).searchParams);
+}
+
+describe('T2.12: Explorar', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  it('BUS-01: muestra esqueletos y luego nombre, dirección, portada y estado de cada barbería', async () => {
+    api([CLASICA, SUR]);
+    await renderConConsultas(<Explorar />);
+
+    expect(screen.getByTestId('esqueleto-barberias')).toBeTruthy();
+    expect(await screen.findByText('Clásica Norte')).toBeTruthy();
+    expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
+    expect(screen.getByText('Av. Principal 1')).toBeTruthy();
+    expect(screen.getByText('Abierta')).toBeTruthy();
+    expect(screen.getByText('Cerrada')).toBeTruthy();
+    expect(screen.getAllByTestId('portada-vacia')).toHaveLength(1);
+    expect(screen.getAllByTestId('portada-barberia')).toHaveLength(1);
+
+    const [primera] = consultas();
+    expect(fetchSimulado.mock.calls[0]?.[0]).toMatch(/\/barberias\?/);
+    expect(primera?.get('pagina')).toBe('1');
+    expect(primera?.get('limite')).toBe('10');
+    expect(primera?.has('q')).toBe(false);
+  });
+
+  it('HU-BUS-03: busca con q 300 ms después de la última tecla, sin tildes ni mayúsculas', async () => {
+    api([CLASICA, SUR]);
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Barber Sur');
+
+    await fireEvent.changeText(screen.getByTestId('campo-buscar'), 'c');
+    await fireEvent.changeText(screen.getByTestId('campo-buscar'), 'CL');
+    await fireEvent.changeText(screen.getByTestId('campo-buscar'), ' CLÁS ');
+
+    await waitFor(() => expect(consultas().some((c) => c.has('q'))).toBe(true));
+    const conBusqueda = consultas().filter((c) => c.has('q'));
+    expect(conBusqueda).toHaveLength(1);
+    expect(conBusqueda[0]?.get('q')).toBe('CLÁS');
+    await waitFor(() => expect(screen.queryByText('Barber Sur')).toBeNull());
+    expect(screen.getByText('Clásica Norte')).toBeTruthy();
+  });
+
+  it('BUS-03: los chips filtran por abierta ahora y por servicio', async () => {
+    api([CLASICA, SUR]);
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Barber Sur');
+
+    await fireEvent.press(screen.getByTestId('chip-abierta'));
+    await waitFor(() => expect(screen.queryByText('Barber Sur')).toBeNull());
+    expect(consultas().at(-1)?.get('abierta')).toBe('true');
+    expect(screen.getByTestId('chip-abierta').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
+    await fireEvent.press(screen.getByTestId('chip-servicio-Corte'));
+    await waitFor(() => expect(consultas().at(-1)?.get('servicio')).toBe('Corte'));
+    expect(consultas().at(-1)?.get('abierta')).toBe('true');
+
+    await fireEvent.press(screen.getByTestId('chip-servicio-Corte'));
+    await waitFor(() => expect(consultas().at(-1)?.has('servicio')).toBe(false));
+  });
+
+  it('HU-BUS-03: sin coincidencias muestra el estado sin resultados y permite quitar filtros', async () => {
+    api([CLASICA, SUR]);
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Barber Sur');
+
+    await fireEvent.changeText(screen.getByTestId('campo-buscar'), 'zzz');
+
+    expect(await screen.findByTestId('sin-resultados')).toBeTruthy();
+    expect(screen.getByText(/No encontramos barberías con «zzz»/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-quitar-filtros'));
+
+    expect(await screen.findByText('Barber Sur')).toBeTruthy();
+    expect(screen.getByTestId('campo-buscar').props.value).toBe('');
+  });
+
+  it('sin barberías y sin filtros no ofrece quitar filtros', async () => {
+    api([]);
+    await renderConConsultas(<Explorar />);
+
+    expect(await screen.findByTestId('sin-resultados')).toBeTruthy();
+    expect(screen.getByText('Aún no hay barberías para reservar. Vuelve pronto.')).toBeTruthy();
+    expect(screen.queryByTestId('boton-quitar-filtros')).toBeNull();
+  });
+
+  it('un error de red muestra el mensaje y Reintentar vuelve a pedir la lista', async () => {
+    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await renderConConsultas(<Explorar />);
+
+    expect(await screen.findByTestId('error-explorar')).toBeTruthy();
+    expect(
+      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
+    ).toBeTruthy();
+
+    api([CLASICA]);
+    await fireEvent.press(screen.getByTestId('boton-reintentar'));
+
+    expect(await screen.findByText('Clásica Norte')).toBeTruthy();
+    expect(screen.queryByTestId('error-explorar')).toBeNull();
+    expect(fetchSimulado).toHaveBeenCalledTimes(2);
+  });
+
+  it('HU-BUS-01: con 12 barberías pide la página 2 al llegar al final y no pide una tercera', async () => {
+    const doce = Array.from({ length: 12 }, (_, indice) => barberia(indice + 1));
+    api(doce);
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Barbería 01');
+
+    await fireEvent(screen.getByTestId('lista-barberias'), 'onEndReached');
+
+    // FlatList virtualiza: en Jest solo pinta las 10 primeras filas, así que se mira la consulta.
+    await waitFor(() => expect(consultas().map((c) => c.get('pagina'))).toEqual(['1', '2']));
+    await waitFor(() => expect(screen.queryByTestId('esqueleto-mas-barberias')).toBeNull());
+
+    await fireEvent(screen.getByTestId('lista-barberias'), 'onEndReached');
+    expect(fetchSimulado).toHaveBeenCalledTimes(2);
+  });
+
+  it('si falla la página siguiente, conserva la lista y permite reintentar', async () => {
+    const doce = Array.from({ length: 12 }, (_, indice) => barberia(indice + 1));
+    api(doce);
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Barbería 01');
+
+    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+    await fireEvent(screen.getByTestId('lista-barberias'), 'onEndReached');
+
+    expect(await screen.findByTestId('error-mas')).toBeTruthy();
+    expect(screen.getByText('Barbería 01')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-reintentar-mas'));
+    await waitFor(() => expect(screen.queryByTestId('error-mas')).toBeNull());
+    expect(consultas().map((c) => c.get('pagina'))).toEqual(['1', '2', '2']);
+    expect(screen.getByText('Barbería 01')).toBeTruthy();
+  });
+
+  it('si falla el refresco, conserva la lista y lo avisa en el pie', async () => {
+    api([CLASICA]);
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Clásica Norte');
+
+    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+    const lista = screen.getByTestId('lista-barberias');
+    await act(() => lista.props.refreshControl.props.onRefresh());
+
+    expect(await screen.findByTestId('error-refresco')).toBeTruthy();
+    expect(screen.getByText('Clásica Norte')).toBeTruthy();
+  });
+
+  it('tocar una tarjeta abre el detalle de la barbería', async () => {
+    api([CLASICA]);
+    await renderConConsultas(<Explorar />);
+
+    await fireEvent.press(await screen.findByTestId('fila-barberia-b1'));
+
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]',
+      params: { id: 'b1' },
+    });
+  });
+
+  it('conserva el acceso al perfil y la tarjeta se anuncia completa', async () => {
+    api([CLASICA]);
+    await renderConConsultas(<Explorar />);
+
+    expect(
+      await screen.findByRole('button', { name: 'Clásica Norte, Av. Principal 1, Abierta' }),
+    ).toBeTruthy();
+    expect(screen.getByText('Hola, Ana')).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Mi perfil' }));
+    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil');
+  });
+});

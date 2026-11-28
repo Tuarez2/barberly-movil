@@ -26,7 +26,7 @@ interface PropiedadesPantallaInicio {
   rutaPerfil: '/(cliente)/perfil' | '/(barbero)/perfil';
 }
 
-// Inicio de cada rol mientras llegan Explorar (etapa 2) y la Agenda (etapa 4).
+// Inicio del barbero mientras llega la Agenda (etapa 4, T4.6).
 export function PantallaInicio({ perfil, textosInicio, rutaPerfil }: PropiedadesPantallaInicio) {
   const router = useRouter();
   const { colores } = useTema();
