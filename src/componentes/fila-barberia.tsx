@@ -23,13 +23,17 @@ interface PropiedadesFilaBarberia {
 const ALTO_PORTADA = 136;
 
 // Sin portada: el fondo con una diagonal fina de 9° en color de borde. No es uno de los tres usos
-// del corte rojo (identidad visual §6), que en Explorar va bajo el saludo.
-function PortadaVacia() {
+// del corte rojo (identidad visual §6), que en Explorar va bajo el saludo. También en el detalle.
+export function PortadaVacia({ alto = ALTO_PORTADA }: { alto?: number }) {
   const { colores } = useTema();
   return (
     <View
       testID="portada-vacia"
-      style={[estilos.portada, estilos.portadaVacia, { backgroundColor: colores.colorFondo }]}
+      style={[
+        estilos.portada,
+        estilos.portadaVacia,
+        { backgroundColor: colores.colorFondo, height: alto },
+      ]}
     >
       <View style={[estilos.diagonal, { backgroundColor: colores.colorBorde }]} />
     </View>
