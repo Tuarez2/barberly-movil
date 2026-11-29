@@ -26,6 +26,22 @@
       "expo-router",
       "expo-notifications",
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Barberly usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Barberly abre tu galería para que elijas la foto que analiza el asesor de estilo. La foto no se guarda.",
+          "cameraPermission": "Barberly usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#F4EFE6",

@@ -3,6 +3,7 @@
 import {
   Bell,
   Calendar,
+  Camera,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -20,6 +21,7 @@ import {
   Shield,
   Sparkles,
   Star,
+  SwitchCamera,
   TriangleAlert,
   User,
 } from 'lucide-react-native';
@@ -30,6 +32,7 @@ const ICONOS = {
   brujula: Compass,
   buscar: Search,
   calendario: Calendar,
+  camara: Camera,
   campana: Bell,
   check: Check,
   corazon: Heart,
@@ -37,6 +40,7 @@ const ICONOS = {
   escudo: Shield,
   estrella: Star,
   filtro: ListFilter,
+  girarCamara: SwitchCamera,
   imagen: ImageIcon,
   mas: Plus,
   reloj: Clock,
