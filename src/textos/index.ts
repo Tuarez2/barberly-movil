@@ -125,6 +125,37 @@ export const textos = {
     noDisponibleTitulo: 'Esta barbería no está disponible',
     noDisponible: 'Puede que ya no reciba reservas o que el enlace no sea correcto.',
     reintentar: 'Reintentar',
+    // Acceso al asesor de estilo (T5.2, IA-01).
+    asesor: 'Descubre tu estilo',
+    asesorDetalle: 'Un asesor con IA te recomienda cortes de esta barbería.',
+  },
+  // Asesor de estilo (asesor.md, nodo 73:665; T5.2, IA-01, RN-28, D-39).
+  asesor: {
+    titulo: 'Asesor de estilo',
+    ia: 'IA',
+    cerrar: 'Cerrar el asesor',
+    // App 2.0 (73:693): "Descubre tu" y, en cursiva, "estilo."
+    descubre: ['Descubre tu ', 'estilo.'] as const,
+    muestraRostro: 'Rostro ovalado',
+    muestraCorte: 'Textured crop · 96 %',
+    descripcionMuestra: 'Ejemplo de análisis: rostro ovalado con un corte recomendado',
+    // D-39: la foto va a Google para analizarla; no se guarda ni se usa para entrenar.
+    privacidad:
+      'Enviamos tu foto a Google solo para analizarla. No la guardamos y no se usa para entrenar a la IA.',
+    acepto: 'Acepto que una IA analice mi foto.',
+    pistaAcepto: 'Necesario para usar el asesor',
+    tomarSelfie: 'Tomar selfie',
+    elegirGaleria: 'Elegir de la galería',
+    // Estado provisional con el consentimiento dado: la cámara llega con T5.4.
+    listoTitulo: ['Todo listo para tu ', 'foto.'] as const,
+    listo:
+      'Pronto podrás tomarte una selfie o elegir una foto aquí para recibir tus recomendaciones.',
+    cargando: 'Cargando el asesor',
+    reintentar: 'Reintentar',
+    // Pestaña Asesor de NavFlotante: "Elige la barbería" (sin nodo, lista de Explorar).
+    elige: ['Elige la ', 'barbería.'] as const,
+    eligeSubtitulo: 'El asesor te recomienda cortes del catálogo de la barbería que elijas.',
+    pistaBarberia: 'Abre el asesor de estilo con esta barbería',
   },
   reserva: {
     paso: (paso: number, total: number) => `Paso ${paso} de ${total}`,
@@ -317,6 +348,17 @@ export const textos = {
     cambiarClave: 'Cambiar contraseña',
     cambiarRol: 'Cambiar de barbería o rol',
     cerrarSesion: 'Cerrar sesión',
+    // Retirar el consentimiento del asesor (hoja 75:894; IA-01, RN-28).
+    asesor: 'Asesor de estilo',
+    retirarConsentimiento: 'Retirar consentimiento',
+    hojaRetirar: {
+      titulo: ['Retirar ', 'consentimiento.'] as const,
+      texto:
+        'El asesor dejará de analizar tus fotos. Para volver a usarlo deberás aceptar de nuevo.',
+      confirmar: 'Sí, retirar',
+      mantener: 'Mantener',
+      retirado: 'Listo. Retiraste tu consentimiento para el asesor de estilo.',
+    },
   },
   notificaciones: {
     // Nombre del canal de Android que ve el usuario en los ajustes del teléfono.
