@@ -57,8 +57,10 @@ interface PropiedadesIcono {
 export function Icono({ nombre, color, tamano = 24, testID }: PropiedadesIcono) {
   const Componente = ICONOS[nombre];
   return (
+    // Icono decorativo: aria-hidden lo oculta al lector de pantalla en iOS, Android y web.
+    // accessible={false} no sirve aqui: react-native-svg lo pasa tal cual al <svg> del DOM.
     <Componente
-      accessible={false}
+      aria-hidden
       color={color}
       size={tamano}
       strokeWidth={TRAZO_ICONO}
