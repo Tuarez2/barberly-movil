@@ -15,6 +15,7 @@ import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
 import { ErrorApi, escucharSesionInvalida, renovarSesion } from '@/api/cliente';
 import type { DatosSesion, PerfilUsuario } from '@/api/contrato';
+import { olvidarDispositivo, registrarDispositivo } from '@/notificaciones/push';
 
 import { ELECCION_CLIENTE, type MembresiaActiva, resolverActiva } from './barberia-activa';
 
@@ -76,6 +77,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     return () => escucharSesionInvalida(undefined);
   }, [clienteConsultas]);
 
+  // NOT-03: con la sesión abierta (al entrar o al reabrir la app) registra el token push.
+  useEffect(() => {
+    if (estado === 'con-sesion') void registrarDispositivo();
+  }, [estado]);
+
   const consultaPerfil = useQuery({
     queryKey: CLAVE_PERFIL,
     queryFn: consultarPerfil,
@@ -123,7 +129,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   );
 
   // AUT-03: revoca esta sesion en el servidor; si no hay conexion, igual se borra en el telefono.
+  // NOT-03: antes borra el token push (espera un registro en curso, maximo 3 s); si falla, igual.
   const salir = useCallback(async () => {
+    await olvidarDispositivo();
     const tokenRenovacion = await almacenSesion.tokenRenovacion();
     if (tokenRenovacion) await cerrarSesion(tokenRenovacion).catch(() => undefined);
     await almacenSesion.limpiar();

@@ -1,0 +1,303 @@
+// T2.14: token push del dispositivo y apertura de avisos (NOT-02, NOT-03, D-21, D-30).
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import * as Notifications from 'expo-notifications';
+import type { ReactElement } from 'react';
+import { Platform, Pressable, Text } from 'react-native';
+
+import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import type { MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
+import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
+import {
+  destinoDeAviso,
+  ESPERA_MAXIMA_OLVIDAR_MS,
+  obtenerTokenPush,
+  olvidarDispositivo,
+  registrarDispositivo,
+} from '@/notificaciones/push';
+import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
+import { ProveedorSesion, useSesion } from '@/sesion/proveedor-sesion';
+
+const TOKEN = 'ExponentPushToken[abc]';
+const PLATAFORMA = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
+const mockAlmacen = new Map<string, string>();
+const mockNavegar = jest.fn();
+const mockConstantes: { expoConfig: { extra?: { eas?: { projectId?: string } } } } = {
+  expoConfig: {},
+};
+
+jest.mock('expo-notifications', () => ({
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(),
+  requestPermissionsAsync: jest.fn(),
+  getExpoPushTokenAsync: jest.fn(),
+  useLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+}));
+jest.mock('expo-device', () => ({ isDevice: true, modelName: 'Pixel' }));
+// Getter: el módulo se carga antes de que exista mockConstantes.
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    get expoConfig() {
+      return mockConstantes.expoConfig;
+    },
+  },
+}));
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn(async (clave: string, valor: string) => void mockAlmacen.set(clave, valor)),
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacen.get(clave) ?? null),
+  deleteItemAsync: jest.fn(async (clave: string) => void mockAlmacen.delete(clave)),
+}));
+jest.mock('@/api/cliente', () => ({
+  ...jest.requireActual('@/api/cliente'),
+  renovarSesion: jest.fn(async () => true),
+}));
+jest.mock('@/api/autenticacion', () => ({ consultarPerfil: jest.fn(), cerrarSesion: jest.fn() }));
+jest.mock('@/api/notificaciones', () => ({
+  registrarTokenPush: jest.fn(),
+  borrarTokenPush: jest.fn(),
+}));
+jest.mock('expo-router', () => ({
+  useRouter: () => ({ navigate: mockNavegar }),
+  useSegments: () => ['(cliente)', 'explorar'],
+}));
+
+const BARBERO: MembresiaUsuario = {
+  id: 'm1',
+  rol: 'BARBERO',
+  barberoId: 'b1',
+  barberia: { id: 'barberia-1', nombre: 'Barbería Centro' },
+};
+
+function perfilCon(membresias: MembresiaUsuario[]): PerfilUsuario {
+  return {
+    id: 'u1',
+    nombre: 'Ana Pérez',
+    correo: 'ana@barberly.test',
+    telefono: '+593991234567',
+    consentimientoIaEn: null,
+    membresias,
+  };
+}
+
+function conPermiso(granted: boolean, canAskAgain = true) {
+  jest
+    .mocked(Notifications.getPermissionsAsync)
+    .mockResolvedValue({ granted, canAskAgain } as never);
+}
+
+function respuestaCon(datos: Record<string, unknown>, identifier = 'aviso-1') {
+  return {
+    actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER,
+    notification: { request: { identifier, content: { data: datos } } },
+  } as never;
+}
+
+function Sesion() {
+  const { estado, activa, salir } = useSesion();
+  useAperturaAvisos();
+  return (
+    <>
+      <Text testID="estado">{activa === undefined ? estado : 'lista'}</Text>
+      <Pressable testID="salir" onPress={() => void salir()} />
+    </>
+  );
+}
+
+function renderConSesion(elemento: ReactElement) {
+  const cliente = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: Infinity } },
+  });
+  return render(
+    <QueryClientProvider client={cliente}>
+      <ProveedorSesion>{elemento}</ProveedorSesion>
+    </QueryClientProvider>,
+  );
+}
+
+beforeEach(async () => {
+  await olvidarDispositivo();
+  jest.clearAllMocks();
+  mockAlmacen.clear();
+  mockAlmacen.set('barberly.tokenRenovacion', 'renovacion');
+  mockConstantes.expoConfig = { extra: { eas: { projectId: 'proyecto-1' } } };
+  conPermiso(true);
+  jest.mocked(Notifications.getExpoPushTokenAsync).mockResolvedValue({ type: 'expo', data: TOKEN });
+  jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(null);
+  jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([]));
+  jest.mocked(cerrarSesion).mockResolvedValue(undefined);
+  jest.mocked(registrarTokenPush).mockResolvedValue(undefined);
+  jest.mocked(borrarTokenPush).mockResolvedValue(undefined);
+});
+
+describe('NOT-03: registrar el token push', () => {
+  it('con permiso registra el token de Expo con la plataforma', async () => {
+    await registrarDispositivo();
+
+    expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'proyecto-1' });
+    expect(registrarTokenPush).toHaveBeenCalledWith({ token: TOKEN, plataforma: PLATAFORMA });
+  });
+
+  it('sin decidir pide el permiso con el diálogo del sistema; si lo niega, no registra', async () => {
+    conPermiso(false);
+    jest
+      .mocked(Notifications.requestPermissionsAsync)
+      .mockResolvedValue({ granted: false, canAskAgain: false } as never);
+
+    await registrarDispositivo();
+
+    expect(Notifications.requestPermissionsAsync).toHaveBeenCalled();
+    expect(registrarTokenPush).not.toHaveBeenCalled();
+  });
+
+  it('si ya lo negó y no se puede volver a pedir, no muestra el diálogo', async () => {
+    conPermiso(false, false);
+
+    await expect(obtenerTokenPush()).resolves.toBeNull();
+    expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+  });
+
+  it('sin projectId de EAS no pide permiso ni registra', async () => {
+    mockConstantes.expoConfig = {};
+
+    await registrarDispositivo();
+
+    expect(Notifications.getPermissionsAsync).not.toHaveBeenCalled();
+    expect(registrarTokenPush).not.toHaveBeenCalled();
+  });
+
+  it('si Expo no entrega token o la API falla, la app sigue sin error', async () => {
+    jest.mocked(Notifications.getExpoPushTokenAsync).mockRejectedValueOnce(new Error('Expo Go'));
+    await expect(registrarDispositivo()).resolves.toBeUndefined();
+    expect(registrarTokenPush).not.toHaveBeenCalled();
+
+    jest.mocked(registrarTokenPush).mockRejectedValueOnce(new Error('red'));
+    await expect(registrarDispositivo()).resolves.toBeUndefined();
+  });
+
+  it('al abrir la app con sesión vigente registra el token', async () => {
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() =>
+      expect(registrarTokenPush).toHaveBeenCalledWith({ token: TOKEN, plataforma: PLATAFORMA }),
+    );
+  });
+});
+
+describe('NOT-03: borrar el token al cerrar sesión', () => {
+  it('borra el token antes de POST /autenticacion/cerrar-sesion', async () => {
+    await renderConSesion(<Sesion />);
+    await waitFor(() => expect(registrarTokenPush).toHaveBeenCalled());
+
+    await fireEvent.press(screen.getByTestId('salir'));
+
+    await waitFor(() => expect(cerrarSesion).toHaveBeenCalledWith('renovacion'));
+    expect(borrarTokenPush).toHaveBeenCalledWith(TOKEN);
+    expect(jest.mocked(borrarTokenPush).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(cerrarSesion).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('si el borrado falla, cierra la sesión igual', async () => {
+    jest.mocked(borrarTokenPush).mockRejectedValueOnce(new Error('red'));
+    await renderConSesion(<Sesion />);
+    await waitFor(() => expect(registrarTokenPush).toHaveBeenCalled());
+
+    await fireEvent.press(screen.getByTestId('salir'));
+
+    await waitFor(() => expect(screen.getByTestId('estado').props.children).toBe('sin-sesion'));
+    expect(cerrarSesion).toHaveBeenCalled();
+  });
+
+  it('si cierra sesión mientras se registra, espera el registro y borra el token', async () => {
+    let entregarToken: (valor: { type: 'expo'; data: string }) => void = () => undefined;
+    jest.mocked(Notifications.getExpoPushTokenAsync).mockReturnValueOnce(
+      new Promise((resolver) => {
+        entregarToken = resolver;
+      }),
+    );
+
+    const registro = registrarDispositivo();
+    const olvido = olvidarDispositivo();
+    await waitFor(() => expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalled());
+    entregarToken({ type: 'expo', data: TOKEN });
+    await Promise.all([registro, olvido]);
+
+    expect(borrarTokenPush).toHaveBeenCalledWith(TOKEN);
+    expect(jest.mocked(registrarTokenPush).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(borrarTokenPush).mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it('si el borrado no responde, deja de esperarlo a los 3 s y cierra la sesión', async () => {
+    await registrarDispositivo();
+    jest.mocked(borrarTokenPush).mockReturnValueOnce(new Promise(() => undefined));
+    jest.useFakeTimers();
+    try {
+      let terminado = false;
+      const olvido = olvidarDispositivo().then(() => {
+        terminado = true;
+      });
+
+      await jest.advanceTimersByTimeAsync(ESPERA_MAXIMA_OLVIDAR_MS - 1);
+      expect(borrarTokenPush).toHaveBeenCalledWith(TOKEN);
+      expect(terminado).toBe(false);
+      await jest.advanceTimersByTimeAsync(1);
+      await olvido;
+      expect(terminado).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('sin token registrado no llama al borrado', async () => {
+    await olvidarDispositivo();
+    expect(borrarTokenPush).not.toHaveBeenCalled();
+  });
+});
+
+describe('NOT-02: abrir el aviso tocado', () => {
+  it('el cliente abre el detalle de la cita; el barbero, su agenda; otros datos, nada', () => {
+    const datos = { tipo: 'CITA_CREADA', citaId: 'c1' };
+    expect(destinoDeAviso(datos, false)).toBe('/citas/c1');
+    expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/hoy');
+    expect(destinoDeAviso({ tipo: 'OTRO', citaId: 'c1' }, false)).toBeNull();
+    expect(destinoDeAviso({ tipo: 'CITA_CREADA' }, false)).toBeNull();
+    expect(destinoDeAviso(undefined, false)).toBeNull();
+  });
+
+  it('con sesión de cliente, tocar un aviso CITA_CREADA abre /citas/<citaId>', async () => {
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(respuestaCon({ tipo: 'CITA_CREADA', citaId: 'c1' }));
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/citas/c1'));
+    expect(mockNavegar).toHaveBeenCalledTimes(1);
+    expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+  });
+
+  it('con sesión de barbero, tocar un aviso CITA_CANCELADA abre su agenda', async () => {
+    jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([BARBERO]));
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(respuestaCon({ tipo: 'CITA_CANCELADA', citaId: 'c1' }));
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/hoy'));
+  });
+
+  it('ignora un aviso con datos desconocidos', async () => {
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(respuestaCon({ tipo: 'PROMOCION' }));
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(screen.getByTestId('estado').props.children).toBe('lista'));
+    expect(mockNavegar).not.toHaveBeenCalled();
+  });
+});
