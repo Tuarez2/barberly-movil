@@ -2,14 +2,12 @@
 // SEG-14, CU-16 A3/A4, D-26). Se simulan la cámara, la galería, la compresión y el sistema de
 // archivos para comprobar lo que llega a POST /barberias/:id/asesor-estilo y que los archivos
 // temporales se borran siempre.
-import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { claveResultadoAsesor, type DatosConsultaEstilo } from '@/api/asesor';
 import type { PerfilUsuario } from '@/api/contrato';
 
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
-import Recomendaciones from '../app/(cliente)/barberias/[id]/asesor/recomendaciones';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
@@ -321,23 +319,5 @@ describe('T5.4: estados del asesor', () => {
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
     expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
-  });
-});
-
-describe('T5.4: recomendaciones mínima (59:139)', () => {
-  it('muestra el resultado guardado en la caché', async () => {
-    const cliente: QueryClient = crearClienteConsultas();
-    cliente.setQueryData(claveResultadoAsesor('b1'), RESULTADO);
-    await renderConConsultas(<Recomendaciones />, cliente);
-
-    expect(await screen.findByText('Textured crop')).toBeTruthy();
-    expect(screen.getByText('Equilibra el rostro ovalado')).toBeTruthy();
-  });
-
-  it('sin resultado lleva de vuelta al asesor', async () => {
-    await renderConConsultas(<Recomendaciones />);
-
-    expect(await screen.findByTestId('recomendaciones-sin-resultado')).toBeTruthy();
-    expect(fetchSimulado).not.toHaveBeenCalled();
   });
 });

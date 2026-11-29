@@ -12,6 +12,9 @@ export interface EstadoReserva {
   barberoId: string | null;
   // Inicio elegido en el paso 3 (T3.8), ISO 8601 UTC; solo lo usa el resumen.
   iniciaEn?: string | null;
+  // Consulta del asesor que llevó a esta reserva (RES-13, IA-05). Solo vale con su servicio: si se
+  // cambia el servicio se descarta. POST /citas la enviará en T5.8 (D-37).
+  consultaEstiloId?: string | null;
 }
 
 export type PasoReserva = 'servicio' | 'barbero' | 'fecha-hora' | 'resumen';
@@ -36,21 +39,31 @@ export function useEstadoReserva(): EstadoReserva {
     servicioId?: string;
     barberoId?: string;
     iniciaEn?: string;
+    consultaEstiloId?: string;
   }>();
   return {
     barberiaId: unico(parametros.id) ?? '',
     servicioId: unico(parametros.servicioId),
     barberoId: unico(parametros.barberoId),
     iniciaEn: unico(parametros.iniciaEn),
+    consultaEstiloId: unico(parametros.consultaEstiloId),
   };
 }
 
-// Ruta tipada de un paso con lo elegido hasta ahí; lo que falta no se envía.
+// Ruta tipada de un paso con lo elegido hasta ahí; lo que falta no se envía. La consulta del asesor
+// solo viaja junto a su servicio.
 export function rutaPaso(paso: PasoReserva, estado: EstadoReserva) {
-  const params: { id: string; servicioId?: string; barberoId?: string; iniciaEn?: string } = {
-    id: estado.barberiaId,
-  };
+  const params: {
+    id: string;
+    servicioId?: string;
+    barberoId?: string;
+    iniciaEn?: string;
+    consultaEstiloId?: string;
+  } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
+  if (estado.servicioId && estado.consultaEstiloId) {
+    params.consultaEstiloId = estado.consultaEstiloId;
+  }
   if (estado.barberoId) params.barberoId = estado.barberoId;
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;
   return { pathname: RUTAS[paso], params };
