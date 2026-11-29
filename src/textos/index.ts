@@ -318,6 +318,10 @@ export const textos = {
     cambiarRol: 'Cambiar de barbería o rol',
     cerrarSesion: 'Cerrar sesión',
   },
+  notificaciones: {
+    // Nombre del canal de Android que ve el usuario en los ajustes del teléfono.
+    canal: 'Citas',
+  },
   cambiarRol: {
     titulo: 'Cambiar de barbería o rol',
     subtitulo: 'Elige con qué barbería trabajas ahora o usa la app como cliente.',

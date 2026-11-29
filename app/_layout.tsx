@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
+import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
 import { ProveedorSesion } from '@/sesion/proveedor-sesion';
 import { useTema } from '@/tema';
 
@@ -41,6 +42,7 @@ export default function LayoutRaiz() {
   return (
     <QueryClientProvider client={clienteConsultas}>
       <ProveedorSesion>
+        <AperturaAvisos />
         <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
         <Stack
           screenOptions={{
@@ -52,4 +54,10 @@ export default function LayoutRaiz() {
       </ProveedorSesion>
     </QueryClientProvider>
   );
+}
+
+// NOT-02: dentro de la sesión, para saber el rol al abrir un aviso.
+function AperturaAvisos() {
+  useAperturaAvisos();
+  return null;
 }
