@@ -1,0 +1,43 @@
+// Termina un acceso con Firebase (D-40): con sesión entra y va al inicio (que lleva al rol o a
+// Completa tu perfil); con el correo sin verificar, a Verifica tu correo.
+import { useMutation } from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+
+import { useSesion } from '@/sesion/proveedor-sesion';
+import { esCodigo } from '@/textos/errores';
+import { haptica } from '@/utilidades/haptica';
+
+import { CODIGOS_ACCESO, type ResultadoAcceso } from './acceso';
+
+interface OpcionesAcceso {
+  // En Verifica tu correo, un nuevo CORREO_NO_VERIFICADO se queda en la pantalla.
+  alFaltarVerificacion?: (correo: string) => void;
+}
+
+export function useAcceso<Variables = void>(
+  accion: (variables: Variables) => Promise<ResultadoAcceso>,
+  opciones: OpcionesAcceso = {},
+) {
+  const router = useRouter();
+  const { entrar } = useSesion();
+  return useMutation({
+    mutationFn: accion,
+    onSuccess: async (resultado) => {
+      if (resultado.tipo === 'verificar-correo') {
+        if (opciones.alFaltarVerificacion) {
+          opciones.alFaltarVerificacion(resultado.correo);
+          return;
+        }
+        router.push({ pathname: '/verificar-correo', params: { correo: resultado.correo } });
+        return;
+      }
+      haptica.exito();
+      await entrar(resultado.datos);
+      router.replace('/');
+    },
+    onError: (error) => {
+      // Cancelar en la ventana de Google no es un error de la persona.
+      if (!esCodigo(error, CODIGOS_ACCESO.googleCancelado)) haptica.error();
+    },
+  });
+}

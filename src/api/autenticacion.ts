@@ -1,43 +1,16 @@
-// Endpoints de autenticacion (DERCAS §10.2, D-01, D-14, D-16 a D-18).
+// Endpoints de autenticacion (DERCAS §10.2, D-17, D-18, D-40). El registro, el inicio de sesión y la
+// recuperación de la clave pasan por Firebase (src/firebase/acceso.ts); la API solo canjea el ID token.
 import { pedir } from './cliente';
-import type {
-  DatosRecuperarClave,
-  DatosSesion,
-  EntradaInicioSesion,
-  EntradaRecuperarClave,
-  EntradaRegistro,
-  EntradaRestablecerClave,
-  PerfilUsuario,
-} from './contrato';
+import type { DatosSesionFirebase, EntradaCanjeFirebase, PerfilUsuario } from './contrato';
 
-export async function registrar(entrada: EntradaRegistro): Promise<DatosSesion> {
-  const { datos } = await pedir<DatosSesion>('/autenticacion/registro', {
+// D-40: 200 con los tokens de la API; CORREO_NO_VERIFICADO 403, CORREO_REGISTRADO 409,
+// AUTENTICACION_REQUERIDA 401 y DEMASIADAS_SOLICITUDES 429.
+export async function canjearFirebase(entrada: EntradaCanjeFirebase): Promise<DatosSesionFirebase> {
+  const { datos } = await pedir<DatosSesionFirebase>('/autenticacion/firebase', {
     metodo: 'POST',
     cuerpo: entrada,
   });
   return datos;
-}
-
-export async function iniciarSesion(entrada: EntradaInicioSesion): Promise<DatosSesion> {
-  const { datos } = await pedir<DatosSesion>('/autenticacion/iniciar-sesion', {
-    metodo: 'POST',
-    cuerpo: entrada,
-  });
-  return datos;
-}
-
-// AUT-07, D-01: responde 202 con el mismo mensaje exista o no el correo.
-export async function recuperarClave(entrada: EntradaRecuperarClave): Promise<DatosRecuperarClave> {
-  const { datos } = await pedir<DatosRecuperarClave>('/autenticacion/recuperar-clave', {
-    metodo: 'POST',
-    cuerpo: entrada,
-  });
-  return datos;
-}
-
-// AUT-07, D-01: 204; no abre sesion, la app lleva a Iniciar sesion.
-export async function restablecerClave(entrada: EntradaRestablecerClave): Promise<void> {
-  await pedir<void>('/autenticacion/restablecer-clave', { metodo: 'POST', cuerpo: entrada });
 }
 
 export async function cerrarSesion(tokenRenovacion: string): Promise<void> {

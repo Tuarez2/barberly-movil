@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { fireEvent, screen } from '@testing-library/react-native';
 
 import Bienvenida from '../app/(autenticacion)/bienvenida';
+import { renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 
@@ -8,20 +9,26 @@ jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockEmpujar }) }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+jest.mock('@/firebase/acceso', () => ({
+  CODIGOS_ACCESO: { googleCancelado: 'google/cancelado' },
+  entrarConGoogle: jest.fn(),
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ entrar: jest.fn() }) }));
 
 describe('Fase 0: Bienvenida', () => {
   beforeEach(() => mockEmpujar.mockClear());
 
-  it('muestra el lema y las dos acciones', async () => {
-    await render(<Bienvenida />);
+  it('muestra el lema, las dos acciones y Continuar con Google (D-40)', async () => {
+    await renderConConsultas(<Bienvenida />);
 
     expect(screen.getByText('Reserva tu corte')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeTruthy();
   });
 
   it('lleva a registro e inicio de sesion', async () => {
-    await render(<Bienvenida />);
+    await renderConConsultas(<Bienvenida />);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
     await fireEvent.press(screen.getByRole('button', { name: 'Iniciar sesión' }));

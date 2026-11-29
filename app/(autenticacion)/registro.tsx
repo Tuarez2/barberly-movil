@@ -1,62 +1,63 @@
-// HU-AUT-01 (AUT-01, D-14). Estado con errores: nodo 13:671.
+// HU-AUT-01 (AUT-01, D-40): la cuenta se crea en Firebase y el ID token se canjea en la API. Con
+// errores: nodo 67:324. El correo nuevo pasa por Verifica tu correo; el teléfono escrito aquí
+// rellena Completa tu perfil.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
-import type { z } from 'zod';
+import { z } from 'zod';
 
-import { registrar } from '@/api/autenticacion';
-import { ErrorApi } from '@/api/cliente';
-import { esquemaRegistro } from '@/api/contrato';
+import { esquemaClave, esquemaCorreo, esquemaNombre, esquemaTelefono } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
-import { nombreDispositivo, useSesion } from '@/sesion/proveedor-sesion';
+import { registrarConCorreo } from '@/firebase/acceso';
+import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
-import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import { haptica } from '@/utilidades/haptica';
+import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 
-const esquemaFormulario = esquemaRegistro.omit({ dispositivo: true });
+const esquemaFormulario = z.object({
+  nombre: esquemaNombre,
+  correo: esquemaCorreo,
+  telefono: esquemaTelefono,
+  clave: esquemaClave,
+});
 type Entrada = z.input<typeof esquemaFormulario>;
 type Salida = z.output<typeof esquemaFormulario>;
-type Campo = keyof Entrada;
-const CAMPOS: Campo[] = ['nombre', 'correo', 'telefono', 'clave'];
+
+// Errores de Firebase que se marcan en su campo; el resto va en el aviso.
+const EN_CORREO = ['auth/email-already-in-use', 'auth/invalid-email'];
+const EN_CLAVE = ['auth/weak-password'];
 
 export default function Registro() {
   const router = useRouter();
-  const { entrar } = useSesion();
   const { control, handleSubmit, setError } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaFormulario),
     defaultValues: { nombre: '', correo: '', telefono: '', clave: '' },
   });
 
-  const mutacion = useMutation({
-    mutationFn: (datos: Salida) => registrar({ ...datos, dispositivo: nombreDispositivo }),
-    onSuccess: async (sesion) => {
-      haptica.exito();
-      await entrar(sesion);
-      router.replace('/');
-    },
-    onError: (error) => {
-      haptica.error();
-      if (error instanceof ErrorApi && error.codigo === 'CORREO_REGISTRADO') {
-        setError('correo', { message: mensajeDeError(error) });
-      }
-      for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
-        if (CAMPOS.includes(campo as Campo)) setError(campo as Campo, { message: mensaje });
-      }
-    },
-  });
-
-  const codigo = mutacion.error instanceof ErrorApi ? mutacion.error.codigo : null;
-  const errorGeneral =
-    mutacion.isError && codigo !== 'CORREO_REGISTRADO' ? mensajeDeError(mutacion.error) : null;
-  const enviar = handleSubmit((datos) => mutacion.mutate(datos));
+  const mutacion = useAcceso(registrarConCorreo);
+  const error = mutacion.error;
+  const enCampo = esCodigo(error, ...EN_CORREO, ...EN_CLAVE);
+  const errorGeneral = mutacion.isError && !enCampo ? mensajeDeError(error, MENSAJES_ACCESO) : null;
+  const enviar = handleSubmit((datos) =>
+    mutacion.mutate(datos, {
+      onError: (fallo) => {
+        if (esCodigo(fallo, ...EN_CORREO)) setError('correo', { message: mensajeDeError(fallo) });
+        if (esCodigo(fallo, ...EN_CLAVE)) setError('clave', { message: mensajeDeError(fallo) });
+      },
+    }),
+  );
 
   return (
     <PantallaFormulario titulo={textos.registro.titulo} subtitulo={textos.registro.subtitulo}>
-      {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-registro" /> : null}
+      {errorGeneral ? (
+        <Aviso
+          tipo={esDemasiadosIntentos(error) ? 'espera' : 'error'}
+          mensaje={errorGeneral}
+          testID="aviso-registro"
+        />
+      ) : null}
       <Controller
         control={control}
         name="nombre"
@@ -83,6 +84,7 @@ export default function Registro() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
+            placeholder="tu@correo.com"
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}

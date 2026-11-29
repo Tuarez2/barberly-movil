@@ -1,0 +1,206 @@
+// Acceso con Firebase (AUT-01, AUT-02, AUT-07, D-40). Firebase solo identifica a la persona: se pide
+// el ID token, se canjea en POST /autenticacion/firebase y se cierra la sesión de Firebase y de
+// Google; la sesión de la app es solo la de la API. Con CORREO_NO_VERIFICADO se envía el enlace de
+// verificación y el usuario de Firebase queda en memoria (inMemoryPersistence) para reintentar.
+import { getApps, initializeApp } from 'firebase/app';
+import {
+  type Auth,
+  createUserWithEmailAndPassword,
+  GoogleAuthProvider,
+  initializeAuth,
+  inMemoryPersistence,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithCredential,
+  signInWithEmailAndPassword,
+  signOut,
+  updateProfile,
+  type User,
+} from 'firebase/auth';
+
+import { canjearFirebase } from '@/api/autenticacion';
+import { ErrorApi } from '@/api/cliente';
+import type { DatosSesionFirebase } from '@/api/contrato';
+import { nombreDispositivo } from '@/sesion/proveedor-sesion';
+
+import { configuracionFirebase, idClienteWebGoogle } from './config';
+
+// Códigos propios del acceso (los de Firebase empiezan por auth/); se traducen en src/textos.
+export const CODIGOS_ACCESO = {
+  googleCancelado: 'google/cancelado',
+  googleNoDisponible: 'google/no-disponible',
+  googleSinPlayServices: 'google/sin-play-services',
+  sinUsuario: 'acceso/sin-usuario',
+} as const;
+
+export class ErrorAcceso extends Error {
+  constructor(public code: string) {
+    super(code);
+    this.name = 'ErrorAcceso';
+  }
+}
+
+export type ResultadoAcceso =
+  { tipo: 'sesion'; datos: DatosSesionFirebase } | { tipo: 'verificar-correo'; correo: string };
+
+let auth: Auth | undefined;
+
+function obtenerAuth(): Auth {
+  if (!auth) {
+    const app = getApps()[0] ?? initializeApp(configuracionFirebase);
+    // Sin persistencia: el usuario de Firebase no sobrevive a un reinicio de la app (D-40).
+    auth = initializeAuth(app, { persistence: inMemoryPersistence });
+    // Correos de verificación y de recuperación en español.
+    auth.languageCode = 'es';
+  }
+  return auth;
+}
+
+// Teléfono escrito en el Registro: completa el formulario de "Completa tu perfil" de esa cuenta.
+// Solo en memoria; nunca se guarda en el teléfono.
+let registroPendiente: { correo: string; telefono: string } | null = null;
+
+export function telefonoPendiente(correo: string): string | undefined {
+  return registroPendiente?.correo === correo ? registroPendiente.telefono : undefined;
+}
+
+// Tras guardar el perfil o cerrar sesión, el teléfono del Registro ya no hace falta.
+export function olvidarRegistroPendiente(): void {
+  registroPendiente = null;
+}
+
+async function cerrarFirebase(): Promise<void> {
+  await signOut(obtenerAuth()).catch(() => undefined);
+}
+
+interface OpcionesCanje {
+  // Tras verificar el correo o cambiar el nombre, el token guardado aún no lo refleja.
+  forzar?: boolean;
+  // Solo en el primer intento: "Ya verifiqué" no reenvía el correo.
+  enviarVerificacion?: boolean;
+}
+
+async function canjear(usuario: User, opciones: OpcionesCanje = {}): Promise<ResultadoAcceso> {
+  try {
+    const idToken = await usuario.getIdToken(opciones.forzar ?? false);
+    const datos = await canjearFirebase({ idToken, dispositivo: nombreDispositivo });
+    await cerrarFirebase();
+    return { tipo: 'sesion', datos };
+  } catch (error) {
+    if (error instanceof ErrorApi && error.codigo === 'CORREO_NO_VERIFICADO') {
+      // Si Firebase limita los envíos, la pantalla ofrece Reenviar.
+      if (opciones.enviarVerificacion) await sendEmailVerification(usuario).catch(() => undefined);
+      return { tipo: 'verificar-correo', correo: usuario.email ?? '' };
+    }
+    await cerrarFirebase();
+    throw error;
+  }
+}
+
+export async function entrarConCorreo(entrada: {
+  correo: string;
+  clave: string;
+}): Promise<ResultadoAcceso> {
+  const { user } = await signInWithEmailAndPassword(obtenerAuth(), entrada.correo, entrada.clave);
+  return canjear(user, { enviarVerificacion: true });
+}
+
+export async function registrarConCorreo(entrada: {
+  nombre: string;
+  correo: string;
+  telefono: string;
+  clave: string;
+}): Promise<ResultadoAcceso> {
+  const { user } = await createUserWithEmailAndPassword(
+    obtenerAuth(),
+    entrada.correo,
+    entrada.clave,
+  );
+  registroPendiente = { correo: entrada.correo, telefono: entrada.telefono };
+  // La API toma el nombre del token; sin él usa la parte local del correo.
+  await updateProfile(user, { displayName: entrada.nombre }).catch(() => undefined);
+  return canjear(user, { forzar: true, enviarVerificacion: true });
+}
+
+type ModuloGoogle = typeof import('@react-native-google-signin/google-signin');
+
+// El módulo nativo no existe en Expo Go: se carga al usarlo para que el resto de la app funcione.
+async function cargarGoogle(): Promise<ModuloGoogle> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const modulo: ModuloGoogle = require('@react-native-google-signin/google-signin');
+    modulo.GoogleSignin.configure({ webClientId: idClienteWebGoogle });
+    return modulo;
+  } catch {
+    throw new ErrorAcceso(CODIGOS_ACCESO.googleNoDisponible);
+  }
+}
+
+export async function entrarConGoogle(): Promise<ResultadoAcceso> {
+  const { GoogleSignin, isErrorWithCode, statusCodes } = await cargarGoogle();
+  try {
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const respuesta = await GoogleSignin.signIn();
+    if (respuesta.type === 'cancelled') throw new ErrorAcceso(CODIGOS_ACCESO.googleCancelado);
+    const { idToken } = respuesta.data;
+    if (!idToken) throw new ErrorAcceso(CODIGOS_ACCESO.googleNoDisponible);
+    const credencial = GoogleAuthProvider.credential(idToken);
+    const { user } = await signInWithCredential(obtenerAuth(), credencial);
+    return await canjear(user, { enviarVerificacion: true });
+  } catch (error) {
+    if (isErrorWithCode(error)) {
+      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+        throw new ErrorAcceso(CODIGOS_ACCESO.googleCancelado);
+      }
+      if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        throw new ErrorAcceso(CODIGOS_ACCESO.googleSinPlayServices);
+      }
+    }
+    throw error;
+  } finally {
+    // La próxima vez Google vuelve a preguntar con qué cuenta entrar.
+    await GoogleSignin.signOut().catch(() => undefined);
+  }
+}
+
+function usuarioPendiente(): User {
+  const usuario = obtenerAuth().currentUser;
+  if (!usuario) throw new ErrorAcceso(CODIGOS_ACCESO.sinUsuario);
+  return usuario;
+}
+
+// Verifica tu correo: hay un usuario de Firebase esperando la verificación.
+export function hayVerificacionPendiente(): boolean {
+  return obtenerAuth().currentUser !== null;
+}
+
+// "Ya verifiqué": recarga el usuario, pide un ID token nuevo (con email_verified al día) y canjea.
+export async function comprobarVerificacion(): Promise<ResultadoAcceso> {
+  const usuario = usuarioPendiente();
+  await reload(usuario);
+  return canjear(usuario, { forzar: true });
+}
+
+export async function reenviarVerificacion(): Promise<void> {
+  await sendEmailVerification(usuarioPendiente());
+}
+
+// "Usar otra cuenta" en Verifica tu correo.
+export async function abandonarVerificacion(): Promise<void> {
+  olvidarRegistroPendiente();
+  await cerrarFirebase();
+}
+
+// AUT-07: Firebase envía el enlace para crear una contraseña nueva. La pantalla muestra el mismo
+// mensaje exista o no la cuenta; solo la falta de conexión y el límite de intentos se informan.
+export async function recuperarClave(correo: string): Promise<void> {
+  try {
+    await sendPasswordResetEmail(obtenerAuth(), correo);
+  } catch (error) {
+    const codigo = (error as { code?: unknown } | null)?.code;
+    if (codigo === 'auth/network-request-failed' || codigo === 'auth/too-many-requests') {
+      throw error;
+    }
+  }
+}
