@@ -1,6 +1,7 @@
 // Detalle de barbería (App 2.0, nodo 56:132; T2.13 y T2.16): portada con el corte, datos y estado,
 // pestañas de servicios, barberos y horario (con la pausa y los cierres próximos), y Reservar fijo
-// abajo con el precio desde (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26). La API no entrega
+// abajo con el precio desde (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26). Acceso propio al asesor de
+// estilo (T5.2, IA-01). La API no entrega
 // calificación, reseñas ni favoritos: esas partes del diseño no se muestran.
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -83,6 +84,8 @@ export default function DetalleBarberia() {
     router.push(rutaPaso('servicio', { barberiaId: id, servicioId: null, barberoId: null }));
   const reservarServicio = (servicioId: string) =>
     router.push(rutaPaso('barbero', { barberiaId: id, servicioId, barberoId: null }));
+  const abrirAsesor = () =>
+    router.push({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
 
   const marco = (contenido: ReactNode) => (
     <View
@@ -163,6 +166,7 @@ export default function DetalleBarberia() {
           }
           alVolver={volver}
           alReservarServicio={reservarServicio}
+          alAbrirAsesor={abrirAsesor}
         />
       </ScrollView>
       <BarraInferior
@@ -219,6 +223,7 @@ interface PropiedadesContenido {
   aviso: ReactNode;
   alVolver: () => void;
   alReservarServicio: (servicioId: string) => void;
+  alAbrirAsesor: () => void;
 }
 
 function Contenido({
@@ -228,6 +233,7 @@ function Contenido({
   aviso,
   alVolver,
   alReservarServicio,
+  alAbrirAsesor,
 }: PropiedadesContenido) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -309,6 +315,10 @@ function Contenido({
               </Text>
             ) : null}
           </View>
+        </Entrada>
+
+        <Entrada indice={1}>
+          <AccesoAsesor alPresionar={alAbrirAsesor} />
         </Entrada>
 
         <Entrada indice={1}>
@@ -401,6 +411,39 @@ function Contenido({
         </Entrada>
       </View>
     </>
+  );
+}
+
+// Abre el asesor de estilo con esta barbería (asesor.md, Pantallas: acceso propio desde el detalle).
+function AccesoAsesor({ alPresionar }: { alPresionar: () => void }) {
+  const { colores } = useTema();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${t.asesor}. ${t.asesorDetalle}`}
+      accessibilityHint={textos.asesor.pistaBarberia}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      style={({ pressed }) => [
+        estilos.asesor,
+        {
+          backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
+          borderColor: colores.colorBorde,
+        },
+      ]}
+      testID="boton-abrir-asesor"
+    >
+      <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={22} />
+      <View style={estilos.asesorTexto}>
+        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{t.asesor}</Text>
+        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+          {t.asesorDetalle}
+        </Text>
+      </View>
+      <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={20} />
+    </Pressable>
   );
 }
 
@@ -548,6 +591,17 @@ const estilos = StyleSheet.create({
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   metaTexto: { flexShrink: 1 },
   horario: { gap: espacios.espacio5 },
+  asesor: {
+    alignItems: 'center',
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    minHeight: TAMANO_ATRAS,
+    paddingHorizontal: espacios.espacioOpcion,
+    paddingVertical: espacios.espacio3,
+  },
+  asesorTexto: { flex: 1, gap: espacios.espacio1 / 2 },
   cierres: { gap: espacios.espacio2 },
   separador: { borderTopWidth: 1 },
   filaSimple: { paddingVertical: espacios.espacio3 },

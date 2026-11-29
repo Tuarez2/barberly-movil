@@ -1,0 +1,211 @@
+// T5.2: consentimiento del asesor de estilo en la app (IA-01, RN-28, HU-IA-01, D-39). Se simula fetch
+// para comprobar lo que llega a PUT /usuarios/yo/consentimiento-ia y a GET /barberias.
+import { QueryClient } from '@tanstack/react-query';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
+
+import ElegirBarberiaAsesor from '../app/(cliente)/asesor';
+import Asesor from '../app/(cliente)/barberias/[id]/asesor';
+import Perfil from '../app/(cliente)/perfil';
+import { renderConConsultas } from './utilidades';
+
+const mockEmpujar = jest.fn();
+const mockVolver = jest.fn();
+const mockReemplazar = jest.fn();
+const PERFIL: PerfilUsuario = {
+  id: 'u1',
+  nombre: 'Ana Pérez',
+  correo: 'ana@barberly.test',
+  telefono: '+593991234567',
+  consentimientoIaEn: null,
+  membresias: [],
+};
+let mockPerfil: PerfilUsuario = PERFIL;
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: mockVolver,
+    replace: mockReemplazar,
+    canGoBack: () => true,
+  }),
+  useLocalSearchParams: () => ({ id: 'b1' }),
+  useSegments: () => ['(cliente)', 'perfil'],
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
+  useSesion: () => ({ perfil: mockPerfil, salir: jest.fn() }),
+}));
+
+const URBAN: BarberiaListada = {
+  id: 'b1',
+  nombre: 'Barbería Urdesa',
+  direccion: 'Av. Las Monjas 10',
+  urlPortada: null,
+  abierta: true,
+};
+
+function respuesta(status: number, cuerpo: unknown) {
+  return {
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(cuerpo),
+  } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+// Responde como la API: el PUT devuelve la fecha o null según lo enviado.
+function api({ errorConsentimiento }: { errorConsentimiento?: string } = {}) {
+  fetchSimulado.mockImplementation(async (url, opciones) => {
+    if (url.endsWith('/usuarios/yo/consentimiento-ia')) {
+      if (errorConsentimiento) {
+        return respuesta(503, { error: { codigo: errorConsentimiento, mensaje: 'x' } });
+      }
+      const { consentimiento } = JSON.parse(String(opciones.body)) as { consentimiento: boolean };
+      return respuesta(200, {
+        datos: { consentimientoIaEn: consentimiento ? '2026-11-29T15:00:00.000Z' : null },
+      });
+    }
+    if (url.includes('/barberias?')) {
+      return respuesta(200, { datos: [URBAN], meta: { pagina: 1, limite: 10, total: 1 } });
+    }
+    return respuesta(200, { datos: { ...URBAN, horarios: [], cierres: [] } });
+  });
+}
+
+function llamadasConsentimiento() {
+  return fetchSimulado.mock.calls
+    .filter(([url]) => url.endsWith('/usuarios/yo/consentimiento-ia'))
+    .map(([, opciones]) => ({
+      metodo: opciones.method,
+      cuerpo: JSON.parse(String(opciones.body)),
+    }));
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  mockPerfil = PERFIL;
+});
+
+describe('T5.2: Descubre tu estilo (73:665)', () => {
+  it('D-39: avisa que la foto va a Google solo para analizarla, sin guardarla ni entrenar', async () => {
+    api();
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByText('Barbería Urdesa')).toBeTruthy();
+    const aviso = screen.getByText(/Google/);
+    expect(aviso.props.children).toMatch(/solo para analizarla/);
+    expect(aviso.props.children).toMatch(/No la guardamos/);
+    expect(aviso.props.children).toMatch(/no se usa para entrenar/);
+  });
+
+  it('IA-01: sin marcar la casilla no se puede seguir ni se llama a la API', async () => {
+    api();
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('nombre-barberia');
+
+    expect(screen.getByTestId('boton-tomar-selfie').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
+
+    expect(llamadasConsentimiento()).toHaveLength(0);
+  });
+
+  it('RN-28: al aceptar envía PUT con consentimiento true e invalida el perfil', async () => {
+    const invalidar = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
+    api();
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('nombre-barberia');
+
+    await fireEvent.press(screen.getByTestId('casilla-consentimiento'));
+    expect(screen.getByTestId('casilla-consentimiento').props.accessibilityState.checked).toBe(
+      true,
+    );
+    await fireEvent.press(screen.getByTestId('boton-elegir-galeria'));
+
+    await waitFor(() =>
+      expect(llamadasConsentimiento()).toEqual([
+        { metodo: 'PUT', cuerpo: { consentimiento: true } },
+      ]),
+    );
+    await waitFor(() => expect(invalidar).toHaveBeenCalledWith({ queryKey: ['perfil'] }));
+    invalidar.mockRestore();
+  });
+
+  it('un error de la API se muestra con su texto y la persona sigue en la pantalla', async () => {
+    api({ errorConsentimiento: 'SIN_CONEXION' });
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('nombre-barberia');
+
+    await fireEvent.press(screen.getByTestId('casilla-consentimiento'));
+    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
+
+    expect(await screen.findByTestId('aviso-consentimiento')).toBeTruthy();
+    expect(screen.getByTestId('casilla-consentimiento')).toBeTruthy();
+  });
+
+  it('con el consentimiento dado no lo vuelve a pedir', async () => {
+    mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
+    api();
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('nombre-barberia');
+
+    expect(screen.getByTestId('asesor-listo')).toBeTruthy();
+    expect(screen.queryByTestId('casilla-consentimiento')).toBeNull();
+  });
+});
+
+describe('T5.2: Elige la barbería (pestaña Asesor)', () => {
+  it('lista las barberías de GET /barberias y abre el asesor de la elegida', async () => {
+    api();
+    await renderConConsultas(<ElegirBarberiaAsesor />);
+
+    await fireEvent.press(await screen.findByText('Barbería Urdesa'));
+
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/asesor',
+      params: { id: 'b1' },
+    });
+  });
+});
+
+describe('T5.2: Retirar consentimiento (hoja 75:894)', () => {
+  it('sin consentimiento el Perfil no ofrece retirarlo', async () => {
+    api();
+    await renderConConsultas(<Perfil />);
+
+    expect(screen.queryByTestId('boton-abrir-retirar-consentimiento')).toBeNull();
+  });
+
+  it('RN-28: Sí, retirar envía PUT con consentimiento false', async () => {
+    mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
+    api();
+    await renderConConsultas(<Perfil />);
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-retirar-consentimiento'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-retirar'));
+
+    await waitFor(() =>
+      expect(llamadasConsentimiento()).toEqual([
+        { metodo: 'PUT', cuerpo: { consentimiento: false } },
+      ]),
+    );
+  });
+
+  it('Mantener cierra la hoja sin llamar a la API', async () => {
+    mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
+    api();
+    await renderConConsultas(<Perfil />);
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-retirar-consentimiento'));
+    await fireEvent.press(screen.getByTestId('boton-mantener-consentimiento'));
+
+    expect(llamadasConsentimiento()).toHaveLength(0);
+  });
+});
