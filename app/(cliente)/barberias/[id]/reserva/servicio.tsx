@@ -1,5 +1,6 @@
 // Reserva 1 Servicio (App 2.0, nodo 69:261; T3.7 y T3.10): servicios activos de la barbería; uno solo
-// por cita (RES-01). Se elige uno (con su toque háptico) y Continuar abre el paso 2 con él.
+// por cita (RES-01). Se elige uno (con su toque háptico) y Continuar abre el paso 2 con él. Desde
+// el asesor (RES-13) la reserva empieza en el paso 2 con el servicio ya elegido.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 
@@ -35,6 +36,8 @@ export default function ReservaServicio() {
         barberiaId: estado.barberiaId,
         servicioId: elegido.id,
         barberoId: null,
+        // La consulta del asesor (RES-13) sigue solo si se mantiene el servicio recomendado.
+        consultaEstiloId: elegido.id === estado.servicioId ? estado.consultaEstiloId : null,
       }),
     );
   };

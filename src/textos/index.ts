@@ -195,10 +195,21 @@ export const textos = {
     noDisponible: 'No se descontó tu consulta. Intenta de nuevo en un momento.',
     reservarCita: 'Reservar cita',
     volverBarberia: 'Volver a la barbería',
-    // Recomendaciones (59:139): mínima hasta T5.5.
-    recomendacionesTitulo: ['Tus ', 'cortes.'] as const,
-    sinResultado: 'Toma una foto en el asesor para ver tus recomendaciones.',
-    irAlAsesor: 'Ir al asesor',
+    // Recomendaciones (59:139; T5.5, IA-04, IA-05, RES-13). Sin el comparador de Pruébatelo (T5.7).
+    recomendacionesTitulo: 'Tu corte ideal',
+    resumenRasgos: (forma: string, cabello: string) =>
+      `Rostro ${forma.toLocaleLowerCase('es')} · pelo ${cabello.toLocaleLowerCase('es')}`,
+    tusRasgos: 'Tus rasgos',
+    formaRostro: 'Forma del rostro',
+    tipoCabello: 'Tipo de cabello',
+    largoCabello: 'Largo del cabello',
+    notas: 'Notas',
+    orientativo:
+      'Recomendación orientativa generada por IA. El resultado depende de tu cabello y de tu barbero.',
+    teRecomendamos: 'Te recomendamos',
+    conBarberos: (nombres: string[]) => `Con ${nombres.join(', ')}`,
+    pistaRecomendacion: 'Elige este corte para reservarlo',
+    reservarCorte: 'Reservar este corte',
     cargando: 'Cargando el asesor',
     reintentar: 'Reintentar',
     // Pestaña Asesor de NavFlotante: "Elige la barbería" (sin nodo, lista de Explorar).
