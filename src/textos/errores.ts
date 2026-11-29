@@ -27,6 +27,11 @@ const MENSAJES: Record<string, string> = {
   // Cancelar (T3.9, RES-10, RN-13, RN-16): docs/errores.md.
   CANCELACION_TARDIA: 'Ya pasó el límite para cancelar. Llama a la barbería.',
   TRANSICION_INVALIDA: 'Esta cita ya cambió de estado y no se puede cancelar.',
+  // Asesor de estilo (T5.4, IA-02, IA-03, CU-16): docs/errores.md.
+  CONSENTIMIENTO_IA_REQUERIDO: 'Para usar el asesor, primero acepta que una IA analice tu foto.',
+  IMAGEN_NO_VALIDA: 'No vimos un solo rostro claro. Prueba con otra foto, con buena luz.',
+  LIMITE_IA_ALCANZADO: 'Usaste tus consultas de hoy. Vuelve mañana.',
+  IA_NO_DISPONIBLE: 'El asesor no responde. Intenta de nuevo en un momento.',
   INTERNO: 'Algo salió mal de nuestro lado. Intenta de nuevo.',
 };
 

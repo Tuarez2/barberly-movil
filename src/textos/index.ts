@@ -146,10 +146,59 @@ export const textos = {
     pistaAcepto: 'Necesario para usar el asesor',
     tomarSelfie: 'Tomar selfie',
     elegirGaleria: 'Elegir de la galería',
-    // Estado provisional con el consentimiento dado: la cámara llega con T5.4.
-    listoTitulo: ['Todo listo para tu ', 'foto.'] as const,
-    listo:
-      'Pronto podrás tomarte una selfie o elegir una foto aquí para recibir tus recomendaciones.',
+    // Cámara (58:135; T5.4, IA-02). Sin detección de rostro en el teléfono: la guía solo orienta.
+    pasoCamara: 'Paso 1 · Tu rostro',
+    pasoAnalisis: 'Paso 2 · Análisis',
+    camara: 'Vista previa de la cámara frontal con la guía del rostro',
+    centraRostro: 'Centra tu rostro en la guía',
+    consejosCamara: ['Mira al frente', 'Sin gorra', 'Pelo seco'] as const,
+    seAnaliza: 'Tu foto solo se analiza y no se guarda.',
+    capturar: 'Tomar la foto',
+    pistaCapturar: 'Toma la selfie y la envía al asesor',
+    abrirGaleria: 'Elegir una foto de la galería',
+    girarCamara: 'Cambiar de cámara',
+    permisoTitulo: ['Necesitamos tu ', 'cámara.'] as const,
+    permiso: 'Para tomar la selfie, permite el acceso a la cámara. También puedes elegir una foto.',
+    permitirCamara: 'Permitir cámara',
+    permisoBloqueado:
+      'El acceso a la cámara está bloqueado. Actívalo en los ajustes del teléfono o elige una foto de la galería.',
+    errorFoto: 'No pudimos preparar la foto. Intenta con otra.',
+    // Analizando (73:791; D-26). Los pasos avanzan con el tiempo: la API responde una sola vez.
+    analizando: ['Analizando ', 'tu foto…'] as const,
+    analizandoDetalle: 'Esto toma unos segundos.',
+    pasosAnalisis: (barberia: string) =>
+      ['Forma del rostro', 'Tipo y largo del cabello', `Cortes de ${barberia}`] as const,
+    estaBarberia: 'esta barbería',
+    pasoHecho: (paso: string) => `${paso}, listo`,
+    pasoEnCurso: (paso: string) => `${paso}, en curso`,
+    pasoPendiente: (paso: string) => `${paso}, pendiente`,
+    // Foto no válida (73:716; IMAGEN_NO_VALIDA, CU-16 A3).
+    fotoNoValida:
+      'No vimos un solo rostro claro. Prueba con otra foto, con buena luz. No se descontó tu consulta.',
+    buenaFoto: 'Para una buena foto',
+    consejosFoto: [
+      'Un solo rostro, mirando al frente',
+      'Buena luz, sin contraluz',
+      'Sin gorra ni lentes oscuros',
+    ] as const,
+    // Límite alcanzado (74:726; LIMITE_IA_ALCANZADO, RN-29, D-34).
+    limiteTitulo: ['Por hoy, ', 'es todo.'] as const,
+    limite: (hora: string) => `Usaste tus consultas de hoy. Se renuevan a las ${hora}.`,
+    limiteSinHora: 'Usaste tus consultas de hoy. Se renuevan a la medianoche.',
+    // Sin coincidencias (74:705; RN-30).
+    sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
+    sinCoincidencias:
+      'No hay un servicio de esta barbería para tu foto. Tu barbero puede ayudarte a decidir en persona.',
+    otraFoto: 'Probar con otra foto',
+    // No disponible (74:753; IA_NO_DISPONIBLE, CU-16 A4). La foto ya se borró: se toma otra.
+    noDisponibleTitulo: ['El asesor ', 'no responde.'] as const,
+    noDisponible: 'No se descontó tu consulta. Intenta de nuevo en un momento.',
+    reservarCita: 'Reservar cita',
+    volverBarberia: 'Volver a la barbería',
+    // Recomendaciones (59:139): mínima hasta T5.5.
+    recomendacionesTitulo: ['Tus ', 'cortes.'] as const,
+    sinResultado: 'Toma una foto en el asesor para ver tus recomendaciones.',
+    irAlAsesor: 'Ir al asesor',
     cargando: 'Cargando el asesor',
     reintentar: 'Reintentar',
     // Pestaña Asesor de NavFlotante: "Elige la barbería" (sin nodo, lista de Explorar).

@@ -37,7 +37,9 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
   const base = urlApi();
   if (!base) throw new Error('Falta EXPO_PUBLIC_URL_API');
 
-  const cabeceras: Record<string, string> = { 'Content-Type': 'application/json' };
+  // Un FormData (multipart, p. ej. la foto del asesor) lleva su propio Content-Type con el límite.
+  const multipart = opciones.cuerpo instanceof FormData;
+  const cabeceras: Record<string, string> = multipart ? {} : { 'Content-Type': 'application/json' };
   const token = almacenSesion.tokenAcceso();
   if (opciones.autenticado && token) cabeceras.Authorization = `Bearer ${token}`;
 
@@ -46,7 +48,11 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
     respuesta = await fetch(`${base}${ruta}`, {
       method: opciones.metodo ?? 'GET',
       headers: cabeceras,
-      body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
+      body: multipart
+        ? (opciones.cuerpo as FormData)
+        : opciones.cuerpo === undefined
+          ? undefined
+          : JSON.stringify(opciones.cuerpo),
     });
   } catch {
     throw new ErrorApi('SIN_CONEXION', 0, 'Sin conexión');

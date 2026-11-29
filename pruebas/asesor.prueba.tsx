@@ -33,6 +33,17 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'b1' }),
   useSegments: () => ['(cliente)', 'perfil'],
 }));
+// La cámara, la galería y la compresión se prueban en asesor-captura.prueba.tsx (T5.4).
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [null, jest.fn()],
+}));
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: { JPEG: 'jpeg' } }));
+jest.mock('expo-file-system', () => ({
+  File: jest.fn(),
+  Paths: { cache: { uri: 'file:///cache/' } },
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -154,9 +165,8 @@ describe('T5.2: Descubre tu estilo (73:665)', () => {
     mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
     api();
     await renderConConsultas(<Asesor />);
-    await screen.findByTestId('nombre-barberia');
-
-    expect(screen.getByTestId('asesor-listo')).toBeTruthy();
+    // T5.4: en lugar del estado provisional queda la cámara (58:135).
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.queryByTestId('casilla-consentimiento')).toBeNull();
   });
 });
