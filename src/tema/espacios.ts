@@ -6,4 +6,7 @@ export const espacios = {
   espacio5: 24,
   espacio6: 32,
   espacio7: 48,
+  // App 2.0 (docs/identidad-visual.md §4): entre icono y texto, y dentro de buscador y barra.
+  espacioIcono: 6,
+  espacioCompacto: 10,
 } as const;

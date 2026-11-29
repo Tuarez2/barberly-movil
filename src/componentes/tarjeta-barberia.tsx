@@ -160,7 +160,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radios.radioTotal,
     flexDirection: 'row',
-    gap: 6,
+    gap: espacios.espacioIcono,
     left: espacios.espacio3,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -175,6 +175,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingTop: espacios.espacio1,
   },
-  meta: { alignItems: 'center', flexDirection: 'row', gap: 6 },
+  meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   direccion: { flexShrink: 1, fontFamily: tipografia.ayuda.fontFamily },
 });

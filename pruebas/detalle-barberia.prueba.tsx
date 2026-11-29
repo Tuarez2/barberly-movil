@@ -1,4 +1,5 @@
-// T2.13 y T3.7: detalle de barbería del cliente (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26).
+// T2.13, T3.7 y T2.16 (App 2.0): detalle de barbería del cliente (BUS-05 a BUS-08, BUS-10,
+// HU-BUS-02, D-26).
 // Se simula fetch para comprobar las tres consultas reales: detalle, servicios y barberos.
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
 
@@ -134,6 +135,7 @@ describe('T2.13: Detalle de barbería', () => {
     api();
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     const lunes = within(screen.getByTestId('horario-1'));
     expect(lunes.getByText('Lunes')).toBeTruthy();
@@ -155,6 +157,7 @@ describe('T2.13: Detalle de barbería', () => {
     api({ ...BARBERIA, cierres: [], urlPortada: 'https://archivos.prueba/norte.jpg' });
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     expect(screen.queryByTestId('seccion-cierres')).toBeNull();
     expect(screen.getByTestId('portada-barberia')).toBeTruthy();
@@ -167,10 +170,15 @@ describe('T2.13: Detalle de barbería', () => {
 
     const corte = within(screen.getByTestId(`fila-servicio-${CORTE.id}`));
     expect(corte.getByText('Corte')).toBeTruthy();
-    expect(corte.getByText('30 min')).toBeTruthy();
-    expect(corte.getByText('$25.00')).toBeTruthy();
+    expect(corte.getByText('$25.00 · 30 min')).toBeTruthy();
+    expect(corte.getByText('Reservar')).toBeTruthy();
     expect(corte.getByText('Corte a tijera y máquina')).toBeTruthy();
     expect(screen.getByLabelText('Barba, 20 min, $10.50')).toBeTruthy();
+    // El precio desde es el del servicio más barato.
+    expect(screen.getByText('Desde')).toBeTruthy();
+    expect(screen.getByText('$10.50')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
 
     const luis = within(screen.getByTestId(`fila-barbero-${BARBEROS[0]?.id}`));
     expect(luis.getByText('Luis')).toBeTruthy();
@@ -240,6 +248,7 @@ describe('T2.13: Detalle de barbería', () => {
     api();
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     expect(screen.getByTestId('horario-1').props.accessibilityLabel).toBe(
       'Lunes, de 09:00 a 18:00, pausa de 13:00 a 14:00',
@@ -255,17 +264,18 @@ describe('T2.13: Detalle de barbería', () => {
     api({ ...BARBERIA, zonaHoraria: 'Europe/Madrid' });
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     const cierres = within(screen.getByTestId('seccion-cierres'));
     expect(cierres.getByText(/24 dic.*14:00 a 24:00$/)).toBeTruthy();
   });
 
-  it('BUS-10 (T3.7): Reservar cita abre el paso 1 de la reserva', async () => {
+  it('BUS-10 (T3.7): Reservar abre el paso 1 de la reserva', async () => {
     api();
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Reservar cita' }));
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
 
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/servicio',

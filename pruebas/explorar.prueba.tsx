@@ -1,4 +1,4 @@
-// T2.12: Explorar del cliente (BUS-01, BUS-02, BUS-03, HU-BUS-01, HU-BUS-03, D-26).
+// T2.12 y T2.16 (App 2.0): Explorar del cliente (BUS-01, BUS-02, BUS-03, HU-BUS-01, HU-BUS-03, D-26).
 // Se simula fetch para comprobar la consulta real que llega a GET /barberias.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
@@ -217,8 +217,8 @@ describe('T2.12: Explorar', () => {
     await screen.findByText('Clásica Norte');
 
     fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
-    const lista = screen.getByTestId('lista-barberias');
-    await act(() => lista.props.refreshControl.props.onRefresh());
+    const desplazable = screen.getByTestId('explorar');
+    await act(() => desplazable.props.refreshControl.props.onRefresh());
 
     expect(await screen.findByTestId('error-refresco')).toBeTruthy();
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
@@ -228,7 +228,7 @@ describe('T2.12: Explorar', () => {
     api([CLASICA]);
     await renderConConsultas(<Explorar />);
 
-    await fireEvent.press(await screen.findByTestId('fila-barberia-b1'));
+    await fireEvent.press(await screen.findByTestId('tarjeta-barberia-b1'));
 
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]',
@@ -236,7 +236,7 @@ describe('T2.12: Explorar', () => {
     });
   });
 
-  it('conserva el acceso al perfil y la tarjeta se anuncia completa', async () => {
+  it('la navegación flotante abre el perfil y la tarjeta se anuncia completa', async () => {
     api([CLASICA]);
     await renderConConsultas(<Explorar />);
 
@@ -244,7 +244,10 @@ describe('T2.12: Explorar', () => {
       await screen.findByRole('button', { name: 'Clásica Norte, Av. Principal 1, Abierta' }),
     ).toBeTruthy();
     expect(screen.getByText('Hola, Ana')).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: 'Mi perfil' }));
+    expect(screen.getByRole('tab', { name: 'Explorar' }).props.accessibilityState).toEqual({
+      selected: true,
+    });
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil');
   });
 });
