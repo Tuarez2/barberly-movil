@@ -91,6 +91,8 @@ describe('T3.8: fechas del calendario de la reserva', () => {
       dia: '5',
       completa: 'sábado, 5 de diciembre',
       mesAnio: 'Diciembre de 2026',
+      // T3.10: el ticket de Cita lista ("Sáb 5 dic · 10:30").
+      mesCorto: 'dic',
     });
   });
 });

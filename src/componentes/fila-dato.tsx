@@ -8,10 +8,13 @@ interface PropiedadesFilaDato {
   valor: string;
   // Reemplaza el texto del valor (por ejemplo, una EtiquetaEstado); el lector sigue leyendo `valor`.
   contenido?: ReactNode;
+  // El precio del ticket va en Fraunces (App 2.0, 70:465).
+  destacado?: boolean;
 }
 
-// Dato de solo lectura con su etiqueta a la izquierda (Figma 9:53): resumen y éxito de la reserva.
-export function FilaDato({ etiqueta, valor, contenido }: PropiedadesFilaDato) {
+// Dato de solo lectura con su etiqueta a la izquierda (App 2.0, Figma 70:451): filas del ticket del
+// resumen.
+export function FilaDato({ etiqueta, valor, contenido, destacado = false }: PropiedadesFilaDato) {
   const { colores } = useTema();
   return (
     <View accessible accessibilityLabel={`${etiqueta}: ${valor}`} style={estilos.fila}>
@@ -19,7 +22,13 @@ export function FilaDato({ etiqueta, valor, contenido }: PropiedadesFilaDato) {
         {etiqueta}
       </Text>
       {contenido ?? (
-        <Text style={[tipografia.cuerpoFuerte, estilos.valor, { color: colores.colorTinta }]}>
+        <Text
+          style={[
+            destacado ? tipografia.tituloSeccion : tipografia.textoChicoFuerte,
+            estilos.valor,
+            { color: colores.colorTinta },
+          ]}
+        >
           {valor}
         </Text>
       )}
@@ -33,7 +42,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacio3,
     justifyContent: 'space-between',
-    paddingVertical: espacios.espacio3,
+    paddingVertical: espacios.espacio1,
   },
   valor: { flexShrink: 1, fontVariant: ['tabular-nums'], textAlign: 'right' },
 });

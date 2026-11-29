@@ -129,21 +129,25 @@ export const textos = {
   reserva: {
     paso: (paso: number, total: number) => `Paso ${paso} de ${total}`,
     reintentar: 'Reintentar',
+    continuar: 'Continuar',
     servicio: {
-      titulo: 'Elige el servicio',
-      subtitulo: 'Un servicio por cita.',
+      // App 2.0 (69:295): "Elige tu *servicio.*".
+      titulo: ['Elige tu ', 'servicio.'] as const,
       cargando: 'Cargando servicios',
       sinServicios: 'Esta barbería aún no publica servicios.',
-      pista: 'Continúa con la elección del barbero',
+      pista: 'Elige este servicio',
+      detalle: (descripcion: string | null, duracion: string) =>
+        descripcion ? `${descripcion} · ${duracion}` : duracion,
     },
     barbero: {
-      titulo: 'Elige tu barbero',
-      resumenServicio: (nombre: string, duracion: string, precio: string) =>
-        `${nombre} · ${duracion} · ${precio}`,
+      // App 2.0 (69:375): "¿Quién te *atiende?*".
+      titulo: ['¿Quién te ', 'atiende?'] as const,
+      resumenServicio: (nombre: string, duracion: string) => `${nombre} · ${duracion}`,
+      tuBarbero: 'Tu barbero',
       cargando: 'Cargando barberos',
       cualquiera: 'Cualquiera disponible',
-      cualquieraDetalle: 'Te asignamos un barbero libre en el horario que elijas.',
-      pista: 'Continúa con la fecha y la hora',
+      cualquieraDetalle: 'Te asignamos uno al confirmar.',
+      pista: 'Elige este barbero',
       sinBarberos: 'Ningún barbero ofrece este servicio por ahora. Elige otro.',
       servicioNoDisponible: 'Este servicio ya no está disponible. Elige otro.',
       otroServicio: 'Elegir otro servicio',
@@ -151,8 +155,10 @@ export const textos = {
       otroBarbero: 'Elegir otro barbero',
     },
     fechaHora: {
-      titulo: 'Elige fecha y hora',
-      subtitulo: (servicio: string, barbero: string) => `${servicio} · ${barbero}`,
+      // App 2.0 (57:136): "¿Cuándo te / *esperamos?*".
+      titulo: ['¿Cuándo te\n', 'esperamos?'] as const,
+      subtitulo: (servicio: string, barbero: string, duracion: string) =>
+        `${servicio} · con ${barbero} · ${duracion}`,
       cargando: 'Cargando tu reserva',
       cargandoDias: 'Cargando los días disponibles',
       cargandoHorarios: 'Cargando los horarios',
@@ -161,6 +167,10 @@ export const textos = {
         disponible ? fecha : `${fecha}, sin horarios libres`,
       pistaDia: 'Muestra los horarios libres de este día',
       horariosDe: (fecha: string) => `Horarios del ${fecha}`,
+      eligeHora: 'Elige una hora',
+      continuarCon: (cuando: string) => `Continuar · ${cuando}`,
+      diaHora: (diaSemana: string, dia: string, hora: string) => `${diaSemana} ${dia}, ${hora}`,
+      leyenda: { libre: 'Libre', eleccion: 'Tu elección' },
       // Bloques por la hora local de la barbería: antes de las 12, de 12 a 18 y desde las 18.
       bloques: { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' },
       zona: 'Horas de la barbería.',
@@ -170,20 +180,19 @@ export const textos = {
       errorHorarios: 'No pudimos cargar los horarios de este día.',
       otraHora: 'Elegir otra hora',
       // Variante "horario ocupado" (22:1589): POST /citas respondió HORARIO_OCUPADO.
-      ocupado: 'Ese horario acaba de ocuparse. Elige otro.',
+      ocupado: 'Ese horario ya fue reservado. Elige otro.',
     },
     resumen: {
-      titulo: 'Revisa tu cita',
-      subtitulo: 'Confirma y te guardamos el horario.',
-      barberia: 'Barbería',
-      servicio: 'Servicio',
-      barbero: 'Barbero',
+      // App 2.0 (70:443): "Revisa tu *cita.*".
+      titulo: ['Revisa tu ', 'cita.'] as const,
+      servicioCon: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
+      rangoHora: (desde: string, hasta: string) => `${desde} – ${hasta}`,
       fecha: 'Fecha',
       hora: 'Hora',
       duracion: 'Duración',
       precio: 'Precio',
-      notas: 'Notas para el barbero (opcional)',
-      pistaNotas: 'Ej.: degradado bajo, sin tocar la barba',
+      notas: 'Notas (opcional)',
+      pistaNotas: 'Cuéntale algo a tu barbero.',
       contador: (usados: number, maximo: number) => `${usados}/${maximo}`,
       etiquetaContador: (usados: number, maximo: number) => `${usados} de ${maximo} caracteres`,
       confirmar: 'Confirmar cita',
@@ -191,15 +200,16 @@ export const textos = {
       sinHora: 'Falta elegir la fecha y la hora.',
     },
     exito: {
-      titulo: 'Tu cita está reservada',
-      subtitulo: 'Te esperamos. Puedes verla en Mis citas.',
+      // App 2.0 (70:566): "¡*Cita* lista!".
+      titulo: ['¡', 'Cita', ' lista!'] as const,
+      subtitulo: (barberia: string) => `Te esperamos en ${barberia}.`,
+      cuando: (dia: string, hora: string) => `${dia} · ${hora}`,
+      diaCorto: (diaSemana: string, dia: string, mes: string) => `${diaSemana} ${dia} ${mes}`,
+      detalle: (servicio: string, barbero: string, duracion: string) =>
+        `${servicio} con ${barbero} · ${duracion}`,
+      etiquetaTicket: (estado: string, cuando: string, detalle: string) =>
+        `${estado}, ${cuando}, ${detalle}`,
       cargando: 'Cargando tu cita',
-      barberia: 'Barbería',
-      servicio: 'Servicio',
-      barbero: 'Barbero',
-      fecha: 'Fecha',
-      hora: 'Hora',
-      estado: 'Estado',
       estados: {
         PENDIENTE: 'Pendiente',
         CONFIRMADA: 'Confirmada',

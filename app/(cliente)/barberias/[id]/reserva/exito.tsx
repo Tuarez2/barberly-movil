@@ -1,12 +1,22 @@
-// Reserva exitosa (nodo 9:351, RES-06, T3.8, D-26): la cita creada con el barbero asignado (también
-// con Cualquiera disponible), fecha y hora en la zona de la barbería y su estado. Usa solo la cita que
-// dejó POST /citas en la caché: GET /citas/:id no existe hasta E2.D, así que sin ella se muestra un
-// aviso propio. El corte se dibuja como confirmación (identidad visual §6); con "reducir movimiento"
-// queda quieto. Volver a Explorar (y el botón atrás de Android) cierra toda la pila de la reserva.
-// La foto de referencia (RES-14) llega después.
+// Cita lista (App 2.0, nodo 70:556; RES-06, T3.8 y T3.10, D-26): pantalla oscura con el sello, los
+// cortes de 9° como confirmación (identidad visual §6) y el ticket de la cita creada con el barbero
+// asignado (también con Cualquiera disponible), la fecha y la hora en la zona de la barbería y su
+// estado. Usa solo la cita que dejó POST /citas en la caché: GET /citas/:id no existe hasta E2.D,
+// así que sin ella se muestra un aviso propio. Volver a Explorar (y el botón atrás de Android)
+// cierra toda la pila de la reserva. Recordatorios, "Ver mi cita" y la foto de referencia llegan
+// con sus tareas.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBarberia } from '@/api/barberias';
@@ -14,23 +24,46 @@ import { useCitaEnCache } from '@/api/citas';
 import type { Cita } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
-import { FilaDato } from '@/componentes/fila-dato';
-import { ContenidoConsultas, ListaTarjeta } from '@/reserva/pantalla-paso';
+import { Icono } from '@/componentes/icono';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { ContenidoConsultas } from '@/reserva/pantalla-paso';
 import { textos } from '@/textos';
-import { espacios, movimiento, tipografia, useTema } from '@/tema';
+import { espacios, ForzarModo, movimiento, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 
 const t = textos.reserva.exito;
 const EXPLORAR = '/(cliente)/explorar';
+
+// Escena del sello (Figma 70:557 a 70:562), en coordenadas del marco de 360 de ancho.
+const ALTO_ESCENA = 284;
+const TAMANO_SELLO = 112;
+const TAMANO_ANILLO = 132;
+const ARRIBA_SELLO = 150;
+const ALTO_CORTE = 3;
+// Cortes decorativos: dos rojos a la izquierda y dos dorados a la derecha, a 9°.
+const CORTES = [
+  { tono: 'primario', ancho: 200, arriba: 104, izquierda: -41 },
+  { tono: 'acento', ancho: 220, arriba: 73, derecha: -59 },
+  { tono: 'primario', ancho: 140, arriba: 227, izquierda: -31 },
+  { tono: 'acento', ancho: 160, arriba: 215, derecha: -49 },
+] as const;
 
 function unico(valor: string | string[] | undefined): string {
   return (Array.isArray(valor) ? valor[0] : valor) ?? '';
 }
 
 export default function ReservaExito() {
+  return (
+    <ForzarModo modo="oscuro">
+      <StatusBar style="light" />
+      <Contenido />
+    </ForzarModo>
+  );
+}
+
+function Contenido() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -56,75 +89,137 @@ export default function ReservaExito() {
         testID="reserva-exito"
         contentContainerStyle={[
           estilos.contenido,
-          {
-            paddingTop: margenes.top + espacios.espacio7,
-            paddingBottom: margenes.bottom + espacios.espacio5,
-          },
+          { paddingTop: margenes.top, paddingBottom: margenes.bottom + espacios.espacio5 },
         ]}
       >
-        <Entrada>
-          <View style={estilos.encabezado}>
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
-            >
-              {t.titulo}
-            </Text>
-            {/* El corte empieza cuando el título ya entró. */}
-            <CorteDiagonal retraso={movimiento.duracionRapida} />
+        <Escena />
+        <Entrada indice={1}>
+          <View style={estilos.titulo}>
+            <TituloDestacado
+              tramos={[t.titulo[0], { texto: t.titulo[1] }, t.titulo[2]]}
+              estilo={estilos.textoTitulo}
+            />
             {cita ? (
-              <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-                {t.subtitulo}
+              <Text
+                style={[
+                  tipografia.cuerpoMedio,
+                  estilos.centro,
+                  { color: colores.colorTextoSecundario },
+                ]}
+              >
+                {t.subtitulo(cita.barberia.nombre)}
               </Text>
             ) : null}
           </View>
         </Entrada>
-        {cita ? (
-          <DatosCita cita={cita} barberiaId={unico(parametros.id)} />
-        ) : (
-          <Aviso tipo="informacion" mensaje={t.sinDetalle} testID="aviso-sin-detalle" />
-        )}
-        <Boton
-          etiqueta={t.volverExplorar}
-          alPresionar={volverExplorar}
-          testID="boton-volver-explorar"
-        />
+        <View style={estilos.margen}>
+          {cita ? (
+            <TicketCita cita={cita} barberiaId={unico(parametros.id)} />
+          ) : (
+            <Aviso tipo="informacion" mensaje={t.sinDetalle} testID="aviso-sin-detalle" />
+          )}
+        </View>
+        <View style={estilos.acciones}>
+          <Boton
+            etiqueta={t.volverExplorar}
+            alPresionar={volverExplorar}
+            testID="boton-volver-explorar"
+          />
+        </View>
       </ScrollView>
     </View>
   );
 }
 
+// El sello entra con resorte; los cortes aparecen detrás (D-26). Con "reducir movimiento" todo
+// queda quieto.
+function Escena() {
+  const { colores } = useTema();
+  const reducir = useReducedMotion();
+  const escala = useSharedValue(reducir ? 1 : 0.6);
+
+  useEffect(() => {
+    if (!reducir) {
+      escala.set(withDelay(movimiento.duracionRapida, withSpring(1, movimiento.resorteSuave)));
+    }
+  }, [escala, reducir]);
+
+  const estiloSello = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
+  const entrada = reducir ? undefined : FadeIn.duration(movimiento.duracionLenta);
+
+  return (
+    <View
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={estilos.escena}
+      testID="sello-cita"
+    >
+      {CORTES.map((corte, indice) => (
+        <Animated.View
+          key={indice}
+          entering={entrada}
+          style={[
+            estilos.corte,
+            {
+              backgroundColor:
+                corte.tono === 'primario' ? colores.colorPrimario : colores.colorAcento,
+              top: corte.arriba,
+              width: corte.ancho,
+            },
+            'izquierda' in corte ? { left: corte.izquierda } : { right: corte.derecha },
+          ]}
+        />
+      ))}
+      <View style={[estilos.anillo, { borderColor: colores.colorPrimario }]} />
+      <Animated.View
+        style={[estilos.sello, { backgroundColor: colores.colorPrimario }, estiloSello]}
+      >
+        <Icono nombre="check" color={colores.colorSobrePrimario} tamano={48} />
+      </Animated.View>
+    </View>
+  );
+}
+
 // La zona horaria sale del detalle de la barbería (ya en caché desde el paso 3).
-function DatosCita({ cita, barberiaId }: { cita: Cita; barberiaId: string }) {
+function TicketCita({ cita, barberiaId }: { cita: Cita; barberiaId: string }) {
+  const { colores } = useTema();
   const barberia = useBarberia(barberiaId);
   return (
     <ContenidoConsultas consultas={[barberia]} cargando={t.cargando}>
       {() => {
         const zona = barberia.data?.zonaHoraria ?? '';
         const estado = t.estados[cita.estado];
+        const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
+        const cuando = t.cuando(
+          t.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto),
+          horaLocal(cita.iniciaEn, zona),
+        );
+        const detalle = t.detalle(
+          cita.servicio.nombre,
+          cita.barbero.nombreVisible,
+          textos.detalleBarberia.duracion(cita.duracionReserva),
+        );
         return (
-          <ListaTarjeta>
-            <FilaDato key="barberia" etiqueta={t.barberia} valor={cita.barberia.nombre} />
-            <FilaDato key="servicio" etiqueta={t.servicio} valor={cita.servicio.nombre} />
-            <FilaDato key="barbero" etiqueta={t.barbero} valor={cita.barbero.nombreVisible} />
-            <FilaDato
-              key="fecha"
-              etiqueta={t.fecha}
-              valor={partesFecha(fechaLocal(new Date(cita.iniciaEn), zona)).completa}
-            />
-            <FilaDato key="hora" etiqueta={t.hora} valor={horaLocal(cita.iniciaEn, zona)} />
-            <FilaDato
-              key="estado"
-              etiqueta={t.estado}
-              valor={estado}
-              contenido={
-                <EtiquetaEstado
-                  texto={estado}
-                  tono={cita.estado === 'CONFIRMADA' ? 'exito' : 'neutro'}
-                />
-              }
-            />
-          </ListaTarjeta>
+          <Entrada indice={2}>
+            <View
+              accessible
+              accessibilityLabel={t.etiquetaTicket(estado, cuando, detalle)}
+              style={[
+                estilos.ticket,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+              testID="ticket-cita"
+            >
+              <EtiquetaEstado
+                texto={estado}
+                tono={cita.estado === 'CONFIRMADA' ? 'exito' : 'neutro'}
+              />
+              <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>{cuando}</Text>
+              <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                {detalle}
+              </Text>
+            </View>
+          </Entrada>
         );
       }}
     </ContenidoConsultas>
@@ -133,6 +228,46 @@ function DatosCita({ cita, barberiaId }: { cita: Cita; barberiaId: string }) {
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
-  contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio4 },
-  encabezado: { gap: espacios.espacio3 },
+  contenido: { flexGrow: 1, gap: espacios.espacio5 },
+  margen: { paddingHorizontal: espacios.espacio5 },
+  escena: { height: ALTO_ESCENA, overflow: 'hidden' },
+  corte: {
+    height: ALTO_CORTE,
+    position: 'absolute',
+    transform: [{ rotate: '-9deg' }],
+  },
+  anillo: {
+    alignSelf: 'center',
+    borderRadius: TAMANO_ANILLO / 2,
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    height: TAMANO_ANILLO,
+    position: 'absolute',
+    top: ARRIBA_SELLO - (TAMANO_ANILLO - TAMANO_SELLO) / 2,
+    width: TAMANO_ANILLO,
+  },
+  sello: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    borderRadius: TAMANO_SELLO / 2,
+    height: TAMANO_SELLO,
+    justifyContent: 'center',
+    position: 'absolute',
+    top: ARRIBA_SELLO,
+    width: TAMANO_SELLO,
+  },
+  titulo: { alignItems: 'center', gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
+  textoTitulo: { ...tipografia.tituloCelebracion, textAlign: 'center' },
+  centro: { textAlign: 'center' },
+  ticket: {
+    borderRadius: radios.radioTicket,
+    borderWidth: 1,
+    gap: espacios.espacioCompacto,
+    padding: espacios.espacio4,
+  },
+  acciones: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: espacios.espacio4,
+  },
 });

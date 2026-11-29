@@ -9,4 +9,6 @@ export const espacios = {
   // App 2.0 (docs/identidad-visual.md §4): entre icono y texto, y dentro de buscador y barra.
   espacioIcono: 6,
   espacioCompacto: 10,
+  // Dentro de opciones y avisos (65:332, 69:520).
+  espacioOpcion: 14,
 } as const;

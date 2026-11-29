@@ -40,6 +40,27 @@ export const tipografia = {
     lineHeight: 36,
     letterSpacing: -0.64,
   },
+  // Cita lista (70:566) y su ticket (70:571).
+  tituloCelebracion: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 40,
+    lineHeight: 48,
+    letterSpacing: -0.8,
+  },
+  tituloTicket: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 26,
+    lineHeight: 32,
+    letterSpacing: -0.26,
+    fontVariant: ['tabular-nums'],
+  },
+  // Número del día en la tira semanal (57:148).
+  numeroDia: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 22,
+    lineHeight: 28,
+    fontVariant: ['tabular-nums'],
+  },
   tituloSeccion: {
     fontFamily: fuentes.fraunces600,
     fontSize: 20,
@@ -55,6 +76,7 @@ export const tipografia = {
     fontVariant: ['tabular-nums'],
   },
   tituloTarjeta: { fontFamily: fuentes.fraunces600, fontSize: 18, lineHeight: 24 },
+  textoChicoFuerte: { fontFamily: fuentes.dmSans600, fontSize: 14, lineHeight: 20 },
   cuerpoMedio: { fontFamily: fuentes.dmSans400, fontSize: 15, lineHeight: 20 },
   textoChicoMedio: { fontFamily: fuentes.dmSans500, fontSize: 14, lineHeight: 20 },
   enlace: { fontFamily: fuentes.dmSans700, fontSize: 15, lineHeight: 20 },
@@ -70,6 +92,14 @@ export const tipografia = {
   detalleFuerte: { fontFamily: fuentes.dmSans600, fontSize: 13, lineHeight: 17 },
   ayuda: { fontFamily: fuentes.dmSans500, fontSize: 12, lineHeight: 16 },
   ayudaFuerte: { fontFamily: fuentes.dmSans600, fontSize: 12, lineHeight: 16 },
+  // Encabezado de bloque de horas ("MAÑANA", 57:173).
+  bloque: {
+    fontFamily: fuentes.dmSans700,
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 1.32,
+    textTransform: 'uppercase',
+  },
   pestana: { fontFamily: fuentes.dmSans600, fontSize: 14, lineHeight: 18 },
   pestanaBarbero: { fontFamily: fuentes.dmSans600, fontSize: 15, lineHeight: 20 },
   cifra: {
