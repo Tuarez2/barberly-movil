@@ -46,6 +46,18 @@ export const textos = {
     conCuenta: '¿Ya tienes cuenta? Iniciar sesión',
   },
   volver: 'Volver',
+  campo: { bloqueado: 'No se puede editar' },
+  navegacion: {
+    etiqueta: 'Navegación principal',
+    explorar: 'Explorar',
+    citas: 'Mis citas',
+    asesor: 'Asesor',
+    perfil: 'Perfil',
+    hoy: 'Hoy',
+    semana: 'Semana',
+    bloquear: 'Bloquear horario',
+  },
+  horaOcupada: 'ocupada',
   carga: 'Preparando tu agenda',
   sinConexion: {
     titulo: 'Sin conexión',

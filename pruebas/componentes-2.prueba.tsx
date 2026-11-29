@@ -1,0 +1,280 @@
+// Componentes de la App 2.0 (T2.15, D-26): estados, accesibilidad y respuesta háptica.
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+import { Boton } from '@/componentes/boton';
+import { CampoTexto } from '@/componentes/campo-texto';
+import { ChipHora } from '@/componentes/chip-hora';
+import { EncabezadoPaso } from '@/componentes/encabezado-paso';
+import { NavBarbero } from '@/componentes/nav-barbero';
+import { NavFlotante } from '@/componentes/nav-flotante';
+import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
+import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { colores } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+let mockReducir = false;
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
+}));
+
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+
+const claro = colores.claro;
+
+function estiloPlano(elemento: { props: { style?: unknown } }) {
+  const aplanar = (estilo: unknown): Record<string, unknown> =>
+    Array.isArray(estilo)
+      ? Object.assign({}, ...estilo.map(aplanar))
+      : estilo && typeof estilo === 'object'
+        ? (estilo as Record<string, unknown>)
+        : {};
+  return aplanar(elemento.props.style);
+}
+
+beforeEach(() => {
+  mockReducir = false;
+  jest.clearAllMocks();
+});
+
+describe('App 2.0: Boton (8:77)', () => {
+  it('peligro usa el borde y el texto de error', async () => {
+    await render(<Boton etiqueta="Cancelar cita" tipo="peligro" alPresionar={jest.fn()} />);
+
+    const boton = screen.getByRole('button', { name: 'Cancelar cita' });
+    expect(estiloPlano(boton)).toMatchObject({ borderColor: claro.colorError, borderWidth: 1 });
+    expect(estiloPlano(screen.getByText('Cancelar cita'))).toMatchObject({
+      color: claro.colorError,
+    });
+  });
+});
+
+describe('App 2.0: Campo (65:189)', () => {
+  it('normal tiene borde fino y foco lo cambia a tinta de 2', async () => {
+    await render(<CampoTexto etiqueta="Correo electrónico" />);
+
+    expect(estiloPlano(screen.getByTestId('caja-campo'))).toMatchObject({
+      borderColor: claro.colorBorde,
+      borderWidth: 1,
+    });
+    await fireEvent(screen.getByLabelText('Correo electrónico'), 'focus');
+    expect(estiloPlano(screen.getByTestId('caja-campo'))).toMatchObject({
+      borderColor: claro.colorTinta,
+      borderWidth: 2,
+    });
+  });
+
+  it('error pinta el borde en rojo y muestra el mensaje con su alerta', async () => {
+    await render(<CampoTexto etiqueta="Correo electrónico" error="Escribe un correo válido" />);
+
+    expect(estiloPlano(screen.getByTestId('caja-campo'))).toMatchObject({
+      borderColor: claro.colorError,
+      borderWidth: 2,
+    });
+    expect(screen.getByText('Escribe un correo válido')).toBeTruthy();
+    expect(screen.getByTestId('icono-alerta', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('bloqueado no se puede editar y muestra el escudo', async () => {
+    await render(<CampoTexto etiqueta="Correo electrónico" value="ana@correo.com" bloqueado />);
+
+    const campo = screen.getByLabelText('Correo electrónico');
+    expect(campo.props.editable).toBe(false);
+    expect(estiloPlano(screen.getByTestId('caja-campo'))).toMatchObject({ borderStyle: 'dashed' });
+    expect(screen.getByTestId('icono-escudo', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('muestra la ayuda cuando no hay error', async () => {
+    await render(<CampoTexto etiqueta="Código" ayuda="Vence en 15 minutos." />);
+
+    expect(screen.getByText('Vence en 15 minutos.')).toBeTruthy();
+  });
+});
+
+describe('App 2.0: EncabezadoPaso (65:314)', () => {
+  it('anuncia el paso como barra de progreso y vuelve con un toque', async () => {
+    const alVolver = jest.fn();
+    await render(<EncabezadoPaso paso={2} total={4} alVolver={alVolver} />);
+
+    const barra = screen.getByRole('progressbar', { name: 'Paso 2 de 4' });
+    expect(barra.props.accessibilityValue).toEqual({ min: 1, max: 4, now: 2 });
+    expect(screen.getByText('Paso 2 de 4', { includeHiddenElements: true })).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Volver' }));
+    expect(alVolver).toHaveBeenCalledTimes(1);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+  });
+
+  it('con reducir movimiento la barra aparece ya en su avance', async () => {
+    mockReducir = true;
+    await render(<EncabezadoPaso paso={3} total={4} alVolver={jest.fn()} />);
+
+    expect(estiloPlano(screen.getByTestId('avance-pasos'))).toMatchObject({ width: '75%' });
+  });
+
+  it('dibuja las rayas cuando conoce el ancho de la barra', async () => {
+    await render(<EncabezadoPaso paso={4} total={4} alVolver={jest.fn()} />);
+
+    await fireEvent(screen.getByTestId('indicador-pasos'), 'layout', {
+      nativeEvent: { layout: { width: 312, height: 10, x: 0, y: 0 } },
+    });
+    // (312 + 30) / 16 redondeado hacia arriba.
+    expect(screen.getByTestId('avance-pasos').props.children).toHaveLength(22);
+  });
+});
+
+describe('App 2.0: OpcionTarjeta (65:332)', () => {
+  it('se anuncia como radio con su estado y da un toque al elegir', async () => {
+    const alPresionar = jest.fn();
+    await render(
+      <OpcionTarjeta
+        titulo="Corte clásico"
+        detalle="Tijera y máquina · 30 min"
+        valor="$8,00"
+        seleccionada={false}
+        alPresionar={alPresionar}
+      />,
+    );
+
+    const opcion = screen.getByRole('radio', {
+      name: 'Corte clásico, Tijera y máquina · 30 min, $8,00',
+    });
+    expect(opcion.props.accessibilityState).toMatchObject({ checked: false });
+
+    await fireEvent.press(opcion);
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+  });
+
+  it('seleccionada lleva borde de tinta de 2 y el radio en rojo', async () => {
+    await render(
+      <OpcionTarjeta titulo="Andrés" inicial="A" seleccionada alPresionar={jest.fn()} />,
+    );
+
+    const opcion = screen.getByRole('radio', { name: 'Andrés' });
+    expect(opcion.props.accessibilityState).toMatchObject({ checked: true });
+    expect(estiloPlano(opcion)).toMatchObject({ borderColor: claro.colorTinta, borderWidth: 2 });
+    expect(estiloPlano(screen.getByTestId('radio-seleccionado'))).toMatchObject({
+      backgroundColor: claro.colorPrimario,
+    });
+    expect(screen.getByText('A')).toBeTruthy();
+  });
+});
+
+describe('App 2.0: ChipHora (53:37, RES-04)', () => {
+  it('libre se elige con un toque', async () => {
+    const alPresionar = jest.fn();
+    await render(<ChipHora hora="10:30" estado="libre" alPresionar={alPresionar} />);
+
+    await fireEvent.press(screen.getByRole('button', { name: '10:30' }));
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+  });
+
+  it('seleccionada usa tinta y lo anuncia', async () => {
+    await render(<ChipHora hora="10:30" estado="seleccionada" alPresionar={jest.fn()} />);
+
+    const chip = screen.getByRole('button', { name: '10:30' });
+    expect(chip.props.accessibilityState).toMatchObject({ selected: true });
+    expect(estiloPlano(chip)).toMatchObject({ backgroundColor: claro.colorTinta });
+  });
+
+  it('ocupada queda tachada y no se puede elegir', async () => {
+    const alPresionar = jest.fn();
+    await render(<ChipHora hora="09:00" estado="ocupada" alPresionar={alPresionar} />);
+
+    const chip = screen.getByRole('button', { name: '09:00, ocupada' });
+    await fireEvent.press(chip);
+    expect(alPresionar).not.toHaveBeenCalled();
+    expect(chip.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(estiloPlano(screen.getByText('09:00'))).toMatchObject({
+      textDecorationLine: 'line-through',
+    });
+  });
+});
+
+describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
+  const barberia = {
+    id: '6f1c1c56-5a7b-4c55-9d4a-0d8c2b7b2a11',
+    nombre: 'Barbería Urdesa',
+    direccion: 'Av. Víctor Emilio Estrada 123',
+    urlPortada: null,
+    abierta: true,
+  };
+
+  it('muestra nombre, dirección y la insignia de abierta', async () => {
+    const alPresionar = jest.fn();
+    await render(<TarjetaBarberia barberia={barberia} alPresionar={alPresionar} />);
+
+    expect(screen.getByText('Barbería Urdesa')).toBeTruthy();
+    expect(screen.getByText('Av. Víctor Emilio Estrada 123')).toBeTruthy();
+    expect(screen.getByText('Abierta')).toBeTruthy();
+    expect(screen.getByTestId('portada-vacia')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId(`tarjeta-barberia-${barberia.id}`));
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
+  it('NavFlotante marca la pestaña activa con su nombre y cambia de sección', async () => {
+    const alElegir = jest.fn();
+    await render(<NavFlotante seccion="explorar" alElegir={alElegir} />);
+
+    expect(screen.getByRole('tab', { name: 'Explorar' }).props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(screen.getByText('Explorar')).toBeTruthy();
+    expect(screen.queryByText('Mis citas')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis citas' }));
+    expect(alElegir).toHaveBeenCalledWith('citas');
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+  });
+
+  it('NavFlotante no repite la sección activa', async () => {
+    const alElegir = jest.fn();
+    await render(<NavFlotante seccion="perfil" alElegir={alElegir} />);
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+    expect(alElegir).not.toHaveBeenCalled();
+  });
+
+  it('NavBarbero trata Bloquear horario como acción', async () => {
+    const alElegir = jest.fn();
+    await render(<NavBarbero seccion="hoy" alElegir={alElegir} />);
+
+    expect(screen.getByRole('tab', { name: 'Hoy' }).props.accessibilityState).toEqual({
+      selected: true,
+    });
+    await fireEvent.press(screen.getByRole('button', { name: 'Bloquear horario' }));
+    expect(alElegir).toHaveBeenCalledWith('bloquear');
+  });
+});
+
+describe('App 2.0: TituloDestacado', () => {
+  it('se anuncia con el texto completo y pone en cursiva la palabra destacada', async () => {
+    await render(<TituloDestacado tramos={['Elige tu ', { texto: 'servicio.' }]} />);
+
+    expect(screen.getByRole('header', { name: 'Elige tu servicio.' })).toBeTruthy();
+    expect(estiloPlano(screen.getByText('servicio.'))).toMatchObject({
+      fontFamily: 'Fraunces_600SemiBold_Italic',
+    });
+  });
+
+  it('el tramo resaltado va en rojo barbero', async () => {
+    await render(
+      <TituloDestacado
+        tramos={['¿Qué corte\n', { texto: 'te ' }, { texto: 'haces', resaltado: true }]}
+      />,
+    );
+
+    expect(estiloPlano(screen.getByText('haces'))).toMatchObject({
+      color: claro.colorTextoPrimario,
+    });
+  });
+});

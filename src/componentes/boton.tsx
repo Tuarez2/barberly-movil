@@ -11,7 +11,7 @@ import { haptica } from '@/utilidades/haptica';
 
 interface PropiedadesBoton {
   etiqueta: string;
-  tipo?: 'primario' | 'secundario' | 'texto';
+  tipo?: 'primario' | 'secundario' | 'peligro' | 'texto';
   cargando?: boolean;
   deshabilitado?: boolean;
   alPresionar: () => void;
@@ -19,7 +19,7 @@ interface PropiedadesBoton {
 }
 
 const ALTURA_BOTON = 48;
-// D-26: baja a escala 0,97 con resorte firme y da un toque haptico.
+// Figma 8:77 (App 2.0): primario, secundario y peligro. D-26: baja a escala 0,97 con resorte firme y da un toque haptico.
 export function Boton({
   etiqueta,
   tipo = 'primario',
@@ -44,7 +44,9 @@ export function Boton({
     ? colores.colorSobrePrimario
     : tipo === 'texto'
       ? colores.colorTextoPrimario
-      : colores.colorTinta;
+      : tipo === 'peligro'
+        ? colores.colorError
+        : colores.colorTinta;
 
   return (
     <Animated.View
@@ -68,9 +70,9 @@ export function Boton({
           esPrimario && {
             backgroundColor: pressed ? colores.colorPrimarioPresionado : colores.colorPrimario,
           },
-          tipo === 'secundario' && {
-            borderColor: colores.colorTinta,
-            borderWidth: StyleSheet.hairlineWidth * 2,
+          (tipo === 'secundario' || tipo === 'peligro') && {
+            borderColor: tipo === 'peligro' ? colores.colorError : colores.colorTinta,
+            borderWidth: 1,
           },
           inactivo && !cargando && estilos.inactivo,
         ]}

@@ -4,9 +4,10 @@ import { colores, type ColoresTema } from './colores';
 import { espacios } from './espacios';
 import { movimiento } from './movimiento';
 import { radios } from './radios';
+import { sombras } from './sombras';
 import { tipografia } from './tipografia';
 
-export { colores, espacios, movimiento, radios, tipografia };
+export { colores, espacios, movimiento, radios, sombras, tipografia };
 export { fuentes } from './tipografia';
 
 export interface Tema {
