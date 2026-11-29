@@ -1,48 +1,85 @@
-// Reserva 1 Servicio (nodo 9:56, T3.7): servicios activos de la barbería; uno solo por cita (RES-01).
-// Elegir uno abre el paso 2 con ese servicio.
+// Reserva 1 Servicio (App 2.0, nodo 69:261; T3.7 y T3.10): servicios activos de la barbería; uno solo
+// por cita (RES-01). Se elige uno (con su toque háptico) y Continuar abre el paso 2 con él.
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 
-import { useServiciosBarberia } from '@/api/barberias';
-import { FilaServicio } from '@/componentes/fila-servicio';
+import { useBarberia, useServiciosBarberia } from '@/api/barberias';
+import { BarraInferior } from '@/componentes/barra-inferior';
+import { Boton } from '@/componentes/boton';
+import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
-  ListaTarjeta,
+  ListaOpciones,
   MensajeVacio,
   PantallaPaso,
 } from '@/reserva/pantalla-paso';
 import { textos } from '@/textos';
 
 const t = textos.reserva.servicio;
+const tDetalle = textos.detalleBarberia;
 
 export default function ReservaServicio() {
   const router = useRouter();
   const estado = useEstadoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
+  // Solo para el subtítulo: viene en caché desde el detalle; si falta, el paso sigue igual.
+  const barberia = useBarberia(estado.barberiaId);
+  const [elegidoId, setElegidoId] = useState(estado.servicioId);
+  const elegido = servicios.data?.find((servicio) => servicio.id === elegidoId);
+
+  const continuar = () => {
+    if (!elegido) return;
+    router.push(
+      rutaPaso('barbero', {
+        barberiaId: estado.barberiaId,
+        servicioId: elegido.id,
+        barberoId: null,
+      }),
+    );
+  };
 
   return (
-    <PantallaPaso paso={1} titulo={t.titulo} subtitulo={t.subtitulo} testID="reserva-servicio">
+    <PantallaPaso
+      paso={1}
+      titulo={[t.titulo[0], { texto: t.titulo[1] }]}
+      subtitulo={barberia.data ? { icono: 'ubicacion', texto: barberia.data.nombre } : undefined}
+      testID="reserva-servicio"
+      pie={
+        servicios.data?.length ? (
+          <BarraInferior
+            etiqueta={elegido?.nombre}
+            valor={elegido ? tDetalle.precio(elegido.precio) : undefined}
+          >
+            <Boton
+              etiqueta={textos.reserva.continuar}
+              deshabilitado={!elegido}
+              alPresionar={continuar}
+              testID="boton-continuar"
+            />
+          </BarraInferior>
+        ) : undefined
+      }
+    >
       <ContenidoConsultas consultas={[servicios]} cargando={t.cargando}>
         {() =>
           servicios.data?.length ? (
-            <ListaTarjeta>
-              {servicios.data.map((servicio) => (
-                <FilaServicio
-                  key={servicio.id}
-                  servicio={servicio}
-                  pista={t.pista}
-                  alPresionar={() =>
-                    router.push(
-                      rutaPaso('barbero', {
-                        barberiaId: estado.barberiaId,
-                        servicioId: servicio.id,
-                        barberoId: null,
-                      }),
-                    )
-                  }
-                />
-              ))}
-            </ListaTarjeta>
+            <ListaOpciones>
+              {servicios.data.map((servicio) => {
+                const duracion = tDetalle.duracion(servicio.duracionMinutos);
+                return (
+                  <OpcionTarjeta
+                    key={servicio.id}
+                    titulo={servicio.nombre}
+                    detalle={t.detalle(servicio.descripcion, duracion)}
+                    valor={tDetalle.precio(servicio.precio)}
+                    seleccionada={servicio.id === elegidoId}
+                    alPresionar={() => setElegidoId(servicio.id)}
+                    testID={`opcion-servicio-${servicio.id}`}
+                  />
+                );
+              })}
+            </ListaOpciones>
           ) : (
             <MensajeVacio texto={t.sinServicios} testID="sin-servicios" />
           )

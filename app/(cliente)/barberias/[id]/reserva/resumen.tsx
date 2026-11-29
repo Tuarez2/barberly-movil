@@ -1,14 +1,17 @@
-// Reserva 4 Resumen (nodo 9:298, RES-05, RES-06, RES-12, T3.8). La app arma el resumen con lo ya
-// consultado (sin endpoint propio): barbería, servicio, barbero o Cualquiera disponible, fecha y
-// hora en la zona de la barbería, duración y precio, más notas opcionales. Confirmar hace POST /citas
-// con una claveIdempotencia creada al entrar y reutilizada en cada intento (D2): un doble toque o un
-// reintento tras un corte de red no crean dos citas. HORARIO_OCUPADO vuelve al paso 3 con su aviso
-// (variante 22:1589); los demás rechazos ofrecen elegir otra hora.
+// Reserva 4 Resumen (App 2.0, nodo 70:410; RES-05, RES-06, RES-12, T3.8 y T3.10). La app arma el
+// resumen con lo ya consultado (sin endpoint propio): barbería, servicio, barbero o Cualquiera
+// disponible, fecha y hora en la zona de la barbería, duración y precio, en un ticket, más notas
+// opcionales. Confirmar hace POST /citas con una claveIdempotencia creada al entrar y reutilizada en
+// cada intento (D2): un doble toque o un reintento tras un corte de red no crean dos citas.
+// HORARIO_OCUPADO vuelve al paso 3 con su aviso (variante 69:432); los demás rechazos ofrecen elegir
+// otra hora. La foto de referencia (RES-14) llega después.
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import type { z } from 'zod';
 
 import { useBarberia } from '@/api/barberias';
@@ -18,31 +21,32 @@ import {
   esquemaCrearCita,
   MAXIMO_NOTAS_CITA,
   type BarberoBarberia,
+  type DetalleBarberia,
   type EntradaCrearCita,
   type ServicioBarberia,
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { FilaDato } from '@/componentes/fila-dato';
+import { Perforado } from '@/componentes/perforado';
 import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
-import {
-  ContenidoConsultas,
-  ListaTarjeta,
-  PantallaPaso,
-  VolverAElegir,
-} from '@/reserva/pantalla-paso';
+import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import { espacios, tipografia, useTema } from '@/tema';
-import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { fechaLocal, horaLocal, mayuscula, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { generarUuid } from '@/utilidades/uuid';
 
 const t = textos.reserva.resumen;
 const tBarbero = textos.reserva.barbero;
 const tDetalle = textos.detalleBarberia;
+const TITULO = [t.titulo[0], { texto: t.titulo[1] }] as const;
+const TAMANO_PORTADA = 48;
+const MS_POR_MINUTO = 60_000;
 
 const esquemaNotas = esquemaCrearCita.pick({ notas: true });
 type EntradaNotas = z.input<typeof esquemaNotas>;
@@ -58,6 +62,8 @@ function esInicioValido(valor: string | null | undefined): valor is string {
 type Salida = 'otra-hora' | 'servicio' | 'barbero' | 'explorar' | null;
 
 const CODIGOS_SELECCION = new Set(['NO_ENCONTRADO', 'RECURSO_INACTIVO', 'SERVICIO_NO_OFRECIDO']);
+// Los mismos que ContenidoConsultas muestra como barbería no disponible.
+const CODIGOS_NO_DISPONIBLE = new Set(['NO_ENCONTRADO', 'DATOS_INVALIDOS']);
 
 function salidaDe(error: unknown, conBarbero: boolean): Salida {
   if (!(error instanceof ErrorApi)) return null;
@@ -81,9 +87,35 @@ export default function ReservaResumen() {
   const { estado, servicios, barberos, servicio, barbero, problema } = useSeleccionReserva();
   const barberia = useBarberia(estado.barberiaId);
 
+  // Con las tres consultas cargadas y todo válido, el resumen lleva su propia barra con Confirmar.
+  // Sin los barberos cargados, un barberoId de la ruta no se puede validar: sin esta espera,
+  // Confirmar mandaría la cita sin barbero (Cualquiera disponible) por error.
+  const consultas = [barberia, servicios, barberos];
+  const noDisponible = consultas.some(
+    (c) => c.error instanceof ErrorApi && CODIGOS_NO_DISPONIBLE.has(c.error.codigo),
+  );
+  const cargadas = consultas.every((c) => c.data !== undefined);
+  if (
+    cargadas &&
+    !noDisponible &&
+    barberia.data &&
+    servicio &&
+    problema === null &&
+    esInicioValido(estado.iniciaEn)
+  ) {
+    return (
+      <Confirmar
+        barberia={barberia.data}
+        servicio={servicio}
+        barbero={barbero}
+        iniciaEn={estado.iniciaEn}
+      />
+    );
+  }
+
   return (
-    <PantallaPaso paso={4} titulo={t.titulo} subtitulo={t.subtitulo} testID="reserva-resumen">
-      <ContenidoConsultas consultas={[barberia, servicios, barberos]} cargando={tBarbero.cargando}>
+    <PantallaPaso paso={4} titulo={TITULO} testID="reserva-resumen">
+      <ContenidoConsultas consultas={consultas} cargando={tBarbero.cargando}>
         {() => {
           if (problema === 'servicio' || !servicio) {
             return (
@@ -103,18 +135,7 @@ export default function ReservaResumen() {
               />
             );
           }
-          if (!esInicioValido(estado.iniciaEn)) {
-            return <VolverAElegir paso="fecha-hora" texto={t.sinHora} testID="sin-hora" />;
-          }
-          return (
-            <Confirmar
-              nombreBarberia={barberia.data?.nombre ?? ''}
-              zona={barberia.data?.zonaHoraria ?? ''}
-              servicio={servicio}
-              barbero={barbero}
-              iniciaEn={estado.iniciaEn}
-            />
-          );
+          return <VolverAElegir paso="fecha-hora" texto={t.sinHora} testID="sin-hora" />;
         }}
       </ContenidoConsultas>
     </PantallaPaso>
@@ -122,15 +143,14 @@ export default function ReservaResumen() {
 }
 
 interface PropiedadesConfirmar {
-  nombreBarberia: string;
-  zona: string;
+  barberia: DetalleBarberia;
   servicio: ServicioBarberia;
   // undefined = Cualquiera disponible: POST /citas sin barberoId (CU-07 A3).
   barbero: BarberoBarberia | undefined;
   iniciaEn: string;
 }
 
-function Confirmar({ nombreBarberia, zona, servicio, barbero, iniciaEn }: PropiedadesConfirmar) {
+function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirmar) {
   const router = useRouter();
   const { colores } = useTema();
   const estado = useEstadoReserva();
@@ -173,7 +193,7 @@ function Confirmar({ nombreBarberia, zona, servicio, barbero, iniciaEn }: Propie
         haptica.error();
         if (esIncierto(error)) setNotasBloqueadas(true);
         if (error instanceof ErrorApi && error.codigo === 'HORARIO_OCUPADO') {
-          // Variante 22:1589: el paso 3 muestra el aviso y recarga la disponibilidad.
+          // Variante 69:432: el paso 3 muestra el aviso y recarga la disponibilidad.
           router.dismissTo({
             ...rutaFechaHora,
             params: { ...rutaFechaHora.params, ocupado: '1' },
@@ -216,29 +236,54 @@ function Confirmar({ nombreBarberia, zona, servicio, barbero, iniciaEn }: Propie
     },
   } as const;
 
+  const zona = barberia.zonaHoraria;
+  const termina = new Date(
+    Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
+  ).toISOString();
+  const fecha = partesFecha(fechaLocal(new Date(iniciaEn), zona)).completa;
+
   return (
-    <>
-      <ListaTarjeta>
-        <FilaDato key="barberia" etiqueta={t.barberia} valor={nombreBarberia} />
-        <FilaDato key="servicio" etiqueta={t.servicio} valor={servicio.nombre} />
-        <FilaDato
-          key="barbero"
-          etiqueta={t.barbero}
-          valor={barbero?.nombreVisible ?? tBarbero.cualquiera}
+    <PantallaPaso
+      paso={4}
+      titulo={TITULO}
+      testID="reserva-resumen"
+      pie={
+        <BarraInferior>
+          <Boton
+            etiqueta={t.confirmar}
+            cargando={mutacion.isPending}
+            deshabilitado={salida !== null}
+            alPresionar={() => void handleSubmit(enviar)()}
+            testID="boton-confirmar"
+          />
+        </BarraInferior>
+      }
+    >
+      <View
+        style={[
+          estilos.ticket,
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ]}
+        testID="ticket-resumen"
+      >
+        <CabeceraTicket
+          barberia={barberia}
+          detalle={t.servicioCon(servicio.nombre, barbero?.nombreVisible ?? tBarbero.cualquiera)}
         />
-        <FilaDato
-          key="fecha"
-          etiqueta={t.fecha}
-          valor={partesFecha(fechaLocal(new Date(iniciaEn), zona)).completa}
-        />
-        <FilaDato key="hora" etiqueta={t.hora} valor={horaLocal(iniciaEn, zona)} />
-        <FilaDato
-          key="duracion"
-          etiqueta={t.duracion}
-          valor={tDetalle.duracion(servicio.duracionMinutos)}
-        />
-        <FilaDato key="precio" etiqueta={t.precio} valor={tDetalle.precio(servicio.precio)} />
-      </ListaTarjeta>
+        <Perforado />
+        <View style={estilos.seccionTicket}>
+          <FilaDato etiqueta={t.fecha} valor={mayuscula(fecha)} />
+          <FilaDato
+            etiqueta={t.hora}
+            valor={t.rangoHora(horaLocal(iniciaEn, zona), horaLocal(termina, zona))}
+          />
+          <FilaDato etiqueta={t.duracion} valor={tDetalle.duracion(servicio.duracionMinutos)} />
+        </View>
+        <Perforado />
+        <View style={estilos.seccionTicket}>
+          <FilaDato etiqueta={t.precio} valor={tDetalle.precio(servicio.precio)} destacado />
+        </View>
+      </View>
 
       <View style={estilos.notas}>
         <Controller
@@ -261,37 +306,67 @@ function Confirmar({ nombreBarberia, zona, servicio, barbero, iniciaEn }: Propie
         />
         <Text
           accessibilityLabel={t.etiquetaContador(notas.length, MAXIMO_NOTAS_CITA)}
-          style={[tipografia.textoChico, estilos.contador, { color: colores.colorTextoSecundario }]}
+          style={[tipografia.ayuda, estilos.contador, { color: colores.colorTextoSecundario }]}
         >
           {t.contador(notas.length, MAXIMO_NOTAS_CITA)}
         </Text>
       </View>
 
       {mostrarAviso ? <Aviso mensaje={mensajeDeError(error)} testID="aviso-resumen" /> : null}
-
-      <View style={estilos.acciones}>
+      {salida ? (
         <Boton
-          etiqueta={t.confirmar}
-          cargando={mutacion.isPending}
-          deshabilitado={salida !== null}
-          alPresionar={() => void handleSubmit(enviar)()}
-          testID="boton-confirmar"
+          etiqueta={salidas[salida].etiqueta}
+          tipo="secundario"
+          alPresionar={salidas[salida].alPresionar}
+          testID={`boton-salida-${salida}`}
         />
-        {salida ? (
-          <Boton
-            etiqueta={salidas[salida].etiqueta}
-            tipo="secundario"
-            alPresionar={salidas[salida].alPresionar}
-            testID={`boton-salida-${salida}`}
-          />
-        ) : null}
+      ) : null}
+    </PantallaPaso>
+  );
+}
+
+// Portada chica, nombre de la barbería y el servicio con el barbero (Figma 70:445).
+function CabeceraTicket({ barberia, detalle }: { barberia: DetalleBarberia; detalle: string }) {
+  const { colores } = useTema();
+  const reducir = useReducedMotion();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${barberia.nombre}, ${detalle}`}
+      style={estilos.cabeceraTicket}
+    >
+      {barberia.urlPortada ? (
+        <Image
+          accessible={false}
+          source={{ uri: barberia.urlPortada }}
+          contentFit="cover"
+          transition={reducir ? 0 : movimiento.duracionBase}
+          style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
+        />
+      ) : null}
+      <View style={estilos.textosCabecera}>
+        <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>{barberia.nombre}</Text>
+        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>{detalle}</Text>
       </View>
-    </>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  notas: { gap: espacios.espacio1 },
-  contador: { alignSelf: 'flex-end', fontVariant: ['tabular-nums'] },
-  acciones: { gap: espacios.espacio3 },
+  ticket: { borderRadius: radios.radioTicket, borderWidth: 1, overflow: 'hidden' },
+  cabeceraTicket: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacioOpcion,
+  },
+  portada: { borderRadius: radios.radioBoton, height: TAMANO_PORTADA, width: TAMANO_PORTADA },
+  textosCabecera: { flex: 1 },
+  seccionTicket: {
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacioCompacto,
+  },
+  notas: { gap: espacios.espacioIcono },
+  contador: { fontVariant: ['tabular-nums'] },
 });

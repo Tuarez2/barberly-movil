@@ -1,4 +1,4 @@
-// T3.7: reserva pasos 1 y 2 (RES-01, RES-02, RN-23, BUS-10, D-26). El paso 3 se prueba en
+// T3.7 y T3.10 (App 2.0): reserva pasos 1 y 2 (RES-01, RES-02, RN-23, BUS-10, D-26). El paso 3 se prueba en
 // reserva-fecha-hora.prueba.tsx (T3.8).
 // Se simula fetch para usar las consultas reales de servicios y barberos de la barbería.
 import { fireEvent, screen, within } from '@testing-library/react-native';
@@ -88,22 +88,34 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     mockPuedeVolver = true;
   });
 
-  it('RES-01: el paso 1 lista los servicios activos y elegir uno abre el paso 2 con él', async () => {
+  it('RES-01: el paso 1 lista los servicios activos; se elige uno y Continuar abre el paso 2 con él', async () => {
     api();
     await renderConConsultas(<ReservaServicio />);
 
     expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
     expect(await screen.findByText('Corte')).toBeTruthy();
-    expect(screen.getByText('Paso 1 de 4')).toBeTruthy();
-    expect(screen.getByText('Elige el servicio')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Paso 1 de 4' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Elige tu servicio.' })).toBeTruthy();
     expect(screen.getByText('Barba')).toBeTruthy();
     expect(screen.getByText('Cejas')).toBeTruthy();
     expect(new URL(fetchSimulado.mock.calls[0]?.[0] ?? '').pathname).toBe(
       `/api/v1/barberias/${ID}/servicios`,
     );
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Barba, 20 min, $10.50' }));
+    // Sin elección, Continuar está deshabilitado.
+    expect(screen.getByTestId('boton-continuar').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
 
+    await fireEvent.press(screen.getByRole('radio', { name: 'Barba, 20 min, $10.50' }));
+    expect(
+      screen.getByRole('radio', { name: 'Barba, 20 min, $10.50' }).props.accessibilityState,
+    ).toMatchObject({
+      checked: true,
+    });
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
@@ -147,9 +159,9 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
 
     expect(await screen.findByText('Luis')).toBeTruthy();
     expect(screen.queryByText('Mario')).toBeNull();
-    expect(screen.getByText('Paso 2 de 4')).toBeTruthy();
-    expect(screen.getByText('Elige tu barbero')).toBeTruthy();
-    expect(screen.getByText('Barba · 20 min · $10.50')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Paso 2 de 4' })).toBeTruthy();
+    expect(screen.getByRole('header', { name: '¿Quién te atiende?' })).toBeTruthy();
+    expect(screen.getByText('Barba · 20 min')).toBeTruthy();
     expect(screen.getByTestId('fila-cualquiera')).toBeTruthy();
   });
 
@@ -162,15 +174,15 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     expect(screen.getByText('Mario')).toBeTruthy();
   });
 
-  it('RES-02: elegir un barbero abre el paso 3 con servicio y barbero', async () => {
+  it('RES-02: se elige un barbero y Continuar abre el paso 3 con servicio y barbero', async () => {
     mockParametros = { id: ID, servicioId: CORTE.id };
     api();
     await renderConConsultas(<ReservaBarbero />);
     await screen.findByText('Mario');
 
-    await fireEvent.press(
-      within(screen.getByTestId(`fila-barbero-${MARIO.id}`)).getByText('Mario'),
-    );
+    await fireEvent.press(screen.getByTestId(`fila-barbero-${MARIO.id}`));
+    expect(within(screen.getByTestId('barra-barbero')).getByText('Mario')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
 
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
@@ -184,10 +196,11 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     await renderConConsultas(<ReservaBarbero />);
 
     await fireEvent.press(
-      await screen.findByRole('button', {
-        name: 'Cualquiera disponible, Te asignamos un barbero libre en el horario que elijas.',
+      await screen.findByRole('radio', {
+        name: 'Cualquiera disponible, Te asignamos uno al confirmar.',
       }),
     );
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
 
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',

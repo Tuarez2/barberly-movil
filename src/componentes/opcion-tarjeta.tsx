@@ -16,14 +16,15 @@ interface PropiedadesOpcionTarjeta {
   valor?: string;
   // Inicial del avatar (barberos); sin ella no hay avatar.
   inicial?: string;
-  // Reemplaza al avatar con la inicial (por ejemplo, el icono de "Cualquiera disponible").
+  // Reemplaza al avatar con la inicial: la foto del barbero o el icono de "Cualquiera disponible".
+  // Ocupa el círculo de 48 completo, con su propio fondo.
   avatar?: ReactNode;
   seleccionada: boolean;
   alPresionar: () => void;
   testID?: string;
 }
 
-const TAMANO_AVATAR = 48;
+export const TAMANO_AVATAR = 48;
 const TAMANO_RADIO = 22;
 const PUNTO_RADIO = 8;
 
@@ -84,7 +85,7 @@ export function OpcionTarjeta({
         ]}
       >
         {avatar ? (
-          <View style={[estilos.avatar, { backgroundColor: colores.colorFondo }]}>{avatar}</View>
+          <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
         ) : inicial ? (
           <View
             style={[
@@ -139,7 +140,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radios.radioOpcion,
     flexDirection: 'row',
-    gap: 14,
+    gap: espacios.espacioOpcion,
   },
   avatar: {
     alignItems: 'center',
@@ -148,6 +149,7 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_AVATAR,
   },
+  recorte: { overflow: 'hidden' },
   textos: { flex: 1, gap: 2 },
   valor: { fontVariant: ['tabular-nums'] },
   radio: {

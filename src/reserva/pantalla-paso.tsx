@@ -1,5 +1,6 @@
-// Marco común de los pasos de la reserva (T3.7): encabezado con pasos, contenido desplazable y los
-// estados de carga, error y barbería no disponible de las consultas que usa cada paso.
+// Marco común de los pasos de la reserva (T3.7, App 2.0 en T3.10): encabezado con pasos, título,
+// contenido desplazable, barra de abajo y los estados de carga, error y barbería no disponible de
+// las consultas que usa cada paso.
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { Children, isValidElement, type ReactNode } from 'react';
@@ -9,9 +10,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ErrorApi } from '@/api/cliente';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { EncabezadoReserva } from '@/componentes/encabezado-reserva';
+import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { Icono, type NombreIcono } from '@/componentes/icono';
+import { type TramoTitulo, TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso, TOTAL_PASOS, useEstadoReserva } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -19,16 +22,23 @@ import { espacios, radios, tipografia, useTema } from '@/tema';
 
 interface PropiedadesPantallaPaso {
   paso: number;
-  titulo: string;
-  subtitulo?: string;
+  // Título con la palabra destacada en cursiva (App 2.0): "Elige tu *servicio.*".
+  titulo: readonly TramoTitulo[];
+  // Lo elegido hasta aquí, con su icono (tijera, ubicación).
+  subtitulo?: { icono: NombreIcono; texto: string };
+  // Barra fija de abajo con la acción del paso (BarraInferior).
+  pie?: ReactNode;
   testID: string;
   children: ReactNode;
 }
 
+// Paso de la reserva (App 2.0, Figma 69:261): EncabezadoPaso, título, subtítulo, contenido
+// desplazable y, si hay, la barra de abajo.
 export function PantallaPaso({
   paso,
   titulo,
   subtitulo,
+  pie,
   testID,
   children,
 }: PropiedadesPantallaPaso) {
@@ -44,20 +54,34 @@ export function PantallaPaso({
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio2,
-            paddingBottom: margenes.bottom + espacios.espacio5,
+            paddingTop: margenes.top + espacios.espacio5,
+            paddingBottom: (pie ? 0 : margenes.bottom) + espacios.espacio5,
           },
         ]}
       >
-        <EncabezadoReserva
-          paso={paso}
-          total={TOTAL_PASOS}
-          titulo={titulo}
-          subtitulo={subtitulo}
-          alVolver={volver}
-        />
+        <EncabezadoPaso paso={paso} total={TOTAL_PASOS} alVolver={volver} />
+        <Entrada>
+          <View style={estilos.cabecera}>
+            <TituloDestacado tramos={titulo} />
+            {subtitulo ? (
+              <View style={estilos.subtitulo}>
+                <Icono nombre={subtitulo.icono} color={colores.colorTextoPrimario} tamano={16} />
+                <Text
+                  style={[
+                    tipografia.textoChicoMedio,
+                    estilos.textoSubtitulo,
+                    { color: colores.colorTextoSecundario },
+                  ]}
+                >
+                  {subtitulo.texto}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        </Entrada>
         {children}
       </ScrollView>
+      {pie}
     </View>
   );
 }
@@ -120,25 +144,17 @@ export function ContenidoConsultas({ consultas, cargando, children }: Propiedade
   return <>{children()}</>;
 }
 
-// Tarjeta con filas separadas por una línea fina, como en el detalle de la barbería.
-export function ListaTarjeta({ children }: { children: ReactNode }) {
-  const { colores } = useTema();
+// Opciones del paso (OpcionTarjeta) una debajo de otra, entrando en cascada (D-26).
+export function ListaOpciones({ children }: { children: ReactNode }) {
   return (
-    <View
-      style={[
-        estilos.tarjeta,
-        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-      ]}
-    >
-      {/* Children.toArray da a cada fila la clave de su elemento (id del servicio o barbero). */}
+    <View style={estilos.opciones}>
+      {/* Children.toArray da a cada opción la clave de su elemento (id del servicio o barbero). */}
       {Children.toArray(children).map((hijo, indice) => (
         <Entrada
           key={isValidElement(hijo) && hijo.key !== null ? hijo.key : indice}
           indice={indice}
         >
-          <View style={[indice > 0 && estilos.separador, { borderTopColor: colores.colorBorde }]}>
-            {hijo}
-          </View>
+          {hijo}
         </Entrada>
       ))}
     </View>
@@ -191,39 +207,34 @@ export function MensajeVacio({ texto, testID }: { texto: string; testID?: string
 }
 
 function EsqueletoLista({ etiqueta }: { etiqueta: string }) {
-  const { colores } = useTema();
   return (
     <View
       accessible
       accessibilityLabel={etiqueta}
       accessibilityRole="progressbar"
       testID="esqueleto-reserva"
-      style={[
-        estilos.tarjeta,
-        estilos.tarjetaEsqueleto,
-        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-      ]}
+      style={estilos.opciones}
     >
       {[0, 1, 2].map((fila) => (
-        <View key={fila} style={estilos.filaEsqueleto}>
-          <Esqueleto ancho="60%" alto={tipografia.cuerpoFuerte.lineHeight} />
-          <Esqueleto ancho="35%" alto={tipografia.textoChico.lineHeight} />
-        </View>
+        <Esqueleto key={fila} alto={ALTO_OPCION_ESQUELETO} radio={radios.radioOpcion} />
       ))}
     </View>
   );
 }
 
+// Alto de una OpcionTarjeta de dos líneas (Figma 65:332).
+const ALTO_OPCION_ESQUELETO = 76;
+
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
-  contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio4 },
-  estado: { gap: espacios.espacio4 },
-  tarjeta: {
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    paddingHorizontal: espacios.espacio4,
+  contenido: { gap: espacios.espacio3, paddingHorizontal: espacios.espacio5 },
+  cabecera: {
+    gap: espacios.espacioIcono,
+    paddingBottom: espacios.espacioIcono,
+    paddingTop: espacios.espacio2,
   },
-  tarjetaEsqueleto: { gap: espacios.espacio4, paddingVertical: espacios.espacio4 },
-  filaEsqueleto: { gap: espacios.espacio2 },
-  separador: { borderTopWidth: StyleSheet.hairlineWidth },
+  subtitulo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  textoSubtitulo: { flexShrink: 1 },
+  opciones: { gap: espacios.espacio3 },
+  estado: { gap: espacios.espacio4 },
 });

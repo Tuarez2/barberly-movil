@@ -1,5 +1,6 @@
 // T3.8 parte B: resumen y confirmación (RES-05, RES-06, RES-12, D2) y reserva exitosa (RES-06, D-26).
 // Se simula fetch para usar las consultas y la mutación reales; solo Date es falso (hoy fijo).
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type {
@@ -172,19 +173,17 @@ beforeEach(() => {
   mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN };
 });
 
-describe('T3.8: resumen y confirmación', () => {
+describe('T3.8 y T3.10: resumen y confirmación', () => {
   it('RES-05: el resumen muestra barbería, servicio, barbero, fecha, hora, duración y precio', async () => {
     api();
     await renderConConsultas(<ReservaResumen />);
 
-    expect(await screen.findByLabelText('Barbería: La Navaja')).toBeTruthy();
-    expect(screen.getByLabelText('Servicio: Corte')).toBeTruthy();
-    expect(screen.getByLabelText('Barbero: Cualquiera disponible')).toBeTruthy();
-    expect(screen.getByLabelText('Fecha: miércoles, 2 de diciembre')).toBeTruthy();
-    expect(screen.getByLabelText('Hora: 13:00')).toBeTruthy();
+    expect(await screen.findByLabelText('La Navaja, Corte con Cualquiera disponible')).toBeTruthy();
+    expect(screen.getByLabelText('Fecha: Miércoles, 2 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Hora: 13:00 – 13:30')).toBeTruthy();
     expect(screen.getByLabelText('Duración: 30 min')).toBeTruthy();
     expect(screen.getByLabelText('Precio: $25.00')).toBeTruthy();
-    expect(screen.getByText('Paso 4 de 4')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Paso 4 de 4' })).toBeTruthy();
     expect(screen.getByText('0/200')).toBeTruthy();
   });
 
@@ -273,7 +272,7 @@ describe('T3.8: resumen y confirmación', () => {
         <ReservaResumen />
       </>,
     );
-    // "13:00" sale dos veces (hora del paso 3 y fila del resumen): se busca el chip.
+    // Se busca el chip de la hora del paso 3.
     await screen.findByTestId(`hora-${INICIA_EN}`);
     const antes = pedidosHorarios();
 
@@ -289,16 +288,60 @@ describe('T3.8: resumen y confirmación', () => {
     expect(screen.queryByTestId('aviso-resumen')).toBeNull();
   });
 
-  it('22:1589: fecha-hora con ocupado muestra el aviso y lo quita al elegir otro día u hora', async () => {
+  it('con barberoId no deja confirmar mientras los barberos no cargan: no reserva sin barbero', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, iniciaEn: INICIA_EN };
+    api();
+    const original = fetchSimulado.getMockImplementation();
+    // Los barberos nunca responden: barbería y servicios sí.
+    fetchSimulado.mockImplementation((url, init) =>
+      new URL(url).pathname.endsWith('/barberos')
+        ? new Promise<Response>(() => undefined)
+        : (original as (u: string, i: RequestInit) => Promise<Response>)(url, init),
+    );
+    await renderConConsultas(<ReservaResumen />);
+
+    await waitFor(() => expect(fetchSimulado).toHaveBeenCalledTimes(3));
+    await act(async () => undefined);
+    expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
+    expect(screen.queryByTestId('boton-confirmar')).toBeNull();
+    expect(screen.queryByText(/Cualquiera disponible/)).toBeNull();
+  });
+
+  it('69:432: la hora elegida se suelta cuando el resumen vuelve con ocupado', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    api();
+    const cliente = crearClienteConsultas();
+    const pantalla = await renderConConsultas(<ReservaFechaHora />, cliente);
+
+    await fireEvent.press(await screen.findByTestId(`hora-${INICIA_EN}`));
+    expect(screen.getByRole('button', { name: 'Continuar · Mié 2, 13:00' })).toBeTruthy();
+
+    mockParametros = { id: ID, servicioId: CORTE.id, ocupado: '1' };
+    await pantalla.rerender(
+      <QueryClientProvider client={cliente}>
+        <ReservaFechaHora />
+      </QueryClientProvider>,
+    );
+
+    expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Elige una hora' }).props.accessibilityState,
+    ).toMatchObject({
+      disabled: true,
+    });
+  });
+
+  it('69:432: fecha-hora con ocupado muestra el aviso y lo quita al elegir otro día u hora', async () => {
     mockParametros = { id: ID, servicioId: CORTE.id, ocupado: '1' };
     api();
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
-    expect(screen.getByText('Ese horario acaba de ocuparse. Elige otro.')).toBeTruthy();
+    expect(screen.getByText('Ese horario ya fue reservado. Elige otro.')).toBeTruthy();
 
     await fireEvent.press(await screen.findByText('13:00'));
     expect(mockCambiarParametros).toHaveBeenCalledWith({ ocupado: undefined });
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/resumen',
       params: { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN },
@@ -456,7 +499,7 @@ describe('T3.8: revisión de seguridad del resumen', () => {
   });
 });
 
-describe('T3.8: reserva exitosa', () => {
+describe('T3.8 y T3.10: Cita lista', () => {
   it('RES-06: resumen → éxito muestra la cita de la caché con el barbero asignado, sin GET /citas/:id', async () => {
     api();
     const cliente = crearClienteConsultas();
@@ -468,11 +511,12 @@ describe('T3.8: reserva exitosa', () => {
     mockParametros = { id: ID, citaId: CITA_ID };
     await renderConConsultas(<ReservaExito />, cliente);
 
-    expect(await screen.findByLabelText('Barbero: Luis')).toBeTruthy();
-    expect(screen.getByText('Tu cita está reservada')).toBeTruthy();
-    expect(screen.getByLabelText('Fecha: miércoles, 2 de diciembre')).toBeTruthy();
-    expect(screen.getByLabelText('Hora: 13:00')).toBeTruthy();
-    expect(screen.getByLabelText('Estado: Confirmada')).toBeTruthy();
+    // El ticket lleva el estado, el día y la hora en la zona de la barbería, y el barbero asignado.
+    expect(
+      await screen.findByLabelText(/^Confirmada, Mié 2 dic · 13:00, Corte con Luis · 30 min$/),
+    ).toBeTruthy();
+    expect(screen.getByRole('header', { name: '¡Cita lista!' })).toBeTruthy();
+    expect(screen.getByText('Te esperamos en La Navaja.')).toBeTruthy();
     expect(pedidosCita()).toBe(0);
   });
 
@@ -483,7 +527,8 @@ describe('T3.8: reserva exitosa', () => {
     cliente.setQueryData(claveCita(CITA_ID), CITA);
     await renderConConsultas(<ReservaExito />, cliente);
 
-    expect(await screen.findByLabelText('Barbería: La Navaja')).toBeTruthy();
+    expect(await screen.findByTestId('ticket-cita')).toBeTruthy();
+    expect(screen.getByText('Te esperamos en La Navaja.')).toBeTruthy();
     expect(screen.queryByTestId('aviso-sin-detalle')).toBeNull();
     expect(pedidosCita()).toBe(0);
   });

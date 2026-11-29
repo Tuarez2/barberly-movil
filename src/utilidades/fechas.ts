@@ -103,9 +103,10 @@ const formatosFecha = {
     month: 'long',
   }),
   mesAnio: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'long', year: 'numeric' }),
+  mesCorto: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'short' }),
 };
 
-function mayuscula(texto: string): string {
+export function mayuscula(texto: string): string {
   return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
@@ -118,6 +119,8 @@ export interface PartesFecha {
   completa: string;
   // "Diciembre de 2026"
   mesAnio: string;
+  // "dic": sin el punto de la abreviatura.
+  mesCorto: string;
 }
 
 export function partesFecha(fecha: string): PartesFecha {
@@ -127,5 +130,6 @@ export function partesFecha(fecha: string): PartesFecha {
     dia: String(instante.getUTCDate()),
     completa: formatosFecha.completa.format(instante),
     mesAnio: mayuscula(formatosFecha.mesAnio.format(instante)),
+    mesCorto: formatosFecha.mesCorto.format(instante).replace(/\.$/, ''),
   };
 }

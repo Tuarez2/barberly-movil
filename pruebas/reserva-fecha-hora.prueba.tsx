@@ -183,8 +183,8 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
 
     expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
     const hoy = await screen.findByTestId(`dia-${HOY}`);
-    expect(screen.getByText('Paso 3 de 4')).toBeTruthy();
-    expect(screen.getByText('Corte · Cualquiera disponible')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Paso 3 de 4' })).toBeTruthy();
+    expect(screen.getByText('Corte · con Cualquiera disponible · 30 min')).toBeTruthy();
     expect(screen.getByText('Diciembre de 2026')).toBeTruthy();
 
     const [dias] = llamadas('/disponibilidad/dias');
@@ -211,7 +211,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(await screen.findByText('09:00')).toBeTruthy();
-    expect(screen.getByText('Horarios del miércoles, 2 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Horarios del miércoles, 2 de diciembre')).toBeTruthy();
     const [horarios] = llamadas('/disponibilidad');
     expect(horarios?.pathname).toBe(`/api/v1/barberias/${ID}/disponibilidad`);
     expect(consulta(horarios)).toEqual({ servicioId: CORTE.id, fecha: '2026-12-02' });
@@ -230,7 +230,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(await screen.findByText('09:00')).toBeTruthy();
-    expect(screen.getByText('Corte · Luis')).toBeTruthy();
+    expect(screen.getByText('Corte · con Luis · 30 min')).toBeTruthy();
     expect(consulta(llamadas('/disponibilidad/dias')[0])).toEqual({
       servicioId: CORTE.id,
       barberoId: LUIS.id,
@@ -335,12 +335,19 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     expect(screen.queryByTestId('error-dias')).toBeNull();
   });
 
-  it('elegir una hora abre el resumen con iniciaEn en UTC', async () => {
+  it('se elige una hora y Continuar abre el resumen con iniciaEn en UTC', async () => {
     mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id };
     api();
     await renderConConsultas(<ReservaFechaHora />);
 
+    expect(await screen.findByRole('button', { name: 'Elige una hora' })).toBeTruthy();
     await fireEvent.press(await screen.findByText('13:00'));
+    expect(screen.getByRole('button', { name: '13:00' }).props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Continuar · Mié 2, 13:00' }));
 
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
     expect(mockEmpujar).toHaveBeenCalledWith({
@@ -411,11 +418,10 @@ describe('T3.8: resumen provisional', () => {
     api();
     await renderConConsultas(<ReservaResumen />);
 
-    expect(await screen.findByLabelText('Servicio: Corte')).toBeTruthy();
-    expect(screen.getByLabelText('Barbero: Cualquiera disponible')).toBeTruthy();
-    expect(screen.getByLabelText('Fecha: miércoles, 2 de diciembre')).toBeTruthy();
-    expect(screen.getByLabelText('Hora: 13:00')).toBeTruthy();
-    expect(screen.getByText('Paso 4 de 4')).toBeTruthy();
+    expect(await screen.findByLabelText(/Corte con Cualquiera disponible$/)).toBeTruthy();
+    expect(screen.getByLabelText('Fecha: Miércoles, 2 de diciembre')).toBeTruthy();
+    expect(screen.getByLabelText('Hora: 13:00 – 13:30')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Paso 4 de 4' })).toBeTruthy();
   });
 
   it('sin iniciaEn pide volver a elegir la hora conservando servicio y barbero', async () => {
