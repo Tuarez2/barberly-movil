@@ -1,10 +1,10 @@
 // Cita lista (App 2.0, nodo 70:556; RES-06, T3.8 y T3.10, D-26): pantalla oscura con el sello, los
 // cortes de 9° como confirmación (identidad visual §6) y el ticket de la cita creada con el barbero
 // asignado (también con Cualquiera disponible), la fecha y la hora en la zona de la barbería y su
-// estado. Usa solo la cita que dejó POST /citas en la caché: GET /citas/:id no existe hasta E2.D,
-// así que sin ella se muestra un aviso propio. Volver a Explorar (y el botón atrás de Android)
-// cierra toda la pila de la reserva. Recordatorios, "Ver mi cita" y la foto de referencia llegan
-// con sus tareas.
+// estado. El ticket usa solo la cita que dejó POST /citas en la caché (sin ella, un aviso propio):
+// el detalle completo lo pide GET /citas/:id en /citas/<id>, que abre "Ver mi cita" (T3.9). Ambos
+// botones (y el atrás de Android) cierran toda la pila de la reserva; desde el detalle, atrás vuelve
+// a Explorar. Recordatorios y la foto de referencia llegan con sus tareas.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect } from 'react';
@@ -70,7 +70,12 @@ function Contenido() {
   const parametros = useLocalSearchParams<{ id: string; citaId: string }>();
   const cita = useCitaEnCache(unico(parametros.citaId));
 
+  const citaId = unico(parametros.citaId);
   const volverExplorar = () => router.dismissTo(EXPLORAR);
+  const verMiCita = () => {
+    router.dismissTo(EXPLORAR);
+    router.push(`/citas/${citaId}`);
+  };
 
   // Atrás no regresa al resumen: la cita ya existe. Solo mientras esta pantalla tiene el foco.
   useFocusEffect(
@@ -120,8 +125,12 @@ function Contenido() {
           )}
         </View>
         <View style={estilos.acciones}>
+          {citaId ? (
+            <Boton etiqueta={t.verMiCita} alPresionar={verMiCita} testID="boton-ver-mi-cita" />
+          ) : null}
           <Boton
             etiqueta={t.volverExplorar}
+            tipo={citaId ? 'secundario' : 'primario'}
             alPresionar={volverExplorar}
             testID="boton-volver-explorar"
           />
@@ -265,8 +274,10 @@ const estilos = StyleSheet.create({
     gap: espacios.espacioCompacto,
     padding: espacios.espacio4,
   },
+  // Figma 70:580: "Ver mi cita" sobre "Volver a Explorar", 12 px entre ambos.
   acciones: {
     flex: 1,
+    gap: espacios.espacio3,
     justifyContent: 'flex-end',
     paddingHorizontal: espacios.espacio4,
   },

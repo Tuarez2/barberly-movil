@@ -24,13 +24,25 @@ const MENSAJES: Record<string, string> = {
   LIMITE_DE_CITAS: 'Ya tienes el máximo de citas activas. Cancela una para reservar otra.',
   RECURSO_INACTIVO: 'Este servicio o barbero ya no está disponible.',
   SERVICIO_NO_OFRECIDO: 'Ese barbero no ofrece este servicio.',
+  // Cancelar (T3.9, RES-10, RN-13, RN-16): docs/errores.md.
+  CANCELACION_TARDIA: 'Ya pasó el límite para cancelar. Llama a la barbería.',
+  TRANSICION_INVALIDA: 'Esta cita ya cambió de estado y no se puede cancelar.',
   INTERNO: 'Algo salió mal de nuestro lado. Intenta de nuevo.',
+};
+
+// Detalle y cancelación de una cita (GET /citas/:id y PATCH /citas/:id/cancelar): NO_ENCONTRADO
+// dice qué no se encontró (cita inexistente o de otra cuenta, PO-06).
+export const MENSAJES_CITA: Record<string, string> = {
+  NO_ENCONTRADO: 'No encontramos esta cita. Puede que ya no exista o que no sea de tu cuenta.',
 };
 
 const GENERICO = 'No pudimos completar la acción. Intenta de nuevo.';
 
-export function mensajeDeError(error: unknown): string {
-  if (error instanceof ErrorApi) return MENSAJES[error.codigo] ?? GENERICO;
+// `propios` reemplaza el texto de algunos códigos en una pantalla (por ejemplo, MENSAJES_CITA).
+export function mensajeDeError(error: unknown, propios?: Record<string, string>): string {
+  if (error instanceof ErrorApi) {
+    return propios?.[error.codigo] ?? MENSAJES[error.codigo] ?? GENERICO;
+  }
   return GENERICO;
 }
 

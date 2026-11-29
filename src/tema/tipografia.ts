@@ -100,6 +100,29 @@ export const tipografia = {
     letterSpacing: 1.32,
     textTransform: 'uppercase',
   },
+  // Día de la semana y mes en el bloque de fecha de una cita ("SÁB", "DIC", 71:533).
+  bloqueFecha: {
+    fontFamily: fuentes.dmSans700,
+    fontSize: 10,
+    lineHeight: 13,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  // Fecha y hora en el detalle de una cita (72:602).
+  tituloCita: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 30,
+    lineHeight: 36,
+    letterSpacing: -0.6,
+    fontVariant: ['tabular-nums'],
+  },
+  // Título de una hoja inferior ("¿Cancelar tu *cita?*", 72:684).
+  tituloHoja: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 28,
+    lineHeight: 30,
+    letterSpacing: -0.56,
+  },
   pestana: { fontFamily: fuentes.dmSans600, fontSize: 14, lineHeight: 18 },
   pestanaBarbero: { fontFamily: fuentes.dmSans600, fontSize: 15, lineHeight: 20 },
   cifra: {
