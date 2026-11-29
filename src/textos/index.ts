@@ -217,9 +217,88 @@ export const textos = {
         CANCELADA: 'Cancelada',
         AUSENTE: 'Ausente',
       },
+      verMiCita: 'Ver mi cita',
       volverExplorar: 'Volver a Explorar',
-      // Sin la cita en la caché (GET /citas/:id llega en E2.D).
+      // Sin la cita en la caché: el éxito no la pide; "Ver mi cita" abre su detalle.
       sinDetalle: 'Tu cita se creó. Pronto podrás verla en Mis citas.',
+    },
+  },
+  // Mis citas (App 2.0: 71:509, 71:567 y 71:657; RES-07, RES-08, HU-RES-03).
+  misCitas: {
+    // "Mis *citas.*"
+    titulo: ['Mis ', 'citas.'] as const,
+    pestanas: { proximas: 'Próximas', historial: 'Historial' },
+    filtros: {
+      todas: 'Todas',
+      completadas: 'Completadas',
+      canceladas: 'Canceladas',
+      ausencias: 'Ausencias',
+    },
+    etiquetaFiltros: 'Filtrar el historial',
+    masAdelante: 'Más adelante',
+    verCita: 'Ver cita',
+    pistaCita: 'Abre el detalle de la cita',
+    reservarOtraVez: 'Reservar otra vez',
+    etiquetaReservarOtraVez: (barberia: string) => `Reservar otra vez en ${barberia}`,
+    faltan: (dias: number) => (dias <= 0 ? 'Hoy' : dias === 1 ? 'Mañana' : `En ${dias} días`),
+    conBarbero: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
+    conHora: (texto: string, hora: string) => `${texto} · ${hora}`,
+    enBarberia: (barberia: string, texto: string) => `${barberia} · ${texto}`,
+    etiquetaCita: (estado: string, cuando: string, barberia: string, detalle: string) =>
+      `${estado}, ${cuando}, ${barberia}, ${detalle}`,
+    cargando: 'Cargando tus citas',
+    reintentar: 'Reintentar',
+    errorMas: 'No pudimos cargar más citas.',
+    vacioTitulo: 'Aún no tienes citas.',
+    vacioTexto: 'Reserva la primera: elige barbería, barbero y hora en segundos.',
+    explorar: 'Explorar barberías',
+    sinHistorialTitulo: 'Nada por aquí.',
+    sinHistorial: {
+      todas: 'Tus citas completadas, canceladas y ausencias aparecerán aquí.',
+      completadas: 'Aún no tienes citas completadas.',
+      canceladas: 'No tienes citas canceladas.',
+      ausencias: 'No tienes ausencias.',
+    },
+  },
+  // Detalle de una cita (App 2.0: 72:590, hoja 72:641, fuera de plazo 72:696 y cancelada 72:751;
+  // RES-09, RES-10, RN-13, HU-RES-02).
+  detalleCita: {
+    cargando: 'Cargando tu cita',
+    reintentar: 'Reintentar',
+    conBarbero: (barbero: string, duracion: string) => `con ${barbero} · ${duracion}`,
+    etiquetaServicio: (servicio: string, barbero: string, duracion: string) =>
+      `${servicio}, con ${barbero}, ${duracion}`,
+    precio: 'Precio',
+    etiquetaLugar: (barberia: string, direccion: string) => `${barberia}, ${direccion}`,
+    comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
+    llamarA: (barberia: string) => `Llamar a ${barberia}`,
+    notas: 'Notas para tu barbero',
+    fotoReferencia: 'Agrega una foto de referencia',
+    // PUT /citas/:id/foto-referencia (RES-14) llega en otra tarea.
+    fotoPronto: 'Muy pronto podrás sumar una foto de referencia a tu cita.',
+    cancelar: 'Cancelar cita',
+    fueraDePlazo: (telefono: string) =>
+      telefono
+        ? `Ya pasó el límite para cancelar. Llama a la barbería: ${telefono}.`
+        : 'Ya pasó el límite para cancelar. Llama a la barbería.',
+    llamar: 'Llamar a la barbería',
+    // La <cita> no dice quién canceló: solo cuándo y el motivo.
+    canceladaEl: (fecha: string, motivo: string | null) =>
+      motivo ? `Cancelada el ${fecha} · ${motivo}` : `Cancelada el ${fecha}.`,
+    fechaCorta: (dia: string, mes: string) => `${dia} ${mes}`,
+    etiquetaFecha: (estado: string, cuando: string) => `${estado}, ${cuando}`,
+    reservarDeNuevo: 'Reservar de nuevo',
+    noEncontradaTitulo: 'No encontramos esta cita',
+    irMisCitas: 'Ir a Mis citas',
+    sinApp: 'No pudimos abrir esa aplicación en tu teléfono.',
+    hoja: {
+      // "¿Cancelar tu *cita?*" (72:684).
+      titulo: ['¿Cancelar tu ', 'cita?'] as const,
+      texto: 'Tu horario se libera de inmediato para que otra persona pueda reservarlo.',
+      motivo: 'Motivo (opcional)',
+      pistaMotivo: 'Cuéntanos qué pasó',
+      confirmar: 'Sí, cancelar cita',
+      mantener: 'Mantener cita',
     },
   },
   inicioBarbero: {

@@ -1,0 +1,239 @@
+// T3.9 parte 2: detalle de una cita del cliente y su cancelación (RES-09, RES-10, RN-13, HU-RES-02,
+// PO-08, PO-09) y "Ver mi cita" desde Cita lista. Se simula fetch para usar las consultas y la
+// mutación reales contra GET /citas/:id y PATCH /citas/:id/cancelar.
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import { claveCita } from '@/api/citas';
+import type { Cita, EstadoCita } from '@/api/contrato';
+import { textos } from '@/textos';
+
+import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
+import DetalleCita from '../app/(cliente)/citas/[id]';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const ID = '00000000-0000-4000-8000-000000000001';
+const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
+
+const mockEmpujar = jest.fn();
+const mockReemplazar = jest.fn();
+const mockDescartarHasta = jest.fn();
+let mockParametros: Record<string, string> = {};
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParametros,
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: mockReemplazar,
+    dismissTo: mockDescartarHasta,
+    canGoBack: () => true,
+  }),
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+
+function cita(estado: EstadoCita, cambios: Partial<Cita> = {}): Cita {
+  return {
+    id: ID,
+    estado,
+    iniciaEn: '2026-12-01T15:30:00.000Z',
+    terminaEn: '2026-12-01T16:15:00.000Z',
+    duracionReserva: 45,
+    precioReserva: '18.00',
+    notas: null,
+    anticipoVenceEn: null,
+    barberia: {
+      id: BARBERIA_ID,
+      nombre: 'Barbería Urdesa',
+      direccion: 'Av. Víctor Emilio Estrada 123',
+      telefono: '+593991234567',
+    },
+    servicio: { id: '00000000-0000-4000-8000-000000000051', nombre: 'Degradado' },
+    barbero: { id: '00000000-0000-4000-8000-0000000000a1', nombreVisible: 'Andrés', urlFoto: null },
+    canceladaEn: null,
+    motivoCancelacion: null,
+    puedeCancelar: true,
+    ...cambios,
+  };
+}
+
+// 30 nov a las 10:00 en Guayaquil.
+const CANCELADA_EN = '2026-11-30T15:00:00.000Z';
+
+function respuesta(status: number, cuerpo: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(cuerpo),
+  } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+let citaServidor: Cita;
+let respuestaCancelar: () => Response;
+
+function api() {
+  fetchSimulado.mockImplementation(async (url, opciones) => {
+    const ruta = new URL(url).pathname;
+    if (opciones?.method === 'PATCH' && ruta.endsWith(`/citas/${ID}/cancelar`)) {
+      return respuestaCancelar();
+    }
+    if (ruta.endsWith(`/citas/${ID}`)) return respuesta(200, { datos: citaServidor });
+    // Sin el detalle de la barbería: portada vacía y hora de Ecuador.
+    return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } });
+  });
+}
+
+function pedidosCancelar() {
+  return fetchSimulado.mock.calls.filter(([, opciones]) => opciones?.method === 'PATCH');
+}
+
+function cuerpoCancelar(): unknown {
+  const [, opciones] = pedidosCancelar().at(-1) ?? [];
+  return JSON.parse(String(opciones?.body));
+}
+
+function error(status: number, codigo: string, detalles?: unknown) {
+  return () => respuesta(status, { error: { codigo, mensaje: 'mensaje crudo', detalles } });
+}
+
+async function abrirDetalle() {
+  mockParametros = { id: ID };
+  await renderConConsultas(<DetalleCita />);
+  return screen.findByTestId('detalle-cita');
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  citaServidor = cita('CONFIRMADA');
+  respuestaCancelar = () =>
+    respuesta(200, {
+      datos: cita('CANCELADA', { canceladaEn: CANCELADA_EN, puedeCancelar: false }),
+    });
+  api();
+});
+
+describe('T3.9: detalle de la cita y cancelar', () => {
+  it('RES-10: cancela sin motivo, sin mandar el campo, y la pantalla pasa a Cancelada', async () => {
+    await abrirDetalle();
+    expect(screen.getByText('Confirmada')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    expect(screen.getByText(textos.detalleCita.hoja.texto)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+    await waitFor(() => expect(pedidosCancelar()).toHaveLength(1));
+    expect(cuerpoCancelar()).toEqual({});
+    expect(await screen.findByText('Cancelada el 30 nov.')).toBeTruthy();
+    expect(screen.getByText('Cancelada')).toBeTruthy();
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+    expect(screen.getByTestId('boton-reservar-de-nuevo')).toBeTruthy();
+  });
+
+  it('RES-10: cancela con el motivo recortado y lo muestra en la nota', async () => {
+    respuestaCancelar = () =>
+      respuesta(200, {
+        datos: cita('CANCELADA', {
+          canceladaEn: CANCELADA_EN,
+          motivoCancelacion: 'Me salió un viaje',
+          puedeCancelar: false,
+        }),
+      });
+    await abrirDetalle();
+
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    await fireEvent.changeText(screen.getByTestId('campo-motivo'), '  Me salió un viaje  ');
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+    await waitFor(() => expect(pedidosCancelar()).toHaveLength(1));
+    expect(cuerpoCancelar()).toEqual({ motivo: 'Me salió un viaje' });
+    expect(await screen.findByText('Cancelada el 30 nov · Me salió un viaje')).toBeTruthy();
+  });
+
+  it('RN-13: fuera de plazo (puedeCancelar falso) no ofrece cancelar y muestra el teléfono para llamar', async () => {
+    citaServidor = cita('CONFIRMADA', { puedeCancelar: false });
+    await abrirDetalle();
+
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+    expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo('+593991234567'))).toBeTruthy();
+    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    expect(pedidosCancelar()).toHaveLength(0);
+  });
+
+  it('RN-13: CANCELACION_TARDIA cierra la hoja y pasa a fuera de plazo con el teléfono de `detalles`', async () => {
+    respuestaCancelar = error(409, 'CANCELACION_TARDIA', { telefono: '+593 4 600 0000' });
+    await abrirDetalle();
+
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+    expect(await screen.findByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo('+593 4 600 0000'))).toBeTruthy();
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+    expect(screen.queryByText('mensaje crudo')).toBeNull();
+  });
+
+  it('PO-09: TRANSICION_INVALIDA cierra la hoja, avisa y vuelve a pedir la cita', async () => {
+    respuestaCancelar = error(409, 'TRANSICION_INVALIDA');
+    await abrirDetalle();
+    const pedidosAntes = fetchSimulado.mock.calls.filter(([url]) =>
+      new URL(url).pathname.endsWith(`/citas/${ID}`),
+    ).length;
+
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    citaServidor = cita('COMPLETADA', { puedeCancelar: false });
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+    expect(await screen.findByTestId('aviso-cancelar')).toBeTruthy();
+    expect(screen.getByText('Esta cita ya cambió de estado y no se puede cancelar.')).toBeTruthy();
+    expect(screen.queryByText('mensaje crudo')).toBeNull();
+    await waitFor(() =>
+      expect(
+        fetchSimulado.mock.calls.filter(([url]) => new URL(url).pathname.endsWith(`/citas/${ID}`))
+          .length,
+      ).toBeGreaterThan(pedidosAntes),
+    );
+    expect(await screen.findByText('Completada')).toBeTruthy();
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+  });
+
+  it('RES-09: una cita cancelada muestra la nota y Reservar de nuevo abre la barbería', async () => {
+    citaServidor = cita('CANCELADA', {
+      canceladaEn: CANCELADA_EN,
+      motivoCancelacion: 'Me salió un viaje',
+      puedeCancelar: false,
+    });
+    await abrirDetalle();
+
+    expect(screen.getByTestId('nota-cancelada')).toBeTruthy();
+    expect(screen.getByText('Cancelada el 30 nov · Me salió un viaje')).toBeTruthy();
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-reservar-de-nuevo'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]',
+      params: { id: BARBERIA_ID },
+    });
+  });
+});
+
+describe('T3.9: Ver mi cita desde Cita lista', () => {
+  it('cierra la pila de la reserva y abre /citas/<id> de la cita creada', async () => {
+    mockParametros = { id: BARBERIA_ID, citaId: ID };
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveCita(ID), cita('CONFIRMADA'));
+    await renderConConsultas(<ReservaExito />, cliente);
+
+    await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
+    expect(mockDescartarHasta).toHaveBeenCalledWith('/(cliente)/explorar');
+    expect(mockEmpujar).toHaveBeenCalledWith(`/citas/${ID}`);
+  });
+});
