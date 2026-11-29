@@ -19,6 +19,8 @@ const PERFIL: PerfilUsuario = {
   correo: 'ana@barberly.test',
   telefono: '+593991234567',
   consentimientoIaEn: null,
+  consultasIaRestantes: 5,
+  renuevaEn: '2026-11-30T05:00:00.000Z',
   membresias: [],
 };
 let mockPerfil: PerfilUsuario = PERFIL;
@@ -117,6 +119,15 @@ describe('T5.2: Descubre tu estilo (73:665)', () => {
     expect(aviso.props.children).toMatch(/no se usa para entrenar/);
   });
 
+  it('IA-07, D-35: bajo el título muestra las consultas que quedan hoy (73:694)', async () => {
+    mockPerfil = { ...PERFIL, consultasIaRestantes: 1 };
+    api();
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByText('Te queda 1 consulta hoy')).toBeTruthy();
+    expect(screen.getByTestId('casilla-consentimiento')).toBeTruthy();
+  });
+
   it('IA-01: sin marcar la casilla no se puede seguir ni se llama a la API', async () => {
     api();
     await renderConConsultas(<Asesor />);
@@ -133,6 +144,8 @@ describe('T5.2: Descubre tu estilo (73:665)', () => {
     api();
     await renderConConsultas(<Asesor />);
     await screen.findByTestId('nombre-barberia');
+    // T5.8: al entrar ya se pidió el perfil para el contador; aquí cuenta solo la del consentimiento.
+    invalidar.mockClear();
 
     await fireEvent.press(screen.getByTestId('casilla-consentimiento'));
     expect(screen.getByTestId('casilla-consentimiento').props.accessibilityState.checked).toBe(

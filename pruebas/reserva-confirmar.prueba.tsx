@@ -211,6 +211,30 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     });
   });
 
+  it('IA-05, RES-13, D-37: si la reserva viene del asesor, POST /citas lleva consultaEstiloId', async () => {
+    const CONSULTA_ID = '77777777-7777-4777-8777-777777777777';
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      iniciaEn: INICIA_EN,
+      consultaEstiloId: CONSULTA_ID,
+    };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    const [cuerpo] = envios();
+    expect(cuerpo).toEqual({
+      barberiaId: ID,
+      servicioId: CORTE.id,
+      iniciaEn: INICIA_EN,
+      consultaEstiloId: CONSULTA_ID,
+      claveIdempotencia: expect.stringMatching(UUID),
+    });
+  });
+
   it('RES-02: con Cualquiera disponible y sin notas, el cuerpo no lleva barberoId ni notas', async () => {
     api();
     await renderConConsultas(<ReservaResumen />);
@@ -447,6 +471,27 @@ describe('T3.8: revisión de seguridad del resumen', () => {
     await fireEvent.press(await screen.findByTestId('boton-confirmar'));
     await fireEvent.press(await screen.findByTestId('boton-salida-barbero'));
 
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id },
+    });
+  });
+
+  it('IA-05, D-37: NO_ENCONTRADO con consultaEstiloId la descarta al elegir otro barbero', async () => {
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      iniciaEn: INICIA_EN,
+      consultaEstiloId: '77777777-7777-4777-8777-777777777777',
+    };
+    api(async () => errorApi(404, 'NO_ENCONTRADO'));
+    await renderConConsultas(<ReservaResumen />);
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await fireEvent.press(await screen.findByTestId('boton-salida-barbero'));
+
+    // Sin la consulta, el siguiente intento no repite el mismo NO_ENCONTRADO.
     expect(mockDescartarHasta).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
       params: { id: ID, servicioId: CORTE.id },

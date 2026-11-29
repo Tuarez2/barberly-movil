@@ -178,6 +178,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       ...(barbero ? { barberoId: barbero.id } : {}),
       iniciaEn,
       ...(datos.notas ? { notas: datos.notas } : {}),
+      // IA-05, RES-13, D-37: la consulta del asesor que llevó a esta reserva (solo con su servicio).
+      ...(estado.consultaEstiloId ? { consultaEstiloId: estado.consultaEstiloId } : {}),
       claveIdempotencia,
     };
     mutacion.mutate(entrada, {
@@ -212,6 +214,9 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const salida = mutacion.isError ? salidaDe(error, !!barbero) : null;
   const enNotas = !!erroresPorCampo(error).notas;
   const mostrarAviso = mutacion.isError && codigo !== 'HORARIO_OCUPADO' && !enNotas;
+  // IA-05, D-37: NO_ENCONTRADO puede venir de un consultaEstiloId que ya no vale; la salida la
+  // descarta para que el siguiente intento vaya sin ella y el error no se repita.
+  const estadoSalida = codigo === 'NO_ENCONTRADO' ? { ...estado, consultaEstiloId: null } : estado;
   const salidas = {
     'otra-hora': { etiqueta: t.otraHora, alPresionar: elegirOtraHora },
     servicio: {
@@ -228,7 +233,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     barbero: {
       etiqueta: tBarbero.otroBarbero,
       alPresionar: () =>
-        router.dismissTo(rutaPaso('barbero', { ...estado, barberoId: null, iniciaEn: null })),
+        router.dismissTo(rutaPaso('barbero', { ...estadoSalida, barberoId: null, iniciaEn: null })),
     },
     explorar: {
       etiqueta: textos.reserva.exito.volverExplorar,

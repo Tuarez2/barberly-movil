@@ -8,7 +8,7 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 
-import { pedir } from './cliente';
+import { ErrorApi, pedir } from './cliente';
 import type { PerfilUsuario } from './contrato';
 
 // Respuesta de la API (api/src/modulos/asesor/esquemas.ts, DatosConsentimientoIa): fecha ISO 8601
@@ -150,9 +150,15 @@ export const claveResultadoAsesor = (barberiaId: string) =>
   ['asesor', 'resultado', barberiaId] as const;
 
 // Comprime, envía y borra los temporales, con éxito o con error (RN-27). gcTime 0: la mutación no
-// se queda con la ruta del archivo.
+// se queda con la ruta del archivo. También deja al día el contador de consultas del perfil (T5.8).
 export function useConsultarEstilo(barberiaId: string) {
   const clienteConsultas = useQueryClient();
+  // IA-07, D-35: el contador del perfil (GET /usuarios/yo) se ajusta con la respuesta, sin otra
+  // solicitud.
+  const actualizarContador = (consultasIaRestantes: number, renuevaEn: string) =>
+    clienteConsultas.setQueryData<PerfilUsuario>(CLAVE_PERFIL, (perfil) =>
+      perfil ? { ...perfil, consultasIaRestantes, renuevaEn } : perfil,
+    );
   return useMutation({
     gcTime: 0,
     mutationFn: async (uriOriginal: string) => {
@@ -166,6 +172,13 @@ export function useConsultarEstilo(barberiaId: string) {
     },
     onSuccess: (datos) => {
       clienteConsultas.setQueryData(claveResultadoAsesor(barberiaId), datos);
+      actualizarContador(datos.consultasRestantes, datos.renuevaEn);
+    },
+    // LIMITE_IA_ALCANZADO trae `detalles.renuevaEn`: el contador queda en 0 hasta esa hora.
+    onError: (error) => {
+      if (!(error instanceof ErrorApi) || error.codigo !== 'LIMITE_IA_ALCANZADO') return;
+      const detalles = error.detalles as { renuevaEn?: unknown } | undefined;
+      if (typeof detalles?.renuevaEn === 'string') actualizarContador(0, detalles.renuevaEn);
     },
   });
 }

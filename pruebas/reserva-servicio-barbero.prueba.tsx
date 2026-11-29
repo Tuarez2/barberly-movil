@@ -123,6 +123,38 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     });
   });
 
+  it('RES-13: con el mismo servicio del asesor, la consulta sigue al paso 2', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, consultaEstiloId: 'c1' };
+    api();
+    await renderConConsultas(<ReservaServicio />);
+
+    expect(
+      (
+        await screen.findByRole('radio', {
+          name: 'Corte, Corte a tijera y máquina · 30 min, $25.00',
+        })
+      ).props.accessibilityState,
+    ).toMatchObject({ checked: true });
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id, consultaEstiloId: 'c1' },
+    });
+  });
+
+  it('RES-13: al cambiar el servicio del asesor, la consulta se descarta', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, consultaEstiloId: 'c1' };
+    api();
+    await renderConConsultas(<ReservaServicio />);
+
+    await fireEvent.press(await screen.findByRole('radio', { name: 'Barba, 20 min, $10.50' }));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: BARBA.id },
+    });
+  });
+
   it('el paso 1 sin servicios muestra el vacío', async () => {
     api([]);
     await renderConConsultas(<ReservaServicio />);
