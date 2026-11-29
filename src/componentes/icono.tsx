@@ -1,0 +1,68 @@
+// Iconos de la App 2.0 (Figma 53:5): Lucide con trazo de 1,75 (diseno-movil). El color sale
+// siempre de un token del tema.
+import {
+  Bell,
+  Calendar,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Compass,
+  Heart,
+  ListFilter,
+  type LucideIcon,
+  MapPin,
+  Plus,
+  Scissors,
+  Search,
+  Shield,
+  Sparkles,
+  Star,
+  TriangleAlert,
+  User,
+} from 'lucide-react-native';
+
+const ICONOS = {
+  alerta: TriangleAlert,
+  atras: ChevronLeft,
+  brujula: Compass,
+  buscar: Search,
+  calendario: Calendar,
+  campana: Bell,
+  check: Check,
+  corazon: Heart,
+  destello: Sparkles,
+  escudo: Shield,
+  estrella: Star,
+  filtro: ListFilter,
+  mas: Plus,
+  reloj: Clock,
+  siguiente: ChevronRight,
+  tijera: Scissors,
+  ubicacion: MapPin,
+  usuario: User,
+} satisfies Record<string, LucideIcon>;
+
+export type NombreIcono = keyof typeof ICONOS;
+
+export const TRAZO_ICONO = 1.75;
+
+interface PropiedadesIcono {
+  nombre: NombreIcono;
+  color: string;
+  tamano?: number;
+  testID?: string;
+}
+
+export function Icono({ nombre, color, tamano = 24, testID }: PropiedadesIcono) {
+  const Componente = ICONOS[nombre];
+  return (
+    <Componente
+      accessible={false}
+      color={color}
+      size={tamano}
+      strokeWidth={TRAZO_ICONO}
+      testID={testID ?? `icono-${nombre}`}
+    />
+  );
+}

@@ -4,9 +4,11 @@ import type { TextStyle } from 'react-native';
 export const fuentes = {
   fraunces600: 'Fraunces_600SemiBold',
   fraunces700: 'Fraunces_700Bold',
+  fraunces600Cursiva: 'Fraunces_600SemiBold_Italic',
   dmSans400: 'DMSans_400Regular',
   dmSans500: 'DMSans_500Medium',
   dmSans600: 'DMSans_600SemiBold',
+  dmSans700: 'DMSans_700Bold',
 } as const;
 
 // docs/identidad-visual.md §3. letterSpacing va en px: 0.08 em a 12 px ≈ 1.
@@ -24,6 +26,27 @@ export const tipografia = {
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
+  // App 2.0 (Figma 51:2179): títulos de pantalla con la palabra destacada en cursiva.
+  tituloPantalla: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 32,
+    lineHeight: 34,
+    letterSpacing: -0.64,
+  },
+  tituloTarjeta: { fontFamily: fuentes.fraunces600, fontSize: 18, lineHeight: 24 },
+  inicial: { fontFamily: fuentes.fraunces600, fontSize: 20, lineHeight: 26 },
+  opcion: { fontFamily: fuentes.dmSans700, fontSize: 16, lineHeight: 21 },
+  hora: {
+    fontFamily: fuentes.dmSans600,
+    fontSize: 16,
+    lineHeight: 21,
+    fontVariant: ['tabular-nums'],
+  },
+  detalle: { fontFamily: fuentes.dmSans400, fontSize: 13, lineHeight: 17 },
+  detalleFuerte: { fontFamily: fuentes.dmSans600, fontSize: 13, lineHeight: 17 },
+  ayuda: { fontFamily: fuentes.dmSans500, fontSize: 12, lineHeight: 16 },
+  pestana: { fontFamily: fuentes.dmSans600, fontSize: 14, lineHeight: 18 },
+  pestanaBarbero: { fontFamily: fuentes.dmSans600, fontSize: 15, lineHeight: 20 },
   cifra: {
     fontFamily: fuentes.dmSans600,
     fontSize: 24,

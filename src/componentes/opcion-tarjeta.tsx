@@ -1,0 +1,162 @@
+import { type ReactNode, useEffect } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
+
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+interface PropiedadesOpcionTarjeta {
+  titulo: string;
+  detalle?: string;
+  valor?: string;
+  // Inicial del avatar (barberos); sin ella no hay avatar.
+  inicial?: string;
+  // Reemplaza al avatar con la inicial (por ejemplo, el icono de "Cualquiera disponible").
+  avatar?: ReactNode;
+  seleccionada: boolean;
+  alPresionar: () => void;
+  testID?: string;
+}
+
+const TAMANO_AVATAR = 48;
+const TAMANO_RADIO = 22;
+const PUNTO_RADIO = 8;
+
+// Opción elegible de la reserva (App 2.0, Figma 65:332): servicio o barbero. Seleccionada lleva
+// borde de tinta de 2 y el radio en rojo. D-26: baja a 0,97 al presionar, el punto del radio entra
+// con resorte y da un toque háptico al elegir.
+export function OpcionTarjeta({
+  titulo,
+  detalle,
+  valor,
+  inicial,
+  avatar,
+  seleccionada,
+  alPresionar,
+  testID,
+}: PropiedadesOpcionTarjeta) {
+  const { colores } = useTema();
+  const reducir = useReducedMotion();
+  const escala = useSharedValue(1);
+  const punto = useSharedValue(seleccionada ? 1 : 0);
+
+  useEffect(() => {
+    const destino = seleccionada ? 1 : 0;
+    punto.set(reducir ? destino : withSpring(destino, movimiento.resorteFirme));
+  }, [punto, reducir, seleccionada]);
+
+  const estiloTarjeta = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
+  const estiloPunto = useAnimatedStyle(() => ({ transform: [{ scale: punto.get() }] }));
+
+  const animarA = (valorEscala: number) => {
+    if (!reducir) escala.set(withSpring(valorEscala, movimiento.resorteFirme));
+  };
+
+  const etiqueta = [titulo, detalle, valor].filter(Boolean).join(', ');
+
+  return (
+    <Animated.View style={estiloTarjeta}>
+      <Pressable
+        accessibilityRole="radio"
+        accessibilityLabel={etiqueta}
+        accessibilityState={{ checked: seleccionada, selected: seleccionada }}
+        testID={testID}
+        onPressIn={() => animarA(movimiento.escalaPresionado)}
+        onPressOut={() => animarA(1)}
+        onPress={() => {
+          haptica.toque();
+          alPresionar();
+        }}
+        style={[
+          estilos.tarjeta,
+          {
+            backgroundColor: colores.colorSuperficie,
+            borderColor: seleccionada ? colores.colorTinta : colores.colorBorde,
+            borderWidth: seleccionada ? 2 : 1,
+            // El borde de 2 no debe mover el contenido.
+            padding: seleccionada ? espacios.espacio4 - 1 : espacios.espacio4,
+          },
+        ]}
+      >
+        {avatar ? (
+          <View style={[estilos.avatar, { backgroundColor: colores.colorFondo }]}>{avatar}</View>
+        ) : inicial ? (
+          <View
+            style={[
+              estilos.avatar,
+              { backgroundColor: seleccionada ? colores.colorPrimario : colores.colorFondo },
+            ]}
+          >
+            <Text
+              style={[
+                tipografia.inicial,
+                { color: seleccionada ? colores.colorSobrePrimario : colores.colorTinta },
+              ]}
+            >
+              {inicial}
+            </Text>
+          </View>
+        ) : null}
+        <View style={estilos.textos}>
+          <Text style={[tipografia.opcion, { color: colores.colorTinta }]}>{titulo}</Text>
+          {detalle ? (
+            <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+              {detalle}
+            </Text>
+          ) : null}
+        </View>
+        {valor ? (
+          <Text style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}>
+            {valor}
+          </Text>
+        ) : null}
+        <View
+          style={[
+            estilos.radio,
+            {
+              backgroundColor: seleccionada ? colores.colorPrimario : colores.colorSuperficie,
+              borderColor: seleccionada ? colores.colorPrimario : colores.colorBorde,
+            },
+          ]}
+          testID={seleccionada ? 'radio-seleccionado' : 'radio'}
+        >
+          <Animated.View
+            style={[estilos.punto, { backgroundColor: colores.colorSobrePrimario }, estiloPunto]}
+          />
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  tarjeta: {
+    alignItems: 'center',
+    borderRadius: radios.radioOpcion,
+    flexDirection: 'row',
+    gap: 14,
+  },
+  avatar: {
+    alignItems: 'center',
+    borderRadius: TAMANO_AVATAR / 2,
+    height: TAMANO_AVATAR,
+    justifyContent: 'center',
+    width: TAMANO_AVATAR,
+  },
+  textos: { flex: 1, gap: 2 },
+  valor: { fontVariant: ['tabular-nums'] },
+  radio: {
+    alignItems: 'center',
+    borderRadius: TAMANO_RADIO / 2,
+    borderWidth: 2,
+    height: TAMANO_RADIO,
+    justifyContent: 'center',
+    width: TAMANO_RADIO,
+  },
+  punto: { borderRadius: PUNTO_RADIO / 2, height: PUNTO_RADIO, width: PUNTO_RADIO },
+});
