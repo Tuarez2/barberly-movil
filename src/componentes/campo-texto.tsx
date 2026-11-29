@@ -127,17 +127,17 @@ export function CampoTexto({
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { gap: 6 },
+  contenedor: { gap: espacios.espacioIcono },
   caja: {
     alignItems: 'center',
     borderRadius: radios.radioTarjeta,
     flexDirection: 'row',
-    gap: 10,
+    gap: espacios.espacioCompacto,
     minHeight: ALTO_CAJA,
     paddingHorizontal: espacios.espacio4,
   },
   entrada: { flex: 1, paddingVertical: espacios.espacio3 },
   mostrar: { justifyContent: 'center', minHeight: 44, paddingLeft: espacios.espacio2 },
-  ayuda: { alignItems: 'center', flexDirection: 'row', gap: 6 },
+  ayuda: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   textoAyuda: { flexShrink: 1 },
 });

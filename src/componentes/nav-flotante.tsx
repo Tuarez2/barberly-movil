@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native';
 
 import { textos } from '@/textos';
-import { radios, sombras, tipografia, useTema } from '@/tema';
+import { espacios, radios, sombras, tipografia, useTema } from '@/tema';
 
 import { NavPestanas, type Pestana } from './nav-pestanas';
 
@@ -58,5 +58,5 @@ const estilos = StyleSheet.create({
     ...sombras.sombraNav,
   },
   pestana: { borderRadius: radios.radioTotal, paddingHorizontal: 14, paddingVertical: 12 },
-  pestanaActiva: { gap: 6 },
+  pestanaActiva: { gap: espacios.espacioIcono },
 });

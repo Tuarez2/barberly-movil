@@ -68,8 +68,9 @@ export const textos = {
     'Eres propietario: administra tu barbería, tu equipo y tus estadísticas desde el panel web de Barberly.',
   explorar: {
     saludo: (nombre: string) => `Hola, ${nombre}`,
-    subtitulo: '¿Listo para tu próximo corte?',
-    perfil: 'Mi perfil',
+    // App 2.0 (56:24): "¿Qué corte" y, en cursiva, "te haces hoy?" con "haces" en rojo.
+    titulo: ['¿Qué corte\n', 'te ', 'haces ', 'hoy?'] as const,
+    seccionBarberias: 'Barberías',
     buscar: 'Buscar barbería',
     pistaBuscar: 'Escribe el nombre',
     filtros: 'Filtros',
@@ -82,7 +83,7 @@ export const textos = {
       `${nombre}, ${direccion}, ${estado}`,
     pistaFila: 'Abre el detalle de la barbería',
     cargando: 'Cargando barberías',
-    sinResultadosTitulo: 'Sin resultados',
+    sinResultadosTitulo: 'No encontramos esa barbería',
     sinResultados: (busqueda: string) =>
       busqueda
         ? `No encontramos barberías con «${busqueda}». Prueba con otro nombre o quita los filtros.`
@@ -95,7 +96,6 @@ export const textos = {
   detalleBarberia: {
     cargando: 'Cargando barbería',
     telefono: (telefono: string) => `Teléfono ${telefono}`,
-    horario: 'Horario',
     // diaSemana: 0 = domingo a 6 = sábado (busqueda.md, Modelo).
     dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
     rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
@@ -108,17 +108,19 @@ export const textos = {
         : `de ${desde} a ${hasta}`,
     cierres: 'Cierres próximos',
     cierre: (desde: string, hasta: string) => `${desde} a ${hasta}`,
-    servicios: 'Servicios',
     sinServicios: 'Esta barbería aún no publica servicios.',
     duracion: (minutos: number) => `${minutos} min`,
     precio: (precio: string) => `$${precio}`,
+    precioDuracion: (precio: string, duracion: string) => `${precio} · ${duracion}`,
+    reservarServicio: 'Reservar',
+    desde: 'Desde',
+    pestanas: { servicios: 'Servicios', barberos: 'Barberos', horario: 'Horario' },
     etiquetaServicio: (nombre: string, duracion: string, precio: string) =>
       `${nombre}, ${duracion}, ${precio}`,
-    barberos: 'Barberos',
     sinBarberos: 'Aún no hay barberos disponibles.',
     etiquetaBarbero: (nombre: string, servicios: string) =>
       servicios ? `${nombre}, ${servicios}` : nombre,
-    reservar: 'Reservar cita',
+    reservar: 'Reservar',
     pistaServicio: 'Reserva una cita con este servicio',
     noDisponibleTitulo: 'Esta barbería no está disponible',
     noDisponible: 'Puede que ya no reciba reservas o que el enlace no sea correcto.',

@@ -1,5 +1,7 @@
-// Explorar (nodos 4:8 y 22:1517, T2.12): búsqueda mientras escribe, filtros por servicio y abierta
-// ahora, y lista paginada con scroll infinito (BUS-01, BUS-02, BUS-03, HU-BUS-01, HU-BUS-03, D-26).
+// Explorar (App 2.0, nodos 56:20 y 76:949; T2.12 y T2.16): búsqueda mientras escribe, filtros por
+// servicio y abierta ahora, y carrusel de barberías con scroll infinito (BUS-01, BUS-02, BUS-03,
+// HU-BUS-01, HU-BUS-03, D-26). La API no entrega próxima cita, calificación, distancia ni próximo
+// horario libre: esas partes del diseño no se muestran hasta que existan.
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
@@ -9,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,23 +19,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LIMITE_BARBERIAS, useBarberias } from '@/api/barberias';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { CampoTexto } from '@/componentes/campo-texto';
 import { Chip } from '@/componentes/chip';
-import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
-import { EsqueletoFilaBarberia, FilaBarberia } from '@/componentes/fila-barberia';
+import { Icono } from '@/componentes/icono';
+import { MARGEN_NAV_FLOTANTE, MarcoNavCliente } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { esPropietario, primerNombre } from '@/sesion/rol';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 import { useValorConRetardo } from '@/utilidades/retardo';
 
 // busqueda.md, Pantallas: se busca 300 ms después de la última tecla.
 const RETARDO_BUSQUEDA = 300;
 const LARGO_MAXIMO_BUSQUEDA = 80;
 const ESQUELETOS = [0, 1, 2];
+const ALTO_BUSCADOR = 52;
+const TAMANO_SIN_RESULTADOS = 112;
+const t = textos.explorar;
 
 export default function Explorar() {
   const { perfil } = useSesion();
@@ -49,8 +57,10 @@ export default function Explorar() {
 
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const hayFiltros = busqueda !== '' || servicio !== undefined || abierta;
+  const [linea1, te, haces, hoy] = t.titulo;
 
   const quitarFiltros = () => {
+    haptica.toque();
     setTexto('');
     setServicio(undefined);
     setAbierta(false);
@@ -62,92 +72,15 @@ export default function Explorar() {
     }
   };
 
-  const encabezado = (
-    <View style={estilos.encabezado}>
-      <View style={estilos.saludo}>
-        <Entrada indice={0}>
-          <Text
-            accessibilityRole="header"
-            style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
-          >
-            {textos.explorar.saludo(primerNombre(perfil))}
-          </Text>
-        </Entrada>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.explorar.perfil}
-          testID="boton-perfil"
-          onPress={() => router.push('/(cliente)/perfil')}
-          style={[estilos.avatar, { borderColor: colores.colorBorde }]}
-        >
-          <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-            {primerNombre(perfil).charAt(0).toUpperCase()}
-          </Text>
-        </Pressable>
-      </View>
-      {/* Identidad visual §6, primer uso del corte: filete bajo el saludo de Explorar. */}
-      <CorteDiagonal ancho={88} retraso={120} />
-      <Entrada indice={2}>
-        <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-          {textos.explorar.subtitulo}
-        </Text>
-      </Entrada>
-      {esPropietario(perfil) ? (
-        <Entrada indice={3}>
-          <Aviso tipo="informacion" mensaje={textos.avisoPanel} testID="aviso-panel" />
-        </Entrada>
-      ) : null}
-      <Entrada indice={3}>
-        <CampoTexto
-          etiqueta={textos.explorar.buscar}
-          placeholder={textos.explorar.pistaBuscar}
-          value={texto}
-          onChangeText={setTexto}
-          maxLength={LARGO_MAXIMO_BUSQUEDA}
-          autoCapitalize="none"
-          autoCorrect={false}
-          returnKeyType="search"
-          testID="campo-buscar"
-        />
-      </Entrada>
-      <Entrada indice={4}>
-        <ScrollView
-          horizontal
-          accessibilityLabel={textos.explorar.filtros}
-          showsHorizontalScrollIndicator={false}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={estilos.chips}
-          style={estilos.filaChips}
-        >
-          <Chip
-            etiqueta={textos.explorar.abiertaAhora}
-            seleccionado={abierta}
-            alPresionar={() => setAbierta((actual) => !actual)}
-            testID="chip-abierta"
-          />
-          {textos.explorar.servicios.map((nombre) => (
-            <Chip
-              key={nombre}
-              etiqueta={nombre}
-              seleccionado={servicio === nombre}
-              alPresionar={() => setServicio((actual) => (actual === nombre ? undefined : nombre))}
-              testID={`chip-servicio-${nombre}`}
-            />
-          ))}
-        </ScrollView>
-      </Entrada>
-    </View>
-  );
-
   const esqueletos = (prefijo: string) => (
     <View
-      accessibilityLabel={textos.explorar.cargando}
+      accessibilityLabel={t.cargando}
       accessibilityRole="progressbar"
-      style={estilos.lista}
+      style={estilos.carrusel}
       testID={`${prefijo}-barberias`}
     >
       {ESQUELETOS.map((indice) => (
-        <EsqueletoFilaBarberia key={indice} />
+        <EsqueletoTarjetaBarberia key={indice} />
       ))}
     </View>
   );
@@ -156,10 +89,10 @@ export default function Explorar() {
     if (consulta.isPending) return esqueletos('esqueleto');
     if (consulta.isError) {
       return (
-        <View style={estilos.estado} testID="error-explorar">
+        <View style={[estilos.estado, estilos.margen]} testID="error-explorar">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
           <Boton
-            etiqueta={textos.explorar.reintentar}
+            etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
             alPresionar={() => void consulta.refetch()}
@@ -170,23 +103,36 @@ export default function Explorar() {
     }
     return (
       <Entrada>
-        <View style={estilos.estado} testID="sin-resultados">
+        <View style={estilos.sinResultados} testID="sin-resultados">
+          <View
+            style={[
+              estilos.circulo,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ]}
+          >
+            <Icono nombre="buscar" color={colores.colorTinta} tamano={44} />
+          </View>
           <Text
             accessibilityRole="header"
-            style={[tipografia.subtitulo, { color: colores.colorTinta }]}
+            style={[estilos.tituloVacio, { color: colores.colorTinta }]}
           >
-            {textos.explorar.sinResultadosTitulo}
+            {t.sinResultadosTitulo}
           </Text>
-          <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-            {hayFiltros ? textos.explorar.sinResultados(busqueda) : textos.explorar.sinBarberias}
+          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
+            {hayFiltros ? t.sinResultados(busqueda) : t.sinBarberias}
           </Text>
           {hayFiltros ? (
-            <Boton
-              etiqueta={textos.explorar.quitarFiltros}
-              tipo="secundario"
-              alPresionar={quitarFiltros}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.quitarFiltros}
+              hitSlop={espacios.espacio3}
+              onPress={quitarFiltros}
               testID="boton-quitar-filtros"
-            />
+            >
+              <Text style={[tipografia.enlace, { color: colores.colorTextoPrimario }]}>
+                {t.quitarFiltros}
+              </Text>
+            </Pressable>
           ) : null}
         </View>
       </Entrada>
@@ -194,13 +140,12 @@ export default function Explorar() {
   };
 
   const pie = () => {
-    if (consulta.isFetchingNextPage) return esqueletos('esqueleto-mas');
     if (consulta.isFetchNextPageError) {
       return (
         <View style={estilos.estado} testID="error-mas">
-          <Aviso mensaje={`${textos.explorar.errorMas} ${mensajeDeError(consulta.error)}`} />
+          <Aviso mensaje={`${t.errorMas} ${mensajeDeError(consulta.error)}`} />
           <Boton
-            etiqueta={textos.explorar.reintentar}
+            etiqueta={t.reintentar}
             tipo="secundario"
             alPresionar={() => void consulta.fetchNextPage()}
             testID="boton-reintentar-mas"
@@ -219,70 +164,183 @@ export default function Explorar() {
     return null;
   };
 
+  const avisoPie = pie();
+
   return (
-    <FlatList
-      testID="lista-barberias"
-      data={barberias}
-      keyExtractor={(barberia) => barberia.id}
-      renderItem={({ item, index }) => (
-        <Entrada indice={index % LIMITE_BARBERIAS}>
-          <FilaBarberia
-            barberia={item}
-            alPresionar={() =>
-              router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
-            }
+    <MarcoNavCliente seccion="explorar">
+      <ScrollView
+        testID="explorar"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        refreshControl={
+          <RefreshControl
+            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
+            onRefresh={() => void consulta.refetch()}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
           />
+        }
+        contentContainerStyle={[
+          estilos.contenido,
+          {
+            paddingTop: margenes.top + espacios.espacio5,
+            paddingBottom: margenes.bottom + MARGEN_NAV_FLOTANTE,
+          },
+        ]}
+      >
+        <Entrada indice={0}>
+          <View style={[estilos.margen, estilos.saludo]}>
+            <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
+              {t.saludo(primerNombre(perfil))}
+            </Text>
+            <TituloDestacado
+              tramos={[linea1, { texto: te }, { texto: haces, resaltado: true }, { texto: hoy }]}
+            />
+          </View>
         </Entrada>
-      )}
-      ListHeaderComponent={encabezado}
-      ListEmptyComponent={vacio()}
-      ListFooterComponent={pie() ?? undefined}
-      onEndReached={cargarMas}
-      onEndReachedThreshold={0.5}
-      keyboardShouldPersistTaps="handled"
-      keyboardDismissMode="on-drag"
-      refreshControl={
-        <RefreshControl
-          refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-          onRefresh={() => void consulta.refetch()}
-          colors={[colores.colorPrimario]}
-          tintColor={colores.colorPrimario}
-          progressBackgroundColor={colores.colorSuperficie}
-        />
-      }
-      style={{ backgroundColor: colores.colorFondo }}
-      contentContainerStyle={[
-        estilos.contenido,
-        {
-          paddingTop: margenes.top + espacios.espacio6,
-          paddingBottom: margenes.bottom + espacios.espacio6,
-        },
-      ]}
-    />
+
+        {esPropietario(perfil) ? (
+          <Entrada indice={1}>
+            <View style={estilos.margen}>
+              <Aviso tipo="informacion" mensaje={textos.avisoPanel} testID="aviso-panel" />
+            </View>
+          </Entrada>
+        ) : null}
+
+        <Entrada indice={1}>
+          <View style={estilos.margen}>
+            <View
+              style={[
+                estilos.buscador,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+            >
+              <Icono nombre="buscar" color={colores.colorTextoSecundario} tamano={20} />
+              <TextInput
+                accessibilityLabel={t.buscar}
+                placeholder={t.pistaBuscar}
+                placeholderTextColor={colores.colorTextoSecundario}
+                cursorColor={colores.colorPrimario}
+                selectionColor={colores.colorPrimario}
+                value={texto}
+                onChangeText={setTexto}
+                maxLength={LARGO_MAXIMO_BUSQUEDA}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                style={[tipografia.cuerpoMedio, estilos.entrada, { color: colores.colorTinta }]}
+                testID="campo-buscar"
+              />
+            </View>
+          </View>
+        </Entrada>
+
+        <Entrada indice={2}>
+          <ScrollView
+            horizontal
+            accessibilityLabel={t.filtros}
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={estilos.chips}
+          >
+            <Chip
+              etiqueta={t.abiertaAhora}
+              seleccionado={abierta}
+              alPresionar={() => setAbierta((actual) => !actual)}
+              testID="chip-abierta"
+            />
+            {t.servicios.map((nombre) => (
+              <Chip
+                key={nombre}
+                etiqueta={nombre}
+                seleccionado={servicio === nombre}
+                alPresionar={() =>
+                  setServicio((actual) => (actual === nombre ? undefined : nombre))
+                }
+                testID={`chip-servicio-${nombre}`}
+              />
+            ))}
+          </ScrollView>
+        </Entrada>
+
+        <View style={estilos.seccion}>
+          {barberias.length > 0 ? (
+            <Entrada indice={3}>
+              <Text
+                accessibilityRole="header"
+                style={[estilos.margen, tipografia.tituloSeccion, { color: colores.colorTinta }]}
+              >
+                {t.seccionBarberias}
+              </Text>
+            </Entrada>
+          ) : null}
+          <FlatList
+            horizontal
+            testID="lista-barberias"
+            data={barberias}
+            keyExtractor={(barberia) => barberia.id}
+            renderItem={({ item, index }) => (
+              <Entrada indice={index % LIMITE_BARBERIAS}>
+                <TarjetaBarberia
+                  barberia={item}
+                  alPresionar={() =>
+                    router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
+                  }
+                />
+              </Entrada>
+            )}
+            ListEmptyComponent={vacio()}
+            ListFooterComponent={
+              consulta.isFetchingNextPage ? esqueletos('esqueleto-mas') : undefined
+            }
+            onEndReached={cargarMas}
+            onEndReachedThreshold={0.5}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={barberias.length > 0 ? estilos.carrusel : estilos.lleno}
+          />
+          {avisoPie ? <View style={estilos.margen}>{avisoPie}</View> : null}
+        </View>
+      </ScrollView>
+    </MarcoNavCliente>
   );
 }
 
-const TAMANO_AVATAR = 44;
-
 const estilos = StyleSheet.create({
-  contenido: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio4 },
-  encabezado: { gap: espacios.espacio3, marginBottom: espacios.espacio2 },
-  saludo: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
-  avatar: {
+  contenido: { gap: espacios.espacio4 },
+  margen: { paddingHorizontal: espacios.espacio5 },
+  saludo: { gap: espacios.espacio1 },
+  buscador: {
+    alignItems: 'center',
+    borderRadius: ALTO_BUSCADOR / 2,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacioCompacto,
+    height: ALTO_BUSCADOR,
+    paddingLeft: espacios.espacio4,
+    paddingRight: espacios.espacio2,
+  },
+  entrada: { flex: 1, paddingVertical: 0 },
+  chips: { gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
+  seccion: { gap: espacios.espacio3 },
+  carrusel: { flexDirection: 'row', gap: espacios.espacio3, paddingHorizontal: espacios.espacio5 },
+  lleno: { flexGrow: 1 },
+  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
+  sinResultados: {
+    alignItems: 'center',
+    gap: espacios.espacioCompacto,
+    paddingHorizontal: espacios.espacio5,
+    paddingTop: espacios.espacio6 + espacios.espacio2,
+    width: '100%',
+  },
+  circulo: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
     borderWidth: 1,
-    height: TAMANO_AVATAR,
+    height: TAMANO_SIN_RESULTADOS,
     justifyContent: 'center',
-    width: TAMANO_AVATAR,
+    width: TAMANO_SIN_RESULTADOS,
   },
-  // Los chips van de borde a borde de la pantalla al deslizar.
-  filaChips: { marginHorizontal: -espacios.espacio4 },
-  chips: {
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacio1,
-  },
-  lista: { gap: espacios.espacio4 },
-  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
+  tituloVacio: { ...tipografia.tituloEstado, textAlign: 'center' },
+  textoVacio: { ...tipografia.cuerpoMedio, textAlign: 'center' },
 });

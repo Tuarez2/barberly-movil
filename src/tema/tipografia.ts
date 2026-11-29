@@ -33,7 +33,31 @@ export const tipografia = {
     lineHeight: 34,
     letterSpacing: -0.64,
   },
+  // Nombre en el detalle de la barbería (56:148): como tituloPantalla, con más interlineado.
+  tituloDetalle: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 32,
+    lineHeight: 36,
+    letterSpacing: -0.64,
+  },
+  tituloSeccion: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.2,
+  },
+  // Estados vacíos y totales de la barra inferior (con números tabulares).
+  tituloEstado: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: -0.22,
+    fontVariant: ['tabular-nums'],
+  },
   tituloTarjeta: { fontFamily: fuentes.fraunces600, fontSize: 18, lineHeight: 24 },
+  cuerpoMedio: { fontFamily: fuentes.dmSans400, fontSize: 15, lineHeight: 20 },
+  textoChicoMedio: { fontFamily: fuentes.dmSans500, fontSize: 14, lineHeight: 20 },
+  enlace: { fontFamily: fuentes.dmSans700, fontSize: 15, lineHeight: 20 },
   inicial: { fontFamily: fuentes.fraunces600, fontSize: 20, lineHeight: 26 },
   opcion: { fontFamily: fuentes.dmSans700, fontSize: 16, lineHeight: 21 },
   hora: {
@@ -45,6 +69,7 @@ export const tipografia = {
   detalle: { fontFamily: fuentes.dmSans400, fontSize: 13, lineHeight: 17 },
   detalleFuerte: { fontFamily: fuentes.dmSans600, fontSize: 13, lineHeight: 17 },
   ayuda: { fontFamily: fuentes.dmSans500, fontSize: 12, lineHeight: 16 },
+  ayudaFuerte: { fontFamily: fuentes.dmSans600, fontSize: 12, lineHeight: 16 },
   pestana: { fontFamily: fuentes.dmSans600, fontSize: 14, lineHeight: 18 },
   pestanaBarbero: { fontFamily: fuentes.dmSans600, fontSize: 15, lineHeight: 20 },
   cifra: {

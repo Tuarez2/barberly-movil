@@ -1,9 +1,11 @@
-// Detalle de barbería (nodo 10:240, T2.13): datos, estado, horario semanal con pausa, cierres
-// próximos, servicios y barberos, con Reservar fijo abajo (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26).
+// Detalle de barbería (App 2.0, nodo 56:132; T2.13 y T2.16): portada con el corte, datos y estado,
+// pestañas de servicios, barberos y horario (con la pausa y los cierres próximos), y Reservar fijo
+// abajo con el precio desde (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26). La API no entrega
+// calificación, reseñas ni favoritos: esas partes del diseño no se muestran.
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,23 +18,39 @@ import type {
   ServicioBarberia,
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
+import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
-import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { FilaBarbero } from '@/componentes/fila-barbero';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { FilaServicio } from '@/componentes/fila-servicio';
-import { textos } from '@/textos';
+import { Icono } from '@/componentes/icono';
+import { ALTO_PESTANAS, Pestanas } from '@/componentes/pestanas';
 import { rutaPaso } from '@/reserva/estado-reserva';
+import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 import { rangoLocal } from '@/utilidades/fechas';
 
-const ALTO_PORTADA = 200;
+const ALTO_PORTADA = 290;
+const TAMANO_ATRAS = 44;
+const TAMANO_PUNTO = 8;
+// Corte de 9° que baja de izquierda a derecha sobre la portada (Figma 56:190) y su filo rojo
+// (56:192, uno de los tres usos del corte, identidad visual §6).
+const CORTE = { alto: 80, ancho: 400, izquierda: -20, arriba: 261, giro: '9deg' } as const;
+const FILO = { ancho: 140, arriba: 230 } as const;
 // La semana empieza el lunes; diaSemana 0 es el domingo (busqueda.md, Modelo).
 const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];
 const t = textos.detalleBarberia;
+
+type Pestana = keyof typeof t.pestanas;
+const PESTANAS = (Object.keys(t.pestanas) as Pestana[]).map((clave) => ({
+  clave,
+  etiqueta: t.pestanas[clave],
+}));
 
 export default function DetalleBarberia() {
   const parametros = useLocalSearchParams<{ id: string }>();
@@ -66,12 +84,6 @@ export default function DetalleBarberia() {
   const reservarServicio = (servicioId: string) =>
     router.push(rutaPaso('barbero', { barberiaId: id, servicioId, barberoId: null }));
 
-  const cabecera = (
-    <View style={estilos.volver}>
-      <Boton etiqueta={textos.volver} tipo="texto" alPresionar={volver} testID="boton-volver" />
-    </View>
-  );
-
   const marco = (contenido: ReactNode) => (
     <View
       style={[
@@ -79,7 +91,7 @@ export default function DetalleBarberia() {
         { backgroundColor: colores.colorFondo, paddingTop: margenes.top + espacios.espacio2 },
       ]}
     >
-      {cabecera}
+      <BotonAtras alPresionar={volver} />
       {contenido}
     </View>
   );
@@ -119,8 +131,10 @@ export default function DetalleBarberia() {
   }
 
   if (!detalle.data || !servicios.data || !barberos.data) {
-    return marco(<EsqueletoDetalle />);
+    return <EsqueletoDetalle alVolver={volver} />;
   }
+
+  const desde = precioMinimo(servicios.data);
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
@@ -133,37 +147,68 @@ export default function DetalleBarberia() {
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
+            progressViewOffset={margenes.top}
           />
         }
-        contentContainerStyle={[
-          estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio2, paddingBottom: espacios.espacio5 },
-        ]}
+        contentContainerStyle={estilos.contenido}
       >
-        {cabecera}
-        {refrescoFallido ? (
-          <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
-        ) : null}
         <Contenido
           barberia={detalle.data}
           servicios={servicios.data}
           barberos={barberos.data}
+          aviso={
+            refrescoFallido ? (
+              <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
+            ) : null
+          }
+          alVolver={volver}
           alReservarServicio={reservarServicio}
         />
       </ScrollView>
-      <View
-        style={[
-          estilos.barraReservar,
-          {
-            backgroundColor: colores.colorFondo,
-            borderTopColor: colores.colorBorde,
-            paddingBottom: margenes.bottom + espacios.espacio3,
-          },
-        ]}
+      <BarraInferior
+        etiqueta={desde ? t.desde : undefined}
+        valor={desde ? t.precio(desde) : undefined}
       >
         <Boton etiqueta={t.reservar} alPresionar={reservar} testID="boton-reservar" />
-      </View>
+      </BarraInferior>
     </View>
+  );
+}
+
+function precioMinimo(servicios: ServicioBarberia[]): string | null {
+  let minimo: ServicioBarberia | null = null;
+  for (const servicio of servicios) {
+    if (!minimo || Number(servicio.precio) < Number(minimo.precio)) minimo = servicio;
+  }
+  return minimo?.precio ?? null;
+}
+
+function BotonAtras({
+  alPresionar,
+  flotante = false,
+}: {
+  alPresionar: () => void;
+  flotante?: boolean;
+}) {
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={textos.volver}
+      testID="boton-volver"
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      style={[
+        estilos.atras,
+        { backgroundColor: colores.colorFondo },
+        flotante && [estilos.atrasFlotante, { top: margenes.top + espacios.espacio2 }],
+      ]}
+    >
+      <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
+    </Pressable>
   );
 }
 
@@ -171,180 +216,203 @@ interface PropiedadesContenido {
   barberia: Detalle;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
+  aviso: ReactNode;
+  alVolver: () => void;
   alReservarServicio: (servicioId: string) => void;
 }
 
-function Contenido({ barberia, servicios, barberos, alReservarServicio }: PropiedadesContenido) {
+function Contenido({
+  barberia,
+  servicios,
+  barberos,
+  aviso,
+  alVolver,
+  alReservarServicio,
+}: PropiedadesContenido) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const [pestana, setPestana] = useState<Pestana>('servicios');
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
 
   return (
     <>
-      <Entrada indice={0}>
-        <View style={[estilos.portada, { borderColor: colores.colorBorde }]}>
-          {barberia.urlPortada ? (
-            <Image
-              accessible={false}
-              source={{ uri: barberia.urlPortada }}
-              contentFit="cover"
-              transition={reducir ? 0 : movimiento.duracionBase}
-              style={[estilos.imagen, { backgroundColor: colores.colorSuperficie }]}
-              testID="portada-barberia"
-            />
-          ) : (
-            <PortadaVacia alto={ALTO_PORTADA} />
-          )}
+      <View style={estilos.portada}>
+        {barberia.urlPortada ? (
+          <Image
+            accessible={false}
+            source={{ uri: barberia.urlPortada }}
+            contentFit="cover"
+            transition={reducir ? 0 : movimiento.duracionBase}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
+            testID="portada-barberia"
+          />
+        ) : (
+          <PortadaVacia alto={ALTO_PORTADA} />
+        )}
+        <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
+        <View style={estilos.filo}>
+          <CorteDiagonal ancho={FILO.ancho} retraso={movimiento.duracionRapida} sentido="baja" />
         </View>
-      </Entrada>
+        <BotonAtras alPresionar={alVolver} flotante />
+      </View>
 
-      <Entrada indice={1}>
-        <View style={estilos.datos}>
-          <Text
-            accessibilityRole="header"
-            style={[tipografia.titulo, { color: colores.colorTinta }]}
-          >
-            {barberia.nombre}
-          </Text>
-          <EtiquetaEstado texto={estado} tono={barberia.abierta ? 'exito' : 'neutro'} />
-          <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-            {barberia.direccion}
-          </Text>
-          {barberia.telefono ? (
+      <View style={estilos.cuerpo}>
+        {aviso}
+        <Entrada indice={0}>
+          <View style={estilos.datos}>
+            <View style={estilos.estadoBarberia}>
+              <View
+                style={[
+                  estilos.punto,
+                  {
+                    backgroundColor: barberia.abierta
+                      ? colores.colorExito
+                      : colores.colorTextoSecundario,
+                  },
+                ]}
+              />
+              <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
+                {estado}
+              </Text>
+            </View>
             <Text
-              accessibilityLabel={t.telefono(barberia.telefono)}
-              selectable
-              style={[tipografia.cuerpo, estilos.cifra, { color: colores.colorTextoSecundario }]}
+              accessibilityRole="header"
+              style={[tipografia.tituloDetalle, { color: colores.colorTinta }]}
             >
-              {barberia.telefono}
+              {barberia.nombre}
             </Text>
-          ) : null}
-          {barberia.descripcion ? (
-            <Text style={[tipografia.cuerpo, { color: colores.colorTinta }]}>
-              {barberia.descripcion}
-            </Text>
-          ) : null}
-        </View>
-      </Entrada>
-
-      <Entrada indice={2}>
-        <Seccion titulo={t.horario} testID="seccion-horario">
-          {ORDEN_DIAS.map((dia, indice) => (
-            <FilaHorario
-              key={dia}
-              dia={dia}
-              horarios={barberia.horarios.filter((h) => h.diaSemana === dia)}
-              primera={indice === 0}
-            />
-          ))}
-        </Seccion>
-      </Entrada>
-
-      {barberia.cierres.length > 0 ? (
-        <Entrada indice={3}>
-          <Seccion titulo={t.cierres} testID="seccion-cierres">
-            {barberia.cierres.map((cierre, indice) => {
-              const [desde, hasta] = rangoLocal(
-                cierre.iniciaEn,
-                cierre.terminaEn,
-                barberia.zonaHoraria,
-              );
-              return (
-                <Text
-                  key={`${cierre.iniciaEn}-${indice}`}
-                  style={[
-                    tipografia.textoChico,
-                    estilos.filaSimple,
-                    estilos.cifra,
-                    indice > 0 && estilos.separador,
-                    { borderTopColor: colores.colorBorde, color: colores.colorTinta },
-                  ]}
-                >
-                  {t.cierre(desde, hasta)}
-                </Text>
-              );
-            })}
-          </Seccion>
+            <View style={estilos.meta}>
+              <Icono nombre="ubicacion" color={colores.colorAcentoTexto} tamano={16} />
+              <Text
+                style={[
+                  tipografia.detalle,
+                  estilos.metaTexto,
+                  { color: colores.colorTextoSecundario },
+                ]}
+              >
+                {barberia.direccion}
+              </Text>
+            </View>
+            {barberia.telefono ? (
+              <Text
+                accessibilityLabel={t.telefono(barberia.telefono)}
+                selectable
+                style={[tipografia.detalle, estilos.cifra, { color: colores.colorTextoSecundario }]}
+              >
+                {barberia.telefono}
+              </Text>
+            ) : null}
+            {barberia.descripcion ? (
+              <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
+                {barberia.descripcion}
+              </Text>
+            ) : null}
+          </View>
         </Entrada>
-      ) : null}
 
-      <Entrada indice={4}>
-        <Seccion titulo={t.servicios} testID="seccion-servicios">
-          {servicios.length === 0 ? (
-            <Vacio texto={t.sinServicios} />
-          ) : (
-            servicios.map((servicio, indice) => (
-              <Separada key={servicio.id} primera={indice === 0}>
-                <FilaServicio
-                  servicio={servicio}
-                  pista={t.pistaServicio}
-                  alPresionar={() => alReservarServicio(servicio.id)}
-                />
-              </Separada>
-            ))
-          )}
-        </Seccion>
-      </Entrada>
+        <Entrada indice={1}>
+          <Pestanas opciones={PESTANAS} activa={pestana} alElegir={setPestana} testID="pestanas" />
+        </Entrada>
 
-      <Entrada indice={5}>
-        <Seccion titulo={t.barberos} testID="seccion-barberos">
-          {barberos.length === 0 ? (
-            <Vacio texto={t.sinBarberos} />
+        {/* La clave hace que el contenido de cada pestaña entre de nuevo (D-26). */}
+        <Entrada key={pestana} indice={2}>
+          {pestana === 'servicios' ? (
+            <Lista testID="seccion-servicios">
+              {servicios.length === 0 ? (
+                <Vacio texto={t.sinServicios} />
+              ) : (
+                servicios.map((servicio) => (
+                  <Separada key={servicio.id}>
+                    <FilaServicio
+                      servicio={servicio}
+                      accion={t.reservarServicio}
+                      pista={t.pistaServicio}
+                      alPresionar={() => alReservarServicio(servicio.id)}
+                    />
+                  </Separada>
+                ))
+              )}
+            </Lista>
+          ) : pestana === 'barberos' ? (
+            <Lista testID="seccion-barberos">
+              {barberos.length === 0 ? (
+                <Vacio texto={t.sinBarberos} />
+              ) : (
+                barberos.map((barbero) => (
+                  <Separada key={barbero.id}>
+                    <FilaBarbero
+                      barbero={barbero}
+                      servicios={barbero.servicios
+                        .map((servicioId) => nombresServicios.get(servicioId))
+                        .filter((nombre): nombre is string => nombre !== undefined)}
+                    />
+                  </Separada>
+                ))
+              )}
+            </Lista>
           ) : (
-            barberos.map((barbero, indice) => (
-              <Separada key={barbero.id} primera={indice === 0}>
-                <FilaBarbero
-                  barbero={barbero}
-                  servicios={barbero.servicios
-                    .map((servicioId) => nombresServicios.get(servicioId))
-                    .filter((nombre): nombre is string => nombre !== undefined)}
-                />
-              </Separada>
-            ))
+            <View style={estilos.horario}>
+              <Lista testID="seccion-horario">
+                {ORDEN_DIAS.map((dia) => (
+                  <Separada key={dia}>
+                    <FilaHorario
+                      dia={dia}
+                      horarios={barberia.horarios.filter((h) => h.diaSemana === dia)}
+                    />
+                  </Separada>
+                ))}
+              </Lista>
+              {barberia.cierres.length > 0 ? (
+                <View style={estilos.cierres} testID="seccion-cierres">
+                  <Text
+                    accessibilityRole="header"
+                    style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}
+                  >
+                    {t.cierres}
+                  </Text>
+                  <Lista>
+                    {barberia.cierres.map((cierre, indice) => {
+                      const [desde, hasta] = rangoLocal(
+                        cierre.iniciaEn,
+                        cierre.terminaEn,
+                        barberia.zonaHoraria,
+                      );
+                      return (
+                        <Separada key={`${cierre.iniciaEn}-${indice}`}>
+                          <Text
+                            style={[
+                              tipografia.textoChico,
+                              estilos.filaSimple,
+                              estilos.cifra,
+                              { color: colores.colorTinta },
+                            ]}
+                          >
+                            {t.cierre(desde, hasta)}
+                          </Text>
+                        </Separada>
+                      );
+                    })}
+                  </Lista>
+                </View>
+              ) : null}
+            </View>
           )}
-        </Seccion>
-      </Entrada>
+        </Entrada>
+      </View>
     </>
   );
 }
 
-function Seccion({
-  titulo,
-  testID,
-  children,
-}: {
-  titulo: string;
-  testID: string;
-  children: ReactNode;
-}) {
-  const { colores } = useTema();
-  return (
-    <View style={estilos.seccion} testID={testID}>
-      <Text
-        accessibilityRole="header"
-        style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}
-      >
-        {titulo}
-      </Text>
-      <View
-        style={[
-          estilos.tarjeta,
-          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        ]}
-      >
-        {children}
-      </View>
-    </View>
-  );
+function Lista({ testID, children }: { testID?: string; children: ReactNode }) {
+  return <View testID={testID}>{children}</View>;
 }
 
-function Separada({ primera, children }: { primera: boolean; children: ReactNode }) {
+// Cada fila lleva su borde arriba (Figma 56:162).
+function Separada({ children }: { children: ReactNode }) {
   const { colores } = useTema();
   return (
-    <View style={[!primera && estilos.separador, { borderTopColor: colores.colorBorde }]}>
-      {children}
-    </View>
+    <View style={[estilos.separador, { borderTopColor: colores.colorBorde }]}>{children}</View>
   );
 }
 
@@ -360,15 +428,7 @@ function Vacio({ texto }: { texto: string }) {
 }
 
 // BUS-08: un día sin fila no atiende; la pausa va debajo del rango.
-function FilaHorario({
-  dia,
-  horarios,
-  primera,
-}: {
-  dia: number;
-  horarios: HorarioBarberia[];
-  primera: boolean;
-}) {
+function FilaHorario({ dia, horarios }: { dia: number; horarios: HorarioBarberia[] }) {
   const { colores } = useTema();
   const nombre = t.dias[dia] ?? '';
   const etiqueta =
@@ -390,13 +450,9 @@ function FilaHorario({
       accessible
       accessibilityLabel={etiqueta}
       testID={`horario-${dia}`}
-      style={[
-        estilos.filaHorario,
-        !primera && estilos.separador,
-        { borderTopColor: colores.colorBorde },
-      ]}
+      style={estilos.filaHorario}
     >
-      <Text style={[tipografia.textoChico, estilos.dia, { color: colores.colorTinta }]}>
+      <Text style={[tipografia.cuerpoFuerte, estilos.dia, { color: colores.colorTinta }]}>
         {nombre}
       </Text>
       <View style={estilos.horas}>
@@ -430,63 +486,70 @@ function FilaHorario({
 }
 
 // Misma forma que el detalle mientras cargan las tres consultas (D-26).
-function EsqueletoDetalle() {
+function EsqueletoDetalle({ alVolver }: { alVolver: () => void }) {
   const { colores } = useTema();
   return (
     <View
       accessibilityLabel={t.cargando}
       accessibilityRole="progressbar"
-      style={estilos.esqueleto}
+      style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="esqueleto-detalle"
     >
-      <Esqueleto alto={ALTO_PORTADA} radio={radios.radioTarjeta} />
-      <View style={estilos.datos}>
-        <Esqueleto ancho="70%" alto={tipografia.titulo.lineHeight} />
-        <Esqueleto ancho="25%" alto={tipografia.etiqueta.lineHeight} radio={radios.radioTotal} />
-        <Esqueleto ancho="85%" alto={tipografia.cuerpo.lineHeight} />
-      </View>
-      {[0, 1].map((bloque) => (
-        <View key={bloque} style={estilos.seccion}>
-          <Esqueleto ancho="30%" alto={tipografia.etiqueta.lineHeight} />
-          <View
-            style={[
-              estilos.tarjeta,
-              estilos.tarjetaEsqueleto,
-              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-            ]}
-          >
-            <Esqueleto ancho="90%" alto={tipografia.textoChico.lineHeight} />
-            <Esqueleto ancho="75%" alto={tipografia.textoChico.lineHeight} />
+      <Esqueleto alto={ALTO_PORTADA} radio={0} />
+      <BotonAtras alPresionar={alVolver} flotante />
+      <View style={[estilos.cuerpo, estilos.cuerpoEsqueleto]}>
+        <Esqueleto ancho="30%" alto={tipografia.ayuda.lineHeight} />
+        <Esqueleto ancho="75%" alto={tipografia.tituloPantalla.lineHeight} />
+        <Esqueleto ancho="55%" alto={tipografia.detalle.lineHeight} />
+        <Esqueleto alto={ALTO_PESTANAS} radio={radios.radioTotal} />
+        {[0, 1, 2].map((fila) => (
+          <View key={fila} style={estilos.filaEsqueleto}>
+            <Esqueleto ancho="50%" alto={tipografia.cuerpoFuerte.lineHeight} />
             <Esqueleto ancho="80%" alto={tipografia.textoChico.lineHeight} />
           </View>
-        </View>
-      ))}
+        ))}
+      </View>
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
-  marco: { flex: 1, paddingHorizontal: espacios.espacio4 },
-  contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio4 },
-  volver: {
-    alignItems: 'flex-start',
-    marginBottom: -espacios.espacio3,
-    marginLeft: -espacios.espacio3,
-  },
+  marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
+  contenido: { paddingBottom: espacios.espacio5 },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
-  esqueleto: { gap: espacios.espacio5, paddingTop: espacios.espacio2 },
-  portada: { borderRadius: radios.radioTarjeta, borderWidth: 1, overflow: 'hidden' },
-  imagen: { height: ALTO_PORTADA, width: '100%' },
-  datos: { gap: espacios.espacio2 },
-  seccion: { gap: espacios.espacio2 },
-  tarjeta: {
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    paddingHorizontal: espacios.espacio4,
+  portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
+  corte: {
+    height: CORTE.alto,
+    left: CORTE.izquierda,
+    position: 'absolute',
+    top: CORTE.arriba,
+    transform: [{ rotate: CORTE.giro }],
+    width: CORTE.ancho,
   },
-  tarjetaEsqueleto: { gap: espacios.espacio3, paddingVertical: espacios.espacio4 },
-  separador: { borderTopWidth: StyleSheet.hairlineWidth },
+  filo: { left: 0, position: 'absolute', top: FILO.arriba },
+  atras: {
+    alignItems: 'center',
+    borderRadius: TAMANO_ATRAS / 2,
+    height: TAMANO_ATRAS,
+    justifyContent: 'center',
+    width: TAMANO_ATRAS,
+  },
+  atrasFlotante: { left: espacios.espacio4, position: 'absolute' },
+  cuerpo: {
+    gap: espacios.espacio4,
+    marginTop: -espacios.espacio5,
+    paddingHorizontal: espacios.espacio5,
+  },
+  cuerpoEsqueleto: { marginTop: espacios.espacio4 },
+  datos: { gap: espacios.espacio2 },
+  estadoBarberia: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
+  meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  metaTexto: { flexShrink: 1 },
+  horario: { gap: espacios.espacio5 },
+  cierres: { gap: espacios.espacio2 },
+  separador: { borderTopWidth: 1 },
   filaSimple: { paddingVertical: espacios.espacio3 },
   filaHorario: {
     alignItems: 'flex-start',
@@ -498,10 +561,5 @@ const estilos = StyleSheet.create({
   horas: { alignItems: 'flex-end', flex: 1, gap: espacios.espacio1 },
   rango: { alignItems: 'flex-end', gap: espacios.espacio1 },
   cifra: { fontVariant: ['tabular-nums'] },
-  barraReservar: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
-    paddingTop: espacios.espacio3,
-  },
+  filaEsqueleto: { gap: espacios.espacio2, paddingVertical: espacios.espacio2 },
 });

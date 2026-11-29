@@ -16,11 +16,11 @@ interface PropiedadesChip {
   testID?: string;
 }
 
-export const ALTURA_CHIP = 36;
-// Alcanza los 44 pt tactiles sin agrandar el chip.
-const MARGEN_TACTIL = (44 - ALTURA_CHIP) / 2;
+export const ALTURA_CHIP = 44;
+// Borde del chip activo (App 2.0, Figma 3:27).
+const BORDE_ACTIVO = 1.5;
 
-// Filtro que se activa y desactiva (Figma 3:29). D-26: baja a 0,97 con resorte firme y da un toque.
+// Filtro que se activa y desactiva (App 2.0, Figma 3:25 y 3:27): el activo lleva borde de tinta. D-26: baja a 0,97 con resorte firme y da un toque.
 export function Chip({ etiqueta, seleccionado, alPresionar, testID }: PropiedadesChip) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -38,7 +38,6 @@ export function Chip({ etiqueta, seleccionado, alPresionar, testID }: Propiedade
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
         accessibilityState={{ selected: seleccionado }}
-        hitSlop={{ top: MARGEN_TACTIL, bottom: MARGEN_TACTIL }}
         testID={testID}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
         onPressOut={() => animarA(1)}
@@ -48,15 +47,16 @@ export function Chip({ etiqueta, seleccionado, alPresionar, testID }: Propiedade
         }}
         style={[
           estilos.chip,
+          { backgroundColor: colores.colorSuperficie },
           seleccionado
-            ? { backgroundColor: colores.colorTinta, borderColor: colores.colorTinta }
-            : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ? { borderColor: colores.colorTinta, borderWidth: BORDE_ACTIVO }
+            : { borderColor: colores.colorBorde, borderWidth: 1 },
         ]}
       >
         <Text
           style={[
             tipografia.textoChico,
-            { color: seleccionado ? colores.colorFondo : colores.colorTinta },
+            { color: seleccionado ? colores.colorTinta : colores.colorTextoSecundario },
           ]}
         >
           {etiqueta}
@@ -70,9 +70,8 @@ const estilos = StyleSheet.create({
   chip: {
     alignItems: 'center',
     borderRadius: radios.radioChico,
-    borderWidth: 1,
     height: ALTURA_CHIP,
     justifyContent: 'center',
-    paddingHorizontal: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
   },
 });
