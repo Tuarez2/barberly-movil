@@ -181,6 +181,9 @@ export const textos = {
       'Buena luz, sin contraluz',
       'Sin gorra ni lentes oscuros',
     ] as const,
+    // Contador de consultas del día (73:694; IA-07, D-35), de GET /usuarios/yo.
+    consultasRestantes: (cantidad: number) =>
+      cantidad === 1 ? 'Te queda 1 consulta hoy' : `Te quedan ${cantidad} consultas hoy`,
     // Límite alcanzado (74:726; LIMITE_IA_ALCANZADO, RN-29, D-34).
     limiteTitulo: ['Por hoy, ', 'es todo.'] as const,
     limite: (hora: string) => `Usaste tus consultas de hoy. Se renuevan a las ${hora}.`,

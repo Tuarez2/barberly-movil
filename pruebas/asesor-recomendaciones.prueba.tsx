@@ -104,6 +104,21 @@ describe('T5.5: recomendaciones del asesor (59:139)', () => {
     });
   });
 
+  it('IA-05: el resultado de otra barbería no se mezcla: sin uno propio vuelve al asesor', async () => {
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveResultadoAsesor('b2'), { ...RESULTADO, consultaId: 'c-b2' });
+    await renderConConsultas(<Recomendaciones />, cliente);
+
+    expect(await screen.findByTestId('recomendaciones-sin-resultado')).toBeTruthy();
+    expect(screen.queryByText('Textured crop')).toBeNull();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/asesor',
+      params: { id: 'b1' },
+    });
+    expect(fetchSimulado).not.toHaveBeenCalled();
+  });
+
   it('sin resultado en memoria (p. ej., al recargar) vuelve al asesor', async () => {
     await renderConConsultas(<Recomendaciones />);
 

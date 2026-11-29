@@ -2,7 +2,7 @@
 // los rasgos, hasta 3 cortes del catálogo con motivo, precio, duración y barberos, y el aviso de que
 // es orientativo. Lee el resultado que dejó el asesor en la caché, sin la foto (RN-27); si no hay
 // (p. ej., tras recargar la app), vuelve al asesor. "Reservar este corte" abre la reserva en el
-// paso 2 con el servicio elegido y la consulta (consultaEstiloId; POST /citas la enviará en T5.8).
+// paso 2 con el servicio elegido y la consulta (consultaEstiloId, que el resumen envía en POST /citas, T5.8).
 // El comparador de Pruébatelo (T5.7) y "Guardar en mi perfil" quedan fuera. Siempre oscura.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';

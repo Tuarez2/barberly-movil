@@ -13,7 +13,7 @@ export interface EstadoReserva {
   // Inicio elegido en el paso 3 (T3.8), ISO 8601 UTC; solo lo usa el resumen.
   iniciaEn?: string | null;
   // Consulta del asesor que llevó a esta reserva (RES-13, IA-05). Solo vale con su servicio: si se
-  // cambia el servicio se descarta. POST /citas la enviará en T5.8 (D-37).
+  // cambia el servicio se descarta. El resumen la envía en POST /citas (T5.8, D-37).
   consultaEstiloId?: string | null;
 }
 

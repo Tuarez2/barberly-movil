@@ -5,13 +5,14 @@
 // animación de análisis (73:791); los estados foto no válida (73:716), límite (74:726), sin
 // coincidencias (74:705) y no disponible (74:753). Con recomendaciones lleva a
 // asesor/recomendaciones con el resultado en la caché (sin la foto). El diseño la pinta siempre
-// oscura. El contador de consultas del diseño espera a GET /usuarios/yo con `consultasIaRestantes`
-// (T5.8).
+// oscura. T5.8 (IA-07, D-35): el contador de consultas del día sale de GET /usuarios/yo (se vuelve a
+// pedir al entrar y se ajusta con cada respuesta); en 0 muestra el límite sin dejar consultar.
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -30,7 +31,7 @@ import { Entrada } from '@/componentes/entrada';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { useSesion } from '@/sesion/proveedor-sesion';
+import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { conAlfa, espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
@@ -66,6 +67,9 @@ const TAMANO_CIRCULO = 144;
 const TAMANO_ANILLO = 172;
 const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
+// Contador (73:694): una raya de 16 × 6 por consulta del día (IA_LIMITE_DIARIO 5, RN-29).
+const CONSULTAS_DIARIAS = 5;
+const RAYA = { ancho: 16, alto: 6 } as const;
 
 type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
 
@@ -73,6 +77,7 @@ function vistaDe(
   pendiente: boolean,
   error: unknown,
   datos: DatosConsultaEstilo | undefined,
+  sinConsultas: boolean,
 ): Vista {
   if (pendiente) return 'analizando';
   if (datos?.sinCoincidencias) return 'sinCoincidencias';
@@ -81,7 +86,7 @@ function vistaDe(
     if (error.codigo === 'LIMITE_IA_ALCANZADO') return 'limite';
     if (error.codigo === 'IA_NO_DISPONIBLE') return 'noDisponible';
   }
-  return 'camara';
+  return sinConsultas ? 'limite' : 'camara';
 }
 
 // LIMITE_IA_ALCANZADO trae `detalles.renuevaEn` en ISO 8601 UTC (docs/errores.md).
@@ -117,6 +122,12 @@ function ContenidoAsesor() {
   const [camaraLista, setCamaraLista] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const [fallaFoto, setFallaFoto] = useState(false);
+  const clienteConsultas = useQueryClient();
+
+  // IA-07: el contador puede venir de otra barbería o de ayer; se pide de nuevo al entrar.
+  useEffect(() => {
+    void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+  }, [clienteConsultas]);
 
   if (!perfil) return <PantallaCarga />;
 
@@ -124,6 +135,7 @@ function ContenidoAsesor() {
   const noEncontrada =
     barberia.error instanceof ErrorApi && barberia.error.codigo === 'NO_ENCONTRADO';
   const conConsentimiento = perfil.consentimientoIaEn !== null;
+  const sinConsultas = perfil.consultasIaRestantes <= 0;
 
   const aceptar = () => {
     if (!acepta || consentimiento.isPending) return;
@@ -292,6 +304,29 @@ function ContenidoAsesor() {
     );
   }
 
+  // Límite alcanzado (74:726): la hora sale del error o, antes de consultar, del perfil (D-35).
+  const pantallaLimite = () => {
+    const renuevaEn = renovacionDe(consulta.error) ?? perfil.renuevaEn;
+    return marco(
+      <EstadoAsesor
+        icono="reloj"
+        titulo={t.limiteTitulo}
+        mensaje={renuevaEn ? t.limite(horaLocal(renuevaEn, ZONA_LIMITE)) : t.limiteSinHora}
+        testID="asesor-limite"
+      />,
+      <>
+        <Boton etiqueta={t.reservarCita} alPresionar={reservar} testID="boton-reservar" />
+        <Boton
+          etiqueta={t.volverBarberia}
+          tipo="secundario"
+          alPresionar={volverBarberia}
+          testID="boton-volver-barberia"
+        />
+      </>,
+      { soloCerrar: true },
+    );
+  };
+
   const privacidad = (
     <Entrada indice={2}>
       <View
@@ -309,7 +344,7 @@ function ContenidoAsesor() {
   );
 
   if (conConsentimiento) {
-    const vista = vistaDe(consulta.isPending, consulta.error, consulta.data);
+    const vista = vistaDe(consulta.isPending, consulta.error, consulta.data, sinConsultas);
     const nombreBarberia = barberia.data?.nombre ?? t.estaBarberia;
 
     if (vista === 'analizando') {
@@ -377,27 +412,7 @@ function ContenidoAsesor() {
       );
     }
 
-    if (vista === 'limite') {
-      const renuevaEn = renovacionDe(consulta.error);
-      return marco(
-        <EstadoAsesor
-          icono="reloj"
-          titulo={t.limiteTitulo}
-          mensaje={renuevaEn ? t.limite(horaLocal(renuevaEn, ZONA_LIMITE)) : t.limiteSinHora}
-          testID="asesor-limite"
-        />,
-        <>
-          <Boton etiqueta={t.reservarCita} alPresionar={reservar} testID="boton-reservar" />
-          <Boton
-            etiqueta={t.volverBarberia}
-            tipo="secundario"
-            alPresionar={volverBarberia}
-            testID="boton-volver-barberia"
-          />
-        </>,
-        { soloCerrar: true },
-      );
-    }
+    if (vista === 'limite') return pantallaLimite();
 
     if (vista === 'sinCoincidencias') {
       return marco(
@@ -496,6 +511,9 @@ function ContenidoAsesor() {
             ))}
           </View>
         </Entrada>
+        <Entrada indice={1}>
+          <ContadorConsultas restantes={perfil.consultasIaRestantes} />
+        </Entrada>
         <Entrada indice={2}>
           <View style={estilos.seAnaliza}>
             <Icono nombre="escudo" color={colores.colorExito} tamano={14} />
@@ -556,13 +574,18 @@ function ContenidoAsesor() {
     );
   }
 
+  if (sinConsultas) return pantallaLimite();
+
   return marco(
     <>
       <Entrada indice={0}>
         <Muestra />
       </Entrada>
       <Entrada indice={1}>
-        <TituloDestacado tramos={[t.descubre[0], { texto: t.descubre[1] }]} />
+        <View style={estilos.encabezadoDescubre}>
+          <TituloDestacado tramos={[t.descubre[0], { texto: t.descubre[1] }]} />
+          <ContadorConsultas restantes={perfil.consultasIaRestantes} />
+        </View>
       </Entrada>
       {privacidad}
       <Entrada indice={3}>
@@ -619,6 +642,32 @@ function ContenidoAsesor() {
 }
 
 const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
+
+// Contador de consultas del día (73:694; IA-07): una raya encendida por cada consulta que queda.
+function ContadorConsultas({ restantes }: { restantes: number }) {
+  const { colores } = useTema();
+  const texto = t.consultasRestantes(restantes);
+  const rayas = Math.max(CONSULTAS_DIARIAS, restantes);
+  return (
+    <View
+      accessible
+      accessibilityLabel={texto}
+      style={estilos.contador}
+      testID="contador-consultas"
+    >
+      {Array.from({ length: rayas }, (_, indice) => (
+        <View
+          key={indice}
+          style={[
+            estilos.raya,
+            { backgroundColor: indice < restantes ? colores.colorAcento : colores.colorBorde },
+          ]}
+        />
+      ))}
+      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
+    </View>
+  );
+}
 
 // Guía de encuadre sobre la cámara (58:135): esquinas, óvalo punteado, línea de los ojos y una
 // pista fija (no hay detección de rostro en el teléfono).
@@ -795,6 +844,8 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio5,
     paddingVertical: espacios.espacio4,
   },
+  contador: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  raya: { borderRadius: RAYA.alto / 2, height: RAYA.alto, width: RAYA.ancho },
   muestra: { borderRadius: radios.radioPestana, height: ALTO_MUESTRA, overflow: 'hidden' },
   guia: {
     alignSelf: 'center',
@@ -818,7 +869,7 @@ const estilos = StyleSheet.create({
   },
   etiquetaArriba: { top: espacios.espacioOpcion },
   etiquetaAbajo: { bottom: espacios.espacioOpcion },
-  encabezado: { gap: espacios.espacio2 },
+  encabezadoDescubre: { gap: espacios.espacio2 },
   privacidad: {
     alignItems: 'flex-start',
     borderRadius: radios.radioTarjeta,

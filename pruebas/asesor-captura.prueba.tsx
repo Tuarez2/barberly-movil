@@ -41,7 +41,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
-  useSesion: () => ({ perfil: mockPerfilConConsentimiento }),
+  useSesion: () => ({ perfil: mockPerfil }),
 }));
 jest.mock('expo-camera', () => {
   const React = jest.requireActual<typeof import('react')>('react');
@@ -93,8 +93,11 @@ const mockPerfilConConsentimiento: PerfilUsuario = {
   correo: 'ana@barberly.test',
   telefono: '+593991234567',
   consentimientoIaEn: '2026-11-28T10:00:00.000Z',
+  consultasIaRestantes: 5,
+  renuevaEn: '2026-11-30T05:00:00.000Z',
   membresias: [],
 };
+let mockPerfil: PerfilUsuario = mockPerfilConConsentimiento;
 
 const RESULTADO: DatosConsultaEstilo = {
   consultaId: 'c1',
@@ -150,6 +153,7 @@ async function tomarSelfie() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockBorrados.length = 0;
+  mockPerfil = mockPerfilConConsentimiento;
   mockPermiso = { granted: true, canAskAgain: true };
   mockTomarFoto.mockResolvedValue({ uri: FOTO_CAMARA });
   fetchSimulado.mockReset();
@@ -319,5 +323,72 @@ describe('T5.4: estados del asesor', () => {
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
     expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+  });
+});
+
+describe('T5.8: contador de consultas del día (IA-07, D-35)', () => {
+  it('IA-07: antes de consultar muestra las consultas que quedan, de GET /usuarios/yo', async () => {
+    mockPerfil = { ...mockPerfilConConsentimiento, consultasIaRestantes: 3 };
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.getByTestId('contador-consultas').props.accessibilityLabel).toBe(
+      'Te quedan 3 consultas hoy',
+    );
+  });
+
+  it('RN-29: con 0 consultas muestra el límite (74:726) con la hora del perfil y no deja consultar', async () => {
+    mockPerfil = { ...mockPerfilConConsentimiento, consultasIaRestantes: 0 };
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
+    expect(screen.getByText('Usaste tus consultas de hoy. Se renuevan a las 00:00.')).toBeTruthy();
+    expect(screen.queryByTestId('boton-capturar')).toBeNull();
+    expect(screen.queryByTestId('boton-galeria')).toBeNull();
+    expect(llamadasConsulta()).toHaveLength(0);
+  });
+
+  it('RN-29: sin consentimiento y con 0 consultas tampoco ofrece consultar', async () => {
+    mockPerfil = {
+      ...mockPerfilConConsentimiento,
+      consentimientoIaEn: null,
+      consultasIaRestantes: 0,
+    };
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
+    expect(screen.queryByTestId('casilla-consentimiento')).toBeNull();
+  });
+
+  it('IA-07: tras la consulta el perfil queda con consultasRestantes y renuevaEn de la respuesta', async () => {
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(['perfil'], mockPerfilConConsentimiento);
+    await renderConConsultas(<Asesor />, cliente);
+
+    await tomarSelfie();
+
+    await waitFor(() =>
+      expect(cliente.getQueryData<PerfilUsuario>(['perfil'])?.consultasIaRestantes).toBe(4),
+    );
+    expect(cliente.getQueryData<PerfilUsuario>(['perfil'])?.renuevaEn).toBe(RESULTADO.renuevaEn);
+  });
+
+  it('LIMITE_IA_ALCANZADO deja el contador del perfil en 0 hasta renuevaEn', async () => {
+    api(error('LIMITE_IA_ALCANZADO', 429, { renuevaEn: '2026-11-30T05:00:00.000Z' }));
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(['perfil'], mockPerfilConConsentimiento);
+    await renderConConsultas(<Asesor />, cliente);
+
+    await tomarSelfie();
+
+    expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
+    expect(cliente.getQueryData<PerfilUsuario>(['perfil'])).toMatchObject({
+      consultasIaRestantes: 0,
+      renuevaEn: '2026-11-30T05:00:00.000Z',
+    });
   });
 });
