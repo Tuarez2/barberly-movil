@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "735798237409",
+    "project_id": "barberly-f9a2b",
+    "storage_bucket": "barberly-f9a2b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:735798237409:android:1854ab19eb2e22ed06bfa0",
+        "android_client_info": {
+          "package_name": "com.cristhiantuarez.barberly"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "735798237409-t5do3pds4c3enrfvq77j31fq3rmp98t4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.cristhiantuarez.barberly",
+            "certificate_hash": "7151e82b58ab70fe4f0198feb26a56dbe53228da"
+          }
+        },
+        {
+          "client_id": "735798237409-km79mmget7516fiq2ppaqi56slii84rm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCw-CB7t_KOqdMxO4PGuwagIDq5FNxtHRg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "735798237409-km79mmget7516fiq2ppaqi56slii84rm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

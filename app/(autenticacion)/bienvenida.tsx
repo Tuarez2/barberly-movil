@@ -1,12 +1,17 @@
+// Bienvenida (54:18) con "Continuar con Google" (AUT-01, AUT-02, D-40).
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { LogoBarberly } from '@/componentes/logo-barberly';
+import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
+import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
+import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 
 const ALTURA_FOTO = 380;
@@ -15,6 +20,8 @@ export default function Bienvenida() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const google = useAcceso(entrarConGoogle);
+  const cancelado = esCodigo(google.error, CODIGOS_ACCESO.googleCancelado);
 
   return (
     <ScrollView
@@ -49,6 +56,15 @@ export default function Bienvenida() {
         </Entrada>
       </View>
       <View style={[estilos.acciones, { paddingBottom: espacios.espacio5 + margenes.bottom }]}>
+        {google.isError ? (
+          <Aviso
+            tipo={
+              cancelado ? 'informacion' : esDemasiadosIntentos(google.error) ? 'espera' : 'error'
+            }
+            mensaje={mensajeDeError(google.error, MENSAJES_ACCESO)}
+            testID="aviso-google"
+          />
+        ) : null}
         <Entrada indice={4}>
           <Boton
             etiqueta={textos.bienvenida.crearCuenta}
@@ -60,6 +76,15 @@ export default function Bienvenida() {
             etiqueta={textos.bienvenida.iniciarSesion}
             tipo="secundario"
             alPresionar={() => router.push('/iniciar-sesion')}
+          />
+        </Entrada>
+        <Entrada indice={6}>
+          <Boton
+            etiqueta={textos.bienvenida.google}
+            tipo="secundario"
+            cargando={google.isPending}
+            alPresionar={() => google.mutate()}
+            testID="boton-google"
           />
         </Entrada>
       </View>

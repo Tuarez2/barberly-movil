@@ -4,35 +4,52 @@ export const textos = {
     descripcion: 'Ve solo los horarios libres y reserva en menos de un minuto.',
     crearCuenta: 'Crear cuenta',
     iniciarSesion: 'Iniciar sesión',
+    // D-40: acceso con la cuenta de Google, por Firebase.
+    google: 'Continuar con Google',
   },
   inicioSesion: {
     titulo: 'Qué bueno verte',
     subtitulo: 'Entra para ver tus citas y reservar en segundos.',
     correo: 'Correo',
     clave: 'Contraseña',
+    pistaClave: 'Tu contraseña',
     entrar: 'Iniciar sesión',
     sinCuenta: '¿No tienes cuenta? Crear cuenta',
     olvideClave: '¿Olvidaste tu contraseña?',
-    claveCambiada: 'Contraseña cambiada, inicia sesión',
   },
+  // AUT-07 con Firebase (D-40): enlace por correo, sin código.
   recuperarClave: {
     titulo: 'Recupera tu contraseña',
-    subtitulo: 'Escribe el correo de tu cuenta y te enviaremos un código de 6 dígitos.',
+    subtitulo: 'Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva.',
     correo: 'Correo',
-    enviar: 'Enviar código',
+    enviar: 'Enviar enlace',
+    // El mismo texto exista o no la cuenta.
+    enviado:
+      'Si el correo está registrado, te enviamos un enlace para crear una contraseña nueva. Revisa también tu carpeta de spam.',
+    volverInicio: 'Volver a iniciar sesión',
   },
-  restablecerClave: {
-    titulo: 'Crea una contraseña nueva',
-    subtitulo: (correo: string) => `Escribe el código que enviamos a ${correo}.`,
-    // AUT-07: el mismo texto exista o no el correo (respuesta 202).
-    codigoEnviado:
-      'Si el correo está registrado, te enviamos un código de 6 dígitos para restablecer tu contraseña.',
-    codigo: 'Código',
-    ayudaCodigo: 'Vence en 15 minutos.',
-    claveNueva: 'Contraseña nueva',
-    ayudaClave: 'Mínimo 8 caracteres, con al menos una letra y un número.',
-    guardar: 'Cambiar contraseña',
-    pedirOtro: 'Pedir otro código',
+  // D-40: el canje responde CORREO_NO_VERIFICADO hasta que la persona abra el enlace.
+  verificarCorreo: {
+    titulo: 'Verifica tu correo',
+    subtitulo: (correo: string) =>
+      correo
+        ? `Te enviamos un enlace a ${correo}. Ábrelo y vuelve aquí para entrar.`
+        : 'Te enviamos un enlace a tu correo. Ábrelo y vuelve aquí para entrar.',
+    yaVerifique: 'Ya verifiqué',
+    reenviar: 'Reenviar correo',
+    reenviado: 'Listo. Te enviamos otro enlace.',
+    sinVerificar:
+      'Aún no vemos tu correo verificado. Abre el enlace del mensaje e intenta de nuevo.',
+    otraCuenta: 'Usar otra cuenta',
+  },
+  // D-40: una cuenta creada con Firebase no tiene teléfono hasta completar su perfil.
+  completarPerfil: {
+    titulo: 'Completa tu perfil',
+    subtitulo: 'Tu barbero usa tu nombre y teléfono para confirmar tus citas.',
+    nombre: 'Nombre',
+    telefono: 'Teléfono',
+    guardar: 'Continuar',
+    salir: 'Cerrar sesión',
   },
   registro: {
     titulo: 'Crea tu cuenta',
@@ -408,7 +425,6 @@ export const textos = {
     barberias: 'Tus barberías',
     rol: { PROPIETARIO: 'Propietario', BARBERO: 'Barbero' },
     editar: 'Editar perfil',
-    cambiarClave: 'Cambiar contraseña',
     cambiarRol: 'Cambiar de barbería o rol',
     cerrarSesion: 'Cerrar sesión',
     // Retirar el consentimiento del asesor (hoja 75:894; IA-01, RN-28).
@@ -444,16 +460,6 @@ export const textos = {
     correo: 'Correo',
     correoFijo: 'El correo no se puede cambiar.',
     guardar: 'Guardar cambios',
-  },
-  cambiarClave: {
-    titulo: 'Cambiar contraseña',
-    subtitulo: 'Primero confirma la contraseña que usas hoy.',
-    claveActual: 'Contraseña actual',
-    claveNueva: 'Contraseña nueva',
-    ayudaClave: 'Mínimo 8 caracteres, con al menos una letra y un número.',
-    guardar: 'Cambiar contraseña',
-    actualIncorrecta: 'La contraseña actual no es correcta.',
-    exito: 'Listo. Tu contraseña se cambió.',
   },
   proximamente: 'Esta pantalla llega en la siguiente fase.',
   marca: 'Barberly',

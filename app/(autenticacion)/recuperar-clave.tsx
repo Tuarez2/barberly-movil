@@ -1,20 +1,20 @@
-// Recuperar contraseña (AUT-07, D-01). Sin nodo en Figma (hueco 5 de docs/pantallas.md): se arma
-// con los componentes base. La API responde 202 exista o no el correo, así que siempre se pasa a
-// Restablecer contraseña con el mensaje neutro; nunca se revela si la cuenta existe.
+// Recuperar contraseña (AUT-07, D-40). Sin nodo en Figma: se arma con los componentes base. Firebase
+// envía el enlace con sendPasswordResetEmail y la pantalla muestra el mismo mensaje exista o no la
+// cuenta; solo la falta de conexión y el límite de intentos se informan como error.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
-import { recuperarClave } from '@/api/autenticacion';
 import { esquemaRecuperarClave } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import { recuperarClave } from '@/firebase/acceso';
 import { textos } from '@/textos';
-import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
+import { esDemasiadosIntentos, mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
 type Entrada = z.input<typeof esquemaRecuperarClave>;
@@ -23,27 +23,17 @@ type Salida = z.output<typeof esquemaRecuperarClave>;
 export default function RecuperarClave() {
   const router = useRouter();
   const parametros = useLocalSearchParams<{ correo?: string }>();
-  const { control, handleSubmit, setError } = useForm<Entrada, unknown, Salida>({
+  const { control, handleSubmit, getValues } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaRecuperarClave),
     defaultValues: { correo: parametros.correo ?? '' },
   });
 
   const mutacion = useMutation({
-    mutationFn: recuperarClave,
-    onSuccess: (_datos, { correo }) => {
-      haptica.exito();
-      router.push({ pathname: '/restablecer-clave', params: { correo } });
-    },
-    onError: (error) => {
-      haptica.error();
-      const mensaje = erroresPorCampo(error).correo;
-      if (mensaje) setError('correo', { message: mensaje });
-    },
+    mutationFn: ({ correo }: Salida) => recuperarClave(correo),
+    onSuccess: () => haptica.exito(),
+    onError: () => haptica.error(),
   });
 
-  // DATOS_INVALIDOS del correo va en su campo; DEMASIADAS_SOLICITUDES, SIN_CONEXION y otros, en el aviso.
-  const enCampo = Boolean(erroresPorCampo(mutacion.error).correo);
-  const errorGeneral = mutacion.isError && !enCampo ? mensajeDeError(mutacion.error) : null;
   const enviar = handleSubmit((datos) => mutacion.mutate(datos));
 
   return (
@@ -51,7 +41,20 @@ export default function RecuperarClave() {
       titulo={textos.recuperarClave.titulo}
       subtitulo={textos.recuperarClave.subtitulo}
     >
-      {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-recuperar-clave" /> : null}
+      {mutacion.isError ? (
+        <Aviso
+          tipo={esDemasiadosIntentos(mutacion.error) ? 'espera' : 'error'}
+          mensaje={mensajeDeError(mutacion.error)}
+          testID="aviso-recuperar-clave"
+        />
+      ) : null}
+      {mutacion.isSuccess ? (
+        <Aviso
+          tipo="informacion"
+          mensaje={textos.recuperarClave.enviado}
+          testID="aviso-enlace-enviado"
+        />
+      ) : null}
       <Controller
         control={control}
         name="correo"
@@ -62,6 +65,7 @@ export default function RecuperarClave() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
+            placeholder="tu@correo.com"
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}
@@ -75,7 +79,15 @@ export default function RecuperarClave() {
         etiqueta={textos.recuperarClave.enviar}
         cargando={mutacion.isPending}
         alPresionar={enviar}
-        testID="boton-enviar-codigo"
+        testID="boton-enviar-enlace"
+      />
+      <Boton
+        etiqueta={textos.recuperarClave.volverInicio}
+        tipo="texto"
+        alPresionar={() =>
+          router.replace({ pathname: '/iniciar-sesion', params: { correo: getValues('correo') } })
+        }
+        testID="boton-volver-inicio"
       />
     </PantallaFormulario>
   );

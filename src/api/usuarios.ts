@@ -1,8 +1,10 @@
-// Perfil del usuario autenticado (DERCAS §10.2, AUT-05, AUT-06, D-05).
+// Perfil del usuario autenticado (DERCAS §10.2, AUT-05, D-40). Cambiar la contraseña se retiró con
+// D-40: la contraseña vive en Firebase.
 import { pedir } from './cliente';
-import type { EntradaCambioClave, EntradaEdicionPerfil, UsuarioSesion } from './contrato';
+import type { EntradaEdicionPerfil, UsuarioSesion } from './contrato';
 
-// AUT-05: responde los datos de la cuenta; el correo no cambia en el MVP.
+// AUT-05: responde los datos de la cuenta; el correo no cambia en el MVP. También completa el
+// perfil de una cuenta creada con Firebase (D-40).
 export async function editarPerfil(entrada: EntradaEdicionPerfil): Promise<UsuarioSesion> {
   const { datos } = await pedir<UsuarioSesion>('/usuarios/yo', {
     metodo: 'PATCH',
@@ -10,13 +12,4 @@ export async function editarPerfil(entrada: EntradaEdicionPerfil): Promise<Usuar
     autenticado: true,
   });
   return datos;
-}
-
-// AUT-06: 204 sin cuerpo. Con la actual incorrecta, CREDENCIALES_INVALIDAS; no cierra la sesión (D-05).
-export async function cambiarClave(entrada: EntradaCambioClave): Promise<void> {
-  await pedir<void>('/usuarios/yo/clave', {
-    metodo: 'PATCH',
-    cuerpo: entrada,
-    autenticado: true,
-  });
 }
