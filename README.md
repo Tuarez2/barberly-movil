@@ -12,7 +12,7 @@ Barberly tiene tres repositorios (D-11) que se clonan en la misma carpeta:
 
 - Node.js 26 (`nvm use` lee `.nvmrc`).
 - La API corriendo en local (ver el README de `barberly-api`).
-- Expo Go para Android, compatible con el SDK 58, en la misma red que el computador.
+- Expo Go para Android, compatible con el SDK 58, en la misma red que el computador; o la development build para Google Sign-in y avisos push (ver más abajo).
 
 ## Instalación
 
@@ -31,6 +31,35 @@ npm run start
 ```
 
 Escanea el QR con Expo Go. Sin red común: `npx expo start --tunnel`.
+
+## Development build (Android)
+
+Google Sign-in y los avisos push necesitan código nativo que Expo Go no trae. La development build es un APK propio de Barberly con `expo-dev-client`: se instala una vez en el teléfono y carga el JavaScript desde `npx expo start`, igual que Expo Go.
+
+Compilar (en EAS, perfil `development` de `eas.json`; la llave de firma ya existe y su SHA-1 está en Firebase):
+
+```bash
+npx eas-cli@latest build --profile development --platform android
+```
+
+Al terminar, EAS da un enlace y un QR para descargar el APK. En el teléfono se abre el enlace, se permite instalar apps de origen desconocido para el navegador y se instala.
+
+Hay que volver a compilar solo cuando cambia lo nativo:
+
+- una librería con código nativo nueva o actualizada (por ejemplo, una versión nueva de los paquetes `expo-*`);
+- un plugin, un permiso u otra opción nativa de `app.json`;
+- `google-services.json`;
+- el ícono o el splash.
+
+Los cambios de JavaScript, pantallas o estilos no necesitan otra build.
+
+Día a día:
+
+```bash
+npx expo start --dev-client
+```
+
+Abre la app Barberly (no Expo Go) y escanea el QR o elige el servidor. Sin red común: `npx expo start --dev-client --tunnel`.
 
 ## Verificación
 
