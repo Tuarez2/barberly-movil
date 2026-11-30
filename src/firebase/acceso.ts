@@ -18,6 +18,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
+import { TurboModuleRegistry } from 'react-native';
 
 import { canjearFirebase } from '@/api/autenticacion';
 import { ErrorApi } from '@/api/cliente';
@@ -125,8 +126,18 @@ export async function registrarConCorreo(entrada: {
 
 type ModuloGoogle = typeof import('@react-native-google-signin/google-signin');
 
-// El módulo nativo no existe en Expo Go: se carga al usarlo para que el resto de la app funcione.
+// Nombre con el que la librería registra su módulo nativo (spec/NativeGoogleSignin).
+const MODULO_NATIVO_GOOGLE = 'RNGoogleSignin';
+
+// El módulo nativo no existe en Expo Go ni en un build anterior a Google Sign-In: se consulta con
+// TurboModuleRegistry.get (no lanza) antes de cargar la librería, cuyo import usa getEnforcing y
+// mostraría un error rojo aunque se atrape. Sin módulo, el botón muestra google/no-disponible.
+export function googleNativoDisponible(): boolean {
+  return TurboModuleRegistry.get(MODULO_NATIVO_GOOGLE) != null;
+}
+
 async function cargarGoogle(): Promise<ModuloGoogle> {
+  if (!googleNativoDisponible()) throw new ErrorAcceso(CODIGOS_ACCESO.googleNoDisponible);
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const modulo: ModuloGoogle = require('@react-native-google-signin/google-signin');

@@ -1,11 +1,14 @@
 // T1.28: acceso con Firebase y Google (AUT-01, AUT-02, AUT-07, D-40). Firebase y Google Sign-In se
 // simulan: se comprueba el canje del ID token, la verificación del correo y el cierre de Firebase.
+import { TurboModuleRegistry } from 'react-native';
+
 import { canjearFirebase } from '@/api/autenticacion';
 import { ErrorApi } from '@/api/cliente';
 import {
   comprobarVerificacion,
   entrarConCorreo,
   entrarConGoogle,
+  googleNativoDisponible,
   olvidarRegistroPendiente,
   recuperarClave,
   reenviarVerificacion,
@@ -74,6 +77,15 @@ const { GoogleSignin } = require('@react-native-google-signin/google-signin') as
   GoogleSignin: Record<'signIn' | 'signOut', jest.Mock>;
 };
 
+// En jest no hay binario nativo: se simula que el build trae RNGoogleSignin (development build).
+let googleEnElBinario = true;
+const getModuloOriginal = TurboModuleRegistry.get.bind(TurboModuleRegistry);
+jest
+  .spyOn(TurboModuleRegistry, 'get')
+  .mockImplementation((nombre: string) =>
+    nombre === 'RNGoogleSignin' ? (googleEnElBinario ? {} : null) : getModuloOriginal(nombre),
+  );
+
 const datos = {
   usuario: {
     id: 'u1',
@@ -96,6 +108,7 @@ function entraCon(usuario: UsuarioFalso) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAuth.currentUser = null;
+  googleEnElBinario = true;
 });
 
 describe('T1.28: canje del ID token', () => {
@@ -210,6 +223,15 @@ describe('T1.28: Continuar con Google', () => {
     GoogleSignin.signIn.mockRejectedValueOnce({ code: 'SIGN_IN_CANCELLED' });
 
     await expect(entrarConGoogle()).rejects.toMatchObject({ code: 'google/cancelado' });
+  });
+
+  it('sin RNGoogleSignin en el binario (Expo Go o build viejo) avisa sin tocar la librería', async () => {
+    googleEnElBinario = false;
+
+    expect(googleNativoDisponible()).toBe(false);
+    await expect(entrarConGoogle()).rejects.toMatchObject({ code: 'google/no-disponible' });
+    expect(GoogleSignin.signIn).not.toHaveBeenCalled();
+    expect(canjearFirebase).not.toHaveBeenCalled();
   });
 });
 
