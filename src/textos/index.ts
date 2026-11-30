@@ -422,11 +422,121 @@ export const textos = {
       mantener: 'Mantener cita',
     },
   },
-  inicioBarbero: {
-    saludo: (nombre: string) => `Hola, ${nombre}`,
-    subtitulo: 'Así viene tu día.',
-    pronto: 'Muy pronto: tu agenda del día y de la semana, en tiempo real.',
-    perfil: 'Mi perfil',
+  // Agenda del barbero (App 2.0: Hoy 60:151, sin citas 77:1047 y Semana 77:1120; AGE-01 a AGE-03,
+  // AGE-06, AGE-11, HU-AGE-01).
+  agenda: {
+    // "Hoy, *Andrés*"
+    titulo: (nombre: string) => ['Hoy, ', nombre] as const,
+    // Otro día abierto desde Semana: "Lunes, *23.*"
+    tituloDia: (diaSemana: string, dia: string) => [`${diaSemana}, `, `${dia}.`] as const,
+    volverHoy: 'Volver a hoy',
+    miPerfil: 'Mi perfil',
+    cargando: 'Cargando tu agenda',
+    reintentar: 'Reintentar',
+    resumen: {
+      citas: (total: number) => (total === 1 ? 'cita' : 'citas'),
+      hechas: 'hechas',
+      porAtender: 'por atender',
+      ocupacion: 'ocupación',
+    },
+    etiquetaResumen: (valor: string, texto: string) => `${valor} ${texto}`,
+    enCurso: 'En curso',
+    proxima: 'Próxima',
+    estados: { PENDIENTE: 'Pendiente', AUSENTE: 'Ausente' },
+    cliente: 'Cliente',
+    servicio: (servicio: string, minutos: number) => `${servicio} · ${minutos} min`,
+    etiquetaCita: (
+      desde: string,
+      hasta: string,
+      cliente: string,
+      servicio: string,
+      estado: string,
+    ) => `De ${desde} a ${hasta}, ${cliente}, ${servicio}, ${estado}`,
+    libre: (desde: string, hasta: string) => `Libre ${desde} – ${hasta}  ·  Bloquear`,
+    etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
+    pistaLibre: 'Bloquea este horario',
+    bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
+    etiquetaBloqueo: (desde: string, hasta: string, texto: string) =>
+      `De ${desde} a ${hasta}, ${texto}`,
+    etiquetaAhora: (hora: string) => `Ahora, ${hora}`,
+    vacioTitulo: 'Hoy no tienes citas',
+    vacioDia: 'No hay citas este día',
+    vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
+    bloquearHorario: 'Bloquear horario',
+    semana: {
+      // "Tu *semana.*"
+      titulo: ['Tu ', 'semana.'] as const,
+      rango: (desde: string, hasta: string) => `${desde} al ${hasta}`,
+      citas: (total: number) =>
+        total === 0 ? 'Sin citas' : total === 1 ? '1 cita' : `${total} citas`,
+      cerrado: 'Cerrado',
+      porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)} %`,
+      sinDato: '—',
+      etiquetaDia: (fecha: string, texto: string, ocupacion: string) =>
+        ocupacion ? `${fecha}, ${texto}, ${ocupacion} de ocupación` : `${fecha}, ${texto}`,
+      pistaDia: 'Abre la agenda de ese día',
+      sinCerrar: (total: number) =>
+        total === 1
+          ? 'Tienes 1 cita de esta semana sin cerrar.'
+          : `Tienes ${total} citas de esta semana sin cerrar.`,
+    },
+  },
+  bloqueos: {
+    // "Bloquea un *horario.*" (78:1200)
+    titulo: ['Bloquea un ', 'horario.'] as const,
+    modos: { rango: 'Rango de horas', dia: 'Día completo' },
+    fecha: 'Fecha',
+    etiquetaFecha: (fecha: string) => `Bloquear el ${fecha}`,
+    desde: 'Desde',
+    hasta: 'Hasta',
+    placeholderHora: 'HH:MM',
+    motivo: 'Motivo (opcional)',
+    placeholderMotivo: 'Por ejemplo: cita médica',
+    placeholderMotivoDia: 'Por ejemplo: vacaciones',
+    nota: 'Los clientes no podrán reservar en ese horario.',
+    guardar: 'Guardar bloqueo',
+    verBloqueos: 'Ver mis bloqueos',
+    errores: {
+      hora: 'Usa el formato HH:MM, por ejemplo 16:00.',
+      bloque: 'Usa horas en bloques de 15 minutos (:00, :15, :30 o :45).',
+      orden: 'La hora final debe ser posterior a la inicial.',
+      motivo: 'El motivo debe tener como máximo 200 caracteres.',
+    },
+    // Códigos con un texto propio en esta pantalla.
+    mensajes: {
+      HORARIO_PASADO: 'Ese horario ya pasó. Elige uno desde ahora.',
+      ACCESO_DENEGADO: 'No tienes permiso para bloquear días completos. Pídeselo al propietario.',
+    },
+    // Conflicto (78:1277, D-42)
+    conflicto: (total: number) =>
+      total === 1
+        ? 'Hay 1 cita en este rango. Resuélvela antes de bloquear.'
+        : `Hay ${total} citas en este rango. Resuélvelas antes de bloquear.`,
+    rango: 'Rango',
+    rangoValor: (desde: string, hasta: string) => `${desde} a ${hasta}`,
+    diaCompleto: 'Día completo',
+    citaSinDatos: 'Cita reservada',
+    duracion: (minutos: number) => `${minutos} min`,
+    elegirOtro: 'Elegir otro rango',
+  },
+  disponibilidad: {
+    // "Mi *disponibilidad.*" (79:1206)
+    titulo: ['Mi ', 'disponibilidad.'] as const,
+    nota: 'Tu horario lo define el propietario.',
+    bloqueos: 'Bloqueos',
+    cargando: 'Cargando tus bloqueos',
+    vacio: 'No tienes bloqueos próximos.',
+    reintentar: 'Reintentar',
+    cuando: (fecha: string, desde: string, hasta: string) => `${fecha} · ${desde} a ${hasta}`,
+    diaCompleto: (fecha: string) => `${fecha} · Día completo`,
+    todaLaBarberia: 'Toda la barbería',
+    quitar: 'Quitar',
+    etiquetaQuitar: (cuando: string) => `Quitar el bloqueo del ${cuando}`,
+    confirmarTitulo: 'Quitar bloqueo',
+    confirmarTexto: (cuando: string) => `Los clientes podrán volver a reservar el ${cuando}.`,
+    cancelar: 'No',
+    confirmar: 'Quitar',
+    bloquearHorario: 'Bloquear horario',
   },
   perfil: {
     titulo: 'Mi perfil',
