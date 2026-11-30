@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   citasVisibles,
   esFechaValida,
+  horaDeMinutos,
   hoyLocal,
   huecosLibres,
   proximaCita,
@@ -16,17 +17,14 @@ import {
   useAgenda,
   useAhora,
 } from '@/agenda/agenda';
+import { rutaBloquear } from '@/agenda/bloqueos';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
-import {
-  abrirBloquearHorario,
-  MARGEN_NAV_BARBERO,
-  MarcoNavBarbero,
-} from '@/componentes/marco-nav-barbero';
+import { MARGEN_NAV_BARBERO, MarcoNavBarbero } from '@/componentes/marco-nav-barbero';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -120,7 +118,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
                   <Boton
                     etiqueta={t.bloquearHorario}
                     tipo="secundario"
-                    alPresionar={abrirBloquearHorario}
+                    alPresionar={() => router.push(rutaBloquear({ fecha }))}
                     testID="boton-bloquear"
                   />
                 </View>
@@ -138,7 +136,15 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
         libres={huecosLibres(dia?.huecos ?? null, fecha, ahora)}
         destacada={esHoy ? proximaCita(citas, ahora) : null}
         ahora={esHoy ? ahora : null}
-        alPresionarLibre={abrirBloquearHorario}
+        alPresionarLibre={(tramo) =>
+          router.push(
+            rutaBloquear({
+              fecha,
+              desde: horaDeMinutos(tramo.inicio),
+              hasta: horaDeMinutos(tramo.fin),
+            }),
+          )
+        }
       />
     );
   };
