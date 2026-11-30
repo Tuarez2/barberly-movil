@@ -1,17 +1,273 @@
-// Inicio del barbero. La agenda del día (AGE-01) llega en la etapa 4 (T4.6).
+// Hoy del barbero (App 2.0: Hoy 60:151 y sin citas 77:1047; T4.6; AGE-01, AGE-03, AGE-06, AGE-11,
+// HU-AGE-01, D-26). GET /barberias/:id/agenda?fecha cada 30 s y al volver al primer plano: resumen
+// del día, línea de tiempo con citas, bloqueos y huecos, y la próxima cita destacada (la calcula la
+// app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque.
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import {
+  citasVisibles,
+  esFechaValida,
+  hoyLocal,
+  huecosLibres,
+  proximaCita,
+  resumenDia,
+  useAgenda,
+  useAhora,
+} from '@/agenda/agenda';
+import { Aviso } from '@/componentes/aviso';
+import { Boton } from '@/componentes/boton';
+import { Entrada } from '@/componentes/entrada';
+import { Esqueleto } from '@/componentes/esqueleto';
+import { Icono } from '@/componentes/icono';
+import { LineaTiempo } from '@/componentes/linea-tiempo';
+import {
+  abrirBloquearHorario,
+  MARGEN_NAV_BARBERO,
+  MarcoNavBarbero,
+} from '@/componentes/marco-nav-barbero';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { PantallaInicio } from '@/componentes/pantalla-inicio';
+import { ResumenCifras } from '@/componentes/resumen-cifras';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
+import { primerNombre } from '@/sesion/rol';
 import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { espacios, radios, tipografia, useTema } from '@/tema';
+import { mayuscula, partesFecha } from '@/utilidades/fechas';
+
+const t = textos.agenda;
+
+const TAMANO_FOTO = 48;
+const TAMANO_ILUSTRACION = 120;
+const TAMANO_TIJERA = 48;
+const ALTOS_ESQUELETO = [42, 66, 66, 42];
 
 export default function Hoy() {
-  const { perfil } = useSesion();
-  if (!perfil) return <PantallaCarga />;
+  const { perfil, activa } = useSesion();
+  // El layout ya exige una membresía BARBERO elegida (AUT-09).
+  if (!perfil || !activa) return <PantallaCarga />;
+  return <AgendaDia nombre={primerNombre(perfil)} barberiaId={activa.barberia.id} />;
+}
+
+function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string }) {
+  const router = useRouter();
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  const parametros = useLocalSearchParams<{ fecha?: string }>();
+  const ahora = useAhora();
+  const hoy = hoyLocal(ahora);
+  const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
+  const esHoy = fecha === hoy;
+  const consulta = useAgenda(barberiaId, { fecha });
+
+  const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
+  const citas = dia ? citasVisibles(dia) : [];
+  const resumen = resumenDia(dia, ahora);
+  const partes = partesFecha(fecha);
+  const [diaSemana = ''] = partes.completa.split(',');
+  const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
+
+  const contenido = () => {
+    if (consulta.isPending) {
+      return (
+        <View
+          accessibilityLabel={t.cargando}
+          accessibilityRole="progressbar"
+          style={estilos.esqueletos}
+          testID="esqueleto-agenda"
+        >
+          {ALTOS_ESQUELETO.map((alto, indice) => (
+            <Esqueleto key={indice} alto={alto} radio={radios.radioHora} />
+          ))}
+        </View>
+      );
+    }
+    if (consulta.isError && !dia) {
+      return (
+        <View style={estilos.estado} testID="error-agenda">
+          <Aviso mensaje={mensajeDeError(consulta.error)} />
+          <Boton
+            etiqueta={t.reintentar}
+            tipo="secundario"
+            cargando={consulta.isFetching}
+            alPresionar={() => void consulta.refetch()}
+            testID="boton-reintentar"
+          />
+        </View>
+      );
+    }
+    if (citas.length === 0) {
+      return (
+        <Entrada indice={2}>
+          <View style={estilos.vacio} testID="sin-citas">
+            <View style={[estilos.ilustracion, { backgroundColor: colores.colorSuperficie }]}>
+              <Icono nombre="tijera" color={colores.colorAcento} tamano={TAMANO_TIJERA} />
+            </View>
+            <Text
+              accessibilityRole="header"
+              style={[estilos.tituloVacio, { color: colores.colorTinta }]}
+            >
+              {esHoy ? t.vacioTitulo : t.vacioDia}
+            </Text>
+            {fecha >= hoy ? (
+              <>
+                <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
+                  {t.vacioTexto}
+                </Text>
+                <View style={estilos.botonVacio}>
+                  <Boton
+                    etiqueta={t.bloquearHorario}
+                    tipo="secundario"
+                    alPresionar={abrirBloquearHorario}
+                    testID="boton-bloquear"
+                  />
+                </View>
+              </>
+            ) : null}
+          </View>
+        </Entrada>
+      );
+    }
+    return (
+      <LineaTiempo
+        fecha={fecha}
+        citas={citas}
+        bloqueos={dia?.bloqueos ?? []}
+        libres={huecosLibres(dia?.huecos ?? null, fecha, ahora)}
+        destacada={esHoy ? proximaCita(citas, ahora) : null}
+        ahora={esHoy ? ahora : null}
+        alPresionarLibre={abrirBloquearHorario}
+      />
+    );
+  };
+
   return (
-    <PantallaInicio
-      perfil={perfil}
-      textosInicio={textos.inicioBarbero}
-      rutaPerfil="/(barbero)/perfil"
-    />
+    <MarcoNavBarbero seccion="hoy">
+      <ScrollView
+        testID="agenda-hoy"
+        refreshControl={
+          <RefreshControl
+            refreshing={consulta.isRefetching}
+            onRefresh={() => void consulta.refetch()}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
+          />
+        }
+        contentContainerStyle={[
+          estilos.contenido,
+          {
+            paddingTop: margenes.top + espacios.espacio5,
+            paddingBottom: margenes.bottom + MARGEN_NAV_BARBERO,
+          },
+        ]}
+      >
+        <Entrada indice={0}>
+          <View style={estilos.cabecera}>
+            <View style={estilos.saludo}>
+              <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
+                {partes.completa.replace(',', '')}
+              </Text>
+              <TituloDestacado
+                tramos={[titulo[0], { texto: titulo[1] }]}
+                estilo={estilos.titulo}
+                testID="titulo-agenda"
+              />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.miPerfil}
+              hitSlop={espacios.espacio1}
+              onPress={() => router.push('/(barbero)/perfil')}
+              style={[
+                estilos.foto,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAcento },
+              ]}
+              testID="boton-perfil"
+            >
+              <Text style={[tipografia.inicial, { color: colores.colorTinta }]}>
+                {nombre.charAt(0).toUpperCase()}
+              </Text>
+            </Pressable>
+          </View>
+        </Entrada>
+        {esHoy ? null : (
+          <Entrada indice={1}>
+            <View style={estilos.volver}>
+              <Boton
+                etiqueta={t.volverHoy}
+                tipo="texto"
+                alPresionar={() => router.replace('/(barbero)/hoy')}
+                testID="boton-volver-hoy"
+              />
+            </View>
+          </Entrada>
+        )}
+        <Entrada indice={1}>
+          <ResumenCifras
+            testID="resumen-dia"
+            cifras={[
+              {
+                clave: 'citas',
+                valor: String(resumen.citas),
+                texto: t.resumen.citas(resumen.citas),
+              },
+              {
+                clave: 'hechas',
+                valor: String(resumen.hechas),
+                texto: t.resumen.hechas,
+                tono: 'exito',
+              },
+              {
+                clave: 'por-atender',
+                valor: String(resumen.porAtender),
+                texto: t.resumen.porAtender,
+                tono: 'acento',
+              },
+            ]}
+          />
+        </Entrada>
+        {contenido()}
+        {consulta.isRefetchError && dia ? (
+          <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
+        ) : null}
+      </ScrollView>
+    </MarcoNavBarbero>
   );
 }
+
+const estilos = StyleSheet.create({
+  contenido: { flexGrow: 1, gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
+  cabecera: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    justifyContent: 'space-between',
+  },
+  saludo: { flex: 1, gap: 2 },
+  titulo: tipografia.tituloCita,
+  foto: {
+    alignItems: 'center',
+    borderRadius: TAMANO_FOTO / 2,
+    borderWidth: 1.5,
+    height: TAMANO_FOTO,
+    justifyContent: 'center',
+    width: TAMANO_FOTO,
+  },
+  volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
+  esqueletos: { gap: espacios.espacio3, paddingLeft: 56 },
+  estado: { gap: espacios.espacio4 },
+  vacio: { alignItems: 'center', gap: espacios.espacioCompacto, paddingTop: espacios.espacio6 },
+  ilustracion: {
+    alignItems: 'center',
+    borderRadius: TAMANO_ILUSTRACION / 2,
+    height: TAMANO_ILUSTRACION,
+    justifyContent: 'center',
+    width: TAMANO_ILUSTRACION,
+  },
+  tituloVacio: { ...tipografia.titulo, textAlign: 'center' },
+  textoVacio: { ...tipografia.cuerpoMedio, lineHeight: 21, textAlign: 'center' },
+  botonVacio: { alignSelf: 'stretch', paddingTop: espacios.espacioCompacto },
+});
