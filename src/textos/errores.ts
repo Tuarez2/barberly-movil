@@ -10,8 +10,6 @@ const MENSAJES: Record<string, string> = {
   ACCESO_DENEGADO: 'No tienes permiso para hacer esto.',
   NO_ENCONTRADO: 'No encontramos lo que buscabas.',
   CORREO_REGISTRADO: 'Ya existe una cuenta con ese correo. Inicia sesión.',
-  CREDENCIALES_INVALIDAS: 'Correo o contraseña incorrectos.',
-  CODIGO_INVALIDO: 'El código no es válido o ya venció. Revísalo o pide otro.',
   DEMASIADAS_SOLICITUDES: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
   HORARIO_OCUPADO: 'Ese horario ya fue tomado. Elige otro.',
   // Reserva (T3.8): docs/errores.md.
