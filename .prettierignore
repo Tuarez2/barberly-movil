@@ -1,1 +1,3 @@
 .claude/
+# Lo genera Firebase (consola); se reemplaza tal cual al descargarlo de nuevo.
+google-services.json
