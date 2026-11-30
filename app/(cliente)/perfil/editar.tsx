@@ -29,7 +29,9 @@ const CAMPOS: Campo[] = ['nombre', 'telefono'];
 export default function EditarPerfil() {
   const { perfil } = useSesion();
   if (!perfil) return <PantallaCarga />;
-  return <Formulario nombre={perfil.nombre} telefono={perfil.telefono} correo={perfil.correo} />;
+  return (
+    <Formulario nombre={perfil.nombre} telefono={perfil.telefono ?? ''} correo={perfil.correo} />
+  );
 }
 
 function Formulario({

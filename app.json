@@ -16,7 +16,9 @@
         "backgroundColor": "#9E2A2B",
         "foregroundImage": "./assets/marca/icono-adaptativo.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": ["android.permission.CAMERA"],
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "single",
@@ -52,11 +54,23 @@
             "image": "./assets/marca/splash-oscuro.png"
           }
         }
-      ]
+      ],
+      "@react-native-google-signin/google-signin"
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "6b24dd0a-02a2-4c30-b4ca-a6c4cb883827"
+      }
+    },
+    "owner": "tuarez29"
   }
 }

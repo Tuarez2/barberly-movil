@@ -1,67 +1,67 @@
-// HU-AUT-02 (AUT-02, D-16). Estados: credenciales inválidas (13:581) y demasiados intentos (13:609).
-// Tras restablecer la contraseña (AUT-07, D-01) llega con el correo y el aviso de clave cambiada.
+// HU-AUT-02 (AUT-02, D-40): correo y contraseña en Firebase y canje del ID token. Estados:
+// credenciales inválidas (67:201) y demasiados intentos (67:251, de Firebase o del canje).
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
-import type { z } from 'zod';
+import { z } from 'zod';
 
-import { iniciarSesion } from '@/api/autenticacion';
-import { esquemaInicioSesion } from '@/api/contrato';
+import { esquemaCorreo } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
-import { nombreDispositivo, useSesion } from '@/sesion/proveedor-sesion';
+import { entrarConCorreo } from '@/firebase/acceso';
+import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
-import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import { haptica } from '@/utilidades/haptica';
+import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 
-const esquemaFormulario = esquemaInicioSesion.omit({ dispositivo: true });
-type Formulario = z.input<typeof esquemaFormulario>;
+const esquemaFormulario = z.object({
+  correo: esquemaCorreo,
+  clave: z.string().min(1, 'Escribe tu contraseña'),
+});
+type Entrada = z.input<typeof esquemaFormulario>;
+type Salida = z.output<typeof esquemaFormulario>;
 
 export default function IniciarSesion() {
   const router = useRouter();
-  const parametros = useLocalSearchParams<{ correo?: string; aviso?: string }>();
-  const { entrar } = useSesion();
-  const { control, handleSubmit, setError, getValues } = useForm<
-    Formulario,
-    unknown,
-    z.output<typeof esquemaFormulario>
-  >({
+  const parametros = useLocalSearchParams<{ correo?: string }>();
+  const { control, handleSubmit, setError, getValues } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaFormulario),
     defaultValues: { correo: parametros.correo ?? '', clave: '' },
   });
 
-  const mutacion = useMutation({
-    mutationFn: (datos: z.output<typeof esquemaFormulario>) =>
-      iniciarSesion({ ...datos, dispositivo: nombreDispositivo }),
-    onSuccess: async (sesion) => {
-      haptica.exito();
-      await entrar(sesion);
-      router.replace('/');
-    },
-    onError: (error) => {
-      haptica.error();
-      for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
-        if (campo === 'correo' || campo === 'clave') setError(campo, { message: mensaje });
-      }
-    },
-  });
+  const mutacion = useAcceso(entrarConCorreo);
+  const error = mutacion.error;
+  const correoInvalido = esCodigo(error, 'auth/invalid-email');
+  const enEspera = esDemasiadosIntentos(error);
+  const errorGeneral =
+    mutacion.isError && !correoInvalido ? mensajeDeError(error, MENSAJES_ACCESO) : null;
 
-  const errorGeneral = mutacion.isError ? mensajeDeError(mutacion.error) : null;
+  const enviar = handleSubmit((datos) =>
+    mutacion.mutate(datos, {
+      onError: (fallo) => {
+        if (esCodigo(fallo, 'auth/invalid-email')) {
+          setError('correo', { message: mensajeDeError(fallo) });
+        }
+      },
+    }),
+  );
+  // Tras el aviso de espera, escribir de nuevo habilita el botón.
+  const alEscribir = (cambiar: (valor: string) => void) => (valor: string) => {
+    if (enEspera) mutacion.reset();
+    cambiar(valor);
+  };
 
   return (
     <PantallaFormulario
       titulo={textos.inicioSesion.titulo}
       subtitulo={textos.inicioSesion.subtitulo}
     >
-      {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-inicio-sesion" /> : null}
-      {!errorGeneral && parametros.aviso === 'clave-cambiada' ? (
+      {errorGeneral ? (
         <Aviso
-          tipo="informacion"
-          mensaje={textos.inicioSesion.claveCambiada}
-          testID="aviso-clave-cambiada"
+          tipo={enEspera ? 'espera' : 'error'}
+          mensaje={errorGeneral}
+          testID="aviso-inicio-sesion"
         />
       ) : null}
       <Controller
@@ -74,8 +74,9 @@ export default function IniciarSesion() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
+            placeholder="tu@correo.com"
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={alEscribir(field.onChange)}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
             testID="campo-correo"
@@ -91,10 +92,11 @@ export default function IniciarSesion() {
             esClave
             autoComplete="current-password"
             textContentType="password"
+            placeholder={textos.inicioSesion.pistaClave}
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={alEscribir(field.onChange)}
             onBlur={field.onBlur}
-            onSubmitEditing={() => handleSubmit((datos) => mutacion.mutate(datos))()}
+            onSubmitEditing={() => enviar()}
             error={fieldState.error?.message}
             testID="campo-clave"
           />
@@ -103,7 +105,8 @@ export default function IniciarSesion() {
       <Boton
         etiqueta={textos.inicioSesion.entrar}
         cargando={mutacion.isPending}
-        alPresionar={handleSubmit((datos) => mutacion.mutate(datos))}
+        deshabilitado={enEspera}
+        alPresionar={enviar}
         testID="boton-iniciar-sesion"
       />
       <Boton

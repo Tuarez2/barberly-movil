@@ -5,6 +5,7 @@ import type { PerfilUsuario } from '@/api/contrato';
 import { ELECCION_CLIENTE, type MembresiaActiva, resolverActiva } from '@/sesion/barberia-activa';
 
 import LayoutBarbero from '../app/(barbero)/_layout';
+import LayoutCliente from '../app/(cliente)/_layout';
 import Explorar from '../app/(cliente)/explorar';
 import Perfil from '../app/(cliente)/perfil';
 import Inicio from '../app/index';
@@ -46,6 +47,7 @@ function perfilCon(roles: ('PROPIETARIO' | 'BARBERO')[]): PerfilUsuario {
     nombre: 'Ana Pérez',
     correo: 'ana@barberly.test',
     telefono: '+593991234567',
+    perfilCompleto: true,
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
     renuevaEn: '2026-11-30T05:00:00.000Z',
@@ -124,6 +126,15 @@ describe('T1.12: entrada según el rol', () => {
     mockSesion.activa = resolverActiva(mockSesion.perfil, ELECCION_CLIENTE);
     await render(<LayoutBarbero />);
     expect(screen.getByText('redirige a /explorar')).toBeTruthy();
+  });
+
+  it('D-40: sin teléfono, las rutas del cliente y del barbero llevan a Completa tu perfil', async () => {
+    conPerfil({ ...perfilCon(['BARBERO']), telefono: null, perfilCompleto: false });
+    await render(<LayoutCliente />);
+    expect(screen.getByText('redirige a /completar-perfil')).toBeTruthy();
+
+    await render(<LayoutBarbero />);
+    expect(screen.getByText('redirige a /completar-perfil')).toBeTruthy();
   });
 
   it('sin conexión ofrece reintentar', async () => {

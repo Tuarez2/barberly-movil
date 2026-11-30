@@ -10,8 +10,6 @@ const MENSAJES: Record<string, string> = {
   ACCESO_DENEGADO: 'No tienes permiso para hacer esto.',
   NO_ENCONTRADO: 'No encontramos lo que buscabas.',
   CORREO_REGISTRADO: 'Ya existe una cuenta con ese correo. Inicia sesión.',
-  CREDENCIALES_INVALIDAS: 'Correo o contraseña incorrectos.',
-  CODIGO_INVALIDO: 'El código no es válido o ya venció. Revísalo o pide otro.',
   DEMASIADAS_SOLICITUDES: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
   HORARIO_OCUPADO: 'Ese horario ya fue tomado. Elige otro.',
   // Reserva (T3.8): docs/errores.md.
@@ -33,7 +31,47 @@ const MENSAJES: Record<string, string> = {
   LIMITE_IA_ALCANZADO: 'Usaste tus consultas de hoy. Vuelve mañana.',
   IA_NO_DISPONIBLE: 'El asesor no responde. Intenta de nuevo en un momento.',
   INTERNO: 'Algo salió mal de nuestro lado. Intenta de nuevo.',
+  // Acceso con Firebase (D-40): códigos de Firebase Authentication y de Google Sign-In.
+  'auth/invalid-credential': 'Correo o contraseña incorrectos.',
+  'auth/wrong-password': 'Correo o contraseña incorrectos.',
+  'auth/user-not-found': 'Correo o contraseña incorrectos.',
+  'auth/email-already-in-use': 'Ya existe una cuenta con ese correo. Inicia sesión.',
+  'auth/weak-password': 'Usa una contraseña más segura: mínimo 8 caracteres, con letras y números.',
+  'auth/invalid-email': 'Escribe un correo válido.',
+  'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
+  'auth/network-request-failed': 'No hay conexión. Revisa tu internet e intenta de nuevo.',
+  'auth/user-disabled': 'No pudimos iniciar tu sesión. Escríbenos si el problema sigue.',
+  'google/cancelado': 'Cancelaste el acceso con Google. Puedes intentarlo cuando quieras.',
+  'google/no-disponible': 'Continuar con Google no está disponible en esta versión de la app.',
+  'google/sin-play-services': 'Para continuar con Google, actualiza Google Play Services.',
+  'acceso/sin-usuario': 'Tu intento de acceso venció. Inicia sesión de nuevo.',
 };
+
+// Canje del ID token (POST /autenticacion/firebase, D-40): los códigos dicen otra cosa que en el
+// resto de la app.
+export const MENSAJES_ACCESO: Record<string, string> = {
+  CORREO_REGISTRADO:
+    'Ese correo ya está vinculado a otra cuenta. Entra con el método que usaste la primera vez.',
+  AUTENTICACION_REQUERIDA: 'No pudimos confirmar tu acceso. Inicia sesión de nuevo.',
+};
+
+// Firebase y Google Sign-In marcan sus errores con `code`.
+function codigoDe(error: unknown): string | undefined {
+  if (error instanceof ErrorApi) return error.codigo;
+  if (typeof error !== 'object' || error === null || !('code' in error)) return undefined;
+  return typeof error.code === 'string' ? error.code : undefined;
+}
+
+// Demasiados intentos en Firebase o en el canje: la pantalla muestra el aviso de espera (67:251).
+export function esDemasiadosIntentos(error: unknown): boolean {
+  const codigo = codigoDe(error);
+  return codigo === 'auth/too-many-requests' || codigo === 'DEMASIADAS_SOLICITUDES';
+}
+
+export function esCodigo(error: unknown, ...codigos: string[]): boolean {
+  const codigo = codigoDe(error);
+  return codigo !== undefined && codigos.includes(codigo);
+}
 
 // Detalle y cancelación de una cita (GET /citas/:id y PATCH /citas/:id/cancelar): NO_ENCONTRADO
 // dice qué no se encontró (cita inexistente o de otra cuenta, PO-06).
@@ -45,10 +83,11 @@ const GENERICO = 'No pudimos completar la acción. Intenta de nuevo.';
 
 // `propios` reemplaza el texto de algunos códigos en una pantalla (por ejemplo, MENSAJES_CITA).
 export function mensajeDeError(error: unknown, propios?: Record<string, string>): string {
-  if (error instanceof ErrorApi) {
-    return propios?.[error.codigo] ?? MENSAJES[error.codigo] ?? GENERICO;
-  }
-  return GENERICO;
+  const codigo = codigoDe(error);
+  if (codigo === undefined) return GENERICO;
+  const propio = propios && Object.hasOwn(propios, codigo) ? propios[codigo] : undefined;
+  const general = Object.hasOwn(MENSAJES, codigo) ? MENSAJES[codigo] : undefined;
+  return propio ?? general ?? GENERICO;
 }
 
 // DATOS_INVALIDOS trae { campo, mensaje } por cada problema (validar.ts de la API).

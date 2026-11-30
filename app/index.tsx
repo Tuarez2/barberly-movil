@@ -1,4 +1,5 @@
-// Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10).
+// Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Una cuenta
+// sin teléfono pasa antes por Completa tu perfil (D-40).
 import { Redirect } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -11,10 +12,13 @@ import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 
 export default function Inicio() {
-  const { estado, activa, errorPerfil, reintentar, salir } = useSesion();
+  const { estado, perfil, activa, errorPerfil, reintentar, salir } = useSesion();
   const { colores } = useTema();
 
   if (estado === 'sin-sesion') return <Redirect href="/bienvenida" />;
+  if (estado === 'con-sesion' && perfil && !perfil.perfilCompleto) {
+    return <Redirect href="/completar-perfil" />;
+  }
   if (estado === 'con-sesion' && activa !== undefined) {
     return <Redirect href={rutaInicial(activa)} />;
   }

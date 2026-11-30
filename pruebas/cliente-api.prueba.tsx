@@ -136,7 +136,7 @@ describe('T1.10: cliente HTTP con sesión', () => {
     it('en una solicitud pública (sin token) no la borra', async () => {
       fetchSimulado.mockReturnValueOnce(respuesta(401, rechazo));
 
-      await expect(pedir('/autenticacion/registro', { metodo: 'POST' })).rejects.toMatchObject({
+      await expect(pedir('/autenticacion/firebase', { metodo: 'POST' })).rejects.toMatchObject({
         codigo: 'AUTENTICACION_REQUERIDA',
       });
       expect(fetchSimulado.mock.calls[0][1].headers.Authorization).toBeUndefined();
@@ -146,8 +146,8 @@ describe('T1.10: cliente HTTP con sesión', () => {
 
     it.each([
       [
-        'CREDENCIALES_INVALIDAS',
-        () => respuesta(401, { error: { codigo: 'CREDENCIALES_INVALIDAS', mensaje: '' } }),
+        'ACCESO_DENEGADO',
+        () => respuesta(403, { error: { codigo: 'ACCESO_DENEGADO', mensaje: '' } }),
       ],
       ['SIN_CONEXION', () => Promise.reject(new TypeError('Network request failed'))],
       ['INTERNO', () => respuesta(500, { error: { codigo: 'INTERNO', mensaje: '' } })],
@@ -155,7 +155,7 @@ describe('T1.10: cliente HTTP con sesión', () => {
       fetchSimulado.mockImplementationOnce(simular);
 
       await expect(
-        pedir('/usuarios/yo/clave', { metodo: 'PATCH', autenticado: true }),
+        pedir('/usuarios/yo', { metodo: 'PATCH', autenticado: true }),
       ).rejects.toMatchObject({ codigo });
       expect(alInvalida).not.toHaveBeenCalled();
       expect(almacenSesion.tokenAcceso()).toBe('acceso-viejo');
