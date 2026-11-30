@@ -6,7 +6,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { BarberoBarberia, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
-import { renderConConsultas } from './utilidades';
+import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -109,9 +109,11 @@ describe('T2.13: Detalle de barbería', () => {
 
   it('BUS-05: muestra esqueletos y luego datos, estado, horario, cierres, servicios y barberos', async () => {
     api();
+    const responder = pausarRespuestas(fetchSimulado);
     await renderConConsultas(<Detalle />);
 
     expect(screen.getByTestId('esqueleto-detalle')).toBeTruthy();
+    await responder();
     expect(await screen.findByText('Clásica Norte')).toBeTruthy();
     expect(screen.queryByTestId('esqueleto-detalle')).toBeNull();
 
