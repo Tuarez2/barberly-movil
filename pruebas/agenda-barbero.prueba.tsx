@@ -1,7 +1,7 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Alert, AppState, type AppStateStatus } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
@@ -157,10 +157,12 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.getByText('Bloqueado · Almuerzo')).toBeTruthy();
     expect(screen.getByTestId('linea-ahora').props.accessibilityLabel).toBe('Ahora, 10:00');
 
-    // El hueco libre lleva a Bloquear horario (llega en su propia tarea).
-    const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    // T4.8: el hueco libre abre Bloquear horario ya lleno con su fecha y sus horas.
     await fireEvent.press(screen.getByTestId('libre-12:00'));
-    expect(alerta).toHaveBeenCalledWith(textos.navegacion.bloquear, textos.agenda.bloquearPronto);
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/bloquear',
+      params: { fecha: '2026-11-30', desde: '12:00', hasta: '13:00' },
+    });
   });
 
   it('se vuelve a pedir la agenda al volver la app al primer plano', async () => {

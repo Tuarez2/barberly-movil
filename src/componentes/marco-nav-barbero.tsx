@@ -2,11 +2,11 @@
 // un velo que lo desvanece abajo y NavBarbero encima.
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { textos } from '@/textos';
+import { rutaBloquear } from '@/agenda/bloqueos';
 import { espacios, useTema } from '@/tema';
 
 import { NavBarbero, type SeccionBarbero } from './nav-barbero';
@@ -16,17 +16,13 @@ const ALTO_NAV_BARBERO = 64;
 // Espacio que el contenido deja libre abajo para no quedar tapado por la navegación.
 export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 * 2;
 
-// Bloquear horario (78:1200) llega en su propia tarea: mientras tanto, se avisa.
-export function abrirBloquearHorario() {
-  Alert.alert(textos.navegacion.bloquear, textos.agenda.bloquearPronto);
-}
-
-// Hoy y Semana se reemplazan entre sí; Perfil se abre encima y vuelve con Atrás.
+// Hoy y Semana se reemplazan entre sí; Perfil y Bloquear (78:1200) se abren encima y vuelven con
+// Atrás.
 export function useIrASeccionBarbero() {
   const router = useRouter();
   return (seccion: SeccionBarbero) => {
     if (seccion === 'perfil') router.push('/(barbero)/perfil');
-    else if (seccion === 'bloquear') abrirBloquearHorario();
+    else if (seccion === 'bloquear') router.push(rutaBloquear());
     else router.replace(seccion === 'hoy' ? '/(barbero)/hoy' : '/(barbero)/semana');
   };
 }
