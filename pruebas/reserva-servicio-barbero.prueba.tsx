@@ -7,7 +7,7 @@ import type { BarberoBarberia, ServicioBarberia } from '@/api/contrato';
 
 import ReservaBarbero from '../app/(cliente)/barberias/[id]/reserva/barbero';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
-import { renderConConsultas } from './utilidades';
+import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -90,9 +90,11 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
 
   it('RES-01: el paso 1 lista los servicios activos; se elige uno y Continuar abre el paso 2 con él', async () => {
     api();
+    const responder = pausarRespuestas(fetchSimulado);
     await renderConConsultas(<ReservaServicio />);
 
     expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
+    await responder();
     expect(await screen.findByText('Corte')).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Paso 1 de 4' })).toBeTruthy();
     expect(screen.getByRole('header', { name: 'Elige tu servicio.' })).toBeTruthy();

@@ -5,7 +5,7 @@ import { fireEvent, screen } from '@testing-library/react-native';
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 
 import MisCitas from '../app/(cliente)/citas';
-import { renderConConsultas } from './utilidades';
+import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
@@ -90,9 +90,11 @@ describe('T3.9: Mis citas', () => {
 
   it('RES-07: Próximas pide PENDIENTE y CONFIRMADA desde ahora, destaca la más cercana y abre su detalle', async () => {
     api([PROXIMA, LUEGO, COMPLETADA]);
+    const responder = pausarRespuestas(fetchSimulado);
     await renderConConsultas(<MisCitas />);
 
     expect(screen.getByTestId('esqueleto-citas')).toBeTruthy();
+    await responder();
     expect(await screen.findByTestId(`cita-destacada-${PROXIMA.id}`)).toBeTruthy();
     const [primera] = consultas();
     expect(fetchSimulado.mock.calls[0]?.[0]).toMatch(/\/citas\/mias\?/);

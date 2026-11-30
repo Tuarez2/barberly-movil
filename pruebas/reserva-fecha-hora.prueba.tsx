@@ -11,7 +11,7 @@ import type {
 
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
-import { renderConConsultas } from './utilidades';
+import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -179,9 +179,11 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
 
   it('RES-03: pide los próximos 31 días desde hoy en la zona de la barbería y bloquea los que no tienen horario', async () => {
     api();
+    const responder = pausarRespuestas(fetchSimulado);
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
+    await responder();
     const hoy = await screen.findByTestId(`dia-${HOY}`);
     expect(screen.getByRole('progressbar', { name: 'Paso 3 de 4' })).toBeTruthy();
     expect(screen.getByText('Corte · con Cualquiera disponible · 30 min')).toBeTruthy();

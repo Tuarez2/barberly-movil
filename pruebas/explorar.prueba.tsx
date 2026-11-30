@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
 
 import Explorar from '../app/(cliente)/explorar';
-import { renderConConsultas } from './utilidades';
+import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 
@@ -83,9 +83,11 @@ describe('T2.12: Explorar', () => {
 
   it('BUS-01: muestra esqueletos y luego nombre, dirección, portada y estado de cada barbería', async () => {
     api([CLASICA, SUR]);
+    const responder = pausarRespuestas(fetchSimulado);
     await renderConConsultas(<Explorar />);
 
     expect(screen.getByTestId('esqueleto-barberias')).toBeTruthy();
+    await responder();
     expect(await screen.findByText('Clásica Norte')).toBeTruthy();
     expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
     expect(screen.getByText('Av. Principal 1')).toBeTruthy();
