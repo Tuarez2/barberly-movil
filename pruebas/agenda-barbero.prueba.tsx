@@ -1,0 +1,254 @@
+// T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
+// AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
+import { act, fireEvent, screen } from '@testing-library/react-native';
+import { Alert, AppState, type AppStateStatus } from 'react-native';
+
+import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
+import { textos } from '@/textos';
+
+import Hoy from '../app/(barbero)/hoy';
+import Semana from '../app/(barbero)/semana';
+import { renderConConsultas } from './utilidades';
+
+const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
+const mockEmpujar = jest.fn();
+const mockReemplazar = jest.fn();
+let mockParametros: Record<string, string> = {};
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParametros,
+  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: mockReemplazar }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  useSesion: () => ({
+    perfil: { nombre: 'Andrés Salazar' },
+    activa: { barberia: { id: '00000000-0000-4000-8000-0000000000b1' } },
+  }),
+}));
+
+// Lunes 30 nov 2026, 10:00 en Guayaquil (UTC-5). Solo se fija Date.
+const AHORA = new Date('2026-11-30T15:00:00.000Z');
+
+function cita(n: number, estado: EstadoCita, inicio: string, cambios: Partial<CitaAgenda> = {}) {
+  const iniciaEn = new Date(inicio);
+  return {
+    id: `00000000-0000-4000-8000-00000000000${n}`,
+    estado,
+    iniciaEn: iniciaEn.toISOString(),
+    terminaEn: new Date(iniciaEn.getTime() + 45 * 60_000).toISOString(),
+    pendienteDeCierre: false,
+    cliente: { nombre: `Cliente${n} Pérez`, telefono: null },
+    servicio: { id: '00000000-0000-4000-8000-000000000051', nombre: 'Degradado' },
+    barbero: { id: '00000000-0000-4000-8000-0000000000a1', nombreVisible: 'Andrés' },
+    ...cambios,
+  } satisfies CitaAgenda;
+}
+
+// 08:00 hecha, 09:45 en curso, 11:00 pendiente y 12:00 cancelada (no se dibuja).
+const HECHA = cita(1, 'COMPLETADA', '2026-11-30T13:00:00Z');
+const EN_CURSO = cita(2, 'CONFIRMADA', '2026-11-30T14:45:00Z');
+const PENDIENTE = cita(3, 'PENDIENTE', '2026-11-30T16:00:00Z', { pendienteDeCierre: true });
+const CANCELADA = cita(4, 'CANCELADA', '2026-11-30T17:00:00Z');
+
+function dia(fecha: string, cambios: Partial<DiaAgenda> = {}): DiaAgenda {
+  return {
+    fecha,
+    totalCitas: 0,
+    citas: [],
+    bloqueos: [],
+    huecos: [{ iniciaEn: `${fecha}T14:00:00.000Z`, terminaEn: `${fecha}T22:00:00.000Z` }],
+    ...cambios,
+  };
+}
+
+const HOY_CON_CITAS = dia('2026-11-30', {
+  totalCitas: 3,
+  citas: [HECHA, EN_CURSO, PENDIENTE, CANCELADA],
+  bloqueos: [
+    {
+      id: '00000000-0000-4000-8000-0000000000c1',
+      barberoId: null,
+      iniciaEn: '2026-11-30T18:00:00.000Z',
+      terminaEn: '2026-11-30T19:00:00.000Z',
+      motivo: 'Almuerzo',
+    },
+  ],
+  // 12:00 a 13:00 libre (tras la cita de las 11:00).
+  huecos: [{ iniciaEn: '2026-11-30T17:00:00.000Z', terminaEn: '2026-11-30T18:00:00.000Z' }],
+});
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+// Responde con los días pedidos (`fecha` o `desde`/`hasta`) tomados de `dias`.
+function api(dias: DiaAgenda[]) {
+  fetchSimulado.mockImplementation(async (url) => {
+    const parametros = new URL(url).searchParams;
+    const desde = parametros.get('fecha') ?? parametros.get('desde') ?? '';
+    const hasta = parametros.get('fecha') ?? parametros.get('hasta') ?? '';
+    const datos = {
+      desde,
+      hasta,
+      dias: dias.filter((d) => d.fecha >= desde && d.fecha <= hasta),
+    };
+    return { ok: true, status: 200, json: () => Promise.resolve({ datos }) } as unknown as Response;
+  });
+}
+
+function pedidos(): URL[] {
+  return fetchSimulado.mock.calls.map(([url]) => new URL(url));
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchSimulado.mockReset();
+  mockParametros = {};
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  jest.useFakeTimers({
+    now: AHORA,
+    doNotFake: [
+      'setTimeout',
+      'clearTimeout',
+      'setInterval',
+      'clearInterval',
+      'setImmediate',
+      'clearImmediate',
+      'nextTick',
+      'queueMicrotask',
+      'requestAnimationFrame',
+      'cancelAnimationFrame',
+      'performance',
+      'hrtime',
+    ],
+  });
+});
+
+afterEach(() => jest.useRealTimers());
+
+describe('T4.6: Hoy del barbero', () => {
+  it('AGE-01, AGE-06: resumen, línea de tiempo y la cita en curso destacada', async () => {
+    api([HOY_CON_CITAS]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+
+    const [pedido] = pedidos();
+    expect(pedido?.pathname).toMatch(new RegExp(`/barberias/${BARBERIA_ID}/agenda$`));
+    expect(pedido?.searchParams.get('fecha')).toBe('2026-11-30');
+    expect(pedido?.searchParams.has('barberoId')).toBe(false);
+
+    expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Hoy, Andrés');
+    expect(screen.getByLabelText('3 citas')).toBeTruthy();
+    expect(screen.getByLabelText('1 hechas')).toBeTruthy();
+    expect(screen.getByLabelText('2 por atender')).toBeTruthy();
+
+    // AGE-06: la de las 09:45 está en curso a las 10:00.
+    const destacada = screen.getByTestId(`cita-destacada-${EN_CURSO.id}`);
+    expect(destacada.props.accessibilityLabel).toContain(textos.agenda.enCurso);
+    expect(screen.getByTestId(`cita-${HECHA.id}`)).toBeTruthy();
+    expect(screen.getByTestId(`cita-${PENDIENTE.id}`).props.accessibilityLabel).toContain(
+      'Pendiente',
+    );
+    expect(screen.queryByTestId(`cita-${CANCELADA.id}`)).toBeNull();
+    expect(screen.getByText('Bloqueado · Almuerzo')).toBeTruthy();
+    expect(screen.getByTestId('linea-ahora').props.accessibilityLabel).toBe('Ahora, 10:00');
+
+    // El hueco libre lleva a Bloquear horario (llega en su propia tarea).
+    const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await fireEvent.press(screen.getByTestId('libre-12:00'));
+    expect(alerta).toHaveBeenCalledWith(textos.navegacion.bloquear, textos.agenda.bloquearPronto);
+  });
+
+  it('se vuelve a pedir la agenda al volver la app al primer plano', async () => {
+    const oyentes: ((estado: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_, oyente) => {
+      oyentes.push(oyente);
+      return { remove: jest.fn() } as unknown as ReturnType<typeof AppState.addEventListener>;
+    });
+    api([HOY_CON_CITAS]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+    expect(pedidos()).toHaveLength(1);
+
+    await act(async () => {
+      oyentes.forEach((oyente) => oyente('background'));
+      oyentes.forEach((oyente) => oyente('active'));
+    });
+    expect(pedidos().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('sin citas: muestra el estado vacío y el botón para bloquear', async () => {
+    api([dia('2026-11-30')]);
+    await renderConConsultas(<Hoy />);
+
+    expect(await screen.findByText(textos.agenda.vacioTitulo)).toBeTruthy();
+    expect(screen.getByTestId('boton-bloquear')).toBeTruthy();
+    expect(screen.queryByTestId('linea-tiempo')).toBeNull();
+    expect(screen.getByLabelText('0 citas')).toBeTruthy();
+  });
+
+  it('otro día abierto desde Semana: su título, sin línea de "ahora" y Volver a hoy', async () => {
+    mockParametros = { fecha: '2026-12-02' };
+    api([
+      dia('2026-12-02', { totalCitas: 1, citas: [cita(5, 'CONFIRMADA', '2026-12-02T15:00Z')] }),
+    ]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+
+    expect(pedidos()[0]?.searchParams.get('fecha')).toBe('2026-12-02');
+    expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Miércoles, 2.');
+    expect(screen.queryByTestId('linea-ahora')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-volver-hoy'));
+    expect(mockReemplazar).toHaveBeenCalledWith('/(barbero)/hoy');
+  });
+});
+
+describe('T4.6: Semana del barbero', () => {
+  // Lunes con 2 citas de 45 min y 6 h libres (20 %), martes a sábado libres y domingo cerrado.
+  const SEMANA = [
+    dia('2026-11-30', {
+      totalCitas: 2,
+      citas: [HECHA, PENDIENTE],
+      huecos: [{ iniciaEn: '2026-11-30T17:00:00.000Z', terminaEn: '2026-11-30T23:00:00.000Z' }],
+    }),
+    ...['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((f) => dia(f)),
+    dia('2026-12-06', { huecos: [] }),
+  ];
+
+  it('AGE-02, AGE-11: resumen, días con ocupación, cerrado y citas sin cerrar', async () => {
+    api(SEMANA);
+    await renderConConsultas(<Semana />);
+    await screen.findByTestId('dia-2026-11-30');
+
+    const [pedido] = pedidos();
+    expect(pedido?.searchParams.get('desde')).toBe('2026-11-30');
+    expect(pedido?.searchParams.get('hasta')).toBe('2026-12-06');
+
+    expect(screen.getByText('30 de noviembre al 6 de diciembre')).toBeTruthy();
+    expect(screen.getByTestId('titulo-semana').props.accessibilityLabel).toBe('Tu semana.');
+    expect(screen.getByLabelText('2 citas')).toBeTruthy();
+    expect(screen.getByLabelText('1 hechas')).toBeTruthy();
+    expect(screen.getByTestId('dia-2026-11-30').props.accessibilityLabel).toBe(
+      'lunes, 30 de noviembre, 2 citas, 20 % de ocupación',
+    );
+    expect(screen.getByTestId('dia-2026-12-01').props.accessibilityLabel).toContain('Sin citas');
+    expect(screen.getByTestId('dia-2026-12-06').props.accessibilityLabel).toBe(
+      'domingo, 6 de diciembre, Cerrado',
+    );
+    expect(screen.getByText(textos.agenda.semana.sinCerrar(1))).toBeTruthy();
+  });
+
+  it('tocar un día abre su agenda', async () => {
+    api(SEMANA);
+    await renderConConsultas(<Semana />);
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-02'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/hoy',
+      params: { fecha: '2026-12-02' },
+    });
+  });
+});
