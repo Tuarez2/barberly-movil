@@ -215,7 +215,7 @@ export const textos = {
     noDisponible: 'No se descontó tu consulta. Intenta de nuevo en un momento.',
     reservarCita: 'Reservar cita',
     volverBarberia: 'Volver a la barbería',
-    // Recomendaciones (59:139; T5.5, IA-04, IA-05, RES-13). Sin el comparador de Pruébatelo (T5.7).
+    // Recomendaciones (59:139; T5.5, IA-04, IA-05, RES-13).
     recomendacionesTitulo: 'Tu corte ideal',
     resumenRasgos: (forma: string, cabello: string) =>
       `Rostro ${forma.toLocaleLowerCase('es')} · pelo ${cabello.toLocaleLowerCase('es')}`,
@@ -230,6 +230,16 @@ export const textos = {
     conBarberos: (nombres: string[]) => `Con ${nombres.join(', ')}`,
     pistaRecomendacion: 'Elige este corte para reservarlo',
     reservarCorte: 'Reservar este corte',
+    // Pruébatelo (sin nodo; IA-10, D-36, RN-IA-B): imagen simulada, solo en memoria.
+    pruebatelo: 'Pruébatelo',
+    pruebateloGenerando: 'Generando tu simulación. Esto toma unos segundos.',
+    pruebasRestantes: (cantidad: number) =>
+      cantidad === 1 ? 'Te queda 1 prueba hoy' : `Te quedan ${cantidad} pruebas hoy`,
+    pruebasAgotadas: (hora: string) => `Usaste tus pruebas de hoy. Se renuevan a las ${hora}.`,
+    pruebasAgotadasSinHora: 'Usaste tus pruebas de hoy. Se renuevan a la medianoche.',
+    pruebateloNoDisponible: 'Pruébatelo no está disponible ahora. No se descontó tu prueba.',
+    // DATOS_INVALIDOS en Pruébatelo: la foto no sirve; se vuelve a tomar en el asesor.
+    pruebateloFotoInvalida: 'No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.',
     cargando: 'Cargando el asesor',
     reintentar: 'Reintentar',
     // Pestaña Asesor de NavFlotante: "Elige la barbería" (sin nodo, lista de Explorar).

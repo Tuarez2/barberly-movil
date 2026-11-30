@@ -5,6 +5,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { claveResultadoAsesor, type DatosConsultaEstilo } from '@/api/asesor';
+import { descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
 import type { PerfilUsuario } from '@/api/contrato';
 
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
@@ -65,7 +66,11 @@ jest.mock('expo-image-manipulator', () => {
     resize: () => contexto,
     renderAsync: () =>
       Promise.resolve({
-        saveAsync: () => Promise.resolve({ uri: 'file:///cache/ImageManipulator/comprimida.jpg' }),
+        saveAsync: () =>
+          Promise.resolve({
+            uri: 'file:///cache/ImageManipulator/comprimida.jpg',
+            base64: 'Rk9UTw==',
+          }),
         release: () => undefined,
       }),
     release: () => undefined,
@@ -119,6 +124,7 @@ const RESULTADO: DatosConsultaEstilo = {
   ],
   consultasRestantes: 4,
   renuevaEn: '2026-11-30T05:00:00.000Z',
+  pruebateloDisponible: false,
 };
 
 function respuesta(status: number, cuerpo: unknown) {
@@ -199,6 +205,43 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
           .map((q) => q.state.data),
       ),
     ).not.toContain('file:///');
+  });
+
+  it('IA-10, RN-IA-B: con Pruébatelo activo la foto comprimida queda solo en memoria, no en la caché', async () => {
+    descartarFotoAsesor();
+    api({ status: 200, cuerpo: { datos: { ...RESULTADO, pruebateloDisponible: true } } });
+    const cliente = crearClienteConsultas();
+    const vista = await renderConConsultas(<Asesor />, cliente);
+
+    await tomarSelfie();
+
+    await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,Rk9UTw=='));
+    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    const enCache = JSON.stringify([
+      cliente
+        .getQueryCache()
+        .getAll()
+        .map((consulta) => consulta.state.data),
+      cliente
+        .getMutationCache()
+        .getAll()
+        .map((mutacion) => mutacion.state.data),
+    ]);
+    expect(enCache).not.toContain('Rk9UTw==');
+    // Al salir del asesor se descarta.
+    await vista.unmount();
+    expect(fotoAsesor('b1')).toBeNull();
+  });
+
+  it('D-36: con la bandera apagada la foto no se guarda en memoria', async () => {
+    descartarFotoAsesor();
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+
+    await tomarSelfie();
+
+    await waitFor(() => expect(mockEmpujar).toHaveBeenCalled());
+    expect(fotoAsesor('b1')).toBeNull();
   });
 
   it('RN-27: borra la foto de la cámara y la comprimida al terminar', async () => {
