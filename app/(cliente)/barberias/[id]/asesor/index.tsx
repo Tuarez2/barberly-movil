@@ -23,6 +23,7 @@ import {
 } from '@/api/asesor';
 import { useBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
+import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { AnalisisAsesor } from '@/componentes/analisis-asesor';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -128,6 +129,9 @@ function ContenidoAsesor() {
   useEffect(() => {
     void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
   }, [clienteConsultas]);
+
+  // RN-27, RN-IA-B: al salir del asesor se descarta la foto que quedó en memoria para Pruébatelo.
+  useEffect(() => descartarFotoAsesor, []);
 
   if (!perfil) return <PantallaCarga />;
 
