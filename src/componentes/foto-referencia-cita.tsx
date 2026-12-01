@@ -1,0 +1,309 @@
+// Foto de referencia de una cita (RES-14, RN-31, CU-07 A6, D-38): el cliente elige de su galería una
+// imagen para su corte; su barbero la ve en la ficha de estilo. Sin foto se muestra el recuadro
+// punteado (72:838); con foto, la miniatura con Cambiar y Quitar (sin nodo propio en Figma).
+// La imagen nunca se guarda en el teléfono: la galería y la compresión dejan archivos en la caché de
+// la app que se borran tras subir, al cambiarla o al salir, y la de la API (URL temporal de 10 min)
+// se muestra solo con caché en memoria.
+import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
+
+import { borrarTemporales, comprimirFoto } from '@/api/asesor';
+import { useQuitarFotoReferencia, useSubirFotoReferencia } from '@/api/citas';
+import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+import { Aviso } from './aviso';
+import { Boton } from './boton';
+import { FotoReferencia } from './foto-referencia';
+
+const t = textos.fotoReferencia;
+const TAMANO_MINIATURA = 64;
+
+// Foto lista para subir: el JPEG comprimido (bajo 5 MB) y los archivos temporales que dejó.
+export interface FotoPreparada {
+  uri: string;
+  temporales: string[];
+}
+
+// Abre la galería y comprime a JPEG. null si la persona canceló; lanza si no se pudo preparar (los
+// temporales que alcanzó a crear ya quedan borrados).
+export async function elegirFotoReferencia(): Promise<FotoPreparada | null> {
+  const temporales: string[] = [];
+  try {
+    const eleccion = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 1,
+      exif: false,
+    });
+    const original = eleccion.canceled ? undefined : eleccion.assets[0];
+    if (!original) return null;
+    temporales.push(original.uri);
+    const { uri } = await comprimirFoto(original.uri, temporales);
+    return { uri, temporales };
+  } catch (error) {
+    borrarTemporales(temporales);
+    throw error;
+  }
+}
+
+export function descartarFoto(foto: FotoPreparada | null | undefined): void {
+  if (foto) borrarTemporales(foto.temporales);
+}
+
+// Foto elegida que aún no sube (Resumen: la cita no existe todavía). Al cambiarla, quitarla o salir
+// de la pantalla, sus temporales se borran.
+export function useFotoPendiente() {
+  const [foto, setFoto] = useState<FotoPreparada | null>(null);
+  const actual = useRef<FotoPreparada | null>(null);
+  const [fallo, setFallo] = useState(false);
+  // La galería abierta: un segundo toque no la abre otra vez.
+  const eligiendo = useRef(false);
+
+  const fijar = useCallback((nueva: FotoPreparada | null) => {
+    if (actual.current !== nueva) descartarFoto(actual.current);
+    actual.current = nueva;
+    setFoto(nueva);
+  }, []);
+
+  useEffect(() => () => descartarFoto(actual.current), []);
+
+  const elegir = async () => {
+    if (eligiendo.current) return;
+    eligiendo.current = true;
+    setFallo(false);
+    try {
+      const nueva = await elegirFotoReferencia();
+      if (nueva) fijar(nueva);
+    } catch {
+      haptica.error();
+      setFallo(true);
+    } finally {
+      eligiendo.current = false;
+    }
+  };
+
+  // Entrega la foto a quien la sube: desde aquí ya no se borra al salir.
+  const soltar = () => {
+    const entregada = actual.current;
+    actual.current = null;
+    return entregada;
+  };
+
+  return {
+    foto,
+    error: fallo ? t.noSePudoPreparar : null,
+    elegir,
+    quitar: () => {
+      setFallo(false);
+      fijar(null);
+    },
+    soltar,
+  };
+}
+
+interface PropiedadesFotoReferenciaCita {
+  // URI local (recién elegida) o URL temporal de la API; null sin foto.
+  uri: string | null;
+  alElegir: () => void;
+  alQuitar: () => void;
+  ocupada?: 'subiendo' | 'quitando' | null;
+  deshabilitada?: boolean;
+  error?: string | null;
+  testID?: string;
+}
+
+// Vista de la foto: recuadro para agregarla o miniatura con Cambiar y Quitar.
+export function FotoReferenciaCita({
+  uri,
+  alElegir,
+  alQuitar,
+  ocupada = null,
+  deshabilitada = false,
+  error,
+  testID = 'foto-referencia',
+}: PropiedadesFotoReferenciaCita) {
+  const { colores } = useTema();
+  const reducir = useReducedMotion();
+  const inactiva = deshabilitada || ocupada !== null;
+
+  return (
+    <View style={estilos.seccion}>
+      {uri ? (
+        <View
+          style={[
+            estilos.tarjeta,
+            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+          ]}
+          testID={`${testID}-con-foto`}
+        >
+          <Image
+            accessibilityLabel={t.etiquetaFoto}
+            source={{ uri }}
+            contentFit="cover"
+            // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
+            cachePolicy="memory"
+            transition={reducir ? 0 : movimiento.duracionBase}
+            style={[estilos.miniatura, { backgroundColor: colores.colorFondo }]}
+            testID={`${testID}-miniatura`}
+          />
+          <View style={estilos.textos}>
+            <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+              {t.titulo}
+            </Text>
+            {ocupada === 'subiendo' ? (
+              <View
+                accessibilityLabel={t.subiendo}
+                accessibilityRole="progressbar"
+                style={estilos.subiendo}
+              >
+                <ActivityIndicator color={colores.colorTinta} />
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.subiendo}
+                </Text>
+              </View>
+            ) : (
+              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                {t.ayuda}
+              </Text>
+            )}
+            <View style={estilos.acciones}>
+              <Boton
+                etiqueta={t.cambiar}
+                tipo="texto"
+                deshabilitado={inactiva}
+                alPresionar={alElegir}
+                testID={`${testID}-cambiar`}
+              />
+              <Boton
+                etiqueta={t.quitar}
+                tipo="texto"
+                deshabilitado={inactiva}
+                cargando={ocupada === 'quitando'}
+                alPresionar={alQuitar}
+                testID={`${testID}-quitar`}
+              />
+            </View>
+          </View>
+        </View>
+      ) : (
+        <FotoReferencia
+          etiqueta={t.agregar}
+          cargando={ocupada === 'subiendo'}
+          deshabilitado={deshabilitada}
+          alPresionar={alElegir}
+          testID={testID}
+        />
+      )}
+      {error ? <Aviso mensaje={error} testID={`${testID}-error`} /> : null}
+    </View>
+  );
+}
+
+interface PropiedadesFotoReferenciaGuardada {
+  citaId: string;
+  // urlFotoReferencia de la <cita>; null o ausente sin foto.
+  url: string | null | undefined;
+  // Avisa la URL nueva (o null) cuando la pantalla no lee la cita de la caché (Cita lista).
+  alCambiar?: (url: string | null) => void;
+  // Error inicial, por ejemplo la subida que falló al reservar (CU-07 A6).
+  errorInicial?: string | null;
+  testID?: string;
+}
+
+// Foto de una cita ya creada (Cita lista y Detalle): elegir sube al instante con PUT (reemplaza la
+// anterior, RN-31) y Quitar hace DELETE. Los temporales se borran al terminar, con éxito o error.
+export function FotoReferenciaGuardada({
+  citaId,
+  url,
+  alCambiar,
+  errorInicial = null,
+  testID,
+}: PropiedadesFotoReferenciaGuardada) {
+  const subir = useSubirFotoReferencia();
+  const quitar = useQuitarFotoReferencia();
+  const [error, setError] = useState<string | null>(errorInicial);
+  // La foto elegida se ve mientras sube.
+  const [enCamino, setEnCamino] = useState<string | null>(null);
+  // Freno síncrono: la galería abierta o la subida en curso no admiten otro toque.
+  const eligiendo = useRef(false);
+  const ocupada = subir.isPending || enCamino ? 'subiendo' : quitar.isPending ? 'quitando' : null;
+
+  const elegir = async () => {
+    if (ocupada || eligiendo.current) return;
+    eligiendo.current = true;
+    setError(null);
+    let foto: FotoPreparada | null;
+    try {
+      foto = await elegirFotoReferencia();
+    } catch {
+      eligiendo.current = false;
+      haptica.error();
+      setError(t.noSePudoPreparar);
+      return;
+    }
+    if (!foto) {
+      eligiendo.current = false;
+      return;
+    }
+    setEnCamino(foto.uri);
+    try {
+      const cita = await subir.mutateAsync({ id: citaId, uri: foto.uri });
+      haptica.exito();
+      alCambiar?.(cita.urlFotoReferencia);
+    } catch (fallo) {
+      haptica.error();
+      setError(mensajeDeError(fallo, t.errores));
+    } finally {
+      descartarFoto(foto);
+      setEnCamino(null);
+      eligiendo.current = false;
+    }
+  };
+
+  const borrar = () => {
+    if (ocupada) return;
+    setError(null);
+    quitar.mutate(citaId, {
+      onSuccess: () => alCambiar?.(null),
+      onError: (fallo) => {
+        haptica.error();
+        setError(mensajeDeError(fallo, t.errores));
+      },
+    });
+  };
+
+  return (
+    <FotoReferenciaCita
+      uri={enCamino ?? url ?? null}
+      alElegir={() => void elegir()}
+      alQuitar={borrar}
+      ocupada={ocupada}
+      error={error}
+      testID={testID}
+    />
+  );
+}
+
+const estilos = StyleSheet.create({
+  seccion: { gap: espacios.espacioCompacto },
+  tarjeta: {
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    padding: espacios.espacio3,
+  },
+  miniatura: {
+    borderRadius: radios.radioBoton,
+    height: TAMANO_MINIATURA,
+    width: TAMANO_MINIATURA,
+  },
+  textos: { flex: 1, gap: 2 },
+  subiendo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  acciones: { flexDirection: 'row', gap: espacios.espacio2, marginLeft: -espacios.espacio3 },
+});

@@ -344,6 +344,27 @@ export const textos = {
       sinDetalle: 'Tu cita se creó. Pronto podrás verla en Mis citas.',
     },
   },
+  // Foto de referencia de una cita (RES-14, RN-31, CU-07 A6): Resumen 70:410, Cita lista 70:556 y
+  // Detalle 72:590. El recuadro vacío es 72:838; la foto elegida no tiene nodo propio.
+  fotoReferencia: {
+    agregar: 'Agrega una foto de referencia',
+    titulo: 'Foto de referencia',
+    ayuda: 'Tu barbero la verá antes de tu cita.',
+    etiquetaFoto: 'Tu foto de referencia',
+    cambiar: 'Cambiar',
+    quitar: 'Quitar',
+    subiendo: 'Subiendo tu foto',
+    noSePudoPreparar: 'No pudimos abrir esa foto. Prueba con otra.',
+    // Resumen: la cita se creó, pero la foto no subió (CU-07 A6).
+    falloAlReservar:
+      'Tu cita está reservada, pero no pudimos subir tu foto. Intenta de nuevo aquí.',
+    // PUT y DELETE /citas/:id/foto-referencia: textos propios para algunos códigos.
+    errores: {
+      DATOS_INVALIDOS: 'Esa imagen no sirve. Usa una foto JPEG o PNG de hasta 5 MB.',
+      TRANSICION_INVALIDA: 'Esta cita ya empezó o cambió de estado: no admite foto de referencia.',
+      NO_ENCONTRADO: 'No encontramos esta cita. Puede que ya no exista o que no sea de tu cuenta.',
+    } as Record<string, string>,
+  },
   // Mis citas (App 2.0: 71:509, 71:567 y 71:657; RES-07, RES-08, HU-RES-03).
   misCitas: {
     // "Mis *citas.*"
@@ -394,9 +415,6 @@ export const textos = {
     comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     llamarA: (barberia: string) => `Llamar a ${barberia}`,
     notas: 'Notas para tu barbero',
-    fotoReferencia: 'Agrega una foto de referencia',
-    // PUT /citas/:id/foto-referencia (RES-14) llega en otra tarea.
-    fotoPronto: 'Muy pronto podrás sumar una foto de referencia a tu cita.',
     cancelar: 'Cancelar cita',
     fueraDePlazo: (telefono: string) =>
       telefono

@@ -4,6 +4,8 @@
 // del detalle de la barbería (GET /barberias/:id, en caché); sin él, portada vacía y hora de Ecuador.
 // La <cita> no trae el anticipo ni el plazo de cancelación (minutosMinCancelacion): esas líneas del
 // diseño no se muestran; el plazo lo decide `puedeCancelar` y, al cancelar, CANCELACION_TARDIA.
+// Foto de referencia (T4.11, RES-14, RN-31): solo en una cita activa; urlFotoReferencia de GET
+// /citas/:id y PUT o DELETE /citas/:id/foto-referencia.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -17,7 +19,12 @@ import type { z } from 'zod';
 import { useBarberia } from '@/api/barberias';
 import { useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
-import { type Cita, esquemaCancelarCita, MAXIMO_MOTIVO_CANCELACION } from '@/api/contrato';
+import {
+  type Cita,
+  type CitaConFoto,
+  esquemaCancelarCita,
+  MAXIMO_MOTIVO_CANCELACION,
+} from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -29,7 +36,7 @@ import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { fechaCita, tonoEstadoCita, ZONA_CITAS } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
-import { FotoReferencia } from '@/componentes/foto-referencia';
+import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -197,7 +204,8 @@ function BotonAtras({
 }
 
 interface PropiedadesContenido {
-  cita: Cita;
+  // Tras cancelar, la caché guarda la <cita> sin urlFotoReferencia.
+  cita: Cita & Partial<Pick<CitaConFoto, 'urlFotoReferencia'>>;
   alVolver: () => void;
   errorRefresco: unknown;
 }
@@ -216,7 +224,6 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   // CANCELACION_TARDIA al intentar cancelar: el plazo venció con la pantalla abierta.
   const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
   const [avisoCancelar, setAvisoCancelar] = useState<string | null>(null);
-  const [fotoPronto, setFotoPronto] = useState(false);
   const [sinApp, setSinApp] = useState(false);
   const formulario = useForm<EntradaMotivo, unknown, SalidaMotivo>({
     resolver: zodResolver(esquemaMotivo),
@@ -495,16 +502,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
 
           {activa ? (
             <Entrada indice={4}>
-              <View style={estilos.foto}>
-                <FotoReferencia
-                  etiqueta={t.fotoReferencia}
-                  alPresionar={() => setFotoPronto(true)}
-                  testID="foto-referencia"
-                />
-                {fotoPronto ? (
-                  <Aviso tipo="informacion" mensaje={t.fotoPronto} testID="aviso-foto" />
-                ) : null}
-              </View>
+              <FotoReferenciaGuardada citaId={cita.id} url={cita.urlFotoReferencia} />
             </Entrada>
           ) : null}
         </View>
@@ -642,7 +640,6 @@ const estilos = StyleSheet.create({
   },
   textoLugar: { flex: 1, gap: 2 },
   notas: { gap: espacios.espacio1, paddingLeft: espacios.espacio1 },
-  foto: { gap: espacios.espacioCompacto },
   fotoBarbero: { borderRadius: radios.radioTotal, height: TAMANO_FOTO, width: TAMANO_FOTO },
   inicial: { alignItems: 'center', borderWidth: 1, justifyContent: 'center' },
   politica: {
