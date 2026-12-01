@@ -2,10 +2,12 @@
 // AGE-08, AGE-09, RN-26, HU-AGE-03, D-42). POST /barberias/:id/bloqueos con un rango del día o el
 // día completo. La sesión no trae `puedeEditarHorario`: la pestaña se muestra siempre y un 403
 // ACCESO_DENEGADO (CU-14 A2) avisa que falta el permiso sin perder el formulario. Si hay citas en el
-// rango (HORARIO_OCUPADO), se listan las de `detalles` y se pide resolverlas antes. Desde un hueco de Hoy llega con fecha, desde y hasta.
+// rango (HORARIO_OCUPADO), se listan las de `detalles` y se pide resolverlas antes: elegir otro rango
+// o cancelarlas con un motivo (hoja 78:1316, PATCH /citas/:id/cancelar; RN-14, RN-17) y reintentar
+// el bloqueo. Desde un hueco de Hoy llega con fecha, desde y hasta.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +34,8 @@ import {
   useCrearBloqueo,
 } from '@/agenda/bloqueos';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
+import { useCancelarCitasPersonal } from '@/api/citas';
+import { ErrorApi } from '@/api/cliente';
 import { MAXIMO_MOTIVO_BLOQUEO } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -39,12 +43,13 @@ import { CampoTexto } from '@/componentes/campo-texto';
 import { DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { FilaDato } from '@/componentes/fila-dato';
+import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { Pestanas } from '@/componentes/pestanas';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
-import { mensajeDeError } from '@/textos/errores';
+import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { horaLocal, partesFecha, sumarDias } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
@@ -54,6 +59,9 @@ const TAMANO_NOTA = 14;
 const ANCHO_HORA = 64;
 // Un hueco de Hoy puede abrir una fecha más lejana que la lista por defecto; tope de un mes.
 const DIAS_MAXIMOS = 31;
+// Rechazos de cancelar que dicen que la cita ya cambió (cancelada, empezada o inexistente): el
+// reintento del bloqueo dirá si todavía choca.
+const CODIGOS_CITA_CAMBIO = new Set(['NO_ENCONTRADO', 'TRANSICION_INVALIDA']);
 
 const esquemaFormulario = z
   .object({
@@ -107,6 +115,11 @@ function FormularioBloquear({ barberiaId }: { barberiaId: string }) {
     esFechaValida(parametros.fecha) && parametros.fecha >= hoy ? parametros.fecha : hoy;
   const crear = useCrearBloqueo(barberiaId);
   const [conflicto, setConflicto] = useState<Conflicto | null>(null);
+  const cancelar = useCancelarCitasPersonal();
+  // Freno síncrono contra el doble toque: isPending llega un render tarde.
+  const enviando = useRef(false);
+  const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [errorHoja, setErrorHoja] = useState<{ motivo?: string; aviso?: string } | null>(null);
 
   const dias = useMemo(() => {
     const lista: string[] = [];
@@ -130,30 +143,91 @@ function FormularioBloquear({ barberiaId }: { barberiaId: string }) {
   });
   const modo = watch('modo');
 
-  const enviar = handleSubmit((formulario) => {
+  const bloquear = (formulario: FormularioBloqueo) => {
     crear.mutate(cuerpoBloqueo(formulario), {
       onSuccess: () => {
         haptica.exito();
+        setConflicto(null);
         if (router.canGoBack()) router.back();
         else router.replace('/(barbero)/hoy');
       },
       onError: (error) => {
         haptica.error();
         const citas = citasEnConflicto(error);
-        if (citas) setConflicto({ formulario, citas });
+        // Tras cancelar, un nuevo HORARIO_OCUPADO actualiza la lista; otro error vuelve al formulario.
+        setConflicto(citas ? { formulario, citas } : null);
       },
     });
-  });
+  };
 
+  const enviar = handleSubmit(bloquear);
+
+  const abrirHoja = () => {
+    cancelar.reset();
+    setErrorHoja(null);
+    setHojaAbierta(true);
+  };
+  const cerrarHoja = () => {
+    if (!cancelar.isPending) setHojaAbierta(false);
+  };
+
+  // Cancela todas las citas en conflicto con el mismo motivo y, si ya no queda ninguna pendiente,
+  // vuelve a intentar el bloqueo.
+  const cancelarYBloquear = (motivo: string) => {
+    if (!conflicto || enviando.current) return;
+    enviando.current = true;
+    setErrorHoja(null);
+    cancelar.mutate(
+      { ids: conflicto.citas.map((cita) => cita.id), barberiaId, motivo },
+      {
+        onSettled: () => {
+          enviando.current = false;
+        },
+        onSuccess: ({ canceladas, fallo }) => {
+          const restantes = conflicto.citas.filter((cita) => !canceladas.includes(cita.id));
+          if (
+            fallo &&
+            !(fallo.error instanceof ErrorApi && CODIGOS_CITA_CAMBIO.has(fallo.error.codigo))
+          ) {
+            haptica.error();
+            setConflicto({ ...conflicto, citas: restantes });
+            const mensajeMotivo = erroresPorCampo(fallo.error).motivo;
+            setErrorHoja(
+              mensajeMotivo
+                ? { motivo: mensajeMotivo }
+                : { aviso: mensajeDeError(fallo.error, textos.citaBarbero.mensajes) },
+            );
+            return;
+          }
+          setHojaAbierta(false);
+          bloquear(conflicto.formulario);
+        },
+      },
+    );
+  };
+
+  const totalConflicto = conflicto?.citas.length ?? 0;
   const pie = conflicto ? (
-    <Boton
-      etiqueta={t.elegirOtro}
-      alPresionar={() => {
-        crear.reset();
-        setConflicto(null);
-      }}
-      testID="boton-elegir-otro"
-    />
+    <>
+      <Boton
+        etiqueta={t.elegirOtro}
+        deshabilitado={crear.isPending || cancelar.isPending}
+        alPresionar={() => {
+          crear.reset();
+          setConflicto(null);
+        }}
+        testID="boton-elegir-otro"
+      />
+      {totalConflicto > 0 ? (
+        <Boton
+          etiqueta={t.cancelarConflicto(totalConflicto)}
+          tipo="peligro"
+          cargando={crear.isPending}
+          alPresionar={abrirHoja}
+          testID="boton-cancelar-conflicto"
+        />
+      ) : null}
+    </>
   ) : (
     <Boton
       etiqueta={t.guardar}
@@ -300,6 +374,21 @@ function FormularioBloquear({ barberiaId }: { barberiaId: string }) {
       >
         {pie}
       </View>
+      <HojaCancelarCitas
+        visible={hojaAbierta}
+        titulo={t.hojaConflicto.titulo(totalConflicto)}
+        texto={t.hojaConflicto.texto(totalConflicto)}
+        pistaMotivo={t.hojaConflicto.pistaMotivo(totalConflicto)}
+        ayudaMotivo={t.hojaConflicto.ayudaMotivo(totalConflicto)}
+        confirmar={t.hojaConflicto.confirmar(totalConflicto)}
+        mantener={t.hojaConflicto.mantener(totalConflicto)}
+        enviando={cancelar.isPending}
+        errorMotivo={errorHoja?.motivo}
+        error={errorHoja?.aviso}
+        alConfirmar={cancelarYBloquear}
+        alCerrar={cerrarHoja}
+        testID="hoja-cancelar-conflicto"
+      />
     </KeyboardAvoidingView>
   );
 }

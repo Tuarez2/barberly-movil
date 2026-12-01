@@ -1,7 +1,8 @@
 // Semana del barbero (App 2.0: Semana 77:1120; T4.6; AGE-02, AGE-11, D-26). GET
 // /barberias/:id/agenda?desde&hasta (lunes a domingo) cada 30 s y al volver al primer plano:
 // resumen de la semana, aviso de citas sin cerrar y un día por fila con su ocupación. Tocar un día
-// abre su agenda en Hoy con `?fecha=AAAA-MM-DD`.
+// abre su agenda en Hoy con `?fecha=AAAA-MM-DD`; allí tocar una cita abre su detalle (T4.7): Semana
+// (77:1120) no lista citas sueltas.
 import { useRouter } from 'expo-router';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

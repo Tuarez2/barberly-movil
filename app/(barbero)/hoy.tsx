@@ -1,7 +1,8 @@
 // Hoy del barbero (App 2.0: Hoy 60:151 y sin citas 77:1047; T4.6; AGE-01, AGE-03, AGE-06, AGE-11,
 // HU-AGE-01, D-26). GET /barberias/:id/agenda?fecha cada 30 s y al volver al primer plano: resumen
 // del día, línea de tiempo con citas, bloqueos y huecos, y la próxima cita destacada (la calcula la
-// app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque.
+// app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar
+// una cita abre su detalle (T4.7).
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +19,7 @@ import {
   useAhora,
 } from '@/agenda/agenda';
 import { rutaBloquear } from '@/agenda/bloqueos';
+import { useCitasSinCerrar } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
@@ -59,6 +61,8 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
   const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
   const esHoy = fecha === hoy;
   const consulta = useAgenda(barberiaId, { fecha });
+  // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna.
+  const sinCerrar = useCitasSinCerrar(barberiaId, hoy).citas.length;
 
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
@@ -136,6 +140,9 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
         libres={huecosLibres(dia?.huecos ?? null, fecha, ahora)}
         destacada={esHoy ? proximaCita(citas, ahora) : null}
         ahora={esHoy ? ahora : null}
+        alPresionarCita={(cita) =>
+          router.push({ pathname: '/(barbero)/citas/[id]', params: { id: cita.id } })
+        }
         alPresionarLibre={(tramo) =>
           router.push(
             rutaBloquear({
@@ -235,6 +242,17 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
             ]}
           />
         </Entrada>
+        {sinCerrar > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.sinCerrar(sinCerrar)}
+            accessibilityHint={t.pistaSinCerrar}
+            onPress={() => router.push('/(barbero)/citas-sin-cerrar')}
+            testID="acceso-sin-cerrar"
+          >
+            <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />
+          </Pressable>
+        ) : null}
         {contenido()}
         {consulta.isRefetchError && dia ? (
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />

@@ -1,6 +1,6 @@
 // T4.8: Bloquear horario y Mi disponibilidad del barbero (AGE-08, AGE-09, RN-26, HU-AGE-03, D-41,
 // D-42). Se simula fetch para usar las llamadas reales a /barberias/:id/bloqueos y a la agenda.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Alert, type AlertButton } from 'react-native';
 
 import type { Bloqueo, CitaAgenda } from '@/api/contrato';
@@ -54,6 +54,17 @@ function api(responder: (url: URL, metodo: string) => Respuesta) {
       status,
       json: () => Promise.resolve(cuerpo),
     } as unknown as Response;
+  });
+}
+
+// Dos toques que llegan antes de que se vuelva a pintar la pantalla (isPending aún en false):
+// se dispara el clic del Pressable dos veces dentro de un mismo act.
+async function dobleToque(boton: ReturnType<typeof screen.getByTestId>) {
+  const { onClick } = boton.props as { onClick: (evento: unknown) => void };
+  const evento = { nativeEvent: {}, currentTarget: boton, target: boton, stopPropagation() {} };
+  await act(async () => {
+    onClick(evento);
+    onClick(evento);
   });
 }
 
@@ -228,6 +239,139 @@ describe('Bloquear horario (78:1200)', () => {
     await fireEvent.press(screen.getByTestId('boton-elegir-otro'));
     expect(screen.queryByTestId('conflicto-bloqueo')).toBeNull();
     expect(screen.getByTestId('campo-desde').props.value).toBe('10:00');
+  });
+
+  describe('cancelar las citas en conflicto (78:1316; RN-14, RN-17, D-42)', () => {
+    const tHoja = textos.bloqueos.hojaConflicto;
+    const PRIMERA = {
+      id: '00000000-0000-4000-8000-000000000001',
+      iniciaEn: '2026-11-30T15:30:00.000Z',
+      terminaEn: '2026-11-30T16:00:00.000Z',
+    };
+    const SEGUNDA = {
+      id: '00000000-0000-4000-8000-000000000002',
+      iniciaEn: '2026-11-30T16:30:00.000Z',
+      terminaEn: '2026-11-30T17:15:00.000Z',
+    };
+    let respuestasPatch: Respuesta[] = [];
+
+    // El primer POST choca con las dos citas; los siguientes crean el bloqueo.
+    function apiConflicto() {
+      respuestasPatch = [];
+      let posts = 0;
+      api((url, metodo) => {
+        if (metodo === 'POST') {
+          posts += 1;
+          return posts === 1
+            ? {
+                status: 409,
+                cuerpo: {
+                  error: {
+                    codigo: 'HORARIO_OCUPADO',
+                    mensaje: 'ocupado',
+                    detalles: [PRIMERA, SEGUNDA],
+                  },
+                },
+              }
+            : { status: 201, cuerpo: { datos: BLOQUEO_CREADO } };
+        }
+        if (metodo === 'PATCH')
+          return respuestasPatch.shift() ?? { status: 200, cuerpo: { datos: {} } };
+        const fecha = url.searchParams.get('fecha') ?? '';
+        return {
+          status: 200,
+          cuerpo: { datos: { desde: fecha, hasta: fecha, dias: [] } },
+        };
+      });
+    }
+
+    function patches() {
+      return llamadas('PATCH').map(([url, init]) => ({
+        ruta: new URL(url).pathname,
+        cuerpo: JSON.parse(String(init.body)) as unknown,
+      }));
+    }
+
+    async function abrirHoja() {
+      mockParametros = { fecha: '2026-11-30', desde: '10:00', hasta: '12:00' };
+      apiConflicto();
+      await renderConConsultas(<Bloquear />);
+      await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
+      await fireEvent.press(await screen.findByTestId('boton-cancelar-conflicto'));
+    }
+
+    it('RN-14: exige el motivo, cancela cada cita y reintenta el bloqueo', async () => {
+      await abrirHoja();
+
+      expect(screen.getByText(tHoja.confirmar(2))).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+      expect(await screen.findByText(textos.citaBarbero.hoja.motivoVacio)).toBeTruthy();
+      expect(patches()).toHaveLength(0);
+
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), '  Me enfermé ');
+      await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+      await waitFor(() => expect(mockAtras).toHaveBeenCalled());
+      expect(patches()).toEqual([
+        { ruta: `/api/v1/citas/${PRIMERA.id}/cancelar`, cuerpo: { motivo: 'Me enfermé' } },
+        { ruta: `/api/v1/citas/${SEGUNDA.id}/cancelar`, cuerpo: { motivo: 'Me enfermé' } },
+      ]);
+      expect(llamadas('POST')).toHaveLength(2);
+    });
+
+    it('sin conexión a mitad: avisa en la hoja y el reintento solo manda las que faltan', async () => {
+      await abrirHoja();
+      respuestasPatch = [
+        { status: 200, cuerpo: { datos: {} } },
+        { status: 500, cuerpo: { error: { codigo: 'INTERNO', mensaje: 'mensaje crudo' } } },
+      ];
+
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), 'Viaje');
+      await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+      expect(await screen.findByTestId('aviso-hoja')).toBeTruthy();
+      expect(screen.queryByText('mensaje crudo')).toBeNull();
+      expect(llamadas('POST')).toHaveLength(1);
+      expect(screen.getByText(tHoja.confirmar(1))).toBeTruthy();
+
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), 'Viaje');
+      await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+      await waitFor(() => expect(mockAtras).toHaveBeenCalled());
+      expect(patches().map((patch) => patch.ruta)).toEqual([
+        `/api/v1/citas/${PRIMERA.id}/cancelar`,
+        `/api/v1/citas/${SEGUNDA.id}/cancelar`,
+        `/api/v1/citas/${SEGUNDA.id}/cancelar`,
+      ]);
+    });
+
+    it('D-42: un doble toque en Confirmar cancela cada cita una sola vez', async () => {
+      await abrirHoja();
+
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), 'Viaje');
+      const boton = screen.getByTestId('boton-confirmar-cancelar');
+      await dobleToque(boton);
+
+      await waitFor(() => expect(mockAtras).toHaveBeenCalled());
+      expect(patches().map((patch) => patch.ruta)).toEqual([
+        `/api/v1/citas/${PRIMERA.id}/cancelar`,
+        `/api/v1/citas/${SEGUNDA.id}/cancelar`,
+      ]);
+      expect(llamadas('POST')).toHaveLength(2);
+    });
+
+    it('TRANSICION_INVALIDA: la cita ya cambió; reintenta el bloqueo igual', async () => {
+      await abrirHoja();
+      respuestasPatch = [
+        { status: 409, cuerpo: { error: { codigo: 'TRANSICION_INVALIDA', mensaje: 'x' } } },
+      ];
+
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), 'Viaje');
+      await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+
+      await waitFor(() => expect(mockAtras).toHaveBeenCalled());
+      expect(llamadas('POST')).toHaveLength(2);
+    });
   });
 
   it('HORARIO_PASADO: muestra su texto y no sale de la pantalla', async () => {
