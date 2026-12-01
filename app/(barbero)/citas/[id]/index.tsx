@@ -4,13 +4,11 @@
 // PATCH /citas/:id/estado (AUSENTE) y PATCH /citas/:id/cancelar con motivo obligatorio. Completar
 // abre Registrar pago. Antes del inicio solo se cancela; desde el inicio solo se completa o se marca
 // ausente (D-41): lo decide la hora local y la API lo confirma con TRANSICION_INVALIDA.
-// La ficha de estilo completa (último servicio, GET /citas/:id/ficha-estilo) llega en T5.6: aquí
-// solo ocupa su lugar con las notas y la foto de referencia de la cita.
-import { Image } from 'expo-image';
+// La ficha de estilo (GET /citas/:id/ficha-estilo; AGE-12, IA-06, D-38, D-43) se pide aparte: su
+// carga o su error no bloquean el resto del detalle.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAhora, ZONA_AGENDA } from '@/agenda/agenda';
@@ -19,6 +17,7 @@ import {
   useCambiarEstadoCita,
   useCancelarCitaPersonal,
   useCitaPersonal,
+  useFichaEstilo,
 } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import type { CitaPersonal } from '@/api/contrato';
@@ -28,13 +27,14 @@ import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
+import { FichaEstilo } from '@/componentes/ficha-estilo';
 import { tonoEstadoCita } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
@@ -46,7 +46,6 @@ const HOY = '/(barbero)/hoy';
 const TAMANO_ATRAS = 44;
 const TAMANO_PUNTO = 8;
 const TAMANO_RELOJ = 14;
-const ALTO_FOTO = 160;
 const MILISEGUNDOS_MINUTO = 60_000;
 
 // Tras estos rechazos la cita cambió en el servidor: la hoja se cierra y el aviso queda en la pantalla.
@@ -185,6 +184,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const ahora = useAhora().getTime();
   const ausente = useCambiarEstadoCita();
   const cancelar = useCancelarCitaPersonal();
+  const ficha = useFichaEstilo(cita.id);
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
@@ -447,7 +447,13 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
         </Entrada>
 
         <Entrada indice={3}>
-          <FichaEstilo notas={cita.notas} urlFoto={cita.urlFotoReferencia} />
+          <FichaEstilo
+            ficha={ficha.data}
+            zona={ZONA_AGENDA}
+            error={ficha.isError ? t.errorFicha : null}
+            reintentando={ficha.isFetching}
+            alReintentar={() => void ficha.refetch()}
+          />
         </Entrada>
       </ScrollView>
 
@@ -467,44 +473,6 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
         alConfirmar={confirmarCancelar}
         alCerrar={cerrarHoja}
       />
-    </View>
-  );
-}
-
-// Lugar de la ficha de estilo (77:1262, D-38). T5.6 la llena con GET /citas/:id/ficha-estilo
-// (último servicio); por ahora muestra las notas y la foto de referencia de la cita (RES-14, RN-31:
-// la URL es temporal y llega nula en un estado final).
-function FichaEstilo({ notas, urlFoto }: { notas: string | null; urlFoto: string | null }) {
-  const { colores } = useTema();
-  const reducir = useReducedMotion();
-  return (
-    <View style={[estilos.ficha, { borderColor: colores.colorBorde }]} testID="ficha-estilo">
-      <View style={estilos.tituloFicha}>
-        <Icono nombre="tijera" color={colores.colorAcentoTexto} tamano={16} />
-        <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
-          {t.fichaEstilo}
-        </Text>
-      </View>
-      <Text
-        style={[
-          estilos.notas,
-          { color: notas ? colores.colorTinta : colores.colorTextoSecundario },
-        ]}
-        testID="notas-cita"
-      >
-        {notas ?? t.sinNotas}
-      </Text>
-      {urlFoto ? (
-        <Image
-          accessibilityLabel={t.fotoReferencia}
-          accessible
-          source={{ uri: urlFoto }}
-          contentFit="cover"
-          transition={reducir ? 0 : movimiento.duracionBase}
-          style={[estilos.foto, { backgroundColor: colores.colorSuperficie }]}
-          testID="foto-referencia"
-        />
-      ) : null}
     </View>
   );
 }
@@ -563,16 +531,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacioCompacto,
   },
-  ficha: {
-    borderRadius: radios.radioCita,
-    borderWidth: 1,
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacioOpcion,
-  },
-  tituloFicha: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
-  notas: { ...tipografia.cuerpoMedio, lineHeight: 21 },
-  foto: { borderRadius: radios.radioHora, height: ALTO_FOTO, width: '100%' },
   botones: { gap: espacios.espacioCompacto },
   politica: {
     alignItems: 'center',

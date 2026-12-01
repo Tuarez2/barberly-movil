@@ -545,10 +545,16 @@ export const textos = {
     pagadoValor: (metodo: string, monto: string) => `${metodo} · ${monto}`,
     motivoAjuste: 'Motivo del ajuste',
     motivoCancelacion: 'Motivo de la cancelación',
-    // Espacio de la ficha de estilo (T5.6 suma el último servicio, D-38).
+    // Ficha de estilo (GET /citas/:id/ficha-estilo; AGE-12, IA-06, D-38).
     fichaEstilo: 'Ficha de estilo',
     sinNotas: 'Sin notas.',
     fotoReferencia: 'Foto de referencia del cliente',
+    // "Último servicio: Degradado con Andrés, 30 oct"
+    ultimoServicio: (servicio: string, barbero: string, fecha: string) =>
+      `Último servicio: ${servicio} con ${barbero}, ${fecha}`,
+    sinUltimoServicio: 'Último servicio: ninguno registrado.',
+    cargandoFicha: 'Cargando la ficha de estilo',
+    errorFicha: 'No pudimos cargar la ficha de estilo.',
     completar: 'Completar',
     marcarAusente: 'Marcar ausente',
     cancelar: 'Cancelar cita',

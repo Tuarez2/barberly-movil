@@ -23,6 +23,7 @@ import type {
   EntradaCancelarCita,
   EntradaCrearCita,
   EstadoCita,
+  FichaEstilo,
   RespuestaMisCitas,
 } from './contrato';
 
@@ -302,6 +303,31 @@ export async function obtenerCitaPersonal(id: string): Promise<CitaPersonal> {
 
 export function useCitaPersonal(id: string) {
   return useQuery({ queryKey: claveCitaPersonal(id), queryFn: () => obtenerCitaPersonal(id) });
+}
+
+// Ficha de estilo (AGE-12, IA-06, HU-IA-03, RES-14, D-38, D-43): notas, foto de referencia (URL
+// temporal de 10 minutos, nula sin foto o en estado final; solo vive en la caché en memoria) y el
+// último servicio COMPLETADA del cliente en la barbería. Nunca rasgos ni recomendaciones del asesor.
+// Cliente: ACCESO_DENEGADO; ajena o de otro barbero: NO_ENCONTRADO. Bajo la clave de la cita: cerrar
+// o cancelar la refresca.
+export function claveFichaEstilo(id: string) {
+  return [...claveCita(id), 'ficha-estilo'] as const;
+}
+
+export async function obtenerFichaEstilo(id: string): Promise<FichaEstilo> {
+  const { datos } = await pedir<FichaEstilo>(`${rutaCita(id)}/ficha-estilo`, { autenticado: true });
+  return datos;
+}
+
+// staleTime menor que la vida de la URL firmada (10 min): al volver a la pantalla se pide otra.
+const VIGENCIA_FICHA = 5 * 60_000;
+
+export function useFichaEstilo(id: string) {
+  return useQuery({
+    queryKey: claveFichaEstilo(id),
+    queryFn: () => obtenerFichaEstilo(id),
+    staleTime: VIGENCIA_FICHA,
+  });
 }
 
 // Dinero en texto decimal ("12.00", D4) a centavos enteros: se compara sin redondeo flotante.
