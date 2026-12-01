@@ -4,7 +4,7 @@
 // PATCH /citas/:id/cancelar y PATCH /citas/:id/estado.
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import type { CitaPersonal, EstadoCita } from '@/api/contrato';
+import type { CitaPersonal, EstadoCita, FichaEstilo } from '@/api/contrato';
 import { textos } from '@/textos';
 
 import DetalleCitaBarbero from '../app/(barbero)/citas/[id]';
@@ -100,11 +100,24 @@ function error(status: number, codigo: string, detalles?: unknown) {
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 let citaServidor: CitaPersonal;
 let respuestaPatch: () => Response;
+// GET /citas/:id/ficha-estilo: por defecto, las notas de la cita y sin servicios anteriores.
+let respuestaFicha: () => Response;
+
+function ficha(cambios: Partial<FichaEstilo> = {}): FichaEstilo {
+  return {
+    citaId: ID,
+    notas: citaServidor.notas,
+    urlFotoReferencia: null,
+    ultimoServicio: null,
+    ...cambios,
+  };
+}
 
 function api() {
   fetchSimulado.mockImplementation(async (url, opciones) => {
     const ruta = new URL(url).pathname;
     if (opciones?.method === 'PATCH') return respuestaPatch();
+    if (ruta.endsWith(`/citas/${ID}/ficha-estilo`)) return respuestaFicha();
     if (ruta.endsWith(`/citas/${ID}`)) return respuesta(200, { datos: citaServidor });
     return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } });
   });
@@ -145,6 +158,7 @@ beforeEach(() => {
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   citaServidor = cita('CONFIRMADA');
   respuestaPatch = error(500, 'INTERNO');
+  respuestaFicha = () => respuesta(200, { datos: ficha() });
   api();
 });
 
@@ -185,6 +199,73 @@ describe('T4.7: detalle de la cita del barbero', () => {
     expect(await screen.findByTestId('cita-no-encontrada')).toBeTruthy();
     expect(screen.getByText(t.mensajes.NO_ENCONTRADO)).toBeTruthy();
     expect(screen.queryByText('mensaje crudo')).toBeNull();
+  });
+});
+
+describe('T5.6: ficha de estilo (AGE-12, IA-06, HU-IA-03, RES-14, D-38, D-43)', () => {
+  it('AGE-12: muestra notas, foto de referencia y el último servicio con fecha local y barbero', async () => {
+    citaServidor = iniciada({ notas: 'Corte bajo' });
+    respuestaFicha = () =>
+      respuesta(200, {
+        datos: ficha({
+          urlFotoReferencia: 'https://archivos.ejemplo/referencia.jpg?firma=1',
+          ultimoServicio: {
+            // 04:30 UTC del 31 oct = 23:30 del 30 oct en Guayaquil.
+            iniciaEn: '2026-10-31T04:30:00.000Z',
+            servicio: { id: '00000000-0000-4000-8000-000000000052', nombre: 'Corte clásico' },
+            barbero: { id: '00000000-0000-4000-8000-0000000000a2', nombreVisible: 'Carlos' },
+          },
+        }),
+      });
+    await abrirDetalle();
+
+    expect(await screen.findByTestId('ultimo-servicio')).toHaveTextContent(
+      t.ultimoServicio('Corte clásico', 'Carlos', '30 oct'),
+    );
+    expect(screen.getByTestId('notas-cita')).toHaveTextContent('Corte bajo');
+    expect(screen.getByTestId('foto-referencia')).toBeTruthy();
+    // D-43: nada del asesor en la ficha.
+    expect(screen.queryByText(/Recomendación IA/)).toBeNull();
+  });
+
+  it('D-38: sin citas previas ni foto muestra el vacío', async () => {
+    respuestaFicha = () => respuesta(200, { datos: ficha({ notas: null }) });
+    await abrirDetalle();
+
+    expect(await screen.findByTestId('ultimo-servicio')).toHaveTextContent(t.sinUltimoServicio);
+    expect(screen.getByTestId('notas-cita')).toHaveTextContent(t.sinNotas);
+    expect(screen.queryByTestId('foto-referencia')).toBeNull();
+  });
+
+  it('el error de la ficha no bloquea el detalle y se puede reintentar', async () => {
+    respuestaFicha = error(500, 'INTERNO');
+    await abrirDetalle();
+
+    expect(await screen.findByTestId('error-ficha')).toBeTruthy();
+    expect(screen.getByText(t.errorFicha)).toBeTruthy();
+    expect(screen.queryByText('mensaje crudo')).toBeNull();
+    expect(screen.getByTestId('nombre-cliente')).toHaveTextContent('Carlos Mendoza');
+    expect(screen.getByTestId('boton-cancelar')).toBeTruthy();
+
+    respuestaFicha = () => respuesta(200, { datos: ficha() });
+    await fireEvent.press(screen.getByTestId('boton-reintentar-ficha'));
+    expect(await screen.findByTestId('notas-cita')).toHaveTextContent(
+      'Degradado bajo, sin tocar la barba.',
+    );
+    expect(screen.queryByTestId('error-ficha')).toBeNull();
+  });
+
+  it('mientras carga la ficha, el resto del detalle ya se ve', async () => {
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      if (ruta.endsWith('/ficha-estilo')) return new Promise<Response>(() => undefined);
+      if (opciones?.method === 'PATCH') return respuestaPatch();
+      return respuesta(200, { datos: citaServidor });
+    });
+    await abrirDetalle();
+
+    expect(screen.getByTestId('cargando-ficha')).toBeTruthy();
+    expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('+593998887766');
   });
 });
 
