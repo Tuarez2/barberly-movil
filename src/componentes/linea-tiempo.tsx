@@ -60,6 +60,8 @@ interface PropiedadesLineaTiempo {
   ahora: Date | null;
   zona?: string;
   alPresionarLibre: (tramo: Tramo) => void;
+  // Abre el detalle de la cita (T4.7).
+  alPresionarCita?: (cita: CitaAgenda) => void;
 }
 
 interface Rango {
@@ -86,6 +88,7 @@ export function LineaTiempo({
   ahora,
   zona = ZONA_AGENDA,
   alPresionarLibre,
+  alPresionarCita,
 }: PropiedadesLineaTiempo) {
   const { colores } = useTema();
   const tramosCitas = citas.map((cita) => ({
@@ -207,6 +210,7 @@ export function LineaTiempo({
               hasta={horaDeMinutos(tramo.fin)}
               conServicio={medidas.height >= ALTO_CON_SERVICIO}
               destacada={destacada?.id === tramo.cita.id ? destacada : null}
+              alPresionar={alPresionarCita ? () => alPresionarCita(tramo.cita) : undefined}
             />
           </Entrada>
         );
@@ -223,11 +227,19 @@ interface PropiedadesBloqueCita {
   hasta: string;
   conServicio: boolean;
   destacada: CitaDestacada | null;
+  alPresionar?: () => void;
 }
 
 // Una cita (60:180 a 60:202). Completada: tachada con el check; ausente: tachada con su estado;
-// destacada (AGE-06): en rojo con "En curso" o "Próxima". Tocarla abrirá su detalle (T4.7).
-function BloqueCita({ cita, desde, hasta, conServicio, destacada }: PropiedadesBloqueCita) {
+// destacada (AGE-06): en rojo con "En curso" o "Próxima". Tocarla abre su detalle (T4.7).
+function BloqueCita({
+  cita,
+  desde,
+  hasta,
+  conServicio,
+  destacada,
+  alPresionar,
+}: PropiedadesBloqueCita) {
   const { colores } = useTema();
   const cerrada = cita.estado === 'COMPLETADA' || cita.estado === 'AUSENTE';
   const nombre = nombreCorto(cita.cliente.nombre, t.cliente);
@@ -247,8 +259,9 @@ function BloqueCita({ cita, desde, hasta, conServicio, destacada }: PropiedadesB
   const colorServicio = destacada ? colores.colorSobrePrimario : colores.colorTextoSecundario;
 
   return (
-    <View
+    <Pressable
       accessible
+      accessibilityRole={alPresionar ? 'button' : undefined}
       accessibilityLabel={t.etiquetaCita(
         desde,
         hasta,
@@ -256,12 +269,24 @@ function BloqueCita({ cita, desde, hasta, conServicio, destacada }: PropiedadesB
         servicio,
         etiquetaEstado ?? tEstados[cita.estado],
       )}
-      style={[
+      accessibilityHint={alPresionar ? t.pistaCita : undefined}
+      disabled={!alPresionar}
+      onPress={() => {
+        haptica.toque();
+        alPresionar?.();
+      }}
+      style={({ pressed }) => [
         estilos.relleno,
         estilos.contenido,
         destacada
-          ? { backgroundColor: colores.colorPrimario, borderColor: colores.colorPrimario }
-          : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+          ? {
+              backgroundColor: pressed ? colores.colorPrimarioPresionado : colores.colorPrimario,
+              borderColor: colores.colorPrimario,
+            }
+          : {
+              backgroundColor: pressed ? colores.colorBorde : colores.colorSuperficie,
+              borderColor: colores.colorBorde,
+            },
       ]}
       testID={destacada ? `cita-destacada-${cita.id}` : `cita-${cita.id}`}
     >
@@ -298,7 +323,7 @@ function BloqueCita({ cita, desde, hasta, conServicio, destacada }: PropiedadesB
           </Text>
         </View>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 

@@ -1,18 +1,29 @@
 // Citas del cliente (RES-05 a RES-10, T3.8 y T3.9). POST /citas con claveIdempotencia (D2): repetir
 // la misma clave no crea otra cita, así un doble toque o un reintento tras un corte de red son
 // seguros. Mis citas (GET /citas/mias), el detalle (GET /citas/:id) y cancelar
-// (PATCH /citas/:id/cancelar) siguen docs/especificaciones/reservas.md.
+// (PATCH /citas/:id/cancelar) siguen docs/especificaciones/reservas.md. La foto de referencia
+// (PUT y DELETE /citas/:id/foto-referencia; T4.11, RES-14, RN-31) sigue docs/especificaciones/agenda.md.
+// El detalle, el cierre y la cancelación del barbero (T4.7) siguen agenda.md y pagos.md.
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+
+import { useAgenda } from '@/agenda/agenda';
+import { sumarDias } from '@/utilidades/fechas';
 
 import { claveBarberia, paginaSiguiente } from './barberias';
 import { ErrorApi, pedir } from './cliente';
 import type {
+  Agenda,
   Cita,
+  CitaAgenda,
+  CitaConFoto,
+  CitaPersonal,
   CitaResumida,
+  EntradaCambiarEstadoCita,
   EntradaCancelarCita,
   EntradaCrearCita,
   EstadoCita,
+  FichaEstilo,
   RespuestaMisCitas,
 } from './contrato';
 
@@ -38,12 +49,15 @@ export async function crearCita(entrada: EntradaCrearCita): Promise<Cita> {
   return datos;
 }
 
-// La cita recién creada, tal como la dejó useCrearCita en la caché: si no está (por ejemplo, al abrir
-// el éxito desde un enlace), da undefined y no se pide nada. Se congela al montar para que la
-// limpieza de la caché no la quite de una pantalla ya abierta.
-export function useCitaEnCache(id: string): Cita | undefined {
+// En la caché puede estar la <cita> de POST /citas (sin foto) o la de PUT foto-referencia (con ella).
+export type CitaEnCache = Cita & { urlFotoReferencia?: string | null };
+
+// La cita recién creada, tal como la dejó useCrearCita (o la subida de su foto) en la caché: si no
+// está (por ejemplo, al abrir el éxito desde un enlace), da undefined y no se pide nada. Se congela al
+// montar para que la limpieza de la caché no la quite de una pantalla ya abierta.
+export function useCitaEnCache(id: string): CitaEnCache | undefined {
   const clienteConsultas = useQueryClient();
-  const [cita] = useState(() => clienteConsultas.getQueryData<Cita>(claveCita(id)));
+  const [cita] = useState(() => clienteConsultas.getQueryData<CitaEnCache>(claveCita(id)));
   return cita;
 }
 
@@ -155,9 +169,10 @@ export function useMisCitas({
   });
 }
 
-// Detalle de una cita propia (RES-09). Ajena o inexistente: NO_ENCONTRADO.
-export async function obtenerCita(id: string): Promise<Cita> {
-  const { datos } = await pedir<Cita>(rutaCita(id), { autenticado: true });
+// Detalle de una cita propia (RES-09). Ajena o inexistente: NO_ENCONTRADO. Trae urlFotoReferencia
+// (T4.11): URL temporal de 10 minutos, nula sin foto o en estado final.
+export async function obtenerCita(id: string): Promise<CitaConFoto> {
+  const { datos } = await pedir<CitaConFoto>(rutaCita(id), { autenticado: true });
   return datos;
 }
 
@@ -204,4 +219,257 @@ export function useCancelarCita() {
       }
     },
   });
+}
+
+// Foto de referencia (RES-14, RN-31, CU-07 A6): multipart con el campo `imagen` (JPEG o PNG de hasta
+// 5 MB; la app manda siempre JPEG comprimido). Solo el cliente dueño, con la cita PENDIENTE o
+// CONFIRMADA y antes del inicio (si no, TRANSICION_INVALIDA). Una segunda foto reemplaza a la
+// anterior. Si la subida falla, la cita sigue válida.
+export async function subirFotoReferencia(id: string, uri: string): Promise<CitaConFoto> {
+  const formulario = new FormData();
+  // React Native sube el archivo desde su URI con este objeto; no hay Blob en memoria.
+  formulario.append('imagen', {
+    uri,
+    name: 'referencia.jpg',
+    type: 'image/jpeg',
+  } as unknown as Blob);
+  const { datos } = await pedir<CitaConFoto>(`${rutaCita(id)}/foto-referencia`, {
+    metodo: 'PUT',
+    cuerpo: formulario,
+    autenticado: true,
+  });
+  return datos;
+}
+
+// 204 también sin foto.
+export async function quitarFotoReferencia(id: string): Promise<void> {
+  await pedir<undefined>(`${rutaCita(id)}/foto-referencia`, {
+    metodo: 'DELETE',
+    autenticado: true,
+  });
+}
+
+// La cita cambió en el servidor (estado final, ya empezó o no existe): lo guardado ya no sirve.
+const CODIGOS_RECHAZO_FOTO = new Set(['NO_ENCONTRADO', 'TRANSICION_INVALIDA']);
+
+function useAlRechazarFoto() {
+  const clienteConsultas = useQueryClient();
+  return (error: unknown, id: string) => {
+    if (error instanceof ErrorApi && CODIGOS_RECHAZO_FOTO.has(error.codigo)) {
+      void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
+      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+    }
+  };
+}
+
+// gcTime 0: la mutación no se queda con la ruta del archivo temporal.
+export function useSubirFotoReferencia() {
+  const clienteConsultas = useQueryClient();
+  const alRechazar = useAlRechazarFoto();
+  return useMutation({
+    mutationFn: ({ id, uri }: { id: string; uri: string }) => subirFotoReferencia(id, uri),
+    gcTime: 0,
+    onSuccess: (cita) => clienteConsultas.setQueryData(claveCita(cita.id), cita),
+    onError: (error, { id }) => alRechazar(error, id),
+  });
+}
+
+export function useQuitarFotoReferencia() {
+  const clienteConsultas = useQueryClient();
+  const alRechazar = useAlRechazarFoto();
+  return useMutation({
+    mutationFn: quitarFotoReferencia,
+    onSuccess: (_vacio, id) =>
+      clienteConsultas.setQueryData<CitaEnCache>(claveCita(id), (cita) =>
+        cita ? { ...cita, urlFotoReferencia: null } : cita,
+      ),
+    onError: alRechazar,
+  });
+}
+
+// --- Personal (barbero asignado, T4.7) ---
+// Detalle para el personal (AGE-04, AGE-07, AGE-11, D-46): <cita> más cliente, pendienteDeCierre,
+// urlFotoReferencia, montoSugerido (solo en CONFIRMADA) y pago. Ajena o de otro barbero:
+// NO_ENCONTRADO (D-41). Va en su propia clave bajo la de la cita: invalidar la cita la refresca y el
+// detalle del cliente no la pisa.
+export function claveCitaPersonal(id: string) {
+  return [...claveCita(id), 'personal'] as const;
+}
+
+export async function obtenerCitaPersonal(id: string): Promise<CitaPersonal> {
+  const { datos } = await pedir<CitaPersonal>(rutaCita(id), { autenticado: true });
+  return datos;
+}
+
+export function useCitaPersonal(id: string) {
+  return useQuery({ queryKey: claveCitaPersonal(id), queryFn: () => obtenerCitaPersonal(id) });
+}
+
+// Ficha de estilo (AGE-12, IA-06, HU-IA-03, RES-14, D-38, D-43): notas, foto de referencia (URL
+// temporal de 10 minutos, nula sin foto o en estado final; solo vive en la caché en memoria) y el
+// último servicio COMPLETADA del cliente en la barbería. Nunca rasgos ni recomendaciones del asesor.
+// Cliente: ACCESO_DENEGADO; ajena o de otro barbero: NO_ENCONTRADO. Bajo la clave de la cita: cerrar
+// o cancelar la refresca.
+export function claveFichaEstilo(id: string) {
+  return [...claveCita(id), 'ficha-estilo'] as const;
+}
+
+export async function obtenerFichaEstilo(id: string): Promise<FichaEstilo> {
+  const { datos } = await pedir<FichaEstilo>(`${rutaCita(id)}/ficha-estilo`, { autenticado: true });
+  return datos;
+}
+
+// staleTime menor que la vida de la URL firmada (10 min): al volver a la pantalla se pide otra.
+const VIGENCIA_FICHA = 5 * 60_000;
+
+export function useFichaEstilo(id: string) {
+  return useQuery({
+    queryKey: claveFichaEstilo(id),
+    queryFn: () => obtenerFichaEstilo(id),
+    staleTime: VIGENCIA_FICHA,
+  });
+}
+
+// Dinero en texto decimal ("12.00", D4) a centavos enteros: se compara sin redondeo flotante.
+export function centavos(monto: string): number {
+  const [enteros = '0', decimales = ''] = monto.split('.');
+  return Number(enteros) * 100 + Number(decimales.padEnd(2, '0').slice(0, 2));
+}
+
+export function textoDeCentavos(total: number): string {
+  return `${Math.floor(total / 100)}.${String(total % 100).padStart(2, '0')}`;
+}
+
+// Anticipo aprobado = precio menos el monto sugerido (RN-32, RN-36); solo se conoce en CONFIRMADA.
+export function anticipoPagado(cita: Pick<CitaPersonal, 'precioReserva' | 'montoSugerido'>) {
+  if (cita.montoSugerido === null) return null;
+  const anticipo = centavos(cita.precioReserva) - centavos(cita.montoSugerido);
+  return anticipo > 0 ? textoDeCentavos(anticipo) : null;
+}
+
+// Cerrar una cita, PATCH /citas/:id/estado (AGE-05, AGE-13, PAG-01, RN-19, RN-32, RN-33, D-46):
+// AUSENTE, o COMPLETADA con método y monto (sin ellos si el anticipo cubrió el precio).
+export async function cambiarEstadoCita(
+  id: string,
+  entrada: EntradaCambiarEstadoCita,
+): Promise<Cita> {
+  const { datos } = await pedir<Cita>(`${rutaCita(id)}/estado`, {
+    metodo: 'PATCH',
+    cuerpo: entrada,
+    autenticado: true,
+  });
+  return datos;
+}
+
+interface CambioCitaPersonal {
+  id: string;
+  barberiaId: string;
+}
+
+// Tras cerrar o cancelar (o un rechazo: la cita cambió en el servidor), el detalle y la agenda de
+// la barbería ya no sirven; un horario cancelado queda libre al instante (RN-17).
+function useRefrescarCitaPersonal() {
+  const clienteConsultas = useQueryClient();
+  return ({ id, barberiaId }: CambioCitaPersonal) =>
+    Promise.all([
+      clienteConsultas.invalidateQueries({ queryKey: claveCita(id) }),
+      clienteConsultas.invalidateQueries({ queryKey: [...claveBarberia(barberiaId), 'agenda'] }),
+      clienteConsultas.invalidateQueries({
+        queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
+      }),
+    ]);
+}
+
+const CODIGOS_RECHAZO_PERSONAL = new Set([
+  'NO_ENCONTRADO',
+  'TRANSICION_INVALIDA',
+  'PAGO_YA_REGISTRADO',
+]);
+
+function useMutacionPersonal<V extends CambioCitaPersonal>(
+  enviar: (variables: V) => Promise<Cita>,
+) {
+  const refrescar = useRefrescarCitaPersonal();
+  return useMutation({
+    mutationFn: enviar,
+    onSuccess: (_cita, variables) => refrescar(variables),
+    onError: (error, variables) => {
+      if (error instanceof ErrorApi && CODIGOS_RECHAZO_PERSONAL.has(error.codigo)) {
+        void refrescar(variables);
+      }
+    },
+  });
+}
+
+export function useCambiarEstadoCita() {
+  return useMutacionPersonal(
+    ({ id, entrada }: CambioCitaPersonal & { entrada: EntradaCambiarEstadoCita }) =>
+      cambiarEstadoCita(id, entrada),
+  );
+}
+
+// Cancelar como barbero (RN-14, RN-17, D-41): motivo obligatorio de 1 a 200 caracteres, sin plazo
+// mínimo pero antes del inicio (si no, TRANSICION_INVALIDA).
+export function useCancelarCitaPersonal() {
+  return useMutacionPersonal(({ id, motivo }: CambioCitaPersonal & { motivo: string }) =>
+    cancelarCita(id, { motivo }),
+  );
+}
+
+export interface ResultadoCancelarVarias {
+  canceladas: string[];
+  // La primera cita que no se pudo cancelar y su error; las siguientes no se intentan.
+  fallo: { id: string; error: unknown } | null;
+}
+
+// Cancelar varias citas con el mismo motivo (78:1316: las citas en conflicto de un bloqueo; RN-14,
+// RN-17). Una por una con PATCH /citas/:id/cancelar; ante el primer rechazo se detiene y lo informa
+// junto con las que sí se cancelaron, así un reintento solo manda las que faltan.
+export function useCancelarCitasPersonal() {
+  const refrescar = useRefrescarCitaPersonal();
+  return useMutation({
+    mutationFn: async ({
+      ids,
+      motivo,
+    }: {
+      ids: string[];
+      barberiaId: string;
+      motivo: string;
+    }): Promise<ResultadoCancelarVarias> => {
+      const canceladas: string[] = [];
+      for (const id of ids) {
+        try {
+          await cancelarCita(id, { motivo });
+          canceladas.push(id);
+        } catch (error) {
+          return { canceladas, fallo: { id, error } };
+        }
+      }
+      return { canceladas, fallo: null };
+    },
+    onSettled: (_resultado, _error, { ids, barberiaId }) =>
+      Promise.all(ids.map((id) => refrescar({ id, barberiaId }))),
+  });
+}
+
+// Citas sin cerrar (AGE-11, RN-20): la API marca `pendienteDeCierre` (CONFIRMADA que terminó hace
+// 24 h o más, sin cambiar el estado); la app pide la agenda propia de los últimos 31 días (el máximo
+// del rango, hoy incluido) y las filtra, de la más antigua a la más reciente.
+export const DIAS_SIN_CERRAR = 31;
+
+export function rangoSinCerrar(hoy: string): { desde: string; hasta: string } {
+  return { desde: sumarDias(hoy, -(DIAS_SIN_CERRAR - 1)), hasta: hoy };
+}
+
+export function citasSinCerrar(agenda: Agenda | undefined): CitaAgenda[] {
+  return (agenda?.dias ?? [])
+    .flatMap((dia) => dia.citas)
+    .filter((cita) => cita.pendienteDeCierre)
+    .sort((a, b) => Date.parse(a.iniciaEn) - Date.parse(b.iniciaEn));
+}
+
+// `hoy` es la fecha local AAAA-MM-DD (hoyLocal): Hoy y Citas sin cerrar comparten la consulta.
+export function useCitasSinCerrar(barberiaId: string, hoy: string) {
+  const consulta = useAgenda(barberiaId, rangoSinCerrar(hoy));
+  return { consulta, citas: citasSinCerrar(consulta.data) };
 }

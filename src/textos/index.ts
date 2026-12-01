@@ -344,6 +344,27 @@ export const textos = {
       sinDetalle: 'Tu cita se creó. Pronto podrás verla en Mis citas.',
     },
   },
+  // Foto de referencia de una cita (RES-14, RN-31, CU-07 A6): Resumen 70:410, Cita lista 70:556 y
+  // Detalle 72:590. El recuadro vacío es 72:838; la foto elegida no tiene nodo propio.
+  fotoReferencia: {
+    agregar: 'Agrega una foto de referencia',
+    titulo: 'Foto de referencia',
+    ayuda: 'Tu barbero la verá antes de tu cita.',
+    etiquetaFoto: 'Tu foto de referencia',
+    cambiar: 'Cambiar',
+    quitar: 'Quitar',
+    subiendo: 'Subiendo tu foto',
+    noSePudoPreparar: 'No pudimos abrir esa foto. Prueba con otra.',
+    // Resumen: la cita se creó, pero la foto no subió (CU-07 A6).
+    falloAlReservar:
+      'Tu cita está reservada, pero no pudimos subir tu foto. Intenta de nuevo aquí.',
+    // PUT y DELETE /citas/:id/foto-referencia: textos propios para algunos códigos.
+    errores: {
+      DATOS_INVALIDOS: 'Esa imagen no sirve. Usa una foto JPEG o PNG de hasta 5 MB.',
+      TRANSICION_INVALIDA: 'Esta cita ya empezó o cambió de estado: no admite foto de referencia.',
+      NO_ENCONTRADO: 'No encontramos esta cita. Puede que ya no exista o que no sea de tu cuenta.',
+    } as Record<string, string>,
+  },
   // Mis citas (App 2.0: 71:509, 71:567 y 71:657; RES-07, RES-08, HU-RES-03).
   misCitas: {
     // "Mis *citas.*"
@@ -394,9 +415,6 @@ export const textos = {
     comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     llamarA: (barberia: string) => `Llamar a ${barberia}`,
     notas: 'Notas para tu barbero',
-    fotoReferencia: 'Agrega una foto de referencia',
-    // PUT /citas/:id/foto-referencia (RES-14) llega en otra tarea.
-    fotoPronto: 'Muy pronto podrás sumar una foto de referencia a tu cita.',
     cancelar: 'Cancelar cita',
     fueraDePlazo: (telefono: string) =>
       telefono
@@ -480,6 +498,118 @@ export const textos = {
           ? 'Tienes 1 cita de esta semana sin cerrar.'
           : `Tienes ${total} citas de esta semana sin cerrar.`,
     },
+    pistaCita: 'Abre el detalle de la cita',
+    // Acceso a Citas sin cerrar desde Hoy (AGE-11, RN-20).
+    sinCerrar: (total: number) =>
+      total === 1 ? 'Tienes 1 cita sin cerrar.' : `Tienes ${total} citas sin cerrar.`,
+    pistaSinCerrar: 'Abre las citas sin cerrar',
+  },
+  // Citas sin cerrar (App 2.0: 79:1421; AGE-11, RN-20).
+  citasSinCerrar: {
+    // "Citas sin *cerrar.*"
+    titulo: ['Citas sin ', 'cerrar.'] as const,
+    aviso: 'Pasaron más de 24 horas. Marca qué ocurrió.',
+    cargando: 'Cargando las citas sin cerrar',
+    reintentar: 'Reintentar',
+    vacioTitulo: 'Todo al día',
+    vacioTexto: 'No tienes citas sin cerrar.',
+    // "Mar 24 nov · 17:00" (en mayúsculas por el estilo)
+    cuando: (dia: string, hora: string) => `${dia} · ${hora}`,
+    ausente: 'Ausente',
+    completar: 'Completar',
+    etiquetaCita: (cliente: string, cuando: string) => `${cliente}, ${cuando}`,
+    pistaCita: 'Abre el detalle de la cita',
+  },
+  // Detalle de una cita del barbero (App 2.0: iniciada 77:1228, futura 77:1283 y hoja de cancelar
+  // 77:1330; T4.7; AGE-04, AGE-05, RN-14, RN-17, RN-19, D-41).
+  citaBarbero: {
+    cargando: 'Cargando la cita',
+    reintentar: 'Reintentar',
+    noEncontradaTitulo: 'No encontramos esta cita',
+    irHoy: 'Volver a Hoy',
+    cliente: 'Cliente',
+    // "Vie 27 nov · 10:30 a 11:15"
+    cuando: (dia: string, desde: string, hasta: string) => `${dia} · ${desde} a ${hasta}`,
+    enCurso: (minutos: number) =>
+      minutos <= 1 ? 'En curso · queda 1 min' : `En curso · quedan ${minutos} min`,
+    sinCerrar: 'Esta cita terminó hace más de un día y sigue sin cerrar.',
+    sinTelefono: 'Sin teléfono',
+    llamar: 'Llamar',
+    llamarA: (cliente: string, telefono: string) => `Llamar a ${cliente}, ${telefono}`,
+    sinApp: 'No pudimos abrir el marcador en tu teléfono.',
+    servicio: 'Servicio',
+    duracion: 'Duración',
+    precio: 'Precio',
+    anticipo: 'Anticipo pagado',
+    pagado: 'Pagado',
+    pagadoValor: (metodo: string, monto: string) => `${metodo} · ${monto}`,
+    motivoAjuste: 'Motivo del ajuste',
+    motivoCancelacion: 'Motivo de la cancelación',
+    // Ficha de estilo (GET /citas/:id/ficha-estilo; AGE-12, IA-06, D-38).
+    fichaEstilo: 'Ficha de estilo',
+    sinNotas: 'Sin notas.',
+    fotoReferencia: 'Foto de referencia del cliente',
+    // "Último servicio: Degradado con Andrés, 30 oct"
+    ultimoServicio: (servicio: string, barbero: string, fecha: string) =>
+      `Último servicio: ${servicio} con ${barbero}, ${fecha}`,
+    sinUltimoServicio: 'Último servicio: ninguno registrado.',
+    cargandoFicha: 'Cargando la ficha de estilo',
+    errorFicha: 'No pudimos cargar la ficha de estilo.',
+    completar: 'Completar',
+    marcarAusente: 'Marcar ausente',
+    cancelar: 'Cancelar cita',
+    completarDesde: (hora: string) => `Podrás completarla desde las ${hora}.`,
+    sinAnticipo: 'Espera el anticipo del cliente para poder completarla.',
+    hoja: {
+      // "Cancelar la *cita.*" (77:1368)
+      titulo: ['Cancelar la ', 'cita.'] as const,
+      texto: (cliente: string | null) =>
+        `El horario se libera de inmediato y avisamos a ${cliente ?? 'tu cliente'}.`,
+      motivo: 'Motivo',
+      pistaMotivo: 'Por qué se cancela',
+      ayudaMotivo: 'Obligatorio. El cliente verá este motivo.',
+      motivoVacio: 'Escribe el motivo de la cancelación.',
+      motivoLargo: 'El motivo debe tener como máximo 200 caracteres.',
+      confirmar: 'Sí, cancelar cita',
+      mantener: 'Mantener cita',
+    },
+    // Códigos con un texto propio en el detalle y el pago del barbero.
+    mensajes: {
+      NO_ENCONTRADO:
+        'No encontramos esta cita. Puede que ya no exista o que no esté asignada a ti.',
+      TRANSICION_INVALIDA:
+        'Esta cita ya cambió: se cerró, se canceló o ya empezó. Revisa su estado actual.',
+      PAGO_YA_REGISTRADO: 'Esta cita ya tiene un pago registrado.',
+      ACCESO_DENEGADO: 'Solo el barbero asignado puede cerrar esta cita.',
+    },
+  },
+  // Registrar pago (App 2.0: 78:1113 y con ajuste 78:1152; T4.7; AGE-13, PAG-01, RN-32, RN-33, D-46).
+  registrarPago: {
+    // "Registrar *pago.*"
+    titulo: ['Registrar ', 'pago.'] as const,
+    subtitulo: (cliente: string, servicio: string) => `${cliente} · ${servicio}`,
+    montoSugerido: 'Monto sugerido',
+    metodo: 'Método de pago',
+    metodos: {
+      EFECTIVO: 'Efectivo',
+      TRANSFERENCIA: 'Transferencia',
+      DEUNA: 'DeUna',
+      TARJETA: 'Tarjeta',
+    },
+    monto: 'Monto',
+    motivoAjuste: 'Motivo del ajuste',
+    pistaMotivo: 'Por qué cambia el monto',
+    ayudaMotivo: 'Obligatorio: el monto es distinto al sugerido.',
+    cubierto: 'El anticipo cubrió el precio: completa la cita sin registrar otro pago.',
+    completar: 'Completar cita',
+    noDisponible: 'Esta cita ya no se puede completar.',
+    volver: 'Volver a la cita',
+    errores: {
+      metodo: 'Elige el método de pago.',
+      monto: 'Escribe un monto mayor que 0, con hasta 2 decimales. Por ejemplo: 9.00.',
+      motivo: 'Escribe el motivo: el monto es distinto al sugerido.',
+      motivoLargo: 'El motivo debe tener como máximo 200 caracteres.',
+    },
   },
   bloqueos: {
     // "Bloquea un *horario.*" (78:1200)
@@ -518,6 +648,25 @@ export const textos = {
     citaSinDatos: 'Cita reservada',
     duracion: (minutos: number) => `${minutos} min`,
     elegirOtro: 'Elegir otro rango',
+    // Hoja para cancelar las citas en conflicto (78:1316, RN-14, RN-17).
+    cancelarConflicto: (total: number) =>
+      total === 1 ? 'Cancelar esa cita' : 'Cancelar esas citas',
+    hojaConflicto: {
+      // "Cancelar *2 citas.*"
+      titulo: (total: number) =>
+        ['Cancelar ', total === 1 ? '1 cita.' : `${total} citas.`] as const,
+      texto: (total: number) =>
+        total === 1
+          ? 'El horario se libera de inmediato y avisamos al cliente.'
+          : 'Los horarios se liberan de inmediato y avisamos a los clientes.',
+      pistaMotivo: (total: number) => (total === 1 ? 'Por qué se cancela' : 'Por qué se cancelan'),
+      ayudaMotivo: (total: number) =>
+        total === 1
+          ? 'Obligatorio. El cliente verá este motivo.'
+          : 'Obligatorio. Los clientes verán este motivo.',
+      confirmar: (total: number) => (total === 1 ? 'Sí, cancelar cita' : 'Sí, cancelar citas'),
+      mantener: (total: number) => (total === 1 ? 'Mantener cita' : 'Mantener citas'),
+    },
   },
   disponibilidad: {
     // "Mi *disponibilidad.*" (79:1206)
