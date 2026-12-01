@@ -4,10 +4,12 @@
 // estado. El ticket usa solo la cita que dejó POST /citas en la caché (sin ella, un aviso propio):
 // el detalle completo lo pide GET /citas/:id en /citas/<id>, que abre "Ver mi cita" (T3.9). Ambos
 // botones (y el atrás de Android) cierran toda la pila de la reserva; desde el detalle, atrás vuelve
-// a Explorar. Recordatorios y la foto de referencia llegan con sus tareas.
+// a Explorar. Bajo el ticket, la foto de referencia (T4.11, RES-14, RN-31): la que subió el Resumen o
+// una nueva; si la subida del Resumen falló (`foto=fallo`), la cita sigue válida y se avisa aquí
+// (CU-07 A6). Los recordatorios llegan con su tarea.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn,
@@ -20,12 +22,12 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBarberia } from '@/api/barberias';
-import { useCitaEnCache } from '@/api/citas';
-import type { Cita } from '@/api/contrato';
+import { type CitaEnCache, useCitaEnCache } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
+import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { ContenidoConsultas } from '@/reserva/pantalla-paso';
@@ -67,8 +69,11 @@ function Contenido() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const parametros = useLocalSearchParams<{ id: string; citaId: string }>();
+  const parametros = useLocalSearchParams<{ id: string; citaId: string; foto?: string }>();
   const cita = useCitaEnCache(unico(parametros.citaId));
+  // La cita en caché queda congelada: la foto que se suba o quite aquí se sigue en este estado.
+  const [urlFoto, setUrlFoto] = useState(cita?.urlFotoReferencia ?? null);
+  const activa = cita?.estado === 'PENDIENTE' || cita?.estado === 'CONFIRMADA';
 
   const citaId = unico(parametros.citaId);
   const volverExplorar = () => router.dismissTo(EXPLORAR);
@@ -119,7 +124,23 @@ function Contenido() {
         </Entrada>
         <View style={estilos.margen}>
           {cita ? (
-            <TicketCita cita={cita} barberiaId={unico(parametros.id)} />
+            <View style={estilos.cita}>
+              <TicketCita cita={cita} barberiaId={unico(parametros.id)} />
+              {activa ? (
+                <Entrada indice={3}>
+                  <FotoReferenciaGuardada
+                    citaId={cita.id}
+                    url={urlFoto}
+                    alCambiar={setUrlFoto}
+                    errorInicial={
+                      unico(parametros.foto) === 'fallo'
+                        ? textos.fotoReferencia.falloAlReservar
+                        : null
+                    }
+                  />
+                </Entrada>
+              ) : null}
+            </View>
           ) : (
             <Aviso tipo="informacion" mensaje={t.sinDetalle} testID="aviso-sin-detalle" />
           )}
@@ -190,7 +211,7 @@ function Escena() {
 }
 
 // La zona horaria sale del detalle de la barbería (ya en caché desde el paso 3).
-function TicketCita({ cita, barberiaId }: { cita: Cita; barberiaId: string }) {
+function TicketCita({ cita, barberiaId }: { cita: CitaEnCache; barberiaId: string }) {
   const { colores } = useTema();
   const barberia = useBarberia(barberiaId);
   return (
@@ -239,6 +260,7 @@ const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { flexGrow: 1, gap: espacios.espacio5 },
   margen: { paddingHorizontal: espacios.espacio5 },
+  cita: { gap: espacios.espacioOpcion },
   escena: { height: ALTO_ESCENA, overflow: 'hidden' },
   corte: {
     height: ALTO_CORTE,

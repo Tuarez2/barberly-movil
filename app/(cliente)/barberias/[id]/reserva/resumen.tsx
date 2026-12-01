@@ -4,7 +4,9 @@
 // opcionales. Confirmar hace POST /citas con una claveIdempotencia creada al entrar y reutilizada en
 // cada intento (D2): un doble toque o un reintento tras un corte de red no crean dos citas.
 // HORARIO_OCUPADO vuelve al paso 3 con su aviso (variante 69:432); los demás rechazos ofrecen elegir
-// otra hora. La foto de referencia (RES-14) llega después.
+// otra hora. La foto de referencia opcional (T4.11, RES-14) se elige aquí y se sube con PUT
+// /citas/:id/foto-referencia apenas se crea la cita; si esa subida falla, la cita sigue válida y Cita
+// lista lo avisa para reintentar (CU-07 A6).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -15,7 +17,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import type { z } from 'zod';
 
 import { useBarberia } from '@/api/barberias';
-import { CODIGOS_RECHAZO, useCrearCita } from '@/api/citas';
+import { CODIGOS_RECHAZO, useCrearCita, useSubirFotoReferencia } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import {
   esquemaCrearCita,
@@ -30,6 +32,11 @@ import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { FilaDato } from '@/componentes/fila-dato';
+import {
+  descartarFoto,
+  FotoReferenciaCita,
+  useFotoPendiente,
+} from '@/componentes/foto-referencia-cita';
 import { Perforado } from '@/componentes/perforado';
 import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
@@ -160,6 +167,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const enviando = useRef(false);
   const [notasBloqueadas, setNotasBloqueadas] = useState(false);
   const mutacion = useCrearCita();
+  const subirFoto = useSubirFotoReferencia();
+  const foto = useFotoPendiente();
   const { control, handleSubmit, setError } = useForm<EntradaNotas, unknown, SalidaNotas>({
     resolver: zodResolver(esquemaNotas),
     defaultValues: { notas: '' },
@@ -183,11 +192,27 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       claveIdempotencia,
     };
     mutacion.mutate(entrada, {
-      onSuccess: (cita) => {
+      onSuccess: async (cita) => {
+        // La cita ya existe: la foto se sube ahora y, si falla, Cita lista lo avisa (CU-07 A6).
+        const elegida = foto.soltar();
+        let falloFoto = false;
+        if (elegida) {
+          try {
+            await subirFoto.mutateAsync({ id: cita.id, uri: elegida.uri });
+          } catch {
+            falloFoto = true;
+          } finally {
+            descartarFoto(elegida);
+          }
+        }
         haptica.exito();
         router.replace({
           pathname: '/(cliente)/barberias/[id]/reserva/exito',
-          params: { id: estado.barberiaId, citaId: cita.id },
+          params: {
+            id: estado.barberiaId,
+            citaId: cita.id,
+            ...(falloFoto ? { foto: 'fallo' } : {}),
+          },
         });
       },
       onError: (error) => {
@@ -256,7 +281,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         <BarraInferior>
           <Boton
             etiqueta={t.confirmar}
-            cargando={mutacion.isPending}
+            cargando={mutacion.isPending || subirFoto.isPending}
             deshabilitado={salida !== null}
             alPresionar={() => void handleSubmit(enviar)()}
             testID="boton-confirmar"
@@ -316,6 +341,15 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           {t.contador(notas.length, MAXIMO_NOTAS_CITA)}
         </Text>
       </View>
+
+      <FotoReferenciaCita
+        uri={foto.foto?.uri ?? null}
+        alElegir={() => void foto.elegir()}
+        alQuitar={foto.quitar}
+        ocupada={subirFoto.isPending ? 'subiendo' : null}
+        deshabilitada={mutacion.isPending || mutacion.isSuccess}
+        error={foto.error}
+      />
 
       {mostrarAviso ? <Aviso mensaje={mensajeDeError(error)} testID="aviso-resumen" /> : null}
       {salida ? (
