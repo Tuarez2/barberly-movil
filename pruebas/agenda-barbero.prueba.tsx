@@ -174,13 +174,29 @@ describe('T4.6: Hoy del barbero', () => {
     api([HOY_CON_CITAS]);
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('linea-tiempo');
-    expect(pedidos()).toHaveLength(1);
+    const delDia = () => pedidos().filter((pedido) => pedido.searchParams.has('fecha'));
+    expect(delDia()).toHaveLength(1);
 
     await act(async () => {
       oyentes.forEach((oyente) => oyente('background'));
       oyentes.forEach((oyente) => oyente('active'));
     });
-    expect(pedidos().length).toBeGreaterThanOrEqual(2);
+    expect(delDia().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('AGE-11, RN-20: con citas sin cerrar de los últimos 31 días ofrece abrirlas', async () => {
+    const vieja = cita(6, 'CONFIRMADA', '2026-11-20T15:00:00Z', { pendienteDeCierre: true });
+    api([dia('2026-11-20', { totalCitas: 1, citas: [vieja] }), dia('2026-11-30')]);
+    await renderConConsultas(<Hoy />);
+
+    const acceso = await screen.findByTestId('acceso-sin-cerrar');
+    expect(acceso.props.accessibilityLabel).toBe(textos.agenda.sinCerrar(1));
+    const rango = pedidos().find((pedido) => pedido.searchParams.has('desde'));
+    expect(rango?.searchParams.get('desde')).toBe('2026-10-31');
+    expect(rango?.searchParams.get('hasta')).toBe('2026-11-30');
+
+    await fireEvent.press(acceso);
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/citas-sin-cerrar');
   });
 
   it('sin citas: muestra el estado vacío y el botón para bloquear', async () => {
@@ -191,6 +207,7 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.getByTestId('boton-bloquear')).toBeTruthy();
     expect(screen.queryByTestId('linea-tiempo')).toBeNull();
     expect(screen.getByLabelText('0 citas')).toBeTruthy();
+    expect(screen.queryByTestId('acceso-sin-cerrar')).toBeNull();
   });
 
   it('otro día abierto desde Semana: su título, sin línea de "ahora" y Volver a hoy', async () => {
