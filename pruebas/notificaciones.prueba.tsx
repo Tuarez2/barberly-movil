@@ -70,6 +70,7 @@ const BARBERO: MembresiaUsuario = {
   id: 'm1',
   rol: 'BARBERO',
   barberoId: 'b1',
+  puedeEditarHorario: false,
   barberia: { id: 'barberia-1', nombre: 'Barbería Centro' },
 };
 
