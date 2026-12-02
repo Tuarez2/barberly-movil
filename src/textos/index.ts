@@ -669,9 +669,21 @@ export const textos = {
     },
   },
   disponibilidad: {
-    // "Mi *disponibilidad.*" (79:1206)
+    // "Mi *disponibilidad.*" (79:1206 y con permiso 79:1274)
     titulo: ['Mi ', 'disponibilidad.'] as const,
     nota: 'Tu horario lo define el propietario.',
+    notaConPermiso: 'Tienes permiso para editar tu horario semanal.',
+    horarioSemanal: 'Mi horario semanal',
+    cargandoHorario: 'Cargando tu horario semanal',
+    cerrado: 'No trabajas',
+    rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+    pausa: (desde: string, hasta: string) => `Pausa ${desde} – ${hasta}`,
+    etiquetaDia: (dia: string, resumen: string) => `${dia}, ${resumen}`,
+    pistaEditarDia: 'Edita tu horario de este día',
+    guardado: (dia: string) => `Guardamos tu horario del ${dia.toLocaleLowerCase('es')}.`,
+    citasAfectadasTitulo: 'Citas fuera de tu nuevo horario',
+    citasAfectadasTexto:
+      'Tu horario se guardó, pero estas citas ya reservadas quedaron fuera. No se cancelaron: revísalas en tu agenda.',
     bloqueos: 'Bloqueos',
     cargando: 'Cargando tus bloqueos',
     vacio: 'No tienes bloqueos próximos.',
@@ -686,6 +698,37 @@ export const textos = {
     cancelar: 'No',
     confirmar: 'Quitar',
     bloquearHorario: 'Bloquear horario',
+  },
+  // Editar mi día (App 2.0: 79:1363; T2.18; ADM-06, RN-05, RN-10, RN-24, D-44).
+  editarMiDia: {
+    // "Editar *lunes.*"
+    titulo: (dia: string) => ['Editar ', `${dia.toLocaleLowerCase('es')}.`] as const,
+    tituloGenerico: ['Editar ', 'mi día.'] as const,
+    cargando: 'Cargando el horario del día',
+    reintentar: 'Reintentar',
+    diaInvalido: 'No encontramos ese día de la semana.',
+    sinPermiso: 'No tienes permiso para editar tu horario. Pídeselo al propietario.',
+    referenciaGeneral: (resumen: string) => `Horario de la barbería: ${resumen}`,
+    barberiaCerrada: 'La barbería no atiende este día.',
+    trabaja: 'Trabajo este día',
+    ayudaTrabaja: 'Si lo apagas, no recibirás citas este día.',
+    apertura: 'Entrada',
+    cierre: 'Salida',
+    conPausa: 'Pausa o almuerzo',
+    ayudaPausa: 'No se ofrecerán citas durante la pausa.',
+    inicioPausa: 'Inicio de pausa',
+    finPausa: 'Fin de pausa',
+    ayudaBloques: 'El horario va en bloques de 15 minutos.',
+    guardar: 'Guardar horario',
+    errores: {
+      ordenPausa: 'El fin de la pausa debe ser posterior al inicio.',
+      pausaFuera: 'La pausa debe quedar dentro de tu horario.',
+    },
+    mensajes: {
+      FUERA_DE_HORARIO: 'Tu horario debe estar dentro del horario general de la barbería.',
+      ACCESO_DENEGADO: 'No tienes permiso para editar tu horario. Pídeselo al propietario.',
+      NO_ENCONTRADO: 'No encontramos tu perfil de barbero en esta barbería.',
+    },
   },
   perfil: {
     titulo: 'Mi perfil',
