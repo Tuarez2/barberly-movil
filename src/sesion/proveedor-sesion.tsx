@@ -27,6 +27,8 @@ interface Sesion {
   errorPerfil: unknown;
   // AUT-09: undefined mientras carga; null = rol cliente; si no, la membresía BARBERO elegida.
   activa: MembresiaActiva | undefined;
+  // D-44, ADM-12: verdadero solo si la membresía BARBERO activa puede editar su horario.
+  puedeEditarHorario: boolean;
   elegirActiva: (membresiaId: string | null) => Promise<void>;
   entrar: (datos: DatosSesion) => Promise<void>;
   salir: () => Promise<void>;
@@ -109,6 +111,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     () => (perfil && guardada !== undefined ? resolverActiva(perfil, guardada) : undefined),
     [perfil, guardada],
   );
+  // D-44, ADM-12: el permiso viene de GET /usuarios/yo en la membresía BARBERO activa.
+  const puedeEditarHorario = activa?.puedeEditarHorario === true;
 
   const elegirActiva = useCallback(async (membresiaId: string | null) => {
     const eleccion = membresiaId ?? ELECCION_CLIENTE;
@@ -151,12 +155,23 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       perfil,
       errorPerfil: consultaPerfil.error,
       activa,
+      puedeEditarHorario,
       elegirActiva,
       entrar,
       salir,
       reintentar,
     }),
-    [estado, perfil, consultaPerfil.error, activa, elegirActiva, entrar, salir, reintentar],
+    [
+      estado,
+      perfil,
+      consultaPerfil.error,
+      activa,
+      puedeEditarHorario,
+      elegirActiva,
+      entrar,
+      salir,
+      reintentar,
+    ],
   );
 
   return <ContextoSesion.Provider value={valor}>{children}</ContextoSesion.Provider>;

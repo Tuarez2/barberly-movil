@@ -47,11 +47,17 @@ jest.mock('expo-router', () => {
   };
 });
 
-function membresia(id: string, rol: MembresiaUsuario['rol'], nombre: string): MembresiaUsuario {
+function membresia(
+  id: string,
+  rol: MembresiaUsuario['rol'],
+  nombre: string,
+  puedeEditarHorario: boolean | null = rol === 'BARBERO' ? false : null,
+): MembresiaUsuario {
   return {
     id,
     rol,
     barberoId: rol === 'BARBERO' ? `perfil-${id}` : null,
+    puedeEditarHorario,
     barberia: { id: `barberia-${id}`, nombre },
   };
 }
@@ -77,12 +83,13 @@ function perfilCon(membresias: MembresiaUsuario[]): PerfilUsuario {
 
 // Muestra la elección resuelta por el proveedor y permite cerrar sesión.
 function Activa() {
-  const { estado, activa, salir } = useSesion();
+  const { estado, activa, puedeEditarHorario, salir } = useSesion();
   return (
     <>
       <Text testID="activa">
         {activa === undefined ? `cargando (${estado})` : (activa?.barberia.id ?? 'cliente')}
       </Text>
+      <Text testID="puede-editar-horario">{String(puedeEditarHorario)}</Text>
       <Pressable testID="salir" onPress={() => void salir()} />
     </>
   );
@@ -397,5 +404,54 @@ describe('T1.14: la elección guardada puede ser de otra cuenta', () => {
     );
     expect(mockAlmacen.has(CLAVE_ACTIVA)).toBe(false);
     expect(mockAlmacen.get('barberly.tokenRenovacion')).toBe('renovacion-otra');
+  });
+});
+
+describe('T2.17: permiso de horario en la sesión (D-44)', () => {
+  it('D-44: expone true solo cuando la membresía BARBERO activa tiene puedeEditarHorario', async () => {
+    const conPermiso = membresia('mC', 'BARBERO', 'Barbería Centro', true);
+    const sinPermiso = membresia('mN', 'BARBERO', 'Barbería Norte', false);
+    await abrirCon([conPermiso, sinPermiso, PROPIA]);
+    await renderConSesion(<Activa />);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('activa').props.children).toBe(conPermiso.barberia.id),
+    );
+    expect(screen.getByTestId('puede-editar-horario').props.children).toBe('true');
+
+    // Al cambiar el permiso en el servidor y refrescar GET /usuarios/yo se refleja al instante.
+    jest
+      .mocked(consultarPerfil)
+      .mockResolvedValue(
+        perfilCon([membresia('mC', 'BARBERO', 'Barbería Centro', false), sinPermiso, PROPIA]),
+      );
+    await act(() => clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('puede-editar-horario').props.children).toBe('false'),
+    );
+  });
+
+  it('D-44: como cliente o solo propietario puedeEditarHorario es false', async () => {
+    await abrirCon([PROPIA]);
+    await renderConSesion(<Activa />);
+
+    await waitFor(() => expect(screen.getByTestId('activa').props.children).toBe('cliente'));
+    expect(screen.getByTestId('puede-editar-horario').props.children).toBe('false');
+  });
+
+  it('CU-20: tras aceptar una invitación e invalidar el perfil aparece la membresía de barbero', async () => {
+    await abrirCon([]);
+    await renderConSesion(<Activa />);
+    await waitFor(() => expect(screen.getByTestId('activa').props.children).toBe('cliente'));
+
+    const nueva = membresia('mNueva', 'BARBERO', 'Barbería Nueva', false);
+    jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([nueva]));
+    await act(() => clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('activa').props.children).toBe(nueva.barberia.id),
+    );
+    expect(screen.getByTestId('puede-editar-horario').props.children).toBe('false');
   });
 });
