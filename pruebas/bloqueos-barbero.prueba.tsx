@@ -405,14 +405,14 @@ describe('Mi disponibilidad (79:1206)', () => {
   };
 
   it('AGE-08, D-41: lista los propios y los de toda la barbería; solo quita los propios', async () => {
-    api((_, metodo) =>
-      metodo === 'DELETE'
-        ? { status: 204 }
-        : {
-            status: 200,
-            cuerpo: { datos: [PROPIO, CIERRE], meta: { pagina: 1, limite: 50, total: 2 } },
-          },
-    );
+    api((url, metodo) => {
+      if (metodo === 'DELETE') return { status: 204 };
+      if (url.pathname.endsWith('/horarios')) return { status: 200, cuerpo: { datos: [] } };
+      return {
+        status: 200,
+        cuerpo: { datos: [PROPIO, CIERRE], meta: { pagina: 1, limite: 50, total: 2 } },
+      };
+    });
     const cliente = crearClienteConsultas();
     const invalidar = jest.spyOn(cliente, 'invalidateQueries');
     const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
@@ -421,8 +421,10 @@ describe('Mi disponibilidad (79:1206)', () => {
     expect(await screen.findByText('Vie 4 dic · 13:00 a 14:00')).toBeTruthy();
     expect(screen.getByText('Vie 25 dic · Día completo')).toBeTruthy();
     expect(screen.getByText('Toda la barbería · Navidad')).toBeTruthy();
-    const [[url]] = llamadas('GET') as [[string, RequestInit]];
-    expect(new URL(url).searchParams.get('desde')).toBe('2026-11-30');
+    const consultaBloqueos = llamadas('GET').find(([url]) =>
+      new URL(url).pathname.endsWith('/bloqueos'),
+    );
+    expect(new URL(consultaBloqueos?.[0] ?? '').searchParams.get('desde')).toBe('2026-11-30');
     expect(screen.queryByTestId(`quitar-${CIERRE.id}`)).toBeNull();
 
     await fireEvent.press(screen.getByTestId(`quitar-${PROPIO.id}`));
@@ -442,7 +444,11 @@ describe('Mi disponibilidad (79:1206)', () => {
   });
 
   it('sin bloqueos muestra el vacío y lleva a Bloquear horario', async () => {
-    api(() => ({ status: 200, cuerpo: { datos: [], meta: { pagina: 1, limite: 50, total: 0 } } }));
+    api((url) =>
+      url.pathname.endsWith('/horarios')
+        ? { status: 200, cuerpo: { datos: [] } }
+        : { status: 200, cuerpo: { datos: [], meta: { pagina: 1, limite: 50, total: 0 } } },
+    );
     await renderConConsultas(<Disponibilidad />);
 
     expect(await screen.findByTestId('sin-bloqueos')).toBeTruthy();
