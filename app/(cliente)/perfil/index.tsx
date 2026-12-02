@@ -30,10 +30,12 @@ const tHoja = textos.perfil.hojaRetirar;
 const RUTAS = {
   '(cliente)': {
     editar: '/(cliente)/perfil/editar',
+    invitaciones: '/(cliente)/perfil/invitaciones',
     cambiarRol: '/(cliente)/perfil/cambiar-rol',
   },
   '(barbero)': {
     editar: '/(barbero)/perfil/editar',
+    invitaciones: '/(barbero)/perfil/invitaciones',
     cambiarRol: '/(barbero)/perfil/cambiar-rol',
   },
 } as const;
@@ -137,6 +139,12 @@ export default function Perfil() {
             tipo="secundario"
             alPresionar={() => router.push(rutas.editar)}
             testID="boton-editar-perfil"
+          />
+          <Boton
+            etiqueta={textos.perfil.invitaciones}
+            tipo="secundario"
+            alPresionar={() => router.push(rutas.invitaciones)}
+            testID="boton-abrir-invitaciones"
           />
           {ofreceCambio(perfil) ? (
             <Boton

@@ -55,6 +55,7 @@ function perfilCon(roles: ('PROPIETARIO' | 'BARBERO')[]): PerfilUsuario {
       id: `m${indice}`,
       rol,
       barberoId: rol === 'BARBERO' ? 'p1' : null,
+      puedeEditarHorario: rol === 'BARBERO' ? false : null,
       barberia: BARBERIA,
     })),
   };

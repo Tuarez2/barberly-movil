@@ -694,6 +694,7 @@ export const textos = {
     barberias: 'Tus barberías',
     rol: { PROPIETARIO: 'Propietario', BARBERO: 'Barbero' },
     editar: 'Editar perfil',
+    invitaciones: 'Invitaciones',
     cambiarRol: 'Cambiar de barbería o rol',
     cerrarSesion: 'Cerrar sesión',
     // Retirar el consentimiento del asesor (hoja 75:894; IA-01, RN-28).
@@ -711,6 +712,28 @@ export const textos = {
   notificaciones: {
     // Nombre del canal de Android que ve el usuario en los ajustes del teléfono.
     canal: 'Citas',
+  },
+  // Invitaciones a trabajar como barbero (App 2.0: 76:879; T2.17; ADM-04, CU-20, D-06).
+  invitaciones: {
+    // "Tus *invitaciones.*"
+    titulo: ['Tus ', 'invitaciones.'] as const,
+    subtitulo: 'Acepta para unirte al equipo y empezar a recibir citas.',
+    cargando: 'Cargando tus invitaciones',
+    reintentar: 'Reintentar',
+    rol: (rol: string) => `Te invitaron como ${rol.toLocaleLowerCase('es')}.`,
+    aceptar: 'Aceptar',
+    rechazar: 'Rechazar',
+    etiquetaInvitacion: (barberia: string, rol: string) => `${barberia}, invitación como ${rol}`,
+    vacioTitulo: 'Sin invitaciones',
+    vacioTexto: 'Cuando un propietario te invite a su equipo, la invitación aparecerá aquí.',
+    aceptada: (barberia: string) =>
+      `Ya eres parte de ${barberia}. Puedes cambiar a tu rol de barbero desde tu perfil.`,
+    rechazada: (barberia: string) => `Rechazaste la invitación de ${barberia}.`,
+    irACambiarRol: 'Cambiar de barbería o rol',
+    mensajes: {
+      NO_ENCONTRADO:
+        'Esta invitación ya no está disponible. Puede que ya la hayas respondido o que la hayan cancelado.',
+    },
   },
   cambiarRol: {
     titulo: 'Cambiar de barbería o rol',
