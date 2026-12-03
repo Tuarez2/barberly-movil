@@ -264,13 +264,16 @@ describe('NOT-03: borrar el token al cerrar sesión', () => {
   });
 });
 
-describe('NOT-02: abrir el aviso tocado', () => {
+describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
   it('el cliente abre el detalle de la cita; el barbero, su agenda; otros datos, nada', () => {
     const datos = { tipo: 'CITA_CREADA', citaId: 'c1' };
     expect(destinoDeAviso(datos, false)).toBe('/citas/c1');
     expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/hoy');
+    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, false)).toBe('/citas/c1');
+    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, true)).toBe('/hoy');
     expect(destinoDeAviso({ tipo: 'OTRO', citaId: 'c1' }, false)).toBeNull();
     expect(destinoDeAviso({ tipo: 'CITA_CREADA' }, false)).toBeNull();
+    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA' }, false)).toBeNull();
     expect(destinoDeAviso(undefined, false)).toBeNull();
   });
 
@@ -285,6 +288,17 @@ describe('NOT-02: abrir el aviso tocado', () => {
     expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
   });
 
+  it('NOT-01, D-51: con sesión de cliente, tocar un recordatorio RECORDATORIO_CITA abre /citas/<citaId>', async () => {
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(respuestaCon({ tipo: 'RECORDATORIO_CITA', citaId: 'c42' }));
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/citas/c42'));
+    expect(mockNavegar).toHaveBeenCalledTimes(1);
+    expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+  });
+
   it('con sesión de barbero, tocar un aviso CITA_CANCELADA abre su agenda', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([BARBERO]));
     jest
@@ -295,10 +309,10 @@ describe('NOT-02: abrir el aviso tocado', () => {
     await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/hoy'));
   });
 
-  it('ignora un aviso con datos desconocidos', async () => {
+  it('ignora un aviso con tipo desconocido aunque traiga citaId', async () => {
     jest
       .mocked(Notifications.useLastNotificationResponse)
-      .mockReturnValue(respuestaCon({ tipo: 'PROMOCION' }));
+      .mockReturnValue(respuestaCon({ tipo: 'PROMOCION', citaId: 'c1' }));
     await renderConSesion(<Sesion />);
 
     await waitFor(() => expect(screen.getByTestId('estado').props.children).toBe('lista'));
