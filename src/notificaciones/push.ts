@@ -10,9 +10,9 @@ import { Platform } from 'react-native';
 import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
 import { textos } from '@/textos';
 
-// Datos que la API pone en cada aviso: solo `tipo` y `citaId` (NOT-02).
+// Datos que la API pone en cada aviso: solo `tipo` y `citaId` (NOT-01, NOT-02, D-51).
 export interface DatosAviso {
-  tipo: 'CITA_CREADA' | 'CITA_CANCELADA';
+  tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'RECORDATORIO_CITA';
   citaId: string;
 }
 
@@ -111,7 +111,7 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
   if (typeof datos !== 'object' || datos === null) return false;
   const { tipo, citaId } = datos as Record<string, unknown>;
   return (
-    (tipo === 'CITA_CREADA' || tipo === 'CITA_CANCELADA') &&
+    (tipo === 'CITA_CREADA' || tipo === 'CITA_CANCELADA' || tipo === 'RECORDATORIO_CITA') &&
     typeof citaId === 'string' &&
     citaId.length > 0
   );
