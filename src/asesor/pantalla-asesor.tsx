@@ -1,0 +1,1066 @@
+// Pantalla compartida del asesor de estilo (App 2.0: 73:665, 58:135, 73:791, 73:716, 74:726,
+// 74:705, 74:753; T5.2, T5.4, T5.8, T5.12; D-48 a D-50).
+// - Sin barberiaId (pestaña Asesor): llama a POST /asesor-estilo y navega a /(cliente)/asesor/recomendaciones.
+// - Con barberiaId (desde una barbería): llama a POST /barberias/:id/asesor-estilo y navega a
+//   /(cliente)/barberias/[id]/asesor/recomendaciones.
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
+import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import {
+  useCambiarConsentimientoIa,
+  useConsultarEstilo,
+  useConsultarEstiloApp,
+} from '@/api/asesor';
+import { ErrorApi } from '@/api/cliente';
+import { descartarFotoAsesor } from '@/asesor/foto-asesor';
+import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
+import { AnalisisAsesor } from '@/componentes/analisis-asesor';
+import { Aviso } from '@/componentes/aviso';
+import { Boton } from '@/componentes/boton';
+import { CorteDiagonal } from '@/componentes/corte-diagonal';
+import { Entrada } from '@/componentes/entrada';
+import { Icono, type NombreIcono } from '@/componentes/icono';
+import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { SubirAlInicio } from '@/componentes/subir-al-inicio';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { rutaPaso } from '@/reserva/estado-reserva';
+import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
+import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { conAlfa, espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
+import { horaLocal } from '@/utilidades/fechas';
+import { haptica } from '@/utilidades/haptica';
+
+const t = textos.asesor;
+const EXPLORAR = '/(cliente)/(pestanas)/explorar';
+
+const TAMANO_CERRAR = 44;
+const ALTO_MUESTRA = 232;
+const GUIA = { ancho: 120, alto: 160, arriba: 22 } as const;
+const TAMANO_CASILLA = 24;
+const ALFA_INSIGNIA = 0.18;
+const ALFA_GUIA = 0.7;
+const PROPORCION_CAMARA = 0.7;
+const ESQUINA = 28;
+const GROSOR_ESQUINA = 3;
+const GUIA_CAMARA = { ancho: 190, alto: 260 } as const;
+const TAMANO_DISPARADOR = 76;
+const TAMANO_INTERIOR = 64;
+const TAMANO_LATERAL = 48;
+const TAMANO_PUNTO_VIVO = 8;
+const ALFA_VELO_CAMARA = 0.55;
+const TAMANO_CIRCULO = 144;
+const TAMANO_ANILLO = 172;
+const ALFA_CIRCULO_ERROR = 0.22;
+const TAMANO_CONSEJO = 36;
+const CONSULTAS_DIARIAS = 5;
+const RAYA = { ancho: 16, alto: 6 } as const;
+
+type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
+
+function vistaDe(
+  pendiente: boolean,
+  error: unknown,
+  sinCoincidencias: boolean,
+  sinConsultas: boolean,
+): Vista {
+  if (pendiente) return 'analizando';
+  if (sinCoincidencias) return 'sinCoincidencias';
+  if (error instanceof ErrorApi) {
+    if (error.codigo === 'IMAGEN_NO_VALIDA') return 'noValida';
+    if (error.codigo === 'LIMITE_IA_ALCANZADO') return 'limite';
+    if (error.codigo === 'IA_NO_DISPONIBLE') return 'noDisponible';
+  }
+  return sinConsultas ? 'limite' : 'camara';
+}
+
+export interface PropiedadesPantallaAsesor {
+  barberiaId?: string;
+  nombreBarberia?: string;
+  noEncontrada?: boolean;
+  enPestana?: boolean;
+}
+
+export function PantallaAsesor(propiedades: PropiedadesPantallaAsesor) {
+  return (
+    <ForzarModo modo="oscuro">
+      <StatusBar style="light" />
+      <ContenidoAsesor {...propiedades} />
+    </ForzarModo>
+  );
+}
+
+function ContenidoAsesor({
+  barberiaId,
+  nombreBarberia,
+  noEncontrada = false,
+  enPestana = false,
+}: PropiedadesPantallaAsesor) {
+  const router = useRouter();
+  const { perfil } = useSesion();
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const consentimiento = useCambiarConsentimientoIa();
+  const [acepta, setAcepta] = useState(false);
+  const consultaBarberia = useConsultarEstilo(barberiaId ?? '');
+  const consultaApp = useConsultarEstiloApp();
+  const consulta = barberiaId ? consultaBarberia : consultaApp;
+  const [permiso, pedirPermiso] = useCameraPermissions();
+  const camara = useRef<CameraView>(null);
+  const [lado, setLado] = useState<'front' | 'back'>('front');
+  const [camaraLista, setCamaraLista] = useState(false);
+  const [capturando, setCapturando] = useState(false);
+  const [fallaFoto, setFallaFoto] = useState(false);
+  const clienteConsultas = useQueryClient();
+
+  // IA-07: el contador puede venir de otro punto o de ayer; se pide de nuevo al entrar.
+  useEffect(() => {
+    void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+  }, [clienteConsultas]);
+
+  // RN-27, RN-IA-B: al desmontar el asesor desde una barbería se descarta la foto en memoria.
+  useEffect(() => {
+    if (!enPestana) return descartarFotoAsesor;
+    return undefined;
+  }, [enPestana]);
+
+  if (!perfil) return <PantallaCarga />;
+
+  const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
+  const conConsentimiento = perfil.consentimientoIaEn !== null;
+  const sinConsultas = perfil.consultasIaRestantes <= 0;
+  const espacioInferior = enPestana
+    ? margenes.bottom + MARGEN_NAV_FLOTANTE
+    : margenes.bottom + espacios.espacio4;
+
+  const aceptar = () => {
+    if (!acepta || consentimiento.isPending) return;
+    consentimiento.mutate(true, {
+      onSuccess: () => haptica.exito(),
+      onError: () => haptica.error(),
+    });
+  };
+
+  // RN-27: la foto va del archivo temporal a la API; el hook borra los temporales en finally.
+  const enviar = (uri: string) => {
+    setFallaFoto(false);
+    if (barberiaId) {
+      consultaBarberia.mutate(uri, {
+        onSuccess: (datos) => {
+          if (datos.sinCoincidencias) {
+            haptica.error();
+            return;
+          }
+          haptica.exito();
+          router.push({
+            pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
+            params: { id: barberiaId },
+          });
+          consultaBarberia.reset();
+        },
+        onError: () => haptica.error(),
+      });
+      return;
+    }
+    consultaApp.mutate(uri, {
+      onSuccess: (datos) => {
+        if (datos.sinCoincidencias) {
+          haptica.error();
+          return;
+        }
+        haptica.exito();
+        router.push('/(cliente)/asesor/recomendaciones');
+        consultaApp.reset();
+      },
+      onError: () => haptica.error(),
+    });
+  };
+
+  const capturar = async () => {
+    if (!camara.current || !camaraLista || capturando || consulta.isPending) return;
+    haptica.toque();
+    setCapturando(true);
+    try {
+      const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
+      enviar(foto.uri);
+    } catch {
+      setFallaFoto(true);
+      haptica.error();
+    } finally {
+      setCapturando(false);
+    }
+  };
+
+  const elegirGaleria = async () => {
+    if (consulta.isPending) return;
+    haptica.toque();
+    try {
+      const eleccion = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        quality: 1,
+        exif: false,
+      });
+      const foto = eleccion.canceled ? undefined : eleccion.assets[0];
+      if (foto) enviar(foto.uri);
+    } catch {
+      setFallaFoto(true);
+      haptica.error();
+    }
+  };
+
+  const otraFoto = () => {
+    haptica.toque();
+    setFallaFoto(false);
+    consulta.reset();
+  };
+
+  const irAExplorar = () => router.push(EXPLORAR);
+  const reservar = () => {
+    if (!barberiaId) {
+      irAExplorar();
+      return;
+    }
+    router.push(rutaPaso('servicio', { barberiaId, servicioId: null, barberoId: null }));
+  };
+  const volverBarberia = () => {
+    if (!barberiaId) {
+      irAExplorar();
+      return;
+    }
+    router.dismissTo({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+  };
+
+  const alternar = () => {
+    haptica.toque();
+    setAcepta((actual) => !actual);
+  };
+
+  const marco = (
+    contenido: ReactNode,
+    acciones?: ReactNode,
+    opciones: { subtitulo?: string; soloCerrar?: boolean } = {},
+  ) => (
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="asesor">
+      {enPestana ? <SubirAlInicio referencia={scrollRef} /> : null}
+      <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
+        {enPestana ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.cerrar}
+            onPress={() => {
+              haptica.toque();
+              cerrar();
+            }}
+            style={[estilos.cerrar, { backgroundColor: colores.colorSuperficie }]}
+            testID="boton-cerrar-asesor"
+          >
+            <View style={estilos.equis}>
+              <Icono nombre="mas" color={colores.colorTinta} tamano={20} />
+            </View>
+          </Pressable>
+        )}
+        {opciones.soloCerrar && !enPestana ? null : (
+          <>
+            <View style={estilos.titulo}>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={1}
+                style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+              >
+                {t.titulo}
+              </Text>
+              {opciones.subtitulo ? (
+                <Text
+                  numberOfLines={1}
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="subtitulo-asesor"
+                >
+                  {opciones.subtitulo}
+                </Text>
+              ) : nombreBarberia ? (
+                <Text
+                  numberOfLines={1}
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="nombre-barberia"
+                >
+                  {nombreBarberia}
+                </Text>
+              ) : !barberiaId ? (
+                <Text
+                  numberOfLines={1}
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="subtitulo-asesor-app"
+                >
+                  {t.subtituloApp}
+                </Text>
+              ) : null}
+            </View>
+            <View
+              style={[
+                estilos.insignia,
+                { backgroundColor: conAlfa(colores.colorAcento, ALFA_INSIGNIA) },
+              ]}
+            >
+              <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={14} />
+              <Text style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}>
+                {t.ia}
+              </Text>
+            </View>
+          </>
+        )}
+      </View>
+      <ScrollView
+        ref={scrollRef}
+        contentContainerStyle={[
+          estilos.contenido,
+          !acciones ? { paddingBottom: espacioInferior } : null,
+        ]}
+      >
+        {contenido}
+      </ScrollView>
+      {acciones ? (
+        <View style={[estilos.acciones, { paddingBottom: espacioInferior }]}>{acciones}</View>
+      ) : null}
+    </View>
+  );
+
+  if (noEncontrada) {
+    return marco(
+      <Entrada>
+        <View style={estilos.estado} testID="asesor-barberia-no-disponible">
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.tituloEstado, { color: colores.colorTinta }]}
+          >
+            {textos.detalleBarberia.noDisponibleTitulo}
+          </Text>
+          <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
+            {textos.detalleBarberia.noDisponible}
+          </Text>
+          <Boton etiqueta={textos.volver} tipo="secundario" alPresionar={cerrar} />
+        </View>
+      </Entrada>,
+    );
+  }
+
+  const pantallaLimite = () => {
+    const renuevaEn = renovacionDe(consulta.error) ?? perfil.renuevaEn;
+    return marco(
+      <EstadoAsesor
+        icono="reloj"
+        titulo={t.limiteTitulo}
+        mensaje={renuevaEn ? t.limite(horaLocal(renuevaEn, ZONA_LIMITE_IA)) : t.limiteSinHora}
+        testID="asesor-limite"
+      />,
+      barberiaId ? (
+        <>
+          <Boton etiqueta={t.reservarCita} alPresionar={reservar} testID="boton-reservar" />
+          <Boton
+            etiqueta={t.volverBarberia}
+            tipo="secundario"
+            alPresionar={volverBarberia}
+            testID="boton-volver-barberia"
+          />
+        </>
+      ) : (
+        <Boton
+          etiqueta={t.explorarBarberias}
+          alPresionar={irAExplorar}
+          testID="boton-explorar-barberias"
+        />
+      ),
+      { soloCerrar: true },
+    );
+  };
+
+  const privacidad = (
+    <Entrada indice={2}>
+      <View
+        style={[estilos.privacidad, { backgroundColor: colores.colorSuperficie }]}
+        testID="aviso-privacidad"
+      >
+        <Icono nombre="escudo" color={colores.colorExito} tamano={20} />
+        <Text
+          style={[tipografia.detalle, estilos.flexible, { color: colores.colorTextoSecundario }]}
+        >
+          {t.privacidad}
+        </Text>
+      </View>
+    </Entrada>
+  );
+
+  if (conConsentimiento) {
+    const vista = vistaDe(
+      consulta.isPending,
+      consulta.error,
+      Boolean(consulta.data?.sinCoincidencias),
+      sinConsultas,
+    );
+    const nombreMostrar = nombreBarberia ?? t.estaBarberia;
+
+    if (vista === 'analizando') {
+      return marco(
+        <Entrada>
+          <AnalisisAsesor
+            titulo={t.analizando}
+            detalle={t.analizandoDetalle}
+            pasos={barberiaId ? t.pasosAnalisis(nombreMostrar) : t.pasosAnalisisApp}
+            etiquetaPaso={{
+              hecho: t.pasoHecho,
+              enCurso: t.pasoEnCurso,
+              pendiente: t.pasoPendiente,
+            }}
+          />
+        </Entrada>,
+        undefined,
+        { subtitulo: t.pasoAnalisis },
+      );
+    }
+
+    if (vista === 'noValida') {
+      return marco(
+        <>
+          <Entrada indice={0}>
+            <TituloDestacado tramos={[t.descubre[0], { texto: t.descubre[1] }]} />
+          </Entrada>
+          <Entrada indice={1}>
+            <Aviso mensaje={t.fotoNoValida} testID="asesor-foto-no-valida" />
+          </Entrada>
+          <Entrada indice={2}>
+            <View style={estilos.consejos}>
+              <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
+                {t.buenaFoto.toUpperCase()}
+              </Text>
+              {t.consejosFoto.map((consejo, indice) => (
+                <View key={consejo} style={estilos.consejo}>
+                  <View
+                    style={[estilos.iconoConsejo, { backgroundColor: colores.colorSuperficie }]}
+                  >
+                    <Icono
+                      nombre={ICONOS_CONSEJO[indice] ?? 'check'}
+                      color={colores.colorTinta}
+                      tamano={18}
+                    />
+                  </View>
+                  <Text style={[tipografia.textoChicoMedio, { color: colores.colorTinta }]}>
+                    {consejo}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          </Entrada>
+          {privacidad}
+        </>,
+        <>
+          <Boton etiqueta={t.tomarSelfie} alPresionar={otraFoto} testID="boton-tomar-selfie" />
+          <Boton
+            etiqueta={t.elegirGaleria}
+            tipo="secundario"
+            alPresionar={() => void elegirGaleria()}
+            testID="boton-elegir-galeria"
+          />
+        </>,
+      );
+    }
+
+    if (vista === 'limite') return pantallaLimite();
+
+    if (vista === 'sinCoincidencias') {
+      return marco(
+        <EstadoAsesor
+          icono="tijera"
+          titulo={t.sinCoincidenciasTitulo}
+          mensaje={barberiaId ? t.sinCoincidencias : t.sinCoincidenciasApp}
+          testID="asesor-sin-coincidencias"
+        />,
+        barberiaId ? (
+          <>
+            <Boton etiqueta={t.reservarCita} alPresionar={reservar} testID="boton-reservar" />
+            <Boton
+              etiqueta={t.otraFoto}
+              tipo="secundario"
+              alPresionar={otraFoto}
+              testID="boton-otra-foto"
+            />
+          </>
+        ) : (
+          <>
+            <Boton etiqueta={t.otraFoto} alPresionar={otraFoto} testID="boton-otra-foto" />
+            <Boton
+              etiqueta={t.explorarBarberias}
+              tipo="secundario"
+              alPresionar={irAExplorar}
+              testID="boton-explorar-barberias"
+            />
+          </>
+        ),
+        { soloCerrar: true },
+      );
+    }
+
+    if (vista === 'noDisponible') {
+      return marco(
+        <EstadoAsesor
+          icono="alerta"
+          error
+          titulo={t.noDisponibleTitulo}
+          mensaje={t.noDisponible}
+          testID="asesor-no-disponible"
+        />,
+        <>
+          <Boton etiqueta={t.reintentar} alPresionar={otraFoto} testID="boton-reintentar" />
+          <Boton
+            etiqueta={barberiaId ? t.volverBarberia : t.explorarBarberias}
+            tipo="secundario"
+            alPresionar={barberiaId ? volverBarberia : irAExplorar}
+            testID={barberiaId ? 'boton-volver-barberia' : 'boton-explorar-barberias'}
+          />
+        </>,
+        { soloCerrar: true },
+      );
+    }
+
+    const conPermiso = permiso?.granted === true;
+    const avisoError = fallaFoto
+      ? t.errorFoto
+      : consulta.isError
+        ? consulta.error instanceof ErrorApi
+          ? mensajeDeError(consulta.error)
+          : t.errorFoto
+        : null;
+    return marco(
+      <>
+        <Entrada indice={0}>
+          <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
+            {conPermiso ? (
+              <>
+                <CameraView
+                  ref={camara}
+                  accessibilityLabel={t.camara}
+                  facing={lado}
+                  mirror={lado === 'front'}
+                  onCameraReady={() => setCamaraLista(true)}
+                  style={StyleSheet.absoluteFill}
+                  testID="camara-asesor"
+                />
+                <GuiaEncuadre />
+              </>
+            ) : (
+              <View style={estilos.permiso} testID="asesor-permiso-camara">
+                <TituloDestacado tramos={[t.permisoTitulo[0], { texto: t.permisoTitulo[1] }]} />
+                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                  {permiso && !permiso.canAskAgain ? t.permisoBloqueado : t.permiso}
+                </Text>
+                {permiso && !permiso.canAskAgain ? null : (
+                  <Boton
+                    etiqueta={t.permitirCamara}
+                    tipo="secundario"
+                    alPresionar={() => void pedirPermiso()}
+                    testID="boton-permitir-camara"
+                  />
+                )}
+              </View>
+            )}
+          </View>
+        </Entrada>
+        <Entrada indice={1}>
+          <View style={estilos.chips}>
+            {t.consejosCamara.map((consejo) => (
+              <View key={consejo} style={[estilos.chip, { borderColor: colores.colorBorde }]}>
+                <Text style={[tipografia.ayuda, { color: colores.colorTinta }]}>{consejo}</Text>
+              </View>
+            ))}
+          </View>
+        </Entrada>
+        <Entrada indice={1}>
+          <ContadorConsultas restantes={perfil.consultasIaRestantes} />
+        </Entrada>
+        <Entrada indice={2}>
+          <View style={estilos.seAnaliza}>
+            <Icono nombre="escudo" color={colores.colorExito} tamano={14} />
+            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+              {t.seAnaliza}
+            </Text>
+          </View>
+        </Entrada>
+        {avisoError ? <Aviso mensaje={avisoError} testID="aviso-asesor" /> : null}
+      </>,
+      <View style={estilos.controles}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.abrirGaleria}
+          onPress={() => void elegirGaleria()}
+          style={[estilos.lateral, { backgroundColor: colores.colorSuperficie }]}
+          testID="boton-galeria"
+        >
+          <Icono nombre="imagen" color={colores.colorTinta} tamano={22} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.capturar}
+          accessibilityHint={t.pistaCapturar}
+          accessibilityState={{ disabled: !conPermiso || capturando }}
+          disabled={!conPermiso || capturando}
+          onPress={() => void capturar()}
+          style={[
+            estilos.disparador,
+            { borderColor: colores.colorTinta },
+            !conPermiso && estilos.inactivo,
+          ]}
+          testID="boton-capturar"
+        >
+          <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.girarCamara}
+          accessibilityState={{ disabled: !conPermiso }}
+          disabled={!conPermiso}
+          onPress={() => {
+            haptica.toque();
+            setCamaraLista(false);
+            setLado((actual) => (actual === 'front' ? 'back' : 'front'));
+          }}
+          style={[
+            estilos.lateral,
+            { backgroundColor: colores.colorSuperficie },
+            !conPermiso && estilos.inactivo,
+          ]}
+          testID="boton-girar-camara"
+        >
+          <Icono nombre="girarCamara" color={colores.colorTinta} tamano={22} />
+        </Pressable>
+      </View>,
+      { subtitulo: t.pasoCamara },
+    );
+  }
+
+  if (sinConsultas) return pantallaLimite();
+
+  return marco(
+    <>
+      <Entrada indice={0}>
+        <Muestra />
+      </Entrada>
+      <Entrada indice={1}>
+        <View style={estilos.encabezadoDescubre}>
+          <TituloDestacado tramos={[t.descubre[0], { texto: t.descubre[1] }]} />
+          <ContadorConsultas restantes={perfil.consultasIaRestantes} />
+        </View>
+      </Entrada>
+      {privacidad}
+      <Entrada indice={3}>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityLabel={t.acepto}
+          accessibilityHint={t.pistaAcepto}
+          accessibilityState={{ checked: acepta, disabled: consentimiento.isPending }}
+          disabled={consentimiento.isPending}
+          onPress={alternar}
+          style={estilos.consentimiento}
+          testID="casilla-consentimiento"
+        >
+          <View
+            style={[
+              estilos.casilla,
+              acepta
+                ? { backgroundColor: colores.colorPrimario, borderColor: colores.colorPrimario }
+                : { borderColor: colores.colorTextoSecundario },
+            ]}
+          >
+            {acepta ? (
+              <Icono nombre="check" color={colores.colorSobrePrimario} tamano={14} />
+            ) : null}
+          </View>
+          <Text
+            style={[tipografia.textoChicoFuerte, estilos.flexible, { color: colores.colorTinta }]}
+          >
+            {t.acepto}
+          </Text>
+        </Pressable>
+      </Entrada>
+      {consentimiento.isError ? (
+        <Aviso mensaje={mensajeDeError(consentimiento.error)} testID="aviso-consentimiento" />
+      ) : null}
+    </>,
+    <>
+      <Boton
+        etiqueta={t.tomarSelfie}
+        deshabilitado={!acepta}
+        cargando={consentimiento.isPending}
+        alPresionar={aceptar}
+        testID="boton-tomar-selfie"
+      />
+      <Boton
+        etiqueta={t.elegirGaleria}
+        tipo="secundario"
+        deshabilitado={!acepta || consentimiento.isPending}
+        alPresionar={aceptar}
+        testID="boton-elegir-galeria"
+      />
+    </>,
+  );
+}
+
+const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
+
+function ContadorConsultas({ restantes }: { restantes: number }) {
+  const { colores } = useTema();
+  const texto = t.consultasRestantes(restantes);
+  const rayas = Math.max(CONSULTAS_DIARIAS, restantes);
+  return (
+    <View
+      accessible
+      accessibilityLabel={texto}
+      style={estilos.contador}
+      testID="contador-consultas"
+    >
+      {Array.from({ length: rayas }, (_, indice) => (
+        <View
+          key={indice}
+          style={[
+            estilos.raya,
+            { backgroundColor: indice < restantes ? colores.colorAcento : colores.colorBorde },
+          ]}
+        />
+      ))}
+      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
+    </View>
+  );
+}
+
+function GuiaEncuadre() {
+  const { colores } = useTema();
+  const esquinas = [
+    {
+      top: espacios.espacio4,
+      left: espacios.espacio4,
+      borderTopWidth: GROSOR_ESQUINA,
+      borderLeftWidth: GROSOR_ESQUINA,
+    },
+    {
+      top: espacios.espacio4,
+      right: espacios.espacio4,
+      borderTopWidth: GROSOR_ESQUINA,
+      borderRightWidth: GROSOR_ESQUINA,
+    },
+    {
+      bottom: espacios.espacio4,
+      left: espacios.espacio4,
+      borderBottomWidth: GROSOR_ESQUINA,
+      borderLeftWidth: GROSOR_ESQUINA,
+    },
+    {
+      bottom: espacios.espacio4,
+      right: espacios.espacio4,
+      borderBottomWidth: GROSOR_ESQUINA,
+      borderRightWidth: GROSOR_ESQUINA,
+    },
+  ] as const;
+  return (
+    <View pointerEvents="none" style={estilos.encuadre}>
+      {esquinas.map((esquina, indice) => (
+        <View
+          key={indice}
+          style={[estilos.esquina, esquina, { borderColor: colores.colorTinta }]}
+        />
+      ))}
+      <View style={[estilos.ovalo, { borderColor: colores.colorAcento }]} />
+      <View style={[estilos.ojos, { backgroundColor: conAlfa(colores.colorAcento, ALFA_GUIA) }]} />
+      <View
+        style={[estilos.pista, { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) }]}
+      >
+        <View style={[estilos.puntoVivo, { backgroundColor: colores.colorExito }]} />
+        <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+          {t.centraRostro}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+function EstadoAsesor({
+  icono,
+  titulo,
+  mensaje,
+  error = false,
+  testID,
+}: {
+  icono: NombreIcono;
+  titulo: readonly [string, string];
+  mensaje: string;
+  error?: boolean;
+  testID: string;
+}) {
+  const { colores } = useTema();
+  return (
+    <View style={estilos.estadoIa} testID={testID}>
+      <Entrada indice={0}>
+        <View style={[estilos.anillo, { borderColor: colores.colorBorde }]}>
+          <View
+            style={[
+              estilos.circulo,
+              {
+                backgroundColor: error
+                  ? conAlfa(colores.colorPrimario, ALFA_CIRCULO_ERROR)
+                  : colores.colorSuperficie,
+              },
+            ]}
+          >
+            <Icono
+              nombre={icono}
+              color={error ? colores.colorError : colores.colorAcento}
+              tamano={44}
+            />
+          </View>
+          <View style={estilos.corte}>
+            <CorteDiagonal ancho={64} />
+          </View>
+        </View>
+      </Entrada>
+      <Entrada indice={1} estilo={estilos.textoEstado}>
+        <TituloDestacado tramos={[titulo[0], { texto: titulo[1] }]} />
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[
+            tipografia.cuerpoMedio,
+            estilos.centrado,
+            { color: colores.colorTextoSecundario },
+          ]}
+        >
+          {mensaje}
+        </Text>
+      </Entrada>
+    </View>
+  );
+}
+
+function Muestra() {
+  const { colores } = useTema();
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={t.descripcionMuestra}
+      style={[estilos.muestra, { backgroundColor: colores.colorSuperficie }]}
+    >
+      <View
+        pointerEvents="none"
+        style={[estilos.guia, { borderColor: conAlfa(colores.colorAcento, ALFA_GUIA) }]}
+      />
+      <View
+        style={[estilos.etiqueta, estilos.etiquetaArriba, { backgroundColor: colores.colorFondo }]}
+      >
+        <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+          {t.muestraRostro}
+        </Text>
+      </View>
+      <View
+        style={[estilos.etiqueta, estilos.etiquetaAbajo, { backgroundColor: colores.colorAcento }]}
+      >
+        <Icono nombre="destello" color={colores.colorFondo} tamano={12} />
+        <Text style={[tipografia.ayudaFuerte, { color: colores.colorFondo }]}>
+          {t.muestraCorte}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
+  cabecera: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+  },
+  cerrar: {
+    alignItems: 'center',
+    borderRadius: TAMANO_CERRAR / 2,
+    height: TAMANO_CERRAR,
+    justifyContent: 'center',
+    width: TAMANO_CERRAR,
+  },
+  equis: { transform: [{ rotate: '45deg' }] },
+  titulo: { flex: 1 },
+  insignia: {
+    alignItems: 'center',
+    borderRadius: radios.radioHora,
+    flexDirection: 'row',
+    gap: espacios.espacio1,
+    paddingHorizontal: espacios.espacioCompacto,
+    paddingVertical: espacios.espacioIcono,
+  },
+  contenido: {
+    gap: espacios.espacioOpcion,
+    paddingHorizontal: espacios.espacio5,
+    paddingVertical: espacios.espacio4,
+  },
+  contador: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  raya: { borderRadius: RAYA.alto / 2, height: RAYA.alto, width: RAYA.ancho },
+  muestra: { borderRadius: radios.radioPestana, height: ALTO_MUESTRA, overflow: 'hidden' },
+  guia: {
+    alignSelf: 'center',
+    borderRadius: GUIA.ancho / 2,
+    borderStyle: 'dashed',
+    borderWidth: 1.5,
+    height: GUIA.alto,
+    position: 'absolute',
+    top: GUIA.arriba,
+    width: GUIA.ancho,
+  },
+  etiqueta: {
+    alignItems: 'center',
+    borderRadius: radios.radioBoton,
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    left: espacios.espacio3,
+    paddingHorizontal: espacios.espacioCompacto,
+    paddingVertical: espacios.espacioIcono,
+    position: 'absolute',
+  },
+  etiquetaArriba: { top: espacios.espacioOpcion },
+  etiquetaAbajo: { bottom: espacios.espacioOpcion },
+  encabezadoDescubre: { gap: espacios.espacio2 },
+  privacidad: {
+    alignItems: 'flex-start',
+    borderRadius: radios.radioTarjeta,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacioOpcion,
+    paddingVertical: espacios.espacio3,
+  },
+  flexible: { flex: 1 },
+  consentimiento: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    minHeight: TAMANO_CERRAR,
+  },
+  casilla: {
+    alignItems: 'center',
+    borderRadius: radios.radioChico,
+    borderWidth: 1.5,
+    height: TAMANO_CASILLA,
+    justifyContent: 'center',
+    width: TAMANO_CASILLA,
+  },
+  acciones: { gap: espacios.espacio3, paddingHorizontal: espacios.espacio4 },
+  camara: {
+    aspectRatio: PROPORCION_CAMARA,
+    borderRadius: radios.radioPestana,
+    overflow: 'hidden',
+    width: '100%',
+  },
+  encuadre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  esquina: { height: ESQUINA, position: 'absolute', width: ESQUINA },
+  ovalo: {
+    borderRadius: GUIA_CAMARA.ancho / 2,
+    borderStyle: 'dashed',
+    borderWidth: 2,
+    height: GUIA_CAMARA.alto,
+    width: GUIA_CAMARA.ancho,
+  },
+  ojos: { height: 1.5, left: espacios.espacio4, position: 'absolute', right: espacios.espacio4 },
+  pista: {
+    alignItems: 'center',
+    borderRadius: radios.radioHora,
+    bottom: espacios.espacio5,
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    paddingHorizontal: espacios.espacioCompacto,
+    paddingVertical: espacios.espacioIcono,
+    position: 'absolute',
+  },
+  puntoVivo: {
+    borderRadius: TAMANO_PUNTO_VIVO / 2,
+    height: TAMANO_PUNTO_VIVO,
+    width: TAMANO_PUNTO_VIVO,
+  },
+  permiso: {
+    flex: 1,
+    gap: espacios.espacio3,
+    justifyContent: 'center',
+    padding: espacios.espacio5,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+    justifyContent: 'center',
+  },
+  chip: {
+    borderRadius: radios.radioHora,
+    borderWidth: 1,
+    paddingHorizontal: espacios.espacioCompacto,
+    paddingVertical: espacios.espacioIcono,
+  },
+  seAnaliza: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    justifyContent: 'center',
+  },
+  controles: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingHorizontal: espacios.espacio4,
+  },
+  lateral: {
+    alignItems: 'center',
+    borderRadius: TAMANO_LATERAL / 2,
+    height: TAMANO_LATERAL,
+    justifyContent: 'center',
+    width: TAMANO_LATERAL,
+  },
+  disparador: {
+    alignItems: 'center',
+    borderRadius: TAMANO_DISPARADOR / 2,
+    borderWidth: 3,
+    height: TAMANO_DISPARADOR,
+    justifyContent: 'center',
+    width: TAMANO_DISPARADOR,
+  },
+  interior: { borderRadius: TAMANO_INTERIOR / 2, height: TAMANO_INTERIOR, width: TAMANO_INTERIOR },
+  inactivo: { opacity: 0.5 },
+  consejos: { gap: espacios.espacio3 },
+  consejo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  iconoConsejo: {
+    alignItems: 'center',
+    borderRadius: radios.radioChico,
+    height: TAMANO_CONSEJO,
+    justifyContent: 'center',
+    width: TAMANO_CONSEJO,
+  },
+  estadoIa: { alignItems: 'center', gap: espacios.espacio5, paddingTop: espacios.espacio6 },
+  anillo: {
+    alignItems: 'center',
+    borderRadius: TAMANO_ANILLO / 2,
+    borderStyle: 'dotted',
+    borderWidth: 1.5,
+    height: TAMANO_ANILLO,
+    justifyContent: 'center',
+    width: TAMANO_ANILLO,
+  },
+  circulo: {
+    alignItems: 'center',
+    borderRadius: TAMANO_CIRCULO / 2,
+    height: TAMANO_CIRCULO,
+    justifyContent: 'center',
+    width: TAMANO_CIRCULO,
+  },
+  corte: { position: 'absolute', right: -espacios.espacio5, top: espacios.espacio3 },
+  textoEstado: { alignItems: 'center', gap: espacios.espacio2 },
+  centrado: { textAlign: 'center' },
+  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
+});

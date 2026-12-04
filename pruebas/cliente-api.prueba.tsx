@@ -1,6 +1,7 @@
 // AUT-04, D-02, D-17: renovacion automatica del token de acceso.
 import { almacenSesion } from '@/api/almacen-sesion';
 import {
+  asegurarTokenVigente,
   ErrorApi,
   escucharSesionInvalida,
   escucharTerminosPendientes,
@@ -218,6 +219,57 @@ describe('T1.10: cliente HTTP con sesión', () => {
 
       expect(alPendientes).not.toHaveBeenCalled();
       expect(alInvalida).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('T5.12: asegurarTokenVigente antes de subir fotos multipart', () => {
+    const aBase64Url = (objeto: unknown) =>
+      btoa(JSON.stringify(objeto)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    const crearJwt = (expSegundos: number) =>
+      `${aBase64Url({ alg: 'HS256', typ: 'JWT' })}.${aBase64Url({ sub: 'u1', exp: expSegundos })}.firma`;
+
+    it('si el JWT vence en menos de 60 segundos llama a renovarSesion() antes de continuar', async () => {
+      const expPronto = Math.floor(Date.now() / 1000) + 30;
+      const jwtNuevo = crearJwt(Math.floor(Date.now() / 1000) + 900);
+      await almacenSesion.guardar({
+        tokenAcceso: crearJwt(expPronto),
+        tokenRenovacion: 'renovacion-1',
+      });
+      fetchSimulado.mockReturnValueOnce(
+        respuesta(200, { datos: { tokenAcceso: jwtNuevo, tokenRenovacion: 'renovacion-2' } }),
+      );
+
+      await asegurarTokenVigente();
+
+      expect(fetchSimulado).toHaveBeenCalledTimes(1);
+      expect(fetchSimulado.mock.calls[0][0]).toBe(`${urlApi()}/autenticacion/renovar`);
+      expect(almacenSesion.tokenAcceso()).toBe(jwtNuevo);
+    });
+
+    it('si el JWT todavía tiene más de 60 segundos no renueva', async () => {
+      const expLejano = Math.floor(Date.now() / 1000) + 300;
+      await almacenSesion.guardar({
+        tokenAcceso: crearJwt(expLejano),
+        tokenRenovacion: 'renovacion-1',
+      });
+
+      await asegurarTokenVigente();
+
+      expect(fetchSimulado).not.toHaveBeenCalled();
+    });
+
+    it('si falta tokenAcceso pero hay tokenRenovacion renueva la sesión', async () => {
+      await almacenSesion.limpiar();
+      mockAlmacen.set('barberly.tokenRenovacion', 'renovacion-1');
+      const jwtNuevo = crearJwt(Math.floor(Date.now() / 1000) + 900);
+      fetchSimulado.mockReturnValueOnce(
+        respuesta(200, { datos: { tokenAcceso: jwtNuevo, tokenRenovacion: 'renovacion-2' } }),
+      );
+
+      await asegurarTokenVigente();
+
+      expect(fetchSimulado).toHaveBeenCalledTimes(1);
+      expect(almacenSesion.tokenAcceso()).toBe(jwtNuevo);
     });
   });
 });

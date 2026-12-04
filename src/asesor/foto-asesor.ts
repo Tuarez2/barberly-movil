@@ -1,10 +1,13 @@
-// Foto del asesor para "Pruébatelo" (IA-10, D-36, RN-27, RN-IA-B): la foto comprimida, como URI
-// data:, solo en la memoria del proceso. Nunca va a la caché de TanStack Query, AsyncStorage,
+// Foto del asesor para "Pruébatelo" (IA-10, D-36, D-50, RN-27, RN-IA-B): la foto comprimida, como
+// URI data:, solo en la memoria del proceso. Nunca va a la caché de TanStack Query, AsyncStorage,
 // SecureStore ni a un archivo. Se reemplaza con cada consulta y se descarta al salir del asesor.
 import { useSyncExternalStore } from 'react';
 
+// Ámbito reservado para el asesor sin barbería (pestaña Asesor, D-48), aislado de cualquier UUID.
+export const AMBITO_ASESOR_APP = '__app__';
+
 interface FotoAsesor {
-  barberiaId: string;
+  ambito: string;
   uri: string;
 }
 
@@ -22,8 +25,8 @@ function suscribir(oyente: () => void): () => void {
   };
 }
 
-export function guardarFotoAsesor(barberiaId: string, uri: string): void {
-  actual = { barberiaId, uri };
+export function guardarFotoAsesor(ambito: string, uri: string): void {
+  actual = { ambito, uri };
   avisar();
 }
 
@@ -33,11 +36,11 @@ export function descartarFotoAsesor(): void {
   avisar();
 }
 
-// Solo la foto de esa barbería: la de otra nunca se mezcla.
-export function fotoAsesor(barberiaId: string): string | null {
-  return actual?.barberiaId === barberiaId ? actual.uri : null;
+// Solo la foto de ese ámbito (barbería o app): nunca se mezclan.
+export function fotoAsesor(ambito: string): string | null {
+  return actual?.ambito === ambito ? actual.uri : null;
 }
 
-export function useFotoAsesor(barberiaId: string): string | null {
-  return useSyncExternalStore(suscribir, () => fotoAsesor(barberiaId));
+export function useFotoAsesor(ambito: string): string | null {
+  return useSyncExternalStore(suscribir, () => fotoAsesor(ambito));
 }
