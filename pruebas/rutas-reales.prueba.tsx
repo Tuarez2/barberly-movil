@@ -1,0 +1,488 @@
+// E4B.A (T8.4): pruebas de integración con renderRouter de expo-router/testing-library usando el
+// árbol real de app/ (sin simular expo-router):
+// - Un cliente que abre su cita ve el detalle en /citas/<id>, no redirige a Explorar.
+// - Cada tipo de push (CITA_CREADA, CITA_CANCELADA, RECORDATORIO_CITA, HORARIO_LIBERADO) lleva a
+//   una pantalla real del grupo correcto (cliente o barbero).
+// - Perfil muestra la barra de pestañas y las pantallas internas se abren encima sin barra.
+// - Cambiar de pestaña conserva el estado de Explorar (búsqueda y filtros).
+// - Botón atrás en pestañas vuelve a la pestaña inicial (Explorar / Hoy) y desde ella sale.
+import { notifyManager } from '@tanstack/react-query';
+import * as Notifications from 'expo-notifications';
+import {
+  act,
+  fireEvent,
+  renderRouter,
+  screen,
+  testRouter,
+  waitFor,
+} from 'expo-router/testing-library';
+
+import type {
+  BarberiaListada,
+  BarberoBarberia,
+  CitaConFoto,
+  CitaResumida,
+  DetalleBarberia,
+  DiaDisponible,
+  MembresiaUsuario,
+  PerfilUsuario,
+  ServicioBarberia,
+} from '@/api/contrato';
+
+jest.setTimeout(30_000);
+
+const BARBERIA_ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
+const CITA_ID = '55555555-5555-4555-8555-555555555555';
+const SERVICIO_ID = '11111111-1111-4111-8111-111111111111';
+const BARBERO_ID = '33333333-3333-4333-8333-333333333333';
+
+const mockAlmacen = new Map<string, string>();
+let mockPerfil: PerfilUsuario;
+
+jest.mock('expo-font', () => ({
+  useFonts: () => [true, null],
+  isLoaded: () => true,
+}));
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hideAsync: jest.fn(async () => true),
+}));
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn(async (clave: string, valor: string) => void mockAlmacen.set(clave, valor)),
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacen.get(clave) ?? null),
+  deleteItemAsync: jest.fn(async (clave: string) => void mockAlmacen.delete(clave)),
+}));
+jest.mock('expo-notifications', () => ({
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: false })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: false })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: '' })),
+  useLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+}));
+jest.mock('expo-device', () => ({ isDevice: false, modelName: 'Test' }));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+jest.mock('@/api/cliente', () => ({
+  ...jest.requireActual('@/api/cliente'),
+  renovarSesion: jest.fn(async () => true),
+}));
+jest.mock('@/api/cliente-consultas', () => {
+  const { QueryClient } =
+    jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+  return {
+    crearClienteConsultas: () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, gcTime: Infinity },
+          mutations: { retry: false, gcTime: Infinity },
+        },
+      }),
+  };
+});
+
+const MEMBRESIA_BARBERO: MembresiaUsuario = {
+  id: 'm-barbero-1',
+  rol: 'BARBERO',
+  barberoId: BARBERO_ID,
+  puedeEditarHorario: false,
+  barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' },
+};
+
+function crearPerfil(membresias: MembresiaUsuario[] = []): PerfilUsuario {
+  return {
+    id: '00000000-0000-4000-8000-000000000001',
+    nombre: 'Ana Pérez',
+    correo: 'ana@barberly.test',
+    telefono: '+593991234567',
+    perfilCompleto: true,
+    consentimientoIaEn: null,
+    consultasIaRestantes: 5,
+    renuevaEn: '2026-12-02T05:00:00.000Z',
+    membresias,
+  };
+}
+
+const BARBERIA_LISTADA: BarberiaListada = {
+  id: BARBERIA_ID,
+  nombre: 'Barbería Centro',
+  direccion: 'Av. Amazonas 123',
+  urlPortada: null,
+  abierta: true,
+};
+
+const DETALLE_BARBERIA: DetalleBarberia = {
+  id: BARBERIA_ID,
+  nombre: 'Barbería Centro',
+  descripcion: null,
+  direccion: 'Av. Amazonas 123',
+  telefono: '0991234567',
+  urlPortada: null,
+  abierta: true,
+  horarios: [],
+  cierres: [],
+  zonaHoraria: 'America/Guayaquil',
+};
+
+const SERVICIO: ServicioBarberia = {
+  id: SERVICIO_ID,
+  nombre: 'Corte clásico',
+  descripcion: null,
+  precio: '12.00',
+  duracionMinutos: 30,
+};
+
+const BARBERO: BarberoBarberia = {
+  id: BARBERO_ID,
+  nombreVisible: 'Luis',
+  urlFoto: null,
+  servicios: [SERVICIO_ID],
+};
+
+const CITA_RESUMIDA: CitaResumida = {
+  id: CITA_ID,
+  estado: 'CONFIRMADA',
+  iniciaEn: '2026-12-05T15:00:00.000Z',
+  terminaEn: '2026-12-05T15:30:00.000Z',
+  duracionReserva: 30,
+  precioReserva: '12.00',
+  anticipoVenceEn: null,
+  barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro', telefono: '+593991234567' },
+  servicio: { id: SERVICIO_ID, nombre: 'Corte clásico' },
+  barbero: { id: BARBERO_ID, nombreVisible: 'Luis', urlFoto: null },
+  puedeCancelar: true,
+};
+
+const CITA_DETALLE: CitaConFoto = {
+  ...CITA_RESUMIDA,
+  notas: 'Degradado medio',
+  canceladaEn: null,
+  motivoCancelacion: null,
+  urlFotoReferencia: null,
+  barberia: {
+    id: BARBERIA_ID,
+    nombre: 'Barbería Centro',
+    direccion: 'Av. Amazonas 123',
+    telefono: '+593991234567',
+  },
+};
+
+const DIAS_DISPONIBLES: DiaDisponible[] = Array.from({ length: 31 }, (_, indice) => {
+  const fecha = `2026-12-${String(indice + 1).padStart(2, '0')}`;
+  return { fecha, disponible: fecha === '2026-12-02' || fecha === '2026-12-05' };
+});
+
+function respuesta(status: number, cuerpo?: unknown) {
+  return {
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(cuerpo),
+  } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit?]>();
+
+function configurarApi() {
+  fetchSimulado.mockImplementation(async (url) => {
+    const { pathname: ruta, searchParams } = new URL(url);
+    if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });
+    if (ruta === '/api/v1/usuarios/yo/token-push') return respuesta(204);
+    if (ruta === '/api/v1/barberias') {
+      const q = (searchParams.get('q') ?? '').toLowerCase();
+      const datos =
+        !q || BARBERIA_LISTADA.nombre.toLowerCase().includes(q) ? [BARBERIA_LISTADA] : [];
+      return respuesta(200, { datos, meta: { pagina: 1, limite: 12, total: datos.length } });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}`) {
+      return respuesta(200, { datos: DETALLE_BARBERIA });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/servicios`) {
+      return respuesta(200, { datos: [SERVICIO] });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos`) {
+      return respuesta(200, { datos: [BARBERO] });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/disponibilidad/dias`) {
+      return respuesta(200, { datos: DIAS_DISPONIBLES });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/disponibilidad`) {
+      const fecha = searchParams.get('fecha') ?? '2026-12-05';
+      return respuesta(200, {
+        datos: {
+          fecha,
+          horarios: fecha === '2026-12-05' ? [{ iniciaEn: '2026-12-05T15:00:00.000Z' }] : [],
+        },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/agenda`) {
+      const fecha = searchParams.get('fecha') ?? '2026-12-01';
+      return respuesta(200, {
+        datos: {
+          zonaHoraria: 'America/Guayaquil',
+          dias: [{ fecha, totalCitas: 0, citas: [], bloqueos: [], huecos: [] }],
+        },
+      });
+    }
+    if (ruta === '/api/v1/citas/mias') {
+      return respuesta(200, {
+        datos: [CITA_RESUMIDA],
+        meta: { pagina: 1, limite: 20, total: 1 },
+      });
+    }
+    if (ruta === `/api/v1/citas/${CITA_ID}`) {
+      return respuesta(200, { datos: CITA_DETALLE });
+    }
+    if (ruta === '/api/v1/lista-espera/mias') {
+      return respuesta(200, { datos: [] });
+    }
+    return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'x' } });
+  });
+}
+
+function respuestaPush(datos: Record<string, unknown>, identifier = 'aviso-1') {
+  return {
+    actionIdentifier: Notifications.DEFAULT_ACTION_IDENTIFIER,
+    notification: { request: { identifier, content: { data: datos } } },
+  } as never;
+}
+
+// Fecha fija para que 2026-12-05 sea siempre futura en Fecha y hora.
+const AHORA = new Date('2026-12-01T15:00:00.000Z');
+let desmontarActual: (() => void) | null = null;
+
+const SOLO_FECHA_FALSA = {
+  now: AHORA,
+  doNotFake: [
+    'hrtime',
+    'nextTick',
+    'performance',
+    'queueMicrotask',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'requestIdleCallback',
+    'cancelIdleCallback',
+    'setImmediate',
+    'clearImmediate',
+    'setInterval',
+    'clearInterval',
+    'setTimeout',
+    'clearTimeout',
+  ] as const,
+};
+
+async function montarApp(initialUrl: string) {
+  // Fijar Date antes de renderRouter: así toma AHORA como reloj del sistema al iniciar.
+  jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+  const resultado = await renderRouter('./app', { initialUrl });
+  desmontarActual = resultado.unmount;
+  // renderRouter activa fake timers completos internamente: vaciamos los pendientes y volvemos
+  // a timers reales con solo Date fijo para que waitFor y TanStack Query respondan normal.
+  await act(async () => {
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
+  jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+  return resultado;
+}
+
+const microtaskReal = globalThis.queueMicrotask;
+
+beforeAll(() => {
+  // renderRouter activa fake timers completos (incluido queueMicrotask); usar la referencia real
+  // evita que las notificaciones de TanStack Query se pierdan al restaurar los timers.
+  notifyManager.setScheduler((cb) => microtaskReal(cb));
+});
+
+afterAll(() => {
+  notifyManager.setScheduler((cb) => {
+    setTimeout(cb, 0);
+  });
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAlmacen.clear();
+  mockAlmacen.set('barberly.tokenRenovacion', 'token-renovacion');
+  mockPerfil = crearPerfil([]);
+  jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(null);
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  configurarApi();
+});
+
+afterEach(() => {
+  desmontarActual?.();
+  desmontarActual = null;
+  jest.useRealTimers();
+});
+
+describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
+  it('un cliente que abre su cita desde Mis citas ve el detalle en /citas/<id>, no Explorar', async () => {
+    const router = await montarApp('/citas');
+
+    const botonVer = await screen.findByTestId(`ver-cita-${CITA_ID}`);
+    await fireEvent.press(botonVer);
+
+    expect(await screen.findByText('Degradado medio')).toBeTruthy();
+    expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+    expect(router.getSegments()[0]).toBe('(cliente)');
+    expect(screen.queryByTestId('explorar')).toBeNull();
+    // Detalle de cita se abre encima del grupo (pestanas), sin NavFlotante.
+    expect(screen.queryByTestId('nav-flotante')).toBeNull();
+  });
+
+  it.each(['CITA_CREADA', 'CITA_CANCELADA', 'RECORDATORIO_CITA'] as const)(
+    'el push %s en cliente abre el detalle real de la cita en (cliente)',
+    async (tipo) => {
+      jest
+        .mocked(Notifications.useLastNotificationResponse)
+        .mockReturnValue(respuestaPush({ tipo, citaId: CITA_ID }, `aviso-${tipo}`));
+
+      const router = await montarApp('/explorar');
+
+      expect(await screen.findByText('Degradado medio')).toBeTruthy();
+      expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+      expect(router.getSegments()[0]).toBe('(cliente)');
+    },
+  );
+
+  it('el push HORARIO_LIBERADO en cliente abre Fecha y hora con la fecha preseleccionada', async () => {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaPush(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_ID,
+          servicioId: SERVICIO_ID,
+          barberoId: BARBERO_ID,
+          fecha: '2026-12-05',
+        },
+        'aviso-espera',
+      ),
+    );
+
+    const router = await montarApp('/explorar');
+
+    expect(await screen.findByText('10:00')).toBeTruthy();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`);
+    expect(router.getSegments()[0]).toBe('(cliente)');
+    expect(screen.getByTestId('dia-2026-12-05').props.accessibilityState).toEqual({
+      selected: true,
+    });
+  });
+
+  it.each([
+    { tipo: 'CITA_CREADA', citaId: CITA_ID },
+    { tipo: 'CITA_CANCELADA', citaId: CITA_ID },
+    { tipo: 'RECORDATORIO_CITA', citaId: CITA_ID },
+    {
+      tipo: 'HORARIO_LIBERADO',
+      barberiaId: BARBERIA_ID,
+      servicioId: SERVICIO_ID,
+      fecha: '2026-12-05',
+    },
+  ])('el push $tipo en modo barbero abre /agenda/hoy del grupo (barbero)', async (datos) => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(respuestaPush(datos, `aviso-barbero-${datos.tipo}`));
+
+    const router = await montarApp('/agenda/semana');
+
+    await waitFor(() => expect(router.getPathname()).toBe('/agenda/hoy'));
+    expect(router.getSegments()[0]).toBe('(barbero)');
+    expect(await screen.findByTestId('agenda-hoy')).toBeTruthy();
+    expect(screen.getByTestId('nav-barbero')).toBeTruthy();
+  });
+
+  it('Perfil muestra la barra de pestañas y las pantallas internas se abren encima sin barra', async () => {
+    const router = await montarApp('/explorar');
+    await screen.findByTestId('explorar');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+
+    await waitFor(() => expect(router.getPathname()).toBe('/perfil'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('nav-flotante')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Perfil' }).props.accessibilityState).toEqual({
+      selected: true,
+    });
+
+    // Abrir una pantalla interna desde Perfil la monta encima en el Stack, sin NavFlotante.
+    await fireEvent.press(screen.getByTestId('boton-abrir-lista-espera'));
+    await waitFor(() => expect(router.getPathname()).toBe('/perfil/lista-espera'));
+    expect(await screen.findByTestId('pantalla-lista-espera')).toBeTruthy();
+    expect(screen.queryByTestId('nav-flotante')).toBeNull();
+  });
+
+  it('Perfil del barbero muestra NavBarbero y Bloquear abre encima sin barra', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    const router = await montarApp('/agenda/hoy');
+    await screen.findByTestId('agenda-hoy');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/agenda/perfil'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('nav-barbero')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('pestana-bloquear'));
+    await waitFor(() => expect(router.getPathname()).toBe('/agenda/bloquear'));
+    expect(screen.queryByTestId('nav-barbero')).toBeNull();
+  });
+
+  it('cambiar de pestaña conserva el estado de Explorar (búsqueda y filtros)', async () => {
+    const router = await montarApp('/explorar');
+    const buscador = await screen.findByTestId('campo-buscar');
+
+    await fireEvent.changeText(buscador, 'Centro');
+    await fireEvent.press(screen.getByTestId('chip-abierta'));
+    expect(screen.getByTestId('chip-abierta').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Mis citas' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/citas'));
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/perfil'));
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Explorar' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/explorar'));
+
+    expect(screen.getByTestId('campo-buscar').props.value).toBe('Centro');
+    expect(screen.getByTestId('chip-abierta').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+  });
+
+  it('botón atrás en pestañas del cliente vuelve a Explorar (pestaña inicial) y desde ella no retrocede más', async () => {
+    const router = await montarApp('/explorar');
+    await screen.findByTestId('explorar');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/perfil'));
+    expect(testRouter.canGoBack()).toBe(true);
+
+    await testRouter.back('/explorar');
+    expect(router.getPathname()).toBe('/explorar');
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('botón atrás en pestañas del barbero vuelve a /agenda/hoy y desde ella no retrocede más', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    const router = await montarApp('/agenda/hoy');
+    await screen.findByTestId('agenda-hoy');
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/agenda/perfil'));
+    expect(screen.getByTestId('nav-barbero')).toBeTruthy();
+    expect(testRouter.canGoBack()).toBe(true);
+
+    await testRouter.back('/agenda/hoy');
+    expect(router.getPathname()).toBe('/agenda/hoy');
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+});
