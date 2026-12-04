@@ -136,7 +136,10 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
                 accessibilityHint={t.pistaCita}
                 onPress={() => {
                   haptica.toque();
-                  router.push({ pathname: '/(barbero)/citas/[id]', params: { id: cita.id } });
+                  router.push({
+                    pathname: '/(barbero)/agenda/citas/[id]',
+                    params: { id: cita.id },
+                  });
                 }}
                 style={[estilos.tarjeta, { backgroundColor: colores.colorSuperficie }]}
                 testID={`cita-sin-cerrar-${cita.id}`}
@@ -169,7 +172,7 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
                       deshabilitado={ausente.isPending}
                       alPresionar={() =>
                         router.push({
-                          pathname: '/(barbero)/citas/[id]/pago',
+                          pathname: '/(barbero)/agenda/citas/[id]/pago',
                           params: { id: cita.id },
                         })
                       }

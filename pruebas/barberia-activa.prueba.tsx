@@ -13,7 +13,7 @@ import { ELECCION_CLIENTE, ofreceCambio, resolverActiva } from '@/sesion/barberi
 import { CLAVE_PERFIL, ProveedorSesion, useSesion } from '@/sesion/proveedor-sesion';
 
 import LayoutBarbero from '../app/(barbero)/_layout';
-import CambiarRolBarbero from '../app/(barbero)/perfil/cambiar-rol';
+import CambiarRolBarbero from '../app/(barbero)/agenda/perfil/cambiar-rol';
 import Perfil from '../app/(cliente)/perfil';
 import CambiarRol from '../app/(cliente)/perfil/cambiar-rol';
 import Inicio from '../app/index';
@@ -192,7 +192,7 @@ describe('T1.14: una sola membresía BARBERO', () => {
       </>,
     );
 
-    expect(await screen.findByText('redirige a /hoy')).toBeTruthy();
+    expect(await screen.findByText('redirige a /agenda/hoy')).toBeTruthy();
     expect(screen.getByTestId('activa').props.children).toBe(CENTRO.barberia.id);
   });
 
@@ -202,7 +202,7 @@ describe('T1.14: una sola membresía BARBERO', () => {
     await renderConSesion(<Perfil />);
 
     await fireEvent.press(await screen.findByTestId('boton-abrir-cambiar-rol'));
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/perfil/cambiar-rol');
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/cambiar-rol');
 
     await renderConSesion(<CambiarRol />);
     expect(await screen.findByTestId('opcion-rol-mC')).toBeTruthy();
@@ -237,7 +237,7 @@ describe('T1.14: varias membresías', () => {
 
     await fireEvent.press(await screen.findByTestId('boton-abrir-cambiar-rol'));
 
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/perfil/cambiar-rol');
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/cambiar-rol');
     expect(CambiarRolBarbero).toBe(CambiarRol);
   });
 
@@ -258,7 +258,7 @@ describe('T1.14: varias membresías', () => {
 
     await fireEvent.press(screen.getByTestId('opcion-rol-mN'));
 
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/hoy'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy'));
     expect(mockAlmacen.get(CLAVE_ACTIVA)).toBe(NORTE.id);
     expect(screen.getByTestId('activa').props.children).toBe(NORTE.barberia.id);
   });
@@ -362,7 +362,7 @@ describe('T1.14: cerrar sesión', () => {
         />
       </>,
     );
-    expect(await screen.findByText('redirige a /hoy')).toBeTruthy();
+    expect(await screen.findByText('redirige a /agenda/hoy')).toBeTruthy();
     expect(screen.getByTestId('activa').props.children).toBe(NORTE.barberia.id);
 
     await fireEvent.press(screen.getByTestId('pedir'));

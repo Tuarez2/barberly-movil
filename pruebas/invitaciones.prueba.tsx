@@ -7,7 +7,7 @@ import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
-import InvitacionesBarbero from '../app/(barbero)/perfil/invitaciones';
+import InvitacionesBarbero from '../app/(barbero)/agenda/perfil/invitaciones';
 import Perfil from '../app/(cliente)/perfil';
 import Invitaciones from '../app/(cliente)/perfil/invitaciones';
 import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
@@ -145,7 +145,7 @@ describe('T2.17: acceso desde Perfil (ADM-04, §10.5)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-abrir-invitaciones'));
 
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/perfil/invitaciones');
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/invitaciones');
     expect(InvitacionesBarbero).toBe(Invitaciones);
   });
 });

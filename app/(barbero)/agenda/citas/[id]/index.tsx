@@ -41,7 +41,7 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.citaBarbero;
 const tEstados = textos.reserva.exito.estados;
 const tReserva = textos.reserva.exito;
-const HOY = '/(barbero)/hoy';
+const HOY = '/(barbero)/agenda/hoy';
 
 const TAMANO_ATRAS = 44;
 const TAMANO_PUNTO = 8;
@@ -209,7 +209,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   };
 
   const completar = () =>
-    router.push({ pathname: '/(barbero)/citas/[id]/pago', params: { id: cita.id } });
+    router.push({ pathname: '/(barbero)/agenda/citas/[id]/pago', params: { id: cita.id } });
 
   const marcarAusente = () => {
     if (enviando.current) return;

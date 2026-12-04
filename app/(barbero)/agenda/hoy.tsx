@@ -141,7 +141,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
         destacada={esHoy ? proximaCita(citas, ahora) : null}
         ahora={esHoy ? ahora : null}
         alPresionarCita={(cita) =>
-          router.push({ pathname: '/(barbero)/citas/[id]', params: { id: cita.id } })
+          router.push({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } })
         }
         alPresionarLibre={(tramo) =>
           router.push(
@@ -193,7 +193,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
               accessibilityRole="button"
               accessibilityLabel={t.miPerfil}
               hitSlop={espacios.espacio1}
-              onPress={() => router.push('/(barbero)/perfil')}
+              onPress={() => router.push('/(barbero)/agenda/perfil')}
               style={[
                 estilos.foto,
                 { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAcento },
@@ -212,7 +212,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
               <Boton
                 etiqueta={t.volverHoy}
                 tipo="texto"
-                alPresionar={() => router.replace('/(barbero)/hoy')}
+                alPresionar={() => router.replace('/(barbero)/agenda/hoy')}
                 testID="boton-volver-hoy"
               />
             </View>
@@ -247,7 +247,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
             accessibilityRole="button"
             accessibilityLabel={t.sinCerrar(sinCerrar)}
             accessibilityHint={t.pistaSinCerrar}
-            onPress={() => router.push('/(barbero)/citas-sin-cerrar')}
+            onPress={() => router.push('/(barbero)/agenda/citas-sin-cerrar')}
             testID="acceso-sin-cerrar"
           >
             <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />

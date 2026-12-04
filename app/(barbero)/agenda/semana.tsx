@@ -123,7 +123,7 @@ function AgendaSemana({ barberiaId }: { barberiaId: string }) {
               pista={tSemana.pistaDia}
               indice={indice}
               alPresionar={() =>
-                router.push({ pathname: '/(barbero)/hoy', params: { fecha: dia.fecha } })
+                router.push({ pathname: '/(barbero)/agenda/hoy', params: { fecha: dia.fecha } })
               }
               testID={`dia-${dia.fecha}`}
             />

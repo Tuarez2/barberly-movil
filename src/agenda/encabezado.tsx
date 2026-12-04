@@ -16,7 +16,8 @@ const TAMANO_ICONO = 20;
 export function EncabezadoAgenda({ titulo }: { titulo: readonly [string, string] }) {
   const router = useRouter();
   const { colores } = useTema();
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/(barbero)/hoy'));
+  const volver = () =>
+    router.canGoBack() ? router.back() : router.replace('/(barbero)/agenda/hoy');
   return (
     <View style={estilos.encabezado}>
       <Pressable

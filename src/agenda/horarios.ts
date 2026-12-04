@@ -30,7 +30,7 @@ export function diaPorSlug(slug: string | undefined): Dia | undefined {
 }
 
 export function rutaEditarDia(slug: Dia['slug']): Href {
-  return { pathname: '/(barbero)/disponibilidad/[dia]', params: { dia: slug } };
+  return { pathname: '/(barbero)/agenda/disponibilidad/[dia]', params: { dia: slug } };
 }
 
 export function horarioGeneral(horarios: readonly HorarioAtencion[]): DiaHorario[] {

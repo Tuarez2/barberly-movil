@@ -6,8 +6,8 @@ import { Alert, type AlertButton } from 'react-native';
 import type { Bloqueo, CitaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
 
-import Bloquear from '../app/(barbero)/bloquear';
-import Disponibilidad from '../app/(barbero)/disponibilidad';
+import Bloquear from '../app/(barbero)/agenda/bloquear';
+import Disponibilidad from '../app/(barbero)/agenda/disponibilidad';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -453,6 +453,9 @@ describe('Mi disponibilidad (79:1206)', () => {
 
     expect(await screen.findByTestId('sin-bloqueos')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-bloquear-horario'));
-    expect(mockEmpujar).toHaveBeenCalledWith({ pathname: '/(barbero)/bloquear', params: {} });
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/bloquear',
+      params: {},
+    });
   });
 });

@@ -213,7 +213,7 @@ function FormularioDiaBarbero({
         onSuccess: () => {
           haptica.exito();
           if (router.canGoBack()) router.back();
-          else router.replace('/(barbero)/disponibilidad');
+          else router.replace('/(barbero)/agenda/disponibilidad');
         },
         onError: (error) => {
           haptica.error();

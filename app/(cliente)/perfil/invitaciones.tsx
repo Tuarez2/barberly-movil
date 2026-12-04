@@ -30,8 +30,8 @@ const RUTAS = {
     cambiarRol: '/(cliente)/perfil/cambiar-rol',
   },
   '(barbero)': {
-    perfil: '/(barbero)/perfil',
-    cambiarRol: '/(barbero)/perfil/cambiar-rol',
+    perfil: '/(barbero)/agenda/perfil',
+    cambiarRol: '/(barbero)/agenda/perfil/cambiar-rol',
   },
 } as const;
 

@@ -3,7 +3,7 @@ import type { PerfilUsuario } from '@/api/contrato';
 
 import type { MembresiaActiva } from './barberia-activa';
 
-export type RutaInicial = '/explorar' | '/hoy';
+export type RutaInicial = '/explorar' | '/agenda/hoy';
 
 export function esBarbero(perfil: PerfilUsuario): boolean {
   return perfil.membresias.some((membresia) => membresia.rol === 'BARBERO');
@@ -16,7 +16,7 @@ export function esPropietario(perfil: PerfilUsuario): boolean {
 // Membresía BARBERO activa → su agenda; rol cliente (o propietario) → Explorar, donde el
 // propietario ve el aviso del panel web (AUT-09).
 export function rutaInicial(activa: MembresiaActiva): RutaInicial {
-  return activa ? '/hoy' : '/explorar';
+  return activa ? '/agenda/hoy' : '/explorar';
 }
 
 export function primerNombre(perfil: Pick<PerfilUsuario, 'nombre'>): string {
