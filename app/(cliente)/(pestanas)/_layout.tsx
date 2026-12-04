@@ -7,7 +7,7 @@ import { BarraNavCliente } from '@/componentes/marco-nav-cliente';
 import { movimiento, useTema } from '@/tema';
 
 export const unstable_settings = {
-  initialRouteName: 'explorar',
+  anchor: 'explorar',
 };
 
 export default function LayoutPestanasCliente() {

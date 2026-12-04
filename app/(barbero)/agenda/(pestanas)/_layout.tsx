@@ -7,7 +7,7 @@ import { BarraNavBarbero } from '@/componentes/marco-nav-barbero';
 import { movimiento, useTema } from '@/tema';
 
 export const unstable_settings = {
-  initialRouteName: 'hoy',
+  anchor: 'hoy',
 };
 
 export default function LayoutPestanasBarbero() {
