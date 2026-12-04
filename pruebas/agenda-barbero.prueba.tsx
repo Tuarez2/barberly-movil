@@ -6,8 +6,8 @@ import { AppState, type AppStateStatus } from 'react-native';
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
 
-import Hoy from '../app/(barbero)/agenda/hoy';
-import Semana from '../app/(barbero)/agenda/semana';
+import Hoy from '../app/(barbero)/agenda/(pestanas)/hoy';
+import Semana from '../app/(barbero)/agenda/(pestanas)/semana';
 import { renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -222,7 +222,7 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Miércoles, 2.');
     expect(screen.queryByTestId('linea-ahora')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-volver-hoy'));
-    expect(mockReemplazar).toHaveBeenCalledWith('/(barbero)/agenda/hoy');
+    expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy');
   });
 });
 
@@ -266,7 +266,7 @@ describe('T4.6: Semana del barbero', () => {
     await renderConConsultas(<Semana />);
     await fireEvent.press(await screen.findByTestId('dia-2026-12-02'));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/agenda/hoy',
+      pathname: '/agenda/hoy',
       params: { fecha: '2026-12-02' },
     });
   });

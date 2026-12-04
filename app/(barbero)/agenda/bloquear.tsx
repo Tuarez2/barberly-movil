@@ -149,7 +149,7 @@ function FormularioBloquear({ barberiaId }: { barberiaId: string }) {
         haptica.exito();
         setConflicto(null);
         if (router.canGoBack()) router.back();
-        else router.replace('/(barbero)/agenda/hoy');
+        else router.replace('/agenda/hoy');
       },
       onError: (error) => {
         haptica.error();

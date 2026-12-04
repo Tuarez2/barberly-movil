@@ -7,7 +7,7 @@ import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
 
 import EditarPerfilBarbero from '../app/(barbero)/agenda/perfil/editar';
-import Perfil from '../app/(cliente)/perfil';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { renderConConsultas } from './utilidades';
 

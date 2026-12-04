@@ -36,7 +36,7 @@ export default function MiListaEspera() {
   const enviando = useRef(false);
   const idEnCurso = eliminar.isPending ? eliminar.variables : null;
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/(cliente)/perfil'));
+  const volver = () => (router.canGoBack() ? router.back() : router.replace('/perfil'));
 
   const salir = (inscripcion: InscripcionEspera) => {
     if (enviando.current) return;

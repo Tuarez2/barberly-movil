@@ -14,7 +14,7 @@ import { CLAVE_PERFIL, ProveedorSesion, useSesion } from '@/sesion/proveedor-ses
 
 import LayoutBarbero from '../app/(barbero)/_layout';
 import CambiarRolBarbero from '../app/(barbero)/agenda/perfil/cambiar-rol';
-import Perfil from '../app/(cliente)/perfil';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import CambiarRol from '../app/(cliente)/perfil/cambiar-rol';
 import Inicio from '../app/index';
 

@@ -4,7 +4,7 @@
 // La <cita resumida> no trae portada ni zona horaria de la barbería: la tarjeta destacada usa la
 // portada vacía y las fechas se muestran en la zona de Ecuador.
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -16,13 +16,10 @@ import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { fechaCita, FilaCita, ZONA_CITAS } from '@/componentes/fila-cita';
-import {
-  MARGEN_NAV_FLOTANTE,
-  MarcoNavCliente,
-  useIrASeccionCliente,
-} from '@/componentes/marco-nav-cliente';
+import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { Pestanas } from '@/componentes/pestanas';
 import { PosteBarbero } from '@/componentes/poste-barbero';
+import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TarjetaProximaCita } from '@/componentes/tarjeta-proxima-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
@@ -100,9 +97,9 @@ function elementosHistorial(citas: CitaResumida[]): Elemento[] {
 
 export default function MisCitas() {
   const router = useRouter();
-  const irA = useIrASeccionCliente();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const listaRef = useRef<FlatList<Elemento>>(null);
   const [pestana, setPestana] = useState<Pestana>('proximas');
   const [filtro, setFiltro] = useState<FiltroHistorial>('todas');
   const enProximas = pestana === 'proximas';
@@ -171,7 +168,7 @@ export default function MisCitas() {
             <View style={estilos.botonVacio}>
               <Boton
                 etiqueta={t.explorar}
-                alPresionar={() => irA('explorar')}
+                alPresionar={() => router.replace('/explorar')}
                 testID="boton-explorar"
               />
             </View>
@@ -310,8 +307,10 @@ export default function MisCitas() {
   };
 
   return (
-    <MarcoNavCliente seccion="citas">
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <SubirAlInicio referencia={listaRef} />
       <FlatList
+        ref={listaRef}
         testID="mis-citas"
         data={elementos}
         keyExtractor={(elemento) => elemento.clave}
@@ -339,11 +338,12 @@ export default function MisCitas() {
           },
         ]}
       />
-    </MarcoNavCliente>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
   contenido: { flexGrow: 1, paddingHorizontal: espacios.espacio5 },
   contenidoProximas: { gap: espacios.espacioOpcion },
   contenidoHistorial: { gap: espacios.espacioCompacto },

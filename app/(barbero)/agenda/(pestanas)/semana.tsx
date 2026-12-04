@@ -4,6 +4,7 @@
 // abre su agenda en Hoy con `?fecha=AAAA-MM-DD`; allí tocar una cita abre su detalle (T4.7): Semana
 // (77:1120) no lista citas sueltas.
 import { useRouter } from 'expo-router';
+import { type ComponentRef, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,9 +22,10 @@ import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaDiaSemana } from '@/componentes/fila-dia-semana';
-import { MARGEN_NAV_BARBERO, MarcoNavBarbero } from '@/componentes/marco-nav-barbero';
+import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
+import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -57,6 +59,7 @@ function AgendaSemana({ barberiaId }: { barberiaId: string }) {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const hoy = hoyLocal(useAhora());
   const semana = semanaDe(hoy);
   const consulta = useAgenda(barberiaId, semana);
@@ -123,7 +126,7 @@ function AgendaSemana({ barberiaId }: { barberiaId: string }) {
               pista={tSemana.pistaDia}
               indice={indice}
               alPresionar={() =>
-                router.push({ pathname: '/(barbero)/agenda/hoy', params: { fecha: dia.fecha } })
+                router.push({ pathname: '/agenda/hoy', params: { fecha: dia.fecha } })
               }
               testID={`dia-${dia.fecha}`}
             />
@@ -134,8 +137,10 @@ function AgendaSemana({ barberiaId }: { barberiaId: string }) {
   };
 
   return (
-    <MarcoNavBarbero seccion="semana">
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <SubirAlInicio referencia={scrollRef} />
       <ScrollView
+        ref={scrollRef}
         testID="agenda-semana"
         refreshControl={
           <RefreshControl
@@ -198,11 +203,12 @@ function AgendaSemana({ barberiaId }: { barberiaId: string }) {
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
         ) : null}
       </ScrollView>
-    </MarcoNavBarbero>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
   contenido: { flexGrow: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   cabecera: { gap: 2 },
   titulo: tipografia.tituloCita,

@@ -41,7 +41,7 @@ import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.asesor;
-const ELEGIR_BARBERIA = '/(cliente)/asesor';
+const ELEGIR_BARBERIA = '/asesor';
 // D-34: el límite diario se renueva a la medianoche de Ecuador.
 const ZONA_LIMITE = 'America/Guayaquil';
 
