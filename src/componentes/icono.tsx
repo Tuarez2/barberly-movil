@@ -5,8 +5,10 @@ import {
   Calendar,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Clock,
   Compass,
   Copy,
@@ -34,7 +36,9 @@ import {
 } from 'lucide-react-native';
 
 const ICONOS = {
+  abajo: ChevronDown,
   alerta: TriangleAlert,
+  arriba: ChevronUp,
   atras: ChevronLeft,
   brujula: Compass,
   buscar: Search,

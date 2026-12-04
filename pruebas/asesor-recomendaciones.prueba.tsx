@@ -5,6 +5,7 @@
 import 'react-native-gesture-handler/jestSetup';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, ScrollView } from 'react-native';
 
 import {
   claveResultadoAsesor,
@@ -35,6 +36,12 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+let mockReducir = false;
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
 }));
 // En Jest, Worklets usa su versión web, sin runtime de UI: Gesture Handler lo pide al cargarse.
 jest.mock('react-native-worklets', () => ({
@@ -96,44 +103,83 @@ async function renderConResultado(resultado: DatosConsultaEstilo = RESULTADO) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockReducir = false;
   fetchSimulado.mockReset();
   descartarFotoAsesor();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
 });
 
-describe('T5.5: recomendaciones del asesor (59:139)', () => {
-  it('IA-04: muestra los rasgos, hasta 3 cortes con motivo, precio, duración y barberos, y el aviso', async () => {
+describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
+  it('IA-04, T5.13: muestra 3 chips de rasgos, "Ver análisis" oculto por defecto, carrusel de hasta 3 cortes y aviso al final', async () => {
     await renderConResultado();
 
     expect(await screen.findByText('Tu corte ideal')).toBeTruthy();
-    expect(screen.getByText('Rostro ovalado · pelo ondulado')).toBeTruthy();
-    expect(screen.getByText('Medio')).toBeTruthy();
-    expect(screen.getByText('Remolino en la coronilla')).toBeTruthy();
+    expect(screen.getByTestId('chip-rasgo-rostro')).toHaveTextContent('Rostro ovalado');
+    expect(screen.getByTestId('chip-rasgo-cabello')).toHaveTextContent('Cabello ondulado');
+    expect(screen.getByTestId('chip-rasgo-largo')).toHaveTextContent('Largo medio');
+    expect(screen.queryByTestId('rasgos-asesor')).toBeNull();
+    expect(screen.queryByTestId('analisis-notas')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-ver-analisis'));
+    expect(screen.getByTestId('analisis-notas')).toHaveTextContent('Remolino en la coronilla');
+
+    expect(screen.getByTestId('etiqueta-mejor-opcion')).toHaveTextContent('Mejor opción');
+    expect(screen.getByTestId('indicador-carrusel')).toHaveTextContent('1 de 3');
+    expect(screen.getByTestId('indicador-carrusel').props.accessibilityLabel).toBe('Estilo 1 de 3');
     expect(screen.getByTestId('aviso-orientativo')).toBeTruthy();
     expect(screen.getByText('Motivo de Textured crop')).toBeTruthy();
     expect(screen.getAllByText('$8.00 · 30 min')).toHaveLength(3);
     expect(screen.getByText('Con Luis, Mario')).toBeTruthy();
     expect(screen.getByText('Quiff corto')).toBeTruthy();
     expect(screen.queryByText('Cuarto corte')).toBeNull();
-    expect(screen.getByTestId('recomendacion-s1').props.accessibilityState).toMatchObject({
-      checked: true,
-    });
+    expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar Textured crop');
     expect(fetchSimulado).not.toHaveBeenCalled();
   });
 
-  it('IA-05, RES-13: reservar abre el paso 2 con el servicio elegido y la consulta', async () => {
-    await renderConResultado();
+  it('IA-05, RES-13, T5.13: deslizar al segundo corte anuncia "Estilo 2 de 3", actualiza el botón y reserva con ese servicio', async () => {
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      await renderConResultado();
 
-    await fireEvent.press(await screen.findByTestId('recomendacion-s2'));
-    expect(screen.getByTestId('recomendacion-s2').props.accessibilityState).toMatchObject({
-      checked: true,
-    });
-    await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
+      await fireEvent.press(await screen.findByTestId('carrusel-siguiente'));
+      expect(screen.getByTestId('indicador-carrusel')).toHaveTextContent('2 de 3');
+      expect(screen.queryByTestId('etiqueta-mejor-opcion')).toBeNull();
+      expect(anunciar).toHaveBeenCalledWith('Estilo 2 de 3');
+      expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar Mid fade');
 
-    expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
-      params: { id: 'b1', servicioId: 's2', consultaEstiloId: 'c1' },
-    });
+      await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
+
+      expect(mockEmpujar).toHaveBeenCalledWith({
+        pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+        params: { id: 'b1', servicioId: 's2', consultaEstiloId: 'c1' },
+      });
+    } finally {
+      anunciar.mockRestore();
+    }
+  });
+
+  it('T5.13: respeta reducir movimiento al cambiar de página y actualiza al deslizar con el dedo', async () => {
+    mockReducir = true;
+    const desplazar = jest
+      .spyOn(ScrollView.prototype, 'scrollTo')
+      .mockImplementation(() => undefined);
+    try {
+      await renderConResultado();
+
+      await fireEvent.press(await screen.findByTestId('carrusel-siguiente'));
+      expect(desplazar).toHaveBeenCalledWith(expect.objectContaining({ animated: false }));
+
+      // Simula deslizar con el dedo hasta la tercera página.
+      const carrusel = screen.getByTestId('carrusel-estilos');
+      await fireEvent(carrusel, 'momentumScrollEnd', {
+        nativeEvent: { contentOffset: { x: 1500, y: 0 } },
+      });
+      expect(screen.getByTestId('indicador-carrusel')).toHaveTextContent('3 de 3');
+      expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar Quiff corto');
+    } finally {
+      desplazar.mockRestore();
+    }
   });
 
   it('IA-05: el resultado de otra barbería no se mezcla y muestra aviso con botón para volver (sin redirigir en silencio)', async () => {
@@ -219,12 +265,12 @@ async function renderPruebatelo(resultado: DatosConsultaEstilo = CON_PRUEBATELO)
   return { cliente, vista };
 }
 
-describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
+describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
   it('D-36: con la bandera apagada no aparece el botón, aunque haya foto', async () => {
     await renderPruebatelo(RESULTADO);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
     expect(screen.queryByText('Pruébatelo')).toBeNull();
   });
 
@@ -234,7 +280,7 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     await renderConConsultas(<Recomendaciones />, cliente);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
   });
 
   it('la foto de otra barbería no se usa', async () => {
@@ -244,10 +290,10 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     await renderConConsultas(<Recomendaciones />, cliente);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
   });
 
-  it('IA-10: genera con la foto en memoria y muestra el comparador y las pruebas restantes', async () => {
+  it('IA-10, T5.13: un solo botón genera con la foto en memoria y muestra el comparador y las pruebas restantes', async () => {
     const anexar = jest.spyOn(FormData.prototype, 'append');
     let responder: (valor: Response) => void = () => undefined;
     fetchSimulado.mockImplementation(
@@ -255,16 +301,12 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     );
     const { cliente } = await renderPruebatelo();
 
-    expect(screen.getByTestId('boton-pruebatelo-s2')).toBeTruthy();
-    expect(screen.getByTestId('boton-pruebatelo-s3')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    expect(screen.getAllByTestId('boton-pruebatelo')).toHaveLength(1);
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
-    // Generando: el aviso de espera y los demás botones bloqueados.
+    // Generando: aviso corto de 1 línea sobre el botón en estado cargando.
     expect(await screen.findByTestId('pruebatelo-generando-s1')).toBeTruthy();
     expect(screen.getByText('Generando tu simulación. Esto toma unos segundos.')).toBeTruthy();
-    expect(screen.getByTestId('boton-pruebatelo-s2').props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
     const [[url, opciones]] = llamadasPruebatelo() as [[string, RequestInit]];
     expect(url).toBe('http://api.prueba/api/v1/asesor-estilo/pruebatelo');
     expect(opciones.method).toBe('POST');
@@ -289,7 +331,9 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     });
     expect(screen.getByTestId('deslizador-s1-aviso')).toBeTruthy();
     expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent('Te queda 1 prueba hoy');
-    expect(screen.getByTestId('boton-pruebatelo-s2')).toBeTruthy();
+    // Al pasar al siguiente corte todavía queda 1 prueba y aparece el botón para ese corte.
+    await fireEvent.press(screen.getByTestId('carrusel-siguiente'));
+    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
     // RN-IA-B: ni la foto ni la imagen simulada quedan en la caché de consultas ni de mutaciones.
     const enCache = JSON.stringify([
       cliente
@@ -305,103 +349,106 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     expect(enCache).not.toContain(FOTO);
   });
 
-  it('con 0 pruebas restantes muestra cuándo se renuevan y oculta los demás botones', async () => {
+  it('con 0 pruebas restantes muestra cuándo se renuevan y oculta el botón en los demás cortes', async () => {
     fetchSimulado.mockResolvedValueOnce(exito(0));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebas-restantes')).toHaveTextContent(
       'Usaste tus pruebas de hoy. Se renuevan a las 00:00.',
     );
-    expect(screen.queryByTestId('boton-pruebatelo-s2')).toBeNull();
+    await fireEvent.press(screen.getByTestId('carrusel-siguiente'));
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
   });
 
-  it('LIMITE_IA_ALCANZADO: avisa con la hora de renovación y no deja reintentar', async () => {
+  it('LIMITE_IA_ALCANZADO: avisa con la hora de renovación y oculta el botón', async () => {
     fetchSimulado.mockResolvedValueOnce(
       fallo('LIMITE_IA_ALCANZADO', 429, { renuevaEn: '2026-11-30T05:00:00.000Z' }),
     );
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-limite-s1')).toBeTruthy();
     expect(screen.getByText('Usaste tus pruebas de hoy. Se renuevan a las 00:00.')).toBeTruthy();
-    expect(screen.queryByTestId('boton-reintentar-pruebatelo-s1')).toBeNull();
-    expect(screen.queryByTestId('boton-pruebatelo-s2')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
   });
 
-  it('404 (bandera apagada en el servidor): no disponible, sin reintentar ni más botones', async () => {
+  it('404 (bandera apagada en el servidor): no disponible, oculta el botón en todos los cortes', async () => {
     fetchSimulado.mockResolvedValueOnce(fallo('NO_ENCONTRADO', 404));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-apagado-s1')).toBeTruthy();
     expect(
       screen.getByText('Pruébatelo no está disponible ahora. No se descontó tu prueba.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('boton-reintentar-pruebatelo-s1')).toBeNull();
-    expect(screen.queryByTestId('boton-pruebatelo-s2')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    await fireEvent.press(screen.getByTestId('carrusel-siguiente'));
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
   });
 
-  it('IA_NO_DISPONIBLE: no disponible con reintento, sin volver a pedir la foto', async () => {
+  it('IA_NO_DISPONIBLE: aviso corto sobre el mismo botón Pruébatelo (sin botón Reintentar aparte) y reintenta al tocarlo', async () => {
     fetchSimulado
       .mockResolvedValueOnce(fallo('IA_NO_DISPONIBLE', 503))
       .mockResolvedValueOnce(exito(1));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
     expect(await screen.findByTestId('pruebatelo-noDisponible-s1')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-reintentar-pruebatelo-s1'));
+    expect(screen.queryByText('Reintentar')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
     expect(llamadasPruebatelo()).toHaveLength(2);
   });
 
-  it('error de red: muestra el texto de sin conexión y deja reintentar', async () => {
+  it('error de red: muestra aviso corto de sin conexión sobre el mismo botón Pruébatelo', async () => {
     fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-error-s1')).toBeTruthy();
     expect(
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
-    expect(screen.getByTestId('boton-reintentar-pruebatelo-s1')).toBeTruthy();
+    expect(screen.queryByText('Reintentar')).toBeNull();
+    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
   });
 
-  it('DATOS_INVALIDOS: pide volver a tomar la foto y no deja reintentar', async () => {
+  it('DATOS_INVALIDOS: pide volver a tomar la foto y oculta el botón', async () => {
     fetchSimulado.mockResolvedValueOnce(fallo('DATOS_INVALIDOS', 400));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-fotoInvalida-s1')).toBeTruthy();
     expect(
       screen.getByText('No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('boton-reintentar-pruebatelo-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
   });
 
-  it('CONSENTIMIENTO_IA_REQUERIDO: pide el consentimiento y no deja reintentar', async () => {
+  it('CONSENTIMIENTO_IA_REQUERIDO: pide el consentimiento y oculta el botón', async () => {
     fetchSimulado.mockResolvedValueOnce(fallo('CONSENTIMIENTO_IA_REQUERIDO', 403));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-consentimiento-s1')).toBeTruthy();
     expect(
       screen.getByText('Para usar el asesor, primero acepta que una IA analice tu foto.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('boton-reintentar-pruebatelo-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
   });
 
-  it('D-50: si un servicio no tiene etiquetasEstilo, oculta el botón Pruébatelo para ese servicio', async () => {
+  it('D-50: si el servicio visible no tiene etiquetasEstilo oculta el botón y lo muestra al pasar a uno que sí tiene', async () => {
     const sinEtiquetas: DatosConsultaEstilo = {
       ...CON_PRUEBATELO,
       recomendaciones: [
@@ -412,8 +459,9 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     await renderPruebatelo(sinEtiquetas);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo-s1')).toBeNull();
-    expect(screen.getByTestId('boton-pruebatelo-s2')).toBeTruthy();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    await fireEvent.press(screen.getByTestId('carrusel-siguiente'));
+    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
   });
 
   it('RN-27: al salir de la pantalla se descarta la foto en memoria', async () => {
@@ -428,7 +476,7 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
   it('RN-27, RN-IA-B: reservar descarta la foto y las imágenes simuladas', async () => {
     fetchSimulado.mockResolvedValueOnce(exito(1));
     await renderPruebatelo();
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo-s1'));
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
     expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
@@ -436,6 +484,6 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     expect(mockEmpujar).toHaveBeenCalled();
     expect(fotoAsesor('b1')).toBeNull();
     await waitFor(() => expect(screen.queryByTestId('pruebatelo-resultado-s1')).toBeNull());
-    expect(screen.queryByTestId('boton-pruebatelo-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
   });
 });
