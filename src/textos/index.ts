@@ -267,6 +267,8 @@ export const textos = {
     pistaRecomendacionEstilo: 'Elige este estilo para ver dónde hacértelo',
     reservarCorte: 'Reservar este corte',
     dondeHacertelo: 'Dónde hacértelo',
+    sinResultadosMensaje: 'No pudimos mostrar tus resultados, intenta de nuevo.',
+    volverAsesor: 'Volver al asesor',
     dondeHacerteloTitulo: ['Dónde ', 'hacértelo.'] as const,
     dondeHacerteloSubtitulo: (estilo: string) => `Barberías que hacen ${estilo}`,
     dondeHacerteloCargando: 'Buscando barberías con este estilo',

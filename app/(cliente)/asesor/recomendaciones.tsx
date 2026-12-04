@@ -4,7 +4,7 @@
 // botón principal "Dónde hacértelo" lleva a /(cliente)/asesor/donde-hacertelo.
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -78,12 +78,6 @@ function ContenidoRecomendacionesApp() {
     ),
   );
 
-  useEffect(() => {
-    if (sinResultado) {
-      router.replace('/(cliente)/(pestanas)/asesor');
-    }
-  }, [sinResultado, router]);
-
   const volver = () => {
     haptica.toque();
     if (router.canGoBack()) router.back();
@@ -110,7 +104,31 @@ function ContenidoRecomendacionesApp() {
       <View
         style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
         testID="recomendaciones-app-sin-resultado"
-      />
+      >
+        <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={textos.volver}
+            onPress={volver}
+            style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
+            testID="boton-volver-recomendaciones"
+          >
+            <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
+          </Pressable>
+          <View style={estilos.titulo}>
+            <Text
+              accessibilityRole="header"
+              style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+            >
+              {t.recomendacionesTitulo}
+            </Text>
+          </View>
+        </View>
+        <View style={estilos.sinResultado}>
+          <Aviso mensaje={t.sinResultadosMensaje} testID="aviso-sin-resultados" />
+          <Boton etiqueta={t.volverAsesor} alPresionar={volver} testID="boton-volver-asesor" />
+        </View>
+      </View>
     );
   }
 
@@ -408,5 +426,11 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio2,
   },
   numeros: { fontVariant: ['tabular-nums'] },
+  sinResultado: {
+    flex: 1,
+    gap: espacios.espacio4,
+    justifyContent: 'center',
+    paddingHorizontal: espacios.espacio4,
+  },
   pie: { paddingHorizontal: espacios.espacio4, paddingTop: espacios.espacio3 },
 });

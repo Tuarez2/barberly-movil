@@ -222,6 +222,7 @@ export function useConsultarEstilo(barberiaId: string) {
         ) {
           guardarFotoAsesor(barberiaId, `data:image/jpeg;base64,${comprimida.base64}`);
         }
+        clienteConsultas.setQueryData(claveResultadoAsesor(barberiaId), datos);
         return datos;
       } finally {
         borrarTemporales(temporales);
@@ -262,6 +263,7 @@ export function useConsultarEstiloApp() {
         ) {
           guardarFotoAsesor(AMBITO_ASESOR_APP, `data:image/jpeg;base64,${comprimida.base64}`);
         }
+        clienteConsultas.setQueryData(claveResultadoAsesorApp, datos);
         return datos;
       } finally {
         borrarTemporales(temporales);
