@@ -16,6 +16,7 @@ const mockReemplazar = jest.fn();
 let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
+  useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParametros,
   useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: mockReemplazar }),
 }));
@@ -26,8 +27,9 @@ jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({
-    perfil: { nombre: 'Andrés Salazar' },
+    perfil: { nombre: 'Andrés Salazar', notificacionesNoLeidas: 0 },
     activa: { barberia: { id: '00000000-0000-4000-8000-0000000000b1' } },
   }),
 }));

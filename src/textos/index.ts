@@ -828,6 +828,25 @@ export const textos = {
   notificaciones: {
     // Nombre del canal de Android que ve el usuario en los ajustes del teléfono.
     canal: 'Citas',
+    // Campana en Explorar y Hoy (E4B.D, D-54).
+    campanaEtiqueta: (noLeidas: number) =>
+      noLeidas > 0
+        ? `Notificaciones, ${noLeidas === 1 ? '1 sin leer' : `${noLeidas} sin leer`}`
+        : 'Notificaciones',
+    // Bandeja compartida cliente y barbero (E4B.D, D-54).
+    titulo: ['Tus ', 'notificaciones.'] as const,
+    marcarTodas: 'Marcar todas como leídas',
+    cargando: 'Cargando tus notificaciones',
+    cargarMas: 'Cargar más',
+    reintentar: 'Reintentar',
+    vacioTitulo: 'Sin notificaciones',
+    vacioTexto: 'Aquí verás los avisos de tus citas y horarios liberados.',
+    sinLeer: 'Sin leer',
+    grupos: {
+      hoy: 'Hoy',
+      estaSemana: 'Esta semana',
+      anteriores: 'Anteriores',
+    },
   },
   // Lista de espera del cliente (NOT-04, D-52, T4.13).
   listaEspera: {

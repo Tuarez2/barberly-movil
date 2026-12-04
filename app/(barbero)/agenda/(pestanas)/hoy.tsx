@@ -23,6 +23,7 @@ import { rutaBloquear } from '@/agenda/bloqueos';
 import { useCitasSinCerrar } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
@@ -194,21 +195,24 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
                 testID="titulo-agenda"
               />
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.miPerfil}
-              hitSlop={espacios.espacio1}
-              onPress={() => router.push('/agenda/perfil')}
-              style={[
-                estilos.foto,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAcento },
-              ]}
-              testID="boton-perfil"
-            >
-              <Text style={[tipografia.inicial, { color: colores.colorTinta }]}>
-                {nombre.charAt(0).toUpperCase()}
-              </Text>
-            </Pressable>
+            <View style={estilos.accionesCabecera}>
+              <CampanaNotificaciones destino="/(barbero)/agenda/notificaciones" />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.miPerfil}
+                hitSlop={espacios.espacio1}
+                onPress={() => router.push('/agenda/perfil')}
+                style={[
+                  estilos.foto,
+                  { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAcento },
+                ]}
+                testID="boton-perfil"
+              >
+                <Text style={[tipografia.inicial, { color: colores.colorTinta }]}>
+                  {nombre.charAt(0).toUpperCase()}
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </Entrada>
         {esHoy ? null : (
@@ -277,6 +281,7 @@ const estilos = StyleSheet.create({
     justifyContent: 'space-between',
   },
   saludo: { flex: 1, gap: 2 },
+  accionesCabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
   titulo: tipografia.tituloCita,
   foto: {
     alignItems: 'center',

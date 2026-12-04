@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LIMITE_BARBERIAS, useBarberias } from '@/api/barberias';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
@@ -196,13 +197,16 @@ export default function Explorar() {
         ]}
       >
         <Entrada indice={0}>
-          <View style={[estilos.margen, estilos.saludo]}>
-            <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
-              {t.saludo(primerNombre(perfil))}
-            </Text>
-            <TituloDestacado
-              tramos={[linea1, { texto: te }, { texto: haces, resaltado: true }, { texto: hoy }]}
-            />
+          <View style={[estilos.margen, estilos.cabecera]}>
+            <View style={estilos.saludo}>
+              <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
+                {t.saludo(primerNombre(perfil))}
+              </Text>
+              <TituloDestacado
+                tramos={[linea1, { texto: te }, { texto: haces, resaltado: true }, { texto: hoy }]}
+              />
+            </View>
+            <CampanaNotificaciones destino="/(cliente)/notificaciones" />
           </View>
         </Entrada>
 
@@ -322,7 +326,13 @@ const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio4 },
   margen: { paddingHorizontal: espacios.espacio5 },
-  saludo: { gap: espacios.espacio1 },
+  cabecera: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    justifyContent: 'space-between',
+  },
+  saludo: { flex: 1, gap: espacios.espacio1 },
   buscador: {
     alignItems: 'center',
     borderRadius: ALTO_BUSCADOR / 2,
