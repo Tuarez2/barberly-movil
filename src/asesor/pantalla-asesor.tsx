@@ -132,6 +132,20 @@ function ContenidoAsesor({
     return undefined;
   }, [enPestana]);
 
+  const hayAvisoCamara =
+    fallaFoto ||
+    (consulta.isError &&
+      !(
+        consulta.error instanceof ErrorApi &&
+        (consulta.error.codigo === 'IMAGEN_NO_VALIDA' ||
+          consulta.error.codigo === 'LIMITE_IA_ALCANZADO' ||
+          consulta.error.codigo === 'IA_NO_DISPONIBLE')
+      ));
+
+  useEffect(() => {
+    if (hayAvisoCamara) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [hayAvisoCamara]);
+
   if (!perfil) return <PantallaCarga />;
 
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
@@ -190,6 +204,11 @@ function ContenidoAsesor({
     setCapturando(true);
     try {
       const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
+      if (!foto?.uri) {
+        setFallaFoto(true);
+        haptica.error();
+        return;
+      }
       enviar(foto.uri);
     } catch {
       setFallaFoto(true);
@@ -538,6 +557,7 @@ function ContenidoAsesor({
         : null;
     return marco(
       <>
+        {avisoError ? <Aviso mensaje={avisoError} testID="aviso-asesor" /> : null}
         <Entrada indice={0}>
           <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
             {conPermiso ? (
@@ -591,7 +611,6 @@ function ContenidoAsesor({
             </Text>
           </View>
         </Entrada>
-        {avisoError ? <Aviso mensaje={avisoError} testID="aviso-asesor" /> : null}
       </>,
       <View style={estilos.controles}>
         <Pressable

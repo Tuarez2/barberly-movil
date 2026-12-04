@@ -19,11 +19,12 @@ import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
+const mockVolver = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     push: mockEmpujar,
-    back: jest.fn(),
+    back: mockVolver,
     replace: mockReemplazar,
     canGoBack: () => true,
   }),
@@ -135,30 +136,33 @@ describe('T5.5: recomendaciones del asesor (59:139)', () => {
     });
   });
 
-  it('IA-05: el resultado de otra barbería no se mezcla: sin uno propio vuelve al asesor', async () => {
+  it('IA-05: el resultado de otra barbería no se mezcla y muestra aviso con botón para volver (sin redirigir en silencio)', async () => {
     const cliente = crearClienteConsultas();
     cliente.setQueryData(claveResultadoAsesor('b2'), { ...RESULTADO, consultaId: 'c-b2' });
     await renderConConsultas(<Recomendaciones />, cliente);
 
     expect(await screen.findByTestId('recomendaciones-sin-resultado')).toBeTruthy();
+    expect(screen.getByText('No pudimos mostrar tus resultados, intenta de nuevo.')).toBeTruthy();
+    expect(screen.getByTestId('boton-volver-asesor')).toBeTruthy();
     expect(screen.queryByText('Textured crop')).toBeNull();
     expect(mockEmpujar).not.toHaveBeenCalled();
-    expect(mockReemplazar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/asesor',
-      params: { id: 'b1' },
-    });
+    expect(mockReemplazar).not.toHaveBeenCalled();
     expect(fetchSimulado).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-asesor'));
+    expect(mockVolver).toHaveBeenCalledTimes(1);
   });
 
-  it('sin resultado en memoria (p. ej., al recargar) vuelve al asesor', async () => {
+  it('sin resultado en memoria (p. ej., al recargar) muestra el aviso y deja volver manualmente', async () => {
     await renderConConsultas(<Recomendaciones />);
 
     expect(await screen.findByTestId('recomendaciones-sin-resultado')).toBeTruthy();
-    expect(mockReemplazar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/asesor',
-      params: { id: 'b1' },
-    });
+    expect(screen.getByText('No pudimos mostrar tus resultados, intenta de nuevo.')).toBeTruthy();
+    expect(mockReemplazar).not.toHaveBeenCalled();
     expect(fetchSimulado).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-asesor'));
+    expect(mockVolver).toHaveBeenCalledTimes(1);
   });
 
   it('RES-13: la consulta del asesor solo viaja junto a su servicio', () => {
