@@ -20,16 +20,21 @@ const PERFIL: PerfilUsuario = {
   consentimientoIaEn: null,
   consultasIaRestantes: 5,
   renuevaEn: '2026-11-30T05:00:00.000Z',
+  notificacionesNoLeidas: 0,
   membresias: [],
 };
 
 jest.mock('expo-router', () => ({
+  useFocusEffect: jest.fn(),
   useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: jest.fn() }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ perfil: PERFIL }) }));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
+  useSesion: () => ({ perfil: PERFIL }),
+}));
 
 function barberia(numero: number, cambios: Partial<BarberiaListada> = {}): BarberiaListada {
   return {

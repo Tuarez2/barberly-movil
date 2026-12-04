@@ -62,6 +62,7 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: '' })),
   useLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 jest.mock('expo-device', () => ({ isDevice: false, modelName: 'Test' }));
 jest.mock('@/utilidades/haptica', () => ({
@@ -105,6 +106,7 @@ function crearPerfil(membresias: MembresiaUsuario[] = []): PerfilUsuario {
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
     renuevaEn: '2026-12-02T05:00:00.000Z',
+    notificacionesNoLeidas: 0,
     membresias,
   };
 }
