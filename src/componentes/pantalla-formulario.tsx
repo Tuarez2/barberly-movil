@@ -26,7 +26,7 @@ interface PropiedadesPantallaFormulario {
   children: ReactNode;
 }
 
-const TAMANO_VOLVER = 44;
+const TAMANO_VOLVER = 48;
 const TAMANO_ICONO_VOLVER = 20;
 
 // Estructura comun de las pantallas de acceso (App 2.0, Figma 67:286, D-53): flecha redonda arriba

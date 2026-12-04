@@ -5,19 +5,23 @@ import { TurboModuleRegistry } from 'react-native';
 import { canjearFirebase } from '@/api/autenticacion';
 import { ErrorApi } from '@/api/cliente';
 import {
+  cambiarClaveConCorreo,
   comprobarVerificacion,
   entrarConCorreo,
   entrarConGoogle,
   googleNativoDisponible,
   olvidarRegistroPendiente,
+  reautenticarConCorreoParaEliminar,
   recuperarClave,
   reenviarVerificacion,
   registrarConCorreo,
   telefonoPendiente,
+  tieneProveedorCorreo,
 } from '@/firebase/acceso';
 
 interface UsuarioFalso {
   email: string;
+  providerData?: { providerId: string }[];
   getIdToken: jest.Mock;
 }
 
@@ -26,19 +30,28 @@ const mockAuth: { currentUser: UsuarioFalso | null; languageCode: string | null 
   languageCode: null,
 };
 
-function usuarioFalso(email = 'ana@barberly.test'): UsuarioFalso {
-  return { email, getIdToken: jest.fn().mockResolvedValue('id-token') };
+function usuarioFalso(
+  email = 'ana@barberly.test',
+  providerData: { providerId: string }[] = [{ providerId: 'password' }],
+): UsuarioFalso {
+  return { email, providerData, getIdToken: jest.fn().mockResolvedValue('id-token') };
 }
 
 jest.mock('firebase/app', () => ({ getApps: () => [], initializeApp: () => ({}) }));
 jest.mock('firebase/auth', () => ({
   initializeAuth: () => mockAuth,
   inMemoryPersistence: {},
+  EmailAuthProvider: {
+    credential: jest.fn((correo: string, clave: string) => ({ correo, clave })),
+  },
   GoogleAuthProvider: { credential: jest.fn((idToken: string) => ({ idToken })) },
+  reauthenticateWithCredential: jest.fn(),
   signInWithEmailAndPassword: jest.fn(),
   createUserWithEmailAndPassword: jest.fn(),
   signInWithCredential: jest.fn(),
+  updatePassword: jest.fn().mockResolvedValue(undefined),
   updateProfile: jest.fn().mockResolvedValue(undefined),
+  deleteUser: jest.fn().mockResolvedValue(undefined),
   sendEmailVerification: jest.fn().mockResolvedValue(undefined),
   sendPasswordResetEmail: jest.fn().mockResolvedValue(undefined),
   reload: jest.fn().mockResolvedValue(undefined),
@@ -62,10 +75,13 @@ jest.mock('@/sesion/proveedor-sesion', () => ({ nombreDispositivo: 'Pixel de pru
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const auth = require('firebase/auth') as Record<
+  | 'reauthenticateWithCredential'
   | 'signInWithEmailAndPassword'
   | 'createUserWithEmailAndPassword'
   | 'signInWithCredential'
+  | 'updatePassword'
   | 'updateProfile'
+  | 'deleteUser'
   | 'sendEmailVerification'
   | 'sendPasswordResetEmail'
   | 'reload'
@@ -92,6 +108,7 @@ const datos = {
     nombre: 'Ana',
     correo: 'ana@barberly.test',
     telefono: null,
+    urlFoto: null,
     perfilCompleto: false,
     terminosVigentes: false,
     versionTerminosVigente: '2026-12',
@@ -255,5 +272,54 @@ describe('T1.28: recuperar la contraseña (AUT-07)', () => {
     await expect(recuperarClave('ana@barberly.test')).rejects.toMatchObject({
       code: 'auth/network-request-failed',
     });
+  });
+});
+
+describe('T8.14 (E4B.E, D-56): proveedor correo, cambio de contraseña y reautenticación', () => {
+  it('tieneProveedorCorreo lee únicamente currentUser.providerData de Firebase', () => {
+    mockAuth.currentUser = null;
+    expect(tieneProveedorCorreo()).toBe(false);
+
+    mockAuth.currentUser = usuarioFalso('ana@barberly.test', [{ providerId: 'google.com' }]);
+    expect(tieneProveedorCorreo()).toBe(false);
+
+    mockAuth.currentUser = usuarioFalso('ana@barberly.test', [{ providerId: 'password' }]);
+    expect(tieneProveedorCorreo()).toBe(true);
+  });
+
+  it('cambiarClaveConCorreo reautentica y actualiza la contraseña en Firebase', async () => {
+    const usuario = usuarioFalso('ana@barberly.test', [{ providerId: 'password' }]);
+    mockAuth.currentUser = usuario;
+    auth.reauthenticateWithCredential.mockResolvedValueOnce({ user: usuario });
+
+    await cambiarClaveConCorreo({
+      correo: 'ana@barberly.test',
+      claveActual: 'ClaveVieja1',
+      claveNueva: 'ClaveNueva2',
+    });
+
+    expect(auth.reauthenticateWithCredential).toHaveBeenCalledWith(usuario, {
+      correo: 'ana@barberly.test',
+      clave: 'ClaveVieja1',
+    });
+    expect(auth.updatePassword).toHaveBeenCalledWith(usuario, 'ClaveNueva2');
+  });
+
+  it('reautenticarConCorreoParaEliminar devuelve idToken forzado y elimina usuario en Firebase', async () => {
+    const usuario = usuarioFalso('ana@barberly.test', [{ providerId: 'password' }]);
+    mockAuth.currentUser = null;
+    auth.signInWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+
+    const reauth = await reautenticarConCorreoParaEliminar({
+      correo: 'ana@barberly.test',
+      clave: 'MiClave123',
+    });
+
+    expect(reauth.idToken).toBe('id-token');
+    expect(usuario.getIdToken).toHaveBeenCalledWith(true);
+
+    await reauth.eliminarEnFirebase();
+    expect(auth.deleteUser).toHaveBeenCalledWith(usuario);
+    expect(auth.signOut).toHaveBeenCalled();
   });
 });

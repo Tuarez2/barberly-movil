@@ -75,6 +75,7 @@ const sesion = {
     nombre: 'Ana',
     correo: 'ana@barberly.test',
     telefono: '+593991234567',
+    urlFoto: null,
     perfilCompleto: true,
     terminosVigentes: true,
     versionTerminosVigente: '2026-12',
@@ -86,6 +87,7 @@ const sesion = {
 const PERFIL_INCOMPLETO: PerfilUsuario = {
   ...sesion.usuario,
   telefono: null,
+  urlFoto: null,
   perfilCompleto: false,
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
