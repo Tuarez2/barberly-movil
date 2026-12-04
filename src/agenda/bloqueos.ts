@@ -27,7 +27,7 @@ export interface ParametrosBloquear {
 
 // Hoy, su línea de tiempo y la navegación abren Bloquear; un hueco libre lo abre ya lleno.
 export function rutaBloquear(parametros: ParametrosBloquear = {}): Href {
-  return { pathname: '/(barbero)/bloquear', params: { ...parametros } };
+  return { pathname: '/(barbero)/agenda/bloquear', params: { ...parametros } };
 }
 
 // "2026-11-27" → "Vie 27 nov" (78:1200).

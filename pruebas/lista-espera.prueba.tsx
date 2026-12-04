@@ -16,7 +16,7 @@ import type {
 import { textos } from '@/textos';
 
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
-import Perfil from '../app/(cliente)/perfil';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import MiListaEspera from '../app/(cliente)/perfil/lista-espera';
 import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
 

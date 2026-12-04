@@ -71,7 +71,7 @@ export default function DetalleBarberia() {
   const fallida = consultas.find((c) => c.isError && c.data === undefined);
   const refrescoFallido = consultas.find((c) => c.isError && c.data !== undefined);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/(cliente)/explorar'));
+  const volver = () => (router.canGoBack() ? router.back() : router.replace('/explorar'));
   const reintentar = () => {
     for (const c of consultas) if (c.isError) void c.refetch();
   };

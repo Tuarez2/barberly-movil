@@ -6,8 +6,8 @@ import { ELECCION_CLIENTE, type MembresiaActiva, resolverActiva } from '@/sesion
 
 import LayoutBarbero from '../app/(barbero)/_layout';
 import LayoutCliente from '../app/(cliente)/_layout';
-import Explorar from '../app/(cliente)/explorar';
-import Perfil from '../app/(cliente)/perfil';
+import Explorar from '../app/(cliente)/(pestanas)/explorar';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import Inicio from '../app/index';
 import { renderConConsultas } from './utilidades';
 
@@ -91,7 +91,7 @@ describe('T1.12: entrada según el rol', () => {
   it('un barbero entra a su día', async () => {
     conPerfil(perfilCon(['BARBERO']));
     await render(<Inicio />);
-    expect(screen.getByText('redirige a /hoy')).toBeTruthy();
+    expect(screen.getByText('redirige a /agenda/hoy')).toBeTruthy();
   });
 
   it('D-10: un propietario entra como cliente y ve el aviso del panel web', async () => {

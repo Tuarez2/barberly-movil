@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
 
-import Explorar from '../app/(cliente)/explorar';
+import Explorar from '../app/(cliente)/(pestanas)/explorar';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
@@ -148,6 +148,14 @@ describe('T2.12: Explorar', () => {
     await fireEvent.changeText(screen.getByTestId('campo-buscar'), 'zzz');
 
     expect(await screen.findByTestId('sin-resultados')).toBeTruthy();
+    // T8.3: el estado vacío vive fuera del carrusel horizontal, a ancho completo y con icono pequeño.
+    expect(screen.queryByTestId('lista-barberias')).toBeNull();
+    expect(screen.getByTestId('sin-resultados').props.style).toMatchObject({ width: '100%' });
+    const estiloIcono = screen.getByTestId('icono-sin-resultados').props.style;
+    expect(Array.isArray(estiloIcono) ? estiloIcono[0] : estiloIcono).toMatchObject({
+      width: 56,
+      height: 56,
+    });
     expect(screen.getByText(/No encontramos barberías con «zzz»/)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-quitar-filtros'));
@@ -241,7 +249,7 @@ describe('T2.12: Explorar', () => {
     });
   });
 
-  it('la navegación flotante abre el perfil y la tarjeta se anuncia completa', async () => {
+  it('muestra el saludo y anuncia la tarjeta completa', async () => {
     api([CLASICA]);
     await renderConConsultas(<Explorar />);
 
@@ -249,10 +257,5 @@ describe('T2.12: Explorar', () => {
       await screen.findByRole('button', { name: 'Clásica Norte, Av. Principal 1, Abierta' }),
     ).toBeTruthy();
     expect(screen.getByText('Hola, Ana')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Explorar' }).props.accessibilityState).toEqual({
-      selected: true,
-    });
-    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
-    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil');
   });
 });

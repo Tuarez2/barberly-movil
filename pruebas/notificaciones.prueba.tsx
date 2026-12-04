@@ -268,9 +268,9 @@ describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
   it('el cliente abre el detalle de la cita; el barbero, su agenda; otros datos, nada', () => {
     const datos = { tipo: 'CITA_CREADA', citaId: 'c1' };
     expect(destinoDeAviso(datos, false)).toBe('/citas/c1');
-    expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/hoy');
+    expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/agenda/hoy');
     expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, false)).toBe('/citas/c1');
-    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, true)).toBe('/hoy');
+    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, true)).toBe('/agenda/hoy');
     expect(destinoDeAviso({ tipo: 'OTRO', citaId: 'c1' }, false)).toBeNull();
     expect(destinoDeAviso({ tipo: 'CITA_CREADA' }, false)).toBeNull();
     expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA' }, false)).toBeNull();
@@ -306,7 +306,7 @@ describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
       .mockReturnValue(respuestaCon({ tipo: 'CITA_CANCELADA', citaId: 'c1' }));
     await renderConSesion(<Sesion />);
 
-    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/hoy'));
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/agenda/hoy'));
   });
 
   it('ignora un aviso con tipo desconocido aunque traiga citaId', async () => {
@@ -366,7 +366,7 @@ describe('NOT-04, D-52: abrir un aviso HORARIO_LIBERADO', () => {
       },
     });
 
-    // Modo barbero mantiene la regla de abrir /hoy.
+    // Modo barbero mantiene la regla de abrir /agenda/hoy.
     expect(
       destinoDeAviso(
         {
@@ -377,7 +377,7 @@ describe('NOT-04, D-52: abrir un aviso HORARIO_LIBERADO', () => {
         },
         true,
       ),
-    ).toBe('/hoy');
+    ).toBe('/agenda/hoy');
 
     // Datos faltantes o mal formados: no navega.
     expect(
@@ -494,7 +494,7 @@ describe('NOT-04, D-52: abrir un aviso HORARIO_LIBERADO', () => {
     );
   });
 
-  it('con sesión de barbero, tocar HORARIO_LIBERADO abre /hoy', async () => {
+  it('con sesión de barbero, tocar HORARIO_LIBERADO abre /agenda/hoy', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([BARBERO]));
     jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
       respuestaCon({
@@ -506,7 +506,7 @@ describe('NOT-04, D-52: abrir un aviso HORARIO_LIBERADO', () => {
     );
     await renderConSesion(<Sesion />);
 
-    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/hoy'));
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/agenda/hoy'));
   });
 
   it('ignora un aviso HORARIO_LIBERADO con datos mal formados', async () => {

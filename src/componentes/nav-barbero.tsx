@@ -17,17 +17,19 @@ const PESTANAS: readonly Pestana<SeccionBarbero>[] = [
 interface PropiedadesNavBarbero {
   seccion: Exclude<SeccionBarbero, 'bloquear'>;
   alElegir: (seccion: SeccionBarbero) => void;
+  alReelegir?: (seccion: SeccionBarbero) => void;
 }
 
 // Navegación inferior del barbero (App 2.0, Figma 77:1022): barra clara con Hoy, Semana, Bloquear
 // horario (acción) y Perfil.
-export function NavBarbero({ seccion, alElegir }: PropiedadesNavBarbero) {
+export function NavBarbero({ seccion, alElegir, alReelegir }: PropiedadesNavBarbero) {
   const { colores } = useTema();
   return (
     <NavPestanas
       pestanas={PESTANAS}
       activa={seccion}
       alElegir={alElegir}
+      alReelegir={alReelegir}
       etiqueta={textos.navegacion.etiqueta}
       estiloBarra={{
         ...estilos.barra,

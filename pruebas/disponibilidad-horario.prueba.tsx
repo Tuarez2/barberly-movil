@@ -7,8 +7,8 @@ import { claveResultadoHorario, type ResultadoGuardadoHorario } from '@/api/hora
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
-import Disponibilidad from '../app/(barbero)/disponibilidad';
-import EditarMiDia from '../app/(barbero)/disponibilidad/[dia]';
+import Disponibilidad from '../app/(barbero)/agenda/disponibilidad';
+import EditarMiDia from '../app/(barbero)/agenda/disponibilidad/[dia]';
 import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -165,7 +165,7 @@ describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', 
 
     await fireEvent.press(screen.getByTestId('dia-horario-martes'));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/disponibilidad/[dia]',
+      pathname: '/(barbero)/agenda/disponibilidad/[dia]',
       params: { dia: 'martes' },
     });
   });
@@ -196,7 +196,7 @@ describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', 
 
     await fireEvent.press(screen.getByTestId(`cita-afectada-${CITA_AFECTADA.id}`));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/citas/[id]',
+      pathname: '/(barbero)/agenda/citas/[id]',
       params: { id: CITA_AFECTADA.id },
     });
   });

@@ -262,7 +262,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     },
     explorar: {
       etiqueta: textos.reserva.exito.volverExplorar,
-      alPresionar: () => router.dismissTo('/(cliente)/explorar'),
+      alPresionar: () => router.dismissTo('/explorar'),
     },
   } as const;
 

@@ -4,6 +4,7 @@
 // app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar
 // una cita abre su detalle (T4.7).
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type ComponentRef, useRef } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,9 +27,10 @@ import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
-import { MARGEN_NAV_BARBERO, MarcoNavBarbero } from '@/componentes/marco-nav-barbero';
+import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
+import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { primerNombre } from '@/sesion/rol';
@@ -55,6 +57,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const parametros = useLocalSearchParams<{ fecha?: string }>();
   const ahora = useAhora();
   const hoy = hoyLocal(ahora);
@@ -141,7 +144,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
         destacada={esHoy ? proximaCita(citas, ahora) : null}
         ahora={esHoy ? ahora : null}
         alPresionarCita={(cita) =>
-          router.push({ pathname: '/(barbero)/citas/[id]', params: { id: cita.id } })
+          router.push({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } })
         }
         alPresionarLibre={(tramo) =>
           router.push(
@@ -157,8 +160,10 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
   };
 
   return (
-    <MarcoNavBarbero seccion="hoy">
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <SubirAlInicio referencia={scrollRef} />
       <ScrollView
+        ref={scrollRef}
         testID="agenda-hoy"
         refreshControl={
           <RefreshControl
@@ -193,7 +198,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
               accessibilityRole="button"
               accessibilityLabel={t.miPerfil}
               hitSlop={espacios.espacio1}
-              onPress={() => router.push('/(barbero)/perfil')}
+              onPress={() => router.push('/agenda/perfil')}
               style={[
                 estilos.foto,
                 { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAcento },
@@ -212,7 +217,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
               <Boton
                 etiqueta={t.volverHoy}
                 tipo="texto"
-                alPresionar={() => router.replace('/(barbero)/hoy')}
+                alPresionar={() => router.replace('/agenda/hoy')}
                 testID="boton-volver-hoy"
               />
             </View>
@@ -247,7 +252,7 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
             accessibilityRole="button"
             accessibilityLabel={t.sinCerrar(sinCerrar)}
             accessibilityHint={t.pistaSinCerrar}
-            onPress={() => router.push('/(barbero)/citas-sin-cerrar')}
+            onPress={() => router.push('/(barbero)/agenda/citas-sin-cerrar')}
             testID="acceso-sin-cerrar"
           >
             <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />
@@ -258,11 +263,12 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
         ) : null}
       </ScrollView>
-    </MarcoNavBarbero>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
   contenido: { flexGrow: 1, gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
   cabecera: {
     alignItems: 'center',

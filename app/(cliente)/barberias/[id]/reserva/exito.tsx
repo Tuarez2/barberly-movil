@@ -36,7 +36,7 @@ import { espacios, ForzarModo, movimiento, radios, tipografia, useTema } from '@
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 
 const t = textos.reserva.exito;
-const EXPLORAR = '/(cliente)/explorar';
+const EXPLORAR = '/explorar';
 
 // Escena del sello (Figma 70:557 a 70:562), en coordenadas del marco de 360 de ancho.
 const ALTO_ESCENA = 284;

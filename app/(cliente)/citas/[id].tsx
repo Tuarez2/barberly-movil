@@ -48,7 +48,7 @@ import { haptica } from '@/utilidades/haptica';
 
 const t = textos.detalleCita;
 const tEstados = textos.reserva.exito.estados;
-const MIS_CITAS = '/(cliente)/citas';
+const MIS_CITAS = '/citas';
 
 // Medidas del diseño (72:590): portada de 190 px con el corte de 9° que baja hacia la derecha; el
 // contenido arranca 42 px sobre el final de la portada.

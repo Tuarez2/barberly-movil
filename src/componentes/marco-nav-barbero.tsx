@@ -1,7 +1,7 @@
-// Pantallas principales del barbero con su navegación (App 2.0, NavBarbero 77:1022): el contenido,
-// un velo que lo desvanece abajo y NavBarbero encima.
+// Barra de pestañas real del barbero para Expo Router Tabs (App 2.0, NavBarbero 77:1022; T8.2):
+// Hoy, Semana y Perfil son pestañas reales; Bloquear horario abre encima en el Stack sin la barra.
 import { useRouter } from 'expo-router';
-import type { ReactNode } from 'react';
+import type { BottomTabBarProps } from 'expo-router/tabs';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -16,30 +16,51 @@ const ALTO_NAV_BARBERO = 64;
 // Espacio que el contenido deja libre abajo para no quedar tapado por la navegación.
 export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 * 2;
 
-// Hoy y Semana se reemplazan entre sí; Perfil y Bloquear (78:1200) se abren encima y vuelven con
-// Atrás.
-export function useIrASeccionBarbero() {
+type PestanaBarbero = Exclude<SeccionBarbero, 'bloquear'>;
+const SECCIONES: readonly PestanaBarbero[] = ['hoy', 'semana', 'perfil'];
+
+function esPestanaBarbero(nombre: string | undefined): nombre is PestanaBarbero {
+  return SECCIONES.includes(nombre as PestanaBarbero);
+}
+
+export function BarraNavBarbero({ state, emitter, navigateToTab }: BottomTabBarProps) {
   const router = useRouter();
-  return (seccion: SeccionBarbero) => {
-    if (seccion === 'perfil') router.push('/(barbero)/perfil');
-    else if (seccion === 'bloquear') router.push(rutaBloquear());
-    else router.replace(seccion === 'hoy' ? '/(barbero)/hoy' : '/(barbero)/semana');
-  };
-}
-
-interface PropiedadesMarco {
-  seccion: Exclude<SeccionBarbero, 'bloquear'>;
-  children: ReactNode;
-}
-
-export function MarcoNavBarbero({ seccion, children }: PropiedadesMarco) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const irA = useIrASeccionBarbero();
+  const nombreActivo = state.routes[state.index]?.name;
+  const seccion: PestanaBarbero = esPestanaBarbero(nombreActivo) ? nombreActivo : 'hoy';
+
+  const alElegir = (destino: SeccionBarbero) => {
+    if (destino === 'bloquear') {
+      router.push(rutaBloquear());
+      return;
+    }
+    const ruta = state.routes.find((item) => item.name === destino);
+    if (!ruta) return;
+    const evento = emitter.emit({
+      type: 'tabPress',
+      target: ruta.key,
+      canPreventDefault: true,
+    });
+    if (!evento.defaultPrevented) {
+      navigateToTab(ruta.key);
+    }
+  };
+
+  // Emitir tabPress en la pestaña activa permite que useScrollToTop suba su lista al inicio.
+  const alReelegir = (destino: SeccionBarbero) => {
+    if (destino === 'bloquear') return;
+    const ruta = state.routes.find((item) => item.name === destino);
+    if (!ruta) return;
+    emitter.emit({
+      type: 'tabPress',
+      target: ruta.key,
+      canPreventDefault: true,
+    });
+  };
 
   return (
-    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
-      {children}
+    <View pointerEvents="box-none" style={estilos.contenedor}>
       <View pointerEvents="none" style={estilos.velo}>
         <Svg width="100%" height="100%">
           <Defs>
@@ -53,14 +74,14 @@ export function MarcoNavBarbero({ seccion, children }: PropiedadesMarco) {
         </Svg>
       </View>
       <View style={[estilos.nav, { bottom: margenes.bottom + espacios.espacio5 }]}>
-        <NavBarbero seccion={seccion} alElegir={irA} />
+        <NavBarbero seccion={seccion} alElegir={alElegir} alReelegir={alReelegir} />
       </View>
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
-  pantalla: { flex: 1 },
+  contenedor: { bottom: 0, height: ALTO_VELO, left: 0, position: 'absolute', right: 0 },
   velo: { bottom: 0, height: ALTO_VELO, left: 0, position: 'absolute', right: 0 },
   nav: { left: espacios.espacio5, position: 'absolute', right: espacios.espacio5 },
 });

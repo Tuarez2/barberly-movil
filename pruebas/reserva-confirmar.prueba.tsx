@@ -519,7 +519,7 @@ describe('T3.8: revisión de seguridad del resumen', () => {
     await fireEvent.press(await screen.findByTestId('boton-salida-explorar'));
 
     expect(screen.queryByTestId('boton-salida-otra-hora')).toBeNull();
-    expect(mockDescartarHasta).toHaveBeenCalledWith('/(cliente)/explorar');
+    expect(mockDescartarHasta).toHaveBeenCalledWith('/explorar');
   });
 
   it('D2: tras un error de red las notas se bloquean para reintentar lo mismo', async () => {
@@ -588,6 +588,6 @@ describe('T3.8 y T3.10: Cita lista', () => {
     expect(fetchSimulado).not.toHaveBeenCalled();
 
     await fireEvent.press(screen.getByTestId('boton-volver-explorar'));
-    expect(mockDescartarHasta).toHaveBeenCalledWith('/(cliente)/explorar');
+    expect(mockDescartarHasta).toHaveBeenCalledWith('/explorar');
   });
 });

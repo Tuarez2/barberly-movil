@@ -6,8 +6,8 @@ import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
 
-import EditarPerfilBarbero from '../app/(barbero)/perfil/editar';
-import Perfil from '../app/(cliente)/perfil';
+import EditarPerfilBarbero from '../app/(barbero)/agenda/perfil/editar';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { renderConConsultas } from './utilidades';
 
@@ -65,7 +65,7 @@ describe('T1.13: enlaces desde el Perfil', () => {
 
     await fireEvent.press(screen.getByTestId('boton-editar-perfil'));
 
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/perfil/editar');
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/editar');
     expect(EditarPerfilBarbero).toBe(EditarPerfil);
   });
 });

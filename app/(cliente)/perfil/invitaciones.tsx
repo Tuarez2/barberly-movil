@@ -26,12 +26,12 @@ const ALTO_ESQUELETO = 132;
 
 const RUTAS = {
   '(cliente)': {
-    perfil: '/(cliente)/perfil',
+    perfil: '/perfil',
     cambiarRol: '/(cliente)/perfil/cambiar-rol',
   },
   '(barbero)': {
-    perfil: '/(barbero)/perfil',
-    cambiarRol: '/(barbero)/perfil/cambiar-rol',
+    perfil: '/agenda/perfil',
+    cambiarRol: '/(barbero)/agenda/perfil/cambiar-rol',
   },
 } as const;
 

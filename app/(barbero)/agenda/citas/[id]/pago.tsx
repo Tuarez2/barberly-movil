@@ -158,7 +158,7 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
   const volverAlDetalle = () =>
     router.canGoBack()
       ? router.back()
-      : router.replace({ pathname: '/(barbero)/citas/[id]', params: { id: cita.id } });
+      : router.replace({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } });
 
   const enviar = (entrada: EntradaCambiarEstadoCita) => {
     if (enviando.current) return;

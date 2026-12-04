@@ -1,11 +1,12 @@
 // Componentes de la App 2.0 para Explorar y el detalle (T2.16, D-26).
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import type { BottomTabBarProps } from 'expo-router/tabs';
 
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
-import { MarcoNavCliente } from '@/componentes/marco-nav-cliente';
+import { BarraNavBarbero } from '@/componentes/marco-nav-barbero';
+import { BarraNavCliente } from '@/componentes/marco-nav-cliente';
 import { Pestanas } from '@/componentes/pestanas';
 import { colores } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -103,20 +104,53 @@ describe('App 2.0: BarraInferior (56:184)', () => {
   });
 });
 
-describe('App 2.0: MarcoNavCliente (70:842)', () => {
-  it('Mis citas y Asesor reemplazan la pantalla; Perfil se abre encima', async () => {
-    await render(
-      <MarcoNavCliente seccion="explorar">
-        <Text>Contenido</Text>
-      </MarcoNavCliente>,
-    );
+describe('App 2.0: BarraNavCliente (70:842) y BarraNavBarbero (77:1022)', () => {
+  function propsBarra(rutas: string[], index: number) {
+    const emit = jest.fn(() => ({ defaultPrevented: false }));
+    const navigateToTab = jest.fn();
+    const props = {
+      state: {
+        index,
+        routes: rutas.map((name) => ({ key: `${name}-1`, name })),
+      },
+      emitter: { emit },
+      navigateToTab,
+    } as unknown as BottomTabBarProps;
+    return { props, emit, navigateToTab };
+  }
 
-    expect(screen.getByText('Contenido')).toBeTruthy();
+  it('BarraNavCliente cambia entre Explorar, Mis citas, Asesor y Perfil y re-emite tabPress en la activa', async () => {
+    const { props, emit, navigateToTab } = propsBarra(['explorar', 'citas', 'asesor', 'perfil'], 0);
+    await render(<BarraNavCliente {...props} />);
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Explorar' }));
+    expect(emit).toHaveBeenLastCalledWith({
+      type: 'tabPress',
+      target: 'explorar-1',
+      canPreventDefault: true,
+    });
+    expect(navigateToTab).not.toHaveBeenCalled();
+
     await fireEvent.press(screen.getByRole('tab', { name: 'Mis citas' }));
-    expect(mockReemplazar).toHaveBeenCalledWith('/(cliente)/citas');
+    expect(navigateToTab).toHaveBeenCalledWith('citas-1');
     await fireEvent.press(screen.getByRole('tab', { name: 'Asesor' }));
-    expect(mockReemplazar).toHaveBeenCalledWith('/(cliente)/asesor');
+    expect(navigateToTab).toHaveBeenCalledWith('asesor-1');
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
-    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil');
+    expect(navigateToTab).toHaveBeenCalledWith('perfil-1');
+  });
+
+  it('BarraNavBarbero navega entre Hoy, Semana y Perfil y abre Bloquear horario encima', async () => {
+    const { props, navigateToTab } = propsBarra(['hoy', 'semana', 'perfil'], 0);
+    await render(<BarraNavBarbero {...props} />);
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Semana' }));
+    expect(navigateToTab).toHaveBeenCalledWith('semana-1');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
+    expect(navigateToTab).toHaveBeenCalledWith('perfil-1');
+    await fireEvent.press(screen.getByRole('button', { name: 'Bloquear horario' }));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/bloquear',
+      params: {},
+    });
   });
 });
