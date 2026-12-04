@@ -1,0 +1,208 @@
+// Eliminar mi cuenta (E4B.E, RNF-22, RN-CTA-B, RN-CTA-C, D-56).
+// 1) Explica qué se borra y qué se conserva anonimizado.
+// 2) Exige escribir ELIMINAR y reautenticación reciente en Firebase (correo o Google).
+// 3) Llama a DELETE /usuarios/yo. Si responde 204, intenta deleteUser en Firebase (si falla,
+//    se registra en desarrollo sin impedir cerrar la sesión) y cierra sesión local.
+// Comparte implementación entre (cliente)/perfil/eliminar-cuenta y
+// (barbero)/agenda/perfil/eliminar-cuenta.
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { CONFIRMACION_ELIMINAR_CUENTA } from '@/api/contrato';
+import { useEliminarCuenta } from '@/api/usuarios';
+import { Aviso } from '@/componentes/aviso';
+import { Boton } from '@/componentes/boton';
+import { CampoTexto } from '@/componentes/campo-texto';
+import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import {
+  googleNativoDisponible,
+  reautenticarConCorreoParaEliminar,
+  reautenticarConGoogleParaEliminar,
+  type ReautenticacionEliminar,
+  tieneProveedorCorreo,
+} from '@/firebase/acceso';
+import { useSesion } from '@/sesion/proveedor-sesion';
+import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { espacios, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+const t = textos.eliminarCuenta;
+
+export default function PantallaEliminarCuenta() {
+  const { perfil, salir } = useSesion();
+  const { colores } = useTema();
+  const eliminacion = useEliminarCuenta();
+  const [confirmacion, setConfirmacion] = useState('');
+  const [clave, setClave] = useState('');
+  const [errorConfirmacion, setErrorConfirmacion] = useState<string | undefined>();
+  const [errorClave, setErrorClave] = useState<string | undefined>();
+  const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [procesando, setProcesando] = useState<'correo' | 'google' | null>(null);
+
+  if (!perfil) return <PantallaCarga />;
+
+  const soloCorreo = tieneProveedorCorreo();
+  const mostrarGoogle = !soloCorreo && googleNativoDisponible();
+  const ocupado = procesando !== null || eliminacion.isPending;
+
+  const validarConfirmacion = (): boolean => {
+    if (confirmacion.trim() !== CONFIRMACION_ELIMINAR_CUENTA) {
+      setErrorConfirmacion(t.confirmacionError);
+      haptica.error();
+      return false;
+    }
+    setErrorConfirmacion(undefined);
+    return true;
+  };
+
+  const ejecutarEliminacion = async (
+    modo: 'correo' | 'google',
+    reautenticar: () => Promise<ReautenticacionEliminar>,
+  ) => {
+    if (ocupado) return;
+    setErrorGeneral(null);
+    setProcesando(modo);
+    let sesionFirebase: ReautenticacionEliminar | null = null;
+    try {
+      sesionFirebase = await reautenticar();
+      await eliminacion.mutateAsync({
+        confirmacion: CONFIRMACION_ELIMINAR_CUENTA,
+        idToken: sesionFirebase.idToken,
+      });
+      // D-56: si la API ya anonimizó la cuenta (204), un error en deleteUser no bloquea el cierre.
+      await sesionFirebase.eliminarEnFirebase().catch((errorFirebase: unknown) => {
+        if (__DEV__) {
+          const nombre = errorFirebase instanceof Error ? errorFirebase.name : 'Error';
+          console.warn('No se pudo eliminar el usuario en Firebase:', nombre);
+        }
+      });
+      haptica.exito();
+      await salir();
+    } catch (error) {
+      if (sesionFirebase) {
+        await sesionFirebase.cerrarSesionFirebase().catch(() => undefined);
+      }
+      haptica.error();
+      setErrorGeneral(mensajeDeError(error));
+    } finally {
+      setProcesando(null);
+    }
+  };
+
+  const eliminarConCorreo = () => {
+    if (!validarConfirmacion()) return;
+    if (!clave) {
+      setErrorClave(t.claveError);
+      haptica.error();
+      return;
+    }
+    setErrorClave(undefined);
+    void ejecutarEliminacion('correo', () =>
+      reautenticarConCorreoParaEliminar({ correo: perfil.correo, clave }),
+    );
+  };
+
+  const eliminarConGoogle = () => {
+    if (!validarConfirmacion()) return;
+    void ejecutarEliminacion('google', () => reautenticarConGoogleParaEliminar());
+  };
+
+  return (
+    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
+      <View
+        style={[
+          estilos.tarjetaInfo,
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ]}
+      >
+        <Text
+          accessibilityRole="header"
+          style={[tipografia.subtitulo, { color: colores.colorTinta }]}
+        >
+          {t.quePasaTitulo}
+        </Text>
+        <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+          {t.seBorra}
+        </Text>
+        <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+          {t.seConserva}
+        </Text>
+        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+          {t.condiciones}
+        </Text>
+      </View>
+
+      {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-error-eliminar-cuenta" /> : null}
+
+      <CampoTexto
+        etiqueta={t.confirmacionEtiqueta}
+        ayuda={t.confirmacionAyuda}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        value={confirmacion}
+        onChangeText={(valor) => {
+          setConfirmacion(valor);
+          setErrorConfirmacion(undefined);
+        }}
+        error={errorConfirmacion}
+        editable={!ocupado}
+        testID="campo-confirmacion-eliminar"
+      />
+
+      <CampoTexto
+        etiqueta={t.claveEtiqueta}
+        ayuda={t.claveAyuda}
+        esClave
+        icono="candado"
+        autoComplete="current-password"
+        textContentType="password"
+        value={clave}
+        onChangeText={(valor) => {
+          setClave(valor);
+          setErrorClave(undefined);
+        }}
+        error={errorClave}
+        editable={!ocupado}
+        onSubmitEditing={eliminarConCorreo}
+        testID="campo-clave-eliminar"
+      />
+
+      <Boton
+        etiqueta={procesando === 'correo' ? t.cargando : t.botonCorreo}
+        tipo="peligro"
+        cargando={procesando === 'correo'}
+        deshabilitado={ocupado && procesando !== 'correo'}
+        alPresionar={eliminarConCorreo}
+        testID="boton-confirmar-eliminar-correo"
+      />
+
+      {mostrarGoogle ? (
+        <View style={estilos.bloqueGoogle}>
+          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+            {t.separadorGoogle}
+          </Text>
+          <Boton
+            etiqueta={procesando === 'google' ? t.cargando : t.botonGoogle}
+            tipo="secundario"
+            cargando={procesando === 'google'}
+            deshabilitado={ocupado && procesando !== 'google'}
+            alPresionar={eliminarConGoogle}
+            testID="boton-confirmar-eliminar-google"
+          />
+        </View>
+      ) : null}
+    </PantallaFormulario>
+  );
+}
+
+const estilos = StyleSheet.create({
+  tarjetaInfo: {
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    gap: espacios.espacio3,
+    padding: espacios.espacio4,
+  },
+  bloqueGoogle: { gap: espacios.espacio2 },
+});

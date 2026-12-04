@@ -6,15 +6,19 @@ import { getApps, initializeApp } from 'firebase/app';
 import {
   type Auth,
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
   GoogleAuthProvider,
   initializeAuth,
   inMemoryPersistence,
+  reauthenticateWithCredential,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithCredential,
   signInWithEmailAndPassword,
   signOut,
+  updatePassword,
   updateProfile,
   type User,
 } from 'firebase/auth';
@@ -224,5 +228,112 @@ export async function recuperarClave(correo: string): Promise<void> {
     if (codigo === 'auth/network-request-failed' || codigo === 'auth/too-many-requests') {
       throw error;
     }
+  }
+}
+
+// E4B.E (D-56): lee directamente de Firebase (`currentUser.providerData`), nunca de almacenSesion.
+export function tieneProveedorCorreo(): boolean {
+  const usuario = obtenerAuth().currentUser;
+  if (!usuario || !Array.isArray(usuario.providerData)) return false;
+  return usuario.providerData.some((proveedor) => proveedor.providerId === 'password');
+}
+
+// E4B.E (D-56): cambia la contraseña de una cuenta de correo en Firebase tras reautenticar.
+export async function cambiarClaveConCorreo(entrada: {
+  correo: string;
+  claveActual: string;
+  claveNueva: string;
+}): Promise<void> {
+  const instancia = obtenerAuth();
+  const teniaUsuario = instancia.currentUser !== null;
+  try {
+    let usuario: User;
+    if (instancia.currentUser) {
+      const credencial = EmailAuthProvider.credential(entrada.correo, entrada.claveActual);
+      const resultado = await reauthenticateWithCredential(instancia.currentUser, credencial);
+      usuario = resultado.user;
+    } else {
+      const resultado = await signInWithEmailAndPassword(
+        instancia,
+        entrada.correo,
+        entrada.claveActual,
+      );
+      usuario = resultado.user;
+    }
+    await updatePassword(usuario, entrada.claveNueva);
+  } finally {
+    if (!teniaUsuario) await cerrarFirebase();
+  }
+}
+
+export interface ReautenticacionEliminar {
+  idToken: string;
+  eliminarEnFirebase: () => Promise<void>;
+  cerrarSesionFirebase: () => Promise<void>;
+}
+
+function prepararEliminacion(usuario: User, idToken: string): ReautenticacionEliminar {
+  return {
+    idToken,
+    eliminarEnFirebase: async () => {
+      try {
+        await deleteUser(usuario);
+      } finally {
+        await cerrarFirebase();
+      }
+    },
+    cerrarSesionFirebase: cerrarFirebase,
+  };
+}
+
+// E4B.E (D-56): reautentica con correo y contraseña para obtener un ID token reciente (<= 5 min)
+// antes de llamar a DELETE /usuarios/yo.
+export async function reautenticarConCorreoParaEliminar(entrada: {
+  correo: string;
+  clave: string;
+}): Promise<ReautenticacionEliminar> {
+  const instancia = obtenerAuth();
+  let usuario: User;
+  if (instancia.currentUser) {
+    const credencial = EmailAuthProvider.credential(entrada.correo, entrada.clave);
+    const resultado = await reauthenticateWithCredential(instancia.currentUser, credencial);
+    usuario = resultado.user;
+  } else {
+    const resultado = await signInWithEmailAndPassword(instancia, entrada.correo, entrada.clave);
+    usuario = resultado.user;
+  }
+  const idToken = await usuario.getIdToken(true);
+  return prepararEliminacion(usuario, idToken);
+}
+
+// E4B.E (D-56): reautentica con Google para obtener un ID token reciente (<= 5 min) antes de
+// llamar a DELETE /usuarios/yo.
+export async function reautenticarConGoogleParaEliminar(): Promise<ReautenticacionEliminar> {
+  const { GoogleSignin, isErrorWithCode, statusCodes } = await cargarGoogle();
+  try {
+    await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
+    const respuesta = await GoogleSignin.signIn();
+    if (respuesta.type === 'cancelled') throw new ErrorAcceso(CODIGOS_ACCESO.googleCancelado);
+    const { idToken: tokenGoogle } = respuesta.data;
+    if (!tokenGoogle) throw new ErrorAcceso(CODIGOS_ACCESO.googleNoDisponible);
+    const credencial = GoogleAuthProvider.credential(tokenGoogle);
+    const instancia = obtenerAuth();
+    const resultado = instancia.currentUser
+      ? await reauthenticateWithCredential(instancia.currentUser, credencial)
+      : await signInWithCredential(instancia, credencial);
+    const idToken = await resultado.user.getIdToken(true);
+    return prepararEliminacion(resultado.user, idToken);
+  } catch (error) {
+    if (isErrorWithCode(error)) {
+      if (error.code === statusCodes.SIGN_IN_CANCELLED) {
+        throw new ErrorAcceso(CODIGOS_ACCESO.googleCancelado);
+      }
+      if (error.code === statusCodes.PLAY_SERVICES_NOT_AVAILABLE) {
+        throw new ErrorAcceso(CODIGOS_ACCESO.googleSinPlayServices);
+      }
+    }
+    throw error;
+  } finally {
+    await GoogleSignin.signOut().catch(() => undefined);
   }
 }

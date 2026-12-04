@@ -47,10 +47,18 @@ const MENSAJES: Record<string, string> = {
   'auth/too-many-requests': 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
   'auth/network-request-failed': 'No hay conexión. Revisa tu internet e intenta de nuevo.',
   'auth/user-disabled': 'No pudimos iniciar tu sesión. Escríbenos si el problema sigue.',
+  'auth/requires-recent-login': 'Tu sesión de seguridad venció. Vuelve a confirmar tu identidad.',
   'google/cancelado': 'Cancelaste el acceso con Google. Puedes intentarlo cuando quieras.',
   'google/no-disponible': 'Continuar con Google no está disponible en esta versión de la app.',
   'google/sin-play-services': 'Para continuar con Google, actualiza Google Play Services.',
   'acceso/sin-usuario': 'Tu intento de acceso venció. Inicia sesión de nuevo.',
+  // Eliminación de cuenta (E4B.E, D-56, RN-CTA-B, RN-CTA-C).
+  REAUTENTICACION_REQUERIDA:
+    'Tu confirmación venció. Vuelve a confirmar tu identidad e intenta de nuevo.',
+  PROPIETARIO_CON_BARBERIA_ACTIVA:
+    'Eres propietario de una barbería activa. Ciérrala o transfiérela desde el panel web antes de eliminar tu cuenta.',
+  CUENTA_BARBERO_CON_CITAS:
+    'Tienes citas futuras como barbero. Cancélalas o coordina con tu barbería antes de eliminar tu cuenta.',
 };
 
 // Canje del ID token (POST /autenticacion/firebase, D-40): los códigos dicen otra cosa que en el

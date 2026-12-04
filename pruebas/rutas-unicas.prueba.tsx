@@ -83,4 +83,16 @@ describe('E4B.A (T8.1): unicidad de URLs en app/', () => {
     expect(urlPublica('(cliente)/notificaciones.tsx')).toBe('/notificaciones');
     expect(urlPublica('(barbero)/agenda/notificaciones.tsx')).toBe('/agenda/notificaciones');
   });
+
+  it('E4B.E: cliente y barbero exponen rutas distintas para cambiar clave, notificaciones, ayuda y eliminar cuenta', () => {
+    const pantallas = listarPantallas(RAIZ_APP);
+    for (const subruta of ['cambiar-clave', 'notificaciones', 'ayuda', 'eliminar-cuenta']) {
+      const cliente = `(cliente)/perfil/${subruta}.tsx`;
+      const barbero = `(barbero)/agenda/perfil/${subruta}.tsx`;
+      expect(pantallas).toContain(cliente);
+      expect(pantallas).toContain(barbero);
+      expect(urlPublica(cliente)).toBe(`/perfil/${subruta}`);
+      expect(urlPublica(barbero)).toBe(`/agenda/perfil/${subruta}`);
+    }
+  });
 });

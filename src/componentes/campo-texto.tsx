@@ -169,8 +169,8 @@ const estilos = StyleSheet.create({
   mostrar: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 44,
-    minWidth: 44,
+    minHeight: 48,
+    minWidth: 48,
   },
   ayuda: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   textoAyuda: { flexShrink: 1 },

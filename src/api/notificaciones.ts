@@ -1,8 +1,9 @@
-// Token push y bandeja de notificaciones (NOT-01 a NOT-04, D-30, D-54, T2.14, T8.10).
+// Token push, bandeja y preferencias de notificaciones (NOT-01 a NOT-04, NOT-07, D-30, D-54, D-55).
 import {
   type InfiniteData,
   useInfiniteQuery,
   useMutation,
+  useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 
@@ -10,9 +11,11 @@ import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 
 import { pedir } from './cliente';
 import {
+  type EntradaActualizarPreferenciasNotificaciones,
   LIMITE_NOTIFICACIONES_DEFECTO,
   type NotificacionUsuario,
   type PerfilUsuario,
+  type PreferenciasNotificaciones,
   type RespuestaNotificaciones,
 } from './contrato';
 
@@ -167,6 +170,52 @@ export function useMarcarTodasLeidas() {
       );
       void cliente.invalidateQueries({ queryKey: CLAVE_PERFIL });
       void cliente.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
+    },
+  });
+}
+
+// E4B.E (NOT-07, RN-NOT-D, D-55): preferencias de notificaciones opcionales del usuario.
+export const CLAVE_PREFERENCIAS_NOTIFICACIONES = ['notificaciones', 'preferencias'] as const;
+
+export async function consultarPreferenciasNotificaciones(): Promise<PreferenciasNotificaciones> {
+  const { datos } = await pedir<PreferenciasNotificaciones>(
+    '/usuarios/yo/preferencias-notificaciones',
+    { autenticado: true },
+  );
+  return datos;
+}
+
+export async function actualizarPreferenciasNotificaciones(
+  entrada: EntradaActualizarPreferenciasNotificaciones,
+): Promise<PreferenciasNotificaciones> {
+  const { datos } = await pedir<PreferenciasNotificaciones>(
+    '/usuarios/yo/preferencias-notificaciones',
+    {
+      metodo: 'PATCH',
+      cuerpo: entrada,
+      autenticado: true,
+    },
+  );
+  return datos;
+}
+
+export function usePreferenciasNotificaciones() {
+  return useQuery({
+    queryKey: CLAVE_PREFERENCIAS_NOTIFICACIONES,
+    queryFn: consultarPreferenciasNotificaciones,
+  });
+}
+
+export function useActualizarPreferenciasNotificaciones() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: actualizarPreferenciasNotificaciones,
+    onSuccess: (actualizadas) => {
+      cliente.setQueryData<PreferenciasNotificaciones>(
+        CLAVE_PREFERENCIAS_NOTIFICACIONES,
+        actualizadas,
+      );
+      void cliente.invalidateQueries({ queryKey: CLAVE_PREFERENCIAS_NOTIFICACIONES });
     },
   });
 }

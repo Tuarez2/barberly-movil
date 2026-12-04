@@ -51,6 +51,7 @@ function perfilCon(roles: ('PROPIETARIO' | 'BARBERO')[]): PerfilUsuario {
     nombre: 'Ana Pérez',
     correo: 'ana@barberly.test',
     telefono: '+593991234567',
+    urlFoto: null,
     perfilCompleto: true,
     terminosVigentes: true,
     versionTerminosVigente: '2026-12',
