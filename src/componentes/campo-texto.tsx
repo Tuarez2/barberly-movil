@@ -5,28 +5,35 @@ import Animated, { FadeInDown, FadeOut, useReducedMotion } from 'react-native-re
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 
-import { Icono } from './icono';
+import { Icono, type NombreIcono } from './icono';
 
 interface PropiedadesCampo extends Omit<TextInputProps, 'style'> {
   ref?: Ref<ComponentRef<typeof TextInput>>;
   etiqueta: string;
   error?: string;
   ayuda?: string;
+  icono?: NombreIcono;
+  prefijo?: string;
   esClave?: boolean;
   bloqueado?: boolean;
 }
 
 const ALTO_CAJA = 54;
 const TAMANO_ICONO_ALERTA = 14;
+const TAMANO_ICONO_CAMPO = 18;
 const TAMANO_ICONO_ESCUDO = 18;
+const TAMANO_ICONO_OJO = 20;
 
-// Campo de la App 2.0 (Figma 65:189): normal, foco (borde de tinta de 2), error (borde rojo de 2
-// con el mensaje y su alerta) y bloqueado (borde punteado y escudo).
+// Campo de la App 2.0 (Figma 65:189, D-53): normal, foco (borde de tinta de 2), error (borde rojo
+// de 2 con el mensaje y su alerta), bloqueado (borde punteado y escudo), icono opcional, prefijo
+// fijo (p. ej. "+593") y boton ojo en contraseña.
 export function CampoTexto({
   ref,
   etiqueta,
   error,
   ayuda,
+  icono,
+  prefijo,
   esClave = false,
   bloqueado = false,
   ...entrada
@@ -53,6 +60,12 @@ export function CampoTexto({
         borderWidth: error || enfocado ? 2 : 1,
       };
 
+  const colorIcono = error
+    ? colores.colorError
+    : enfocado
+      ? colores.colorTinta
+      : colores.colorTextoSecundario;
+
   return (
     <View style={estilos.contenedor}>
       <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
@@ -60,6 +73,15 @@ export function CampoTexto({
         style={[estilos.caja, estiloCaja]}
         testID={entrada.testID ? `${entrada.testID}-caja` : 'caja-campo'}
       >
+        {icono ? <Icono nombre={icono} color={colorIcono} tamano={TAMANO_ICONO_CAMPO} /> : null}
+        {prefijo ? (
+          <View
+            style={[estilos.prefijo, { borderRightColor: colores.colorBorde }]}
+            testID={entrada.testID ? `${entrada.testID}-prefijo` : 'prefijo-campo'}
+          >
+            <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>{prefijo}</Text>
+          </View>
+        ) : null}
         <TextInput
           ref={ref}
           accessibilityLabel={etiqueta}
@@ -100,10 +122,13 @@ export function CampoTexto({
             hitSlop={8}
             onPress={() => setClaveVisible((visible) => !visible)}
             style={estilos.mostrar}
+            testID={entrada.testID ? `${entrada.testID}-ojo` : 'boton-ojo-clave'}
           >
-            <Text style={[tipografia.textoChico, { color: colores.colorTextoPrimario }]}>
-              {claveVisible ? 'Ocultar' : 'Mostrar'}
-            </Text>
+            <Icono
+              nombre={claveVisible ? 'ojoCerrado' : 'ojo'}
+              color={colores.colorTextoSecundario}
+              tamano={TAMANO_ICONO_OJO}
+            />
           </Pressable>
         ) : null}
       </View>
@@ -136,8 +161,17 @@ const estilos = StyleSheet.create({
     minHeight: ALTO_CAJA,
     paddingHorizontal: espacios.espacio4,
   },
+  prefijo: {
+    borderRightWidth: 1,
+    paddingRight: espacios.espacio2,
+  },
   entrada: { flex: 1, paddingVertical: espacios.espacio3 },
-  mostrar: { justifyContent: 'center', minHeight: 44, paddingLeft: espacios.espacio2 },
+  mostrar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+  },
   ayuda: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   textoAyuda: { flexShrink: 1 },
 });

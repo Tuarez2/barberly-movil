@@ -9,11 +9,13 @@ export interface EntradaTokenPush {
 }
 
 // 204: upsert por token; se llama al entrar y en cada apertura con sesión vigente.
+// D-53: si la API responde 403 TERMINOS_PENDIENTES, se ignora en silencio sin disparar redireccion.
 export async function registrarTokenPush(entrada: EntradaTokenPush): Promise<void> {
   await pedir<void>('/usuarios/yo/token-push', {
     metodo: 'PUT',
     cuerpo: entrada,
     autenticado: true,
+    ignorarTerminosPendientes: true,
   });
 }
 

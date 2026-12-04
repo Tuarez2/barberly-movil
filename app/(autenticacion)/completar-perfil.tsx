@@ -1,28 +1,38 @@
-// Completa tu perfil (D-40, HU-AUT-02). Sin nodo en Figma: se arma con los componentes base. Una cuenta
-// creada con Firebase no tiene teléfono (perfilCompleto falso); se pide antes de la pantalla del rol
-// y se guarda con PATCH /usuarios/yo.
+// Completa tu perfil (D-40, D-53, HU-AUT-02). Una cuenta creada con Firebase no tiene teléfono
+// (perfilCompleto falso). Si terminosVigentes es falso, exige la casilla y llama PRIMERO a
+// POST /usuarios/yo/aceptar-terminos y DESPUÉS a PATCH /usuarios/yo (RN-CTA-A). Tras completar el
+// primer registro muestra "¿Cómo usarás Barberly?" una sola vez por usuarioId.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
+import { almacenSesion } from '@/api/almacen-sesion';
 import { ErrorApi } from '@/api/cliente';
-import { esquemaNombre, esquemaTelefono } from '@/api/contrato';
-import { editarPerfil } from '@/api/usuarios';
+import { esquemaNombre, VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
+import { aceptarTerminos, editarPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { CasillaTerminos } from '@/componentes/casilla-terminos';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { olvidarRegistroPendiente, telefonoPendiente } from '@/firebase/acceso';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
+import {
+  digitosTelefonoEcuador,
+  esquemaTelefonoEcuador,
+  filtrarNombre,
+  filtrarTelefonoEcuador,
+} from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.completarPerfil;
-const esquemaFormulario = z.object({ nombre: esquemaNombre, telefono: esquemaTelefono });
+const esquemaFormulario = z.object({ nombre: esquemaNombre, telefono: esquemaTelefonoEcuador });
 type Entrada = z.input<typeof esquemaFormulario>;
 type Salida = z.output<typeof esquemaFormulario>;
 type Campo = keyof Entrada;
@@ -34,15 +44,35 @@ export default function CompletarPerfil() {
   if (!perfil) return <PantallaCarga />;
   return (
     <Formulario
-      nombre={perfil.nombre}
-      telefono={perfil.telefono ?? telefonoPendiente(perfil.correo) ?? ''}
+      usuarioId={perfil.id}
+      nombre={filtrarNombre(perfil.nombre)}
+      telefono={digitosTelefonoEcuador(perfil.telefono ?? telefonoPendiente(perfil.correo))}
+      requiereTerminos={!perfil.terminosVigentes}
+      versionTerminos={perfil.versionTerminosVigente ?? VERSION_TERMINOS_VIGENTE}
     />
   );
 }
 
-function Formulario({ nombre, telefono }: { nombre: string; telefono: string }) {
+interface PropiedadesFormulario {
+  usuarioId: string;
+  nombre: string;
+  telefono: string;
+  requiereTerminos: boolean;
+  versionTerminos: string;
+}
+
+function Formulario({
+  usuarioId,
+  nombre,
+  telefono,
+  requiereTerminos,
+  versionTerminos,
+}: PropiedadesFormulario) {
   const router = useRouter();
   const { salir } = useSesion();
+  const [terminosMarcados, setTerminosMarcados] = useState(false);
+  const [errorTerminos, setErrorTerminos] = useState<string | undefined>();
+
   const cerrarSesion = () => {
     olvidarRegistroPendiente();
     void salir();
@@ -54,13 +84,20 @@ function Formulario({ nombre, telefono }: { nombre: string; telefono: string }) 
   });
 
   const mutacion = useMutation({
-    mutationFn: editarPerfil,
+    mutationFn: async (datos: Salida) => {
+      // D-53, RN-CTA-A: PATCH /usuarios/yo no esta en la lista blanca de TERMINOS_PENDIENTES;
+      // se llama primero a POST /usuarios/yo/aceptar-terminos y luego a PATCH /usuarios/yo.
+      if (requiereTerminos) {
+        await aceptarTerminos(versionTerminos);
+      }
+      return editarPerfil(datos);
+    },
     onSuccess: async () => {
       haptica.exito();
       olvidarRegistroPendiente();
-      // Con el perfil al día, el inicio lleva a la pantalla del rol.
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
-      router.replace('/');
+      const yaVista = await almacenSesion.bienvenidaUsoVista(usuarioId);
+      router.replace(yaVista ? '/' : '/como-usaras');
     },
     onError: (error) => {
       haptica.error();
@@ -75,10 +112,17 @@ function Formulario({ nombre, telefono }: { nombre: string; telefono: string }) 
     mutacion.error.codigo === 'DATOS_INVALIDOS' &&
     Object.keys(erroresPorCampo(mutacion.error)).some((campo) => CAMPOS.includes(campo as Campo));
   const errorGeneral = mutacion.isError && !porCampo ? mensajeDeError(mutacion.error) : null;
-  const enviar = handleSubmit((datos) => mutacion.mutate(datos));
+  const enviar = handleSubmit((datos) => {
+    if (requiereTerminos && !terminosMarcados) {
+      setErrorTerminos(textos.terminos.obligatorio);
+      return;
+    }
+    setErrorTerminos(undefined);
+    mutacion.mutate(datos);
+  });
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
+    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo} ocultarVolver>
       {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-completar-perfil" /> : null}
       <Controller
         control={control}
@@ -86,10 +130,13 @@ function Formulario({ nombre, telefono }: { nombre: string; telefono: string }) 
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={t.nombre}
+            icono="usuario"
+            autoCapitalize="words"
             autoComplete="name"
+            maxLength={80}
             textContentType="name"
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={(texto) => field.onChange(filtrarNombre(texto))}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
             testID="campo-nombre"
@@ -102,12 +149,15 @@ function Formulario({ nombre, telefono }: { nombre: string; telefono: string }) 
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={t.telefono}
+            icono="telefono"
+            prefijo="+593"
             autoComplete="tel"
-            keyboardType="phone-pad"
+            keyboardType="number-pad"
+            maxLength={10}
             textContentType="telephoneNumber"
-            placeholder="0991234567"
+            placeholder={textos.registro.pistaTelefono}
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
             onBlur={field.onBlur}
             onSubmitEditing={() => enviar()}
             error={fieldState.error?.message}
@@ -115,6 +165,17 @@ function Formulario({ nombre, telefono }: { nombre: string; telefono: string }) 
           />
         )}
       />
+      {requiereTerminos ? (
+        <CasillaTerminos
+          marcado={terminosMarcados}
+          alCambiar={(valor) => {
+            setTerminosMarcados(valor);
+            if (valor) setErrorTerminos(undefined);
+          }}
+          error={errorTerminos}
+          deshabilitado={mutacion.isPending}
+        />
+      ) : null}
       <Boton
         etiqueta={t.guardar}
         cargando={mutacion.isPending}

@@ -8,6 +8,8 @@ const MENSAJES: Record<string, string> = {
   AUTENTICACION_REQUERIDA: 'Tu sesión terminó. Inicia sesión de nuevo.',
   TOKEN_VENCIDO: 'Tu sesión terminó. Inicia sesión de nuevo.',
   ACCESO_DENEGADO: 'No tienes permiso para hacer esto.',
+  TERMINOS_PENDIENTES:
+    'Debes aceptar los Términos de uso y la Política de privacidad vigentes para continuar.',
   NO_ENCONTRADO: 'No encontramos lo que buscabas.',
   CORREO_REGISTRADO: 'Ya existe una cuenta con ese correo. Inicia sesión.',
   DEMASIADAS_SOLICITUDES: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',

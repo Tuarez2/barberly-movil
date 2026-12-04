@@ -79,16 +79,18 @@ let registroEnCurso: Promise<void> | null = null;
 // Al cerrar sesión no se espera más que esto al servidor: luego la sesión se cierra igual.
 export const ESPERA_MAXIMA_OLVIDAR_MS = 3000;
 
-// NOT-03: tras entrar y en cada apertura con sesión vigente (el token puede cambiar).
+// NOT-03, D-53: tras entrar y en cada apertura con sesión vigente (el token puede cambiar).
+// Si el servidor responde 403 TERMINOS_PENDIENTES (u otro error), se ignora en silencio sin marcar
+// el token como registrado, para reintentar en la próxima apertura.
 export function registrarDispositivo(): Promise<void> {
   const registro = (async () => {
     try {
       const token = await obtenerTokenPush();
       if (!token) return;
-      tokenRegistrado = token;
       await registrarTokenPush({ token, plataforma: Platform.OS === 'ios' ? 'IOS' : 'ANDROID' });
+      tokenRegistrado = token;
     } catch {
-      // Sin token o sin conexión: la app sigue sin avisos hasta la próxima apertura.
+      // Sin token, sin conexión o TERMINOS_PENDIENTES: la app sigue en silencio y reintenta luego.
     }
   })();
   registroEnCurso = registro;
