@@ -319,3 +319,208 @@ describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
     expect(mockNavegar).not.toHaveBeenCalled();
   });
 });
+
+describe('NOT-04, D-52: abrir un aviso HORARIO_LIBERADO', () => {
+  const BARBERIA_UUID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
+  const SERVICIO_UUID = '11111111-1111-4111-8111-111111111111';
+  const BARBERO_UUID = '33333333-3333-4333-8333-333333333333';
+
+  it('valida UUIDs y fecha AAAA-MM-DD; abre Fecha y hora con y sin barberoId y respeta el modo barbero', () => {
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+          barberoId: BARBERO_UUID,
+        },
+        false,
+      ),
+    ).toEqual({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: {
+        id: BARBERIA_UUID,
+        servicioId: SERVICIO_UUID,
+        fecha: '2026-12-05',
+        barberoId: BARBERO_UUID,
+      },
+    });
+
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+        },
+        false,
+      ),
+    ).toEqual({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: {
+        id: BARBERIA_UUID,
+        servicioId: SERVICIO_UUID,
+        fecha: '2026-12-05',
+      },
+    });
+
+    // Modo barbero mantiene la regla de abrir /hoy.
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+        },
+        true,
+      ),
+    ).toBe('/hoy');
+
+    // Datos faltantes o mal formados: no navega.
+    expect(
+      destinoDeAviso(
+        { tipo: 'HORARIO_LIBERADO', servicioId: SERVICIO_UUID, fecha: '2026-12-05' },
+        false,
+      ),
+    ).toBeNull();
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: 'no-uuid',
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+        },
+        false,
+      ),
+    ).toBeNull();
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: '123',
+          fecha: '2026-12-05',
+        },
+        false,
+      ),
+    ).toBeNull();
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-02-30',
+        },
+        false,
+      ),
+    ).toBeNull();
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+          barberoId: 'barbero-invalido',
+        },
+        false,
+      ),
+    ).toBeNull();
+    expect(
+      destinoDeAviso(
+        {
+          tipo: 'HORARIO_LIBERADO',
+          barberiaId: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+          barberoId: null,
+        },
+        false,
+      ),
+    ).toBeNull();
+  });
+
+  it('con sesión de cliente, tocar HORARIO_LIBERADO con barberoId navega a Fecha y hora con esos parámetros', async () => {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaCon({
+        tipo: 'HORARIO_LIBERADO',
+        barberiaId: BARBERIA_UUID,
+        servicioId: SERVICIO_UUID,
+        fecha: '2026-12-05',
+        barberoId: BARBERO_UUID,
+      }),
+    );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() =>
+      expect(mockNavegar).toHaveBeenCalledWith({
+        pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+        params: {
+          id: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+          barberoId: BARBERO_UUID,
+        },
+      }),
+    );
+    expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
+  });
+
+  it('con sesión de cliente, tocar HORARIO_LIBERADO sin barberoId navega sin barberoId', async () => {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaCon({
+        tipo: 'HORARIO_LIBERADO',
+        barberiaId: BARBERIA_UUID,
+        servicioId: SERVICIO_UUID,
+        fecha: '2026-12-05',
+      }),
+    );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() =>
+      expect(mockNavegar).toHaveBeenCalledWith({
+        pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+        params: {
+          id: BARBERIA_UUID,
+          servicioId: SERVICIO_UUID,
+          fecha: '2026-12-05',
+        },
+      }),
+    );
+  });
+
+  it('con sesión de barbero, tocar HORARIO_LIBERADO abre /hoy', async () => {
+    jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([BARBERO]));
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaCon({
+        tipo: 'HORARIO_LIBERADO',
+        barberiaId: BARBERIA_UUID,
+        servicioId: SERVICIO_UUID,
+        fecha: '2026-12-05',
+      }),
+    );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/hoy'));
+  });
+
+  it('ignora un aviso HORARIO_LIBERADO con datos mal formados', async () => {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaCon({
+        tipo: 'HORARIO_LIBERADO',
+        barberiaId: BARBERIA_UUID,
+        servicioId: SERVICIO_UUID,
+        fecha: '05-12-2026',
+      }),
+    );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(screen.getByTestId('estado').props.children).toBe('lista'));
+    expect(mockNavegar).not.toHaveBeenCalled();
+  });
+});

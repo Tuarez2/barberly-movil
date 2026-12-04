@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
-import { DiaCalendario } from '@/componentes/dia-calendario';
+import { DiaCalendario, OPACIDAD_BLOQUEADO } from '@/componentes/dia-calendario';
 import { FilaDato } from '@/componentes/fila-dato';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { Perforado } from '@/componentes/perforado';
@@ -95,13 +95,14 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     expect(estiloPlano(screen.getByText('1'))).toMatchObject({ fontFamily: fuentes.fraunces600 });
   });
 
-  it('el día sin horarios queda bloqueado', async () => {
+  it('el día sin horarios conserva su aspecto apagado, se puede tocar y expone su pista', async () => {
     const alPresionar = jest.fn();
     await render(
       <DiaCalendario
         diaSemana="Dom"
         dia="29"
         etiqueta="domingo, 29 de noviembre, sin horarios libres"
+        pista="Sin horarios. Toca para unirte a la lista de espera"
         seleccionado={false}
         disponible={false}
         alPresionar={alPresionar}
@@ -109,9 +110,13 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     );
 
     const dia = screen.getByRole('button');
+    expect(dia.props.accessibilityHint).toBe('Sin horarios. Toca para unirte a la lista de espera');
+    expect(dia.props.accessibilityState).toEqual({ selected: false });
+    expect(estiloPlano(dia)).toMatchObject({ opacity: OPACIDAD_BLOQUEADO });
+
     await fireEvent.press(dia);
-    expect(alPresionar).not.toHaveBeenCalled();
-    expect(dia.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
   it('el elegido va en tinta', async () => {

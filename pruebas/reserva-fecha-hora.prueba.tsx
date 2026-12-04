@@ -177,7 +177,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     mockParametros = { id: ID, servicioId: CORTE.id };
   });
 
-  it('RES-03: pide los próximos 31 días desde hoy en la zona de la barbería y bloquea los que no tienen horario', async () => {
+  it('RES-03, NOT-04: pide los próximos 31 días desde hoy y permite tocar un día sin horarios para ver la lista de espera', async () => {
     api();
     const responder = pausarRespuestas(fetchSimulado);
     await renderConConsultas(<ReservaFechaHora />);
@@ -194,16 +194,20 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     // RES-02: Cualquiera disponible no envía barberoId.
     expect(consulta(dias)).toEqual({ servicioId: CORTE.id, desde: HOY, hasta: ULTIMO });
 
-    expect(hoy.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(hoy.props.accessibilityState).toEqual({ selected: false });
+    expect(hoy.props.accessibilityHint).toBe('Sin horarios. Toca para unirte a la lista de espera');
     expect(screen.getByLabelText('martes, 1 de diciembre, sin horarios libres')).toBeTruthy();
-    expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toMatchObject({
-      disabled: false,
+    expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toEqual({
       selected: true,
     });
+    expect(screen.queryByTestId('boton-lista-espera')).toBeNull();
 
-    // Un día bloqueado no se puede elegir: no pide sus horarios.
+    // Un día sin horarios se puede elegir y ofrece unirse a la lista de espera.
     await fireEvent.press(hoy);
-    expect(llamadas('/disponibilidad').every((url) => url.searchParams.get('fecha') !== HOY)).toBe(
+    expect(await screen.findByTestId('sin-horarios')).toBeTruthy();
+    expect(screen.getByText('No hay horarios este día')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Avísame si se libera un horario' })).toBeTruthy();
+    expect(llamadas('/disponibilidad').some((url) => url.searchParams.get('fecha') === HOY)).toBe(
       true,
     );
   });
@@ -267,7 +271,8 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
 
     expect(await screen.findByTestId('sin-horarios')).toBeTruthy();
-    expect(screen.getByText('Ya no quedan horarios libres este día. Elige otro.')).toBeTruthy();
+    expect(screen.getByText('No hay horarios este día')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Avísame si se libera un horario' })).toBeTruthy();
     expect(screen.queryByText('09:00')).toBeNull();
     expect(screen.getByTestId('dia-2026-12-03').props.accessibilityState).toMatchObject({
       selected: true,

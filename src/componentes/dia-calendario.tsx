@@ -15,7 +15,7 @@ interface PropiedadesDiaCalendario {
   etiqueta: string;
   pista?: string;
   seleccionado: boolean;
-  // Un día sin horario libre queda bloqueado (RES-03).
+  // Un día sin horario libre se muestra apagado pero se puede tocar para la lista de espera (NOT-04).
   disponible: boolean;
   alPresionar: () => void;
   testID?: string;
@@ -56,7 +56,9 @@ export function DiaCalendario({
       ? colores.colorTinta
       : colores.colorBorde;
   const colorPunto = seleccionado
-    ? colores.colorPrimario
+    ? disponible
+      ? colores.colorPrimario
+      : colores.colorBorde
     : disponible
       ? colores.colorExito
       : colores.colorBorde;
@@ -66,9 +68,8 @@ export function DiaCalendario({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
-        accessibilityHint={disponible ? pista : undefined}
-        accessibilityState={{ selected: seleccionado, disabled: !disponible }}
-        disabled={!disponible}
+        accessibilityHint={pista}
+        accessibilityState={{ selected: seleccionado }}
         testID={testID}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
         onPressOut={() => animarA(1)}
@@ -81,7 +82,7 @@ export function DiaCalendario({
           seleccionado
             ? { backgroundColor: colores.colorTinta, borderColor: colores.colorTinta }
             : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-          !disponible && estilos.bloqueado,
+          !disponible && !seleccionado && estilos.bloqueado,
         ]}
       >
         <Text style={[tipografia.ayuda, { color: colorSemana }]}>{diaSemana}</Text>
