@@ -94,9 +94,16 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     alignSelf: 'stretch',
     borderRadius: radios.radioBoton,
-    height: ALTURA_BOTON,
     justifyContent: 'center',
+    minHeight: ALTURA_BOTON,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
   },
-  botonTexto: { alignSelf: 'center', height: 44, paddingHorizontal: 12 },
+  botonTexto: {
+    alignSelf: 'center',
+    minHeight: ALTURA_BOTON,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
   inactivo: { opacity: 0.5 },
 });

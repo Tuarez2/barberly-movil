@@ -70,6 +70,7 @@ const PERFIL_BASE: PerfilUsuario = {
   nombre: 'Ana Pérez',
   correo: 'ana@barberly.test',
   telefono: '+593991234567',
+  urlFoto: null,
   perfilCompleto: true,
   terminosVigentes: true,
   versionTerminosVigente: VERSION_TERMINOS_VIGENTE,
@@ -183,6 +184,7 @@ describe('T8.8: Completa tu perfil con términos pendientes (orden estricto)', (
       perfil: {
         ...PERFIL_BASE,
         telefono: null,
+        urlFoto: null,
         perfilCompleto: false,
         terminosVigentes: false,
       },

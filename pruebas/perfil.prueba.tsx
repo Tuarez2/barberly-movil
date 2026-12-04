@@ -22,6 +22,7 @@ const PERFIL: PerfilUsuario = {
   nombre: 'Ana Pérez',
   correo: 'ana@barberly.test',
   telefono: '+593991234567',
+  urlFoto: null,
   perfilCompleto: true,
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
@@ -39,7 +40,12 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-jest.mock('@/api/usuarios', () => ({ editarPerfil: jest.fn() }));
+jest.mock('@/api/usuarios', () => ({
+  editarPerfil: jest.fn(),
+  subirFotoPerfil: jest.fn(),
+  quitarFotoPerfil: jest.fn(),
+  eliminarCuenta: jest.fn(),
+}));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({ perfil: PERFIL, salir: mockSalir }),
