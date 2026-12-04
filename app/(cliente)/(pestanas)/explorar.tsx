@@ -40,7 +40,8 @@ const RETARDO_BUSQUEDA = 300;
 const LARGO_MAXIMO_BUSQUEDA = 80;
 const ESQUELETOS = [0, 1, 2];
 const ALTO_BUSCADOR = 52;
-const TAMANO_SIN_RESULTADOS = 112;
+const TAMANO_CIRCULO_VACIO = 56;
+const TAMANO_ICONO_VACIO = 24;
 const t = textos.explorar;
 
 export default function Explorar() {
@@ -111,8 +112,9 @@ export default function Explorar() {
               estilos.circulo,
               { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
             ]}
+            testID="icono-sin-resultados"
           >
-            <Icono nombre="buscar" color={colores.colorTinta} tamano={44} />
+            <Icono nombre="buscar" color={colores.colorTinta} tamano={TAMANO_ICONO_VACIO} />
           </View>
           <Text
             accessibilityRole="header"
@@ -270,39 +272,45 @@ export default function Explorar() {
 
         <View style={estilos.seccion}>
           {barberias.length > 0 ? (
-            <Entrada indice={3}>
-              <Text
-                accessibilityRole="header"
-                style={[estilos.margen, tipografia.tituloSeccion, { color: colores.colorTinta }]}
-              >
-                {t.seccionBarberias}
-              </Text>
-            </Entrada>
-          ) : null}
-          <FlatList
-            horizontal
-            testID="lista-barberias"
-            data={barberias}
-            keyExtractor={(barberia) => barberia.id}
-            renderItem={({ item, index }) => (
-              <Entrada indice={index % LIMITE_BARBERIAS}>
-                <TarjetaBarberia
-                  barberia={item}
-                  alPresionar={() =>
-                    router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
-                  }
-                />
+            <>
+              <Entrada indice={3}>
+                <Text
+                  accessibilityRole="header"
+                  style={[estilos.margen, tipografia.tituloSeccion, { color: colores.colorTinta }]}
+                >
+                  {t.seccionBarberias}
+                </Text>
               </Entrada>
-            )}
-            ListEmptyComponent={vacio()}
-            ListFooterComponent={
-              consulta.isFetchingNextPage ? esqueletos('esqueleto-mas') : undefined
-            }
-            onEndReached={cargarMas}
-            onEndReachedThreshold={0.5}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={barberias.length > 0 ? estilos.carrusel : estilos.lleno}
-          />
+              <FlatList
+                horizontal
+                testID="lista-barberias"
+                data={barberias}
+                keyExtractor={(barberia) => barberia.id}
+                renderItem={({ item, index }) => (
+                  <Entrada indice={index % LIMITE_BARBERIAS}>
+                    <TarjetaBarberia
+                      barberia={item}
+                      alPresionar={() =>
+                        router.push({
+                          pathname: '/(cliente)/barberias/[id]',
+                          params: { id: item.id },
+                        })
+                      }
+                    />
+                  </Entrada>
+                )}
+                ListFooterComponent={
+                  consulta.isFetchingNextPage ? esqueletos('esqueleto-mas') : undefined
+                }
+                onEndReached={cargarMas}
+                onEndReachedThreshold={0.5}
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={estilos.carrusel}
+              />
+            </>
+          ) : (
+            vacio()
+          )}
           {avisoPie ? <View style={estilos.margen}>{avisoPie}</View> : null}
         </View>
       </ScrollView>
@@ -329,22 +337,21 @@ const estilos = StyleSheet.create({
   chips: { gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
   seccion: { gap: espacios.espacio3 },
   carrusel: { flexDirection: 'row', gap: espacios.espacio3, paddingHorizontal: espacios.espacio5 },
-  lleno: { flexGrow: 1 },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
   sinResultados: {
     alignItems: 'center',
     gap: espacios.espacioCompacto,
     paddingHorizontal: espacios.espacio5,
-    paddingTop: espacios.espacio6 + espacios.espacio2,
+    paddingTop: espacios.espacio6,
     width: '100%',
   },
   circulo: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
     borderWidth: 1,
-    height: TAMANO_SIN_RESULTADOS,
+    height: TAMANO_CIRCULO_VACIO,
     justifyContent: 'center',
-    width: TAMANO_SIN_RESULTADOS,
+    width: TAMANO_CIRCULO_VACIO,
   },
   tituloVacio: { ...tipografia.tituloEstado, textAlign: 'center' },
   textoVacio: { ...tipografia.cuerpoMedio, textAlign: 'center' },

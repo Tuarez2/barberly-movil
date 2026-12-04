@@ -148,6 +148,14 @@ describe('T2.12: Explorar', () => {
     await fireEvent.changeText(screen.getByTestId('campo-buscar'), 'zzz');
 
     expect(await screen.findByTestId('sin-resultados')).toBeTruthy();
+    // T8.3: el estado vacío vive fuera del carrusel horizontal, a ancho completo y con icono pequeño.
+    expect(screen.queryByTestId('lista-barberias')).toBeNull();
+    expect(screen.getByTestId('sin-resultados').props.style).toMatchObject({ width: '100%' });
+    const estiloIcono = screen.getByTestId('icono-sin-resultados').props.style;
+    expect(Array.isArray(estiloIcono) ? estiloIcono[0] : estiloIcono).toMatchObject({
+      width: 56,
+      height: 56,
+    });
     expect(screen.getByText(/No encontramos barberías con «zzz»/)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-quitar-filtros'));
