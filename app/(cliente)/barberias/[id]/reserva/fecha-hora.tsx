@@ -1,18 +1,22 @@
-// Reserva 3 Fecha y hora (App 2.0, nodos 57:109 y 69:432; T3.8 y T3.10, D-26). Calendario de los próximos días con
-// GET /disponibilidad/dias (los días sin horario libre quedan bloqueados, RES-03) y, al elegir uno,
-// sus horarios libres con GET /disponibilidad (RES-04), en la zona horaria de la barbería y en
-// bloques de mañana, tarde y noche. Sin barberoId = Cualquiera disponible (RES-02). Se elige una hora
-// y "Continuar" abre el resumen con `iniciaEn` (ISO UTC). Servicio y barbero se validan con useSeleccionReserva.
-// Si el resumen vuelve por HORARIO_OCUPADO, muestra el aviso de la variante 69:432.
+// Reserva 3 Fecha y hora (App 2.0, nodos 57:109 y 69:432; T3.8, T3.10 y T4.13, D-26, D-52).
+// Calendario de los próximos días con GET /disponibilidad/dias (los días sin horario se ven
+// apagados pero se pueden tocar para unirse a la lista de espera, NOT-04) y, al elegir uno, sus
+// horarios libres con GET /disponibilidad (RES-04), en la zona horaria de la barbería y en bloques
+// de mañana, tarde y noche. Sin barberoId = Cualquiera disponible (RES-02). Acepta `fecha`
+// opcional (AAAA-MM-DD, desde el aviso HORARIO_LIBERADO) para preseleccionar ese día si es válido
+// y no ha pasado. Se elige una hora y "Continuar" abre el resumen con `iniciaEn` (ISO UTC).
+// Servicio y barbero se validan con useSeleccionReserva. Si el resumen vuelve por HORARIO_OCUPADO,
+// muestra el aviso de la variante 69:432.
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { MAXIMO_DIAS_DISPONIBILIDAD, type HorarioDisponible } from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
+import { useCrearListaEspera } from '@/api/lista-espera';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -31,7 +35,14 @@ import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
-import { fechaLocal, horaLocal, partesFecha, sumarDias } from '@/utilidades/fechas';
+import {
+  esFechaLocalValida,
+  fechaLocal,
+  horaLocal,
+  partesFecha,
+  sumarDias,
+} from '@/utilidades/fechas';
+import { haptica } from '@/utilidades/haptica';
 
 const t = textos.reserva.fechaHora;
 const tBarbero = textos.reserva.barbero;
@@ -140,7 +151,12 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
   const estado = useEstadoReserva();
   // Variante "horario ocupado" (69:432): el resumen vuelve con ocupado=1 tras HORARIO_OCUPADO y la
   // disponibilidad ya se invalidó (useCrearCita), así que se recarga sola. Elegir otra cosa lo quita.
-  const { ocupado } = useLocalSearchParams<{ ocupado?: string }>();
+  // El parámetro opcional `fecha` (desde el aviso HORARIO_LIBERADO, NOT-04) preselecciona ese día
+  // solo si es AAAA-MM-DD válido y no es anterior a hoy en la zona de la barbería.
+  const { ocupado, fecha: fechaParametro } = useLocalSearchParams<{
+    ocupado?: string;
+    fecha?: string | string[];
+  }>();
   const limpiarOcupado = () => {
     if (ocupado) router.setParams({ ocupado: undefined });
   };
@@ -148,9 +164,20 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
   // "Hoy" en la zona de la barbería, fijado al abrir el paso; el rango es el máximo de la API.
   const [desde] = useState(() => fechaLocal(new Date(), zona));
   const hasta = sumarDias(desde, MAXIMO_DIAS_DISPONIBILIDAD - 1);
+  const textoFechaParametro = Array.isArray(fechaParametro) ? fechaParametro[0] : fechaParametro;
+  const fechaInicial =
+    esFechaLocalValida(textoFechaParametro) && textoFechaParametro >= desde
+      ? textoFechaParametro
+      : null;
   const base = barberoId ? { servicioId, barberoId } : { servicioId };
   const dias = useDiasDisponibles(estado.barberiaId, { ...base, desde, hasta });
-  const [elegida, setElegida] = useState<string | null>(null);
+  // Guarda qué fecha eligió la persona para el `fechaInicial` actual; si llega otra por push, cede.
+  const [seleccion, setSeleccion] = useState<{ inicial: string | null; fecha: string } | null>(
+    null,
+  );
+  // Inscripciones en lista de espera confirmadas en esta pantalla: clave `fecha|servicioId|barberoId`.
+  const [inscritos, setInscritos] = useState<Record<string, true>>({});
+  const elegida = seleccion?.inicial === fechaInicial ? seleccion.fecha : fechaInicial;
   // Mientras no elija, se muestra el primer día con horario libre.
   const fecha = elegida ?? dias.data?.find((dia) => dia.disponible)?.fecha ?? null;
   const horarios = useDisponibilidad(estado.barberiaId, fecha ? { ...base, fecha } : null);
@@ -187,6 +214,7 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
   }
 
   const partes = partesFecha(fecha);
+  const claveEspera = `${fecha}|${servicioId}|${barberoId ?? ''}`;
   return (
     <View style={estilos.seccion}>
       {aviso}
@@ -209,13 +237,13 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
                   diaSemana={partesDia.diaSemana}
                   dia={partesDia.dia}
                   etiqueta={t.etiquetaDia(partesDia.completa, dia.disponible)}
-                  pista={t.pistaDia}
+                  pista={dia.disponible ? t.pistaDia : t.pistaDiaSinHorarios}
                   disponible={dia.disponible}
                   seleccionado={dia.fecha === fecha}
                   alPresionar={() => {
                     limpiarOcupado();
                     alElegirHora(null);
-                    setElegida(dia.fecha);
+                    setSeleccion({ inicial: fechaInicial, fecha: dia.fecha });
                   }}
                   testID={`dia-${dia.fecha}`}
                 />
@@ -227,11 +255,16 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
       {/* La clave por fecha hace que los horarios de otro día entren de nuevo (D-26). */}
       <Horarios
         key={fecha}
+        barberiaId={estado.barberiaId}
+        servicioId={servicioId}
+        fecha={fecha}
         fechaTexto={partes.completa}
         consulta={horarios}
         zona={zona}
         barberoId={barberoId}
         elegida={hora?.iniciaEn ?? null}
+        enListaEspera={Boolean(inscritos[claveEspera])}
+        alInscribirse={() => setInscritos((actual) => ({ ...actual, [claveEspera]: true }))}
         alElegir={(iniciaEn, textoHora) => {
           limpiarOcupado();
           alElegirHora({ iniciaEn, texto: t.diaHora(partes.diaSemana, partes.dia, textoHora) });
@@ -267,11 +300,16 @@ function agrupar(horarios: HorarioDisponible[], zona: string) {
 }
 
 interface PropiedadesHorarios {
+  barberiaId: string;
+  servicioId: string;
+  fecha: string;
   fechaTexto: string;
   consulta: ReturnType<typeof useDisponibilidad>;
   zona: string;
   barberoId: string | null;
   elegida: string | null;
+  enListaEspera: boolean;
+  alInscribirse: () => void;
   alElegir: (iniciaEn: string, hora: string) => void;
 }
 
@@ -289,14 +327,40 @@ function enFilas<T>(elementos: T[]): (T | null)[][] {
 }
 
 function Horarios({
+  barberiaId,
+  servicioId,
+  fecha,
   fechaTexto,
   consulta,
   zona,
   barberoId,
   elegida,
+  enListaEspera,
+  alInscribirse,
   alElegir,
 }: PropiedadesHorarios) {
   const { colores } = useTema();
+  const crearEspera = useCrearListaEspera();
+  const enviandoRef = useRef(false);
+
+  const apuntarse = () => {
+    if (enListaEspera || enviandoRef.current || crearEspera.isPending) return;
+    enviandoRef.current = true;
+    const entrada = barberoId ? { servicioId, barberoId, fecha } : { servicioId, fecha };
+    crearEspera.mutate(
+      { barberiaId, entrada },
+      {
+        onSuccess: () => {
+          haptica.exito();
+          alInscribirse();
+        },
+        onError: () => haptica.error(),
+        onSettled: () => {
+          enviandoRef.current = false;
+        },
+      },
+    );
+  };
 
   let contenido;
   if (consulta.data === undefined) {
@@ -306,7 +370,32 @@ function Horarios({
       <EsqueletoHorarios />
     );
   } else if (consulta.data.horarios.length === 0) {
-    contenido = <MensajeVacio texto={t.sinHorarios} testID="sin-horarios" />;
+    contenido = (
+      <View style={estilos.seccionChica}>
+        <MensajeVacio texto={t.sinHorarios} testID="sin-horarios" />
+        {enListaEspera ? (
+          <Aviso
+            tipo="informacion"
+            mensaje={t.confirmacionListaEspera}
+            testID="aviso-lista-espera"
+          />
+        ) : null}
+        {crearEspera.isError ? (
+          <Aviso
+            mensaje={mensajeDeError(crearEspera.error, t.erroresEspera)}
+            testID="error-lista-espera"
+          />
+        ) : null}
+        <Boton
+          etiqueta={enListaEspera ? t.yaEnListaEspera : t.avisameSiSeLibera}
+          tipo="secundario"
+          deshabilitado={enListaEspera}
+          cargando={crearEspera.isPending}
+          alPresionar={apuntarse}
+          testID="boton-lista-espera"
+        />
+      </View>
+    );
   } else {
     let indice = 0;
     contenido = (

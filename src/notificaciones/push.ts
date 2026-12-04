@@ -9,11 +9,28 @@ import { Platform } from 'react-native';
 
 import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
 import { textos } from '@/textos';
+import { esFechaLocalValida } from '@/utilidades/fechas';
 
-// Datos que la API pone en cada aviso: solo `tipo` y `citaId` (NOT-02).
-export interface DatosAviso {
-  tipo: 'CITA_CREADA' | 'CITA_CANCELADA';
-  citaId: string;
+// Datos que la API pone en cada aviso:
+// - Citas (NOT-01, NOT-02, D-51): solo `tipo` y `citaId`.
+// - Lista de espera (NOT-04, D-52): `tipo`, `barberiaId`, `servicioId`, `fecha` y `barberoId?`.
+export type DatosAviso =
+  | {
+      tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'RECORDATORIO_CITA';
+      citaId: string;
+    }
+  | {
+      tipo: 'HORARIO_LIBERADO';
+      barberiaId: string;
+      servicioId: string;
+      fecha: string;
+      barberoId?: string;
+    };
+
+const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function esUuid(valor: unknown): valor is string {
+  return typeof valor === 'string' && FORMATO_UUID.test(valor);
 }
 
 // El token vive solo en memoria: se vuelve a pedir a Expo en cada apertura con sesión.
@@ -109,16 +126,44 @@ export async function olvidarDispositivo(): Promise<void> {
 
 function esDatosAviso(datos: unknown): datos is DatosAviso {
   if (typeof datos !== 'object' || datos === null) return false;
-  const { tipo, citaId } = datos as Record<string, unknown>;
-  return (
-    (tipo === 'CITA_CREADA' || tipo === 'CITA_CANCELADA') &&
-    typeof citaId === 'string' &&
-    citaId.length > 0
-  );
+  const registro = datos as Record<string, unknown>;
+  const { tipo } = registro;
+  if (tipo === 'CITA_CREADA' || tipo === 'CITA_CANCELADA' || tipo === 'RECORDATORIO_CITA') {
+    return typeof registro.citaId === 'string' && registro.citaId.length > 0;
+  }
+  if (tipo === 'HORARIO_LIBERADO') {
+    const barberoValido = registro.barberoId === undefined || esUuid(registro.barberoId);
+    return (
+      esUuid(registro.barberiaId) &&
+      esUuid(registro.servicioId) &&
+      esFechaLocalValida(registro.fecha) &&
+      barberoValido
+    );
+  }
+  return false;
 }
 
-// Al tocar el aviso: el cliente abre el detalle de la cita; el barbero, su agenda. Otros datos, nada.
+// Al tocar el aviso: el barbero abre su agenda; el cliente abre el detalle de la cita o Fecha y hora
+// con la fecha liberada (NOT-04, D-52). Otros datos o formatos inválidos, nada.
 export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | null {
   if (!esDatosAviso(datos)) return null;
-  return comoBarbero ? '/hoy' : `/citas/${encodeURIComponent(datos.citaId)}`;
+  if (comoBarbero) return '/hoy';
+  if (datos.tipo === 'HORARIO_LIBERADO') {
+    const params: {
+      id: string;
+      servicioId: string;
+      fecha: string;
+      barberoId?: string;
+    } = {
+      id: datos.barberiaId,
+      servicioId: datos.servicioId,
+      fecha: datos.fecha,
+    };
+    if (datos.barberoId) params.barberoId = datos.barberoId;
+    return {
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params,
+    };
+  }
+  return `/citas/${encodeURIComponent(datos.citaId)}`;
 }

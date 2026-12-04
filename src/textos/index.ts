@@ -287,6 +287,7 @@ export const textos = {
       etiquetaDia: (fecha: string, disponible: boolean) =>
         disponible ? fecha : `${fecha}, sin horarios libres`,
       pistaDia: 'Muestra los horarios libres de este día',
+      pistaDiaSinHorarios: 'Sin horarios. Toca para unirte a la lista de espera',
       horariosDe: (fecha: string) => `Horarios del ${fecha}`,
       eligeHora: 'Elige una hora',
       continuarCon: (cuando: string) => `Continuar · ${cuando}`,
@@ -296,7 +297,17 @@ export const textos = {
       bloques: { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' },
       zona: 'Horas de la barbería.',
       sinDias: 'No quedan horarios libres en los próximos días. Prueba con otro barbero.',
-      sinHorarios: 'Ya no quedan horarios libres este día. Elige otro.',
+      sinHorarios: 'No hay horarios este día',
+      avisameSiSeLibera: 'Avísame si se libera un horario',
+      yaEnListaEspera: 'Ya estás en la lista de espera',
+      confirmacionListaEspera:
+        'Te avisaremos si se libera un horario este día. El aviso no reserva: tendrás que confirmar tu cita.',
+      erroresEspera: {
+        FUERA_DE_HORARIO: 'La barbería no atiende ese día.',
+        HORARIO_PASADO: 'Ese día ya pasó. Elige otro.',
+        FECHA_DEMASIADO_LEJANA: 'Esa fecha está muy lejos para apuntarte. Elige una más cercana.',
+        DATOS_INVALIDOS: 'No pudimos validar tu solicitud. Intenta de nuevo.',
+      } as Record<string, string>,
       errorDias: 'No pudimos cargar los días disponibles.',
       errorHorarios: 'No pudimos cargar los horarios de este día.',
       otraHora: 'Elegir otra hora',
@@ -737,6 +748,7 @@ export const textos = {
     barberias: 'Tus barberías',
     rol: { PROPIETARIO: 'Propietario', BARBERO: 'Barbero' },
     editar: 'Editar perfil',
+    listaEspera: 'Mi lista de espera',
     invitaciones: 'Invitaciones',
     cambiarRol: 'Cambiar de barbería o rol',
     cerrarSesion: 'Cerrar sesión',
@@ -755,6 +767,27 @@ export const textos = {
   notificaciones: {
     // Nombre del canal de Android que ve el usuario en los ajustes del teléfono.
     canal: 'Citas',
+  },
+  // Lista de espera del cliente (NOT-04, D-52, T4.13).
+  listaEspera: {
+    // "Mi lista de *espera.*"
+    titulo: ['Mi lista de ', 'espera.'] as const,
+    subtitulo: 'Te avisaremos si se libera un horario. El aviso no reserva automáticamente.',
+    cargando: 'Cargando tu lista de espera',
+    reintentar: 'Reintentar',
+    conBarbero: (servicio: string, barbero: string) => `${servicio} · con ${barbero}`,
+    etiquetaInscripcion: (barberia: string, servicio: string, barbero: string, fecha: string) =>
+      `${barberia}, ${servicio} con ${barbero}, ${fecha}`,
+    salir: 'Salir',
+    etiquetaSalir: (barberia: string, fecha: string) =>
+      `Salir de la lista de espera en ${barberia} para el ${fecha}`,
+    vacioTitulo: 'No estás en ninguna lista de espera',
+    vacioTexto:
+      'Cuando un día no tenga horarios libres, podrás pedir que te avisemos si se libera uno.',
+    salio: (barberia: string) => `Saliste de la lista de espera de ${barberia}.`,
+    mensajes: {
+      NO_ENCONTRADO: 'Esa inscripción ya no estaba en tu lista de espera.',
+    },
   },
   // Invitaciones a trabajar como barbero (App 2.0: 76:879; T2.17; ADM-04, CU-20, D-06).
   invitaciones: {
