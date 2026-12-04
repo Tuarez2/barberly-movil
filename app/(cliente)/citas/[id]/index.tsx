@@ -204,8 +204,9 @@ function BotonAtras({
 }
 
 interface PropiedadesContenido {
-  // Tras cancelar, la caché guarda la <cita> sin urlFotoReferencia.
-  cita: Cita & Partial<Pick<CitaConFoto, 'urlFotoReferencia'>>;
+  // Tras cancelar, la caché guarda la <cita> sin urlFotoReferencia ni campos de reseña.
+  cita: Cita &
+    Partial<Pick<CitaConFoto, 'urlFotoReferencia' | 'tieneResena' | 'puedeResenar' | 'resena'>>;
   alVolver: () => void;
   errorRefresco: unknown;
 }
@@ -251,6 +252,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
     );
   const reservarDeNuevo = () =>
     router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: cita.barberia.id } });
+  const abrirResenar = () => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`);
 
   const abrirHoja = () => {
     mutacion.reset();
@@ -360,11 +362,28 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           ) : undefined
         }
       >
-        <Boton
-          etiqueta={t.reservarDeNuevo}
-          alPresionar={reservarDeNuevo}
-          testID="boton-reservar-de-nuevo"
-        />
+        <View style={estilos.accionesBarra}>
+          {cita.puedeResenar ? (
+            <Boton
+              etiqueta={t.calificaTuVisita}
+              tipo="secundario"
+              alPresionar={abrirResenar}
+              testID="boton-calificar-cita"
+            />
+          ) : cita.tieneResena ? (
+            <Boton
+              etiqueta={t.verTuResena}
+              tipo="secundario"
+              alPresionar={abrirResenar}
+              testID="boton-ver-resena"
+            />
+          ) : null}
+          <Boton
+            etiqueta={t.reservarDeNuevo}
+            alPresionar={reservarDeNuevo}
+            testID="boton-reservar-de-nuevo"
+          />
+        </View>
       </BarraInferior>
     );
   };
@@ -650,4 +669,5 @@ const estilos = StyleSheet.create({
   },
   textoPolitica: { flexShrink: 1 },
   cabeceraHoja: { gap: espacios.espacioIcono },
+  accionesBarra: { flex: 1, gap: espacios.espacio2 },
 });

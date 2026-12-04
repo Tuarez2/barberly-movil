@@ -204,6 +204,8 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
     direccion: 'Av. Víctor Emilio Estrada 123',
     urlPortada: null,
     abierta: true,
+    calificacionPromedio: '0.00',
+    totalResenas: 0,
   };
 
   it('muestra nombre, dirección y la insignia de abierta', async () => {

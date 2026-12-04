@@ -34,6 +34,8 @@ function cita(id: string, estado: EstadoCita, iniciaEn: string, barberia: string
     servicio: { id: 's1', nombre: 'Degradado' },
     barbero: { id: 'p1', nombreVisible: 'Andrés', urlFoto: null },
     puedeCancelar: estado === 'CONFIRMADA',
+    tieneResena: false,
+    puedeResenar: false,
   };
 }
 

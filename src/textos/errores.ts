@@ -59,6 +59,11 @@ const MENSAJES: Record<string, string> = {
     'Eres propietario de una barbería activa. Ciérrala o transfiérela desde el panel web antes de eliminar tu cuenta.',
   CUENTA_BARBERO_CON_CITAS:
     'Tienes citas futuras como barbero. Cancélalas o coordina con tu barbería antes de eliminar tu cuenta.',
+  // Reseñas (E4B.F, D-57, RN-RES-A a RN-RES-C).
+  RESENA_YA_EXISTE: 'Ya dejaste una reseña para esta cita.',
+  PLAZO_RESENA_VENCIDO: 'Ya pasaron los 30 días para calificar esta visita.',
+  PLAZO_EDICION_RESENA_VENCIDO: 'Ya pasaron los 7 días para editar esta reseña.',
+  RESENA_YA_REPORTADA: 'Esta reseña ya fue reportada.',
 };
 
 // Canje del ID token (POST /autenticacion/firebase, D-40): los códigos dicen otra cosa que en el

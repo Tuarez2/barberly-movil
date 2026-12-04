@@ -14,6 +14,7 @@ import { esFechaLocalValida } from '@/utilidades/fechas';
 // Datos que la API pone en cada aviso:
 // - Citas (NOT-01, NOT-02, D-51): solo `tipo` y `citaId`.
 // - Lista de espera (NOT-04, D-52): `tipo`, `barberiaId`, `servicioId`, `fecha` y `barberoId?`.
+// - Reseñas (E4B.F, D-57): `tipo`, `citaId` y `barberiaId`.
 export type DatosAviso =
   | {
       tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'RECORDATORIO_CITA';
@@ -25,6 +26,11 @@ export type DatosAviso =
       servicioId: string;
       fecha: string;
       barberoId?: string;
+    }
+  | {
+      tipo: 'RESENA_SOLICITADA';
+      citaId: string;
+      barberiaId: string;
     };
 
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -142,11 +148,19 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
       barberoValido
     );
   }
+  if (tipo === 'RESENA_SOLICITADA') {
+    return (
+      typeof registro.citaId === 'string' &&
+      registro.citaId.length > 0 &&
+      typeof registro.barberiaId === 'string' &&
+      registro.barberiaId.length > 0
+    );
+  }
   return false;
 }
 
-// Al tocar el aviso: el barbero abre su agenda; el cliente abre el detalle de la cita o Fecha y hora
-// con la fecha liberada (NOT-04, D-52). Otros datos o formatos inválidos, nada.
+// Al tocar el aviso: el barbero abre su agenda; el cliente abre el detalle de la cita, Fecha y hora
+// con la fecha liberada (NOT-04, D-52) o la pantalla de reseñar (E4B.F, D-57).
 export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | null {
   if (!esDatosAviso(datos)) return null;
   if (comoBarbero) return '/agenda/hoy';
@@ -166,6 +180,9 @@ export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | nul
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
       params,
     };
+  }
+  if (datos.tipo === 'RESENA_SOLICITADA') {
+    return `/citas/${encodeURIComponent(datos.citaId)}/resenar`;
   }
   return `/citas/${encodeURIComponent(datos.citaId)}`;
 }

@@ -296,6 +296,13 @@ describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
     expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/agenda/hoy');
     expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, false)).toBe('/citas/c1');
     expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, true)).toBe('/agenda/hoy');
+    expect(
+      destinoDeAviso({ tipo: 'RESENA_SOLICITADA', citaId: 'c9', barberiaId: 'b1' }, false),
+    ).toBe('/citas/c9/resenar');
+    expect(
+      destinoDeAviso({ tipo: 'RESENA_SOLICITADA', citaId: 'c9', barberiaId: 'b1' }, true),
+    ).toBe('/agenda/hoy');
+    expect(destinoDeAviso({ tipo: 'RESENA_SOLICITADA', citaId: 'c9' }, false)).toBeNull();
     expect(destinoDeAviso({ tipo: 'OTRO', citaId: 'c1' }, false)).toBeNull();
     expect(destinoDeAviso({ tipo: 'CITA_CREADA' }, false)).toBeNull();
     expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA' }, false)).toBeNull();

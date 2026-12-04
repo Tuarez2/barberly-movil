@@ -41,6 +41,8 @@ function cita(estado: EstadoCita, iniciaEn = '2026-12-12T21:00:00Z'): CitaResumi
     servicio: { id: 's1', nombre: 'Corte y barba' },
     barbero: { id: 'p1', nombreVisible: 'Luis', urlFoto: null },
     puedeCancelar: estado === 'CONFIRMADA',
+    tieneResena: false,
+    puedeResenar: false,
   };
 }
 

@@ -66,6 +66,9 @@ function cita(estado: EstadoCita, cambios: Partial<CitaPersonal> = {}): CitaPers
     canceladaEn: null,
     motivoCancelacion: null,
     puedeCancelar: estado === 'CONFIRMADA' || estado === 'PENDIENTE',
+    tieneResena: false,
+    puedeResenar: false,
+    resena: null,
     urlFotoReferencia: null,
     cliente: { nombre: 'Carlos Mendoza', telefono: '+593998887766' },
     pendienteDeCierre: false,
@@ -170,7 +173,7 @@ describe('T4.7: detalle de la cita del barbero', () => {
     expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('+593998887766');
     expect(screen.getByText('Degradado')).toBeTruthy();
     expect(screen.getByText('Confirmada')).toBeTruthy();
-    expect(screen.getByTestId('notas-cita')).toHaveTextContent(
+    expect(await screen.findByTestId('notas-cita')).toHaveTextContent(
       'Degradado bajo, sin tocar la barba.',
     );
     expect(screen.getByTestId('boton-cancelar')).toBeTruthy();

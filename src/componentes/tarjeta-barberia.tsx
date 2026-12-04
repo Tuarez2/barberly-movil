@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { BarberiaListada } from '@/api/contrato';
+import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -40,6 +41,7 @@ export function TarjetaBarberia({
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
+  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
   const animarA = (valor: number) => {
@@ -99,9 +101,26 @@ export function TarjetaBarberia({
           </View>
         </View>
         <View style={estilos.info}>
-          <Text numberOfLines={1} style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
-            {barberia.nombre}
-          </Text>
+          <View style={estilos.cabeceraInfo}>
+            <Text
+              numberOfLines={1}
+              style={[tipografia.tituloTarjeta, estilos.nombre, { color: colores.colorTinta }]}
+            >
+              {barberia.nombre}
+            </Text>
+            <Text
+              testID="calificacion-barberia"
+              style={[
+                tipografia.ayudaFuerte,
+                estilos.calificacion,
+                {
+                  color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
+                },
+              ]}
+            >
+              {calificacion.texto}
+            </Text>
+          </View>
           <View style={estilos.meta}>
             <Icono nombre="ubicacion" color={colores.colorAcentoTexto} tamano={14} />
             <Text
@@ -175,6 +194,14 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingTop: espacios.espacio1,
   },
+  cabeceraInfo: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'space-between',
+  },
+  nombre: { flex: 1 },
+  calificacion: { fontVariant: ['tabular-nums'] },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   direccion: { flexShrink: 1, fontFamily: tipografia.ayuda.fontFamily },
 });
