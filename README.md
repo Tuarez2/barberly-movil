@@ -24,6 +24,8 @@ cp .env.example .env
 
 En `.env`, `EXPO_PUBLIC_URL_API` debe usar la IP local del computador, por ejemplo `http://192.168.1.10:3000/api/v1`.
 
+Para abrir `/terminos`, `/privacidad` y el enlace de **"Tengo una barbería"** desde el teléfono en desarrollo, arranca el panel web en `web/` con `npm run dev -- --host` y configura `EXPO_PUBLIC_URL_PANEL` en `.env` con la IP local de tu laptop (por ejemplo `http://192.168.1.10:5173`). Si `EXPO_PUBLIC_URL_PANEL` no está definida, la app oculta esos enlaces sin fallar.
+
 ## Uso
 
 ```bash

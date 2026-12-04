@@ -61,6 +61,7 @@ export default function RecuperarClave() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.recuperarClave.correo}
+            icono="correo"
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"

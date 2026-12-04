@@ -25,13 +25,23 @@ import VerificarCorreo from '../app/(autenticacion)/verificar-correo';
 import { renderConConsultas } from './utilidades';
 
 const mockReemplazar = jest.fn();
+const mockVolver = jest.fn();
 const mockEmpujar = jest.fn();
 const mockEntrar = jest.fn();
 const mockRedirigir = jest.fn();
 let mockSesion: Record<string, unknown> = {};
+const mockAlmacen = new Map<string, string>();
 
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn(async (clave: string, valor: string) => void mockAlmacen.set(clave, valor)),
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacen.get(clave) ?? null),
+  deleteItemAsync: jest.fn(async (clave: string) => void mockAlmacen.delete(clave)),
+}));
+jest.mock('expo-web-browser', () => ({
+  openBrowserAsync: jest.fn(async () => ({ type: 'opened' })),
+}));
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ replace: mockReemplazar, back: jest.fn(), push: mockEmpujar }),
+  useRouter: () => ({ replace: mockReemplazar, back: mockVolver, push: mockEmpujar }),
   useLocalSearchParams: () => ({ correo: 'ana@barberly.test' }),
   Redirect: ({ href }: { href: string }) => {
     mockRedirigir(href);
@@ -53,7 +63,7 @@ jest.mock('@/firebase/acceso', () => ({
   telefonoPendiente: () => '+593991234567',
   olvidarRegistroPendiente: jest.fn(),
 }));
-jest.mock('@/api/usuarios', () => ({ editarPerfil: jest.fn() }));
+jest.mock('@/api/usuarios', () => ({ editarPerfil: jest.fn(), aceptarTerminos: jest.fn() }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({ entrar: mockEntrar, ...mockSesion }),
@@ -66,6 +76,8 @@ const sesion = {
     correo: 'ana@barberly.test',
     telefono: '+593991234567',
     perfilCompleto: true,
+    terminosVigentes: true,
+    versionTerminosVigente: '2026-12',
   },
   tokenAcceso: 'acceso',
   tokenRenovacion: 'renovacion',
@@ -75,6 +87,8 @@ const PERFIL_INCOMPLETO: PerfilUsuario = {
   ...sesion.usuario,
   telefono: null,
   perfilCompleto: false,
+  terminosVigentes: true,
+  versionTerminosVigente: '2026-12',
   consentimientoIaEn: null,
   consultasIaRestantes: 5,
   renuevaEn: '2026-11-30T05:00:00.000Z',
@@ -89,6 +103,7 @@ async function escribir(testID: string, texto: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAlmacen.clear();
   mockSesion = {};
 });
 
@@ -157,12 +172,15 @@ describe('T1.28: Inicio de sesión con Firebase', () => {
 });
 
 describe('T1.28: Registro con Firebase', () => {
-  async function registrar(clave = 'Barberly2026') {
+  async function registrar(clave = 'Barberly2026', marcarTerminos = true) {
     await renderConConsultas(<Registro />);
     await escribir('campo-nombre', 'Ana Pérez');
     await escribir('campo-correo', 'ana@barberly.test');
     await escribir('campo-telefono', '099 123 4567');
     await escribir('campo-clave', clave);
+    if (marcarTerminos) {
+      await fireEvent.press(screen.getByTestId('casilla-terminos'));
+    }
     await fireEvent.press(screen.getByTestId('boton-registro'));
   }
 
@@ -178,6 +196,7 @@ describe('T1.28: Registro con Firebase', () => {
       correo: 'ana@barberly.test',
       telefono: '+593991234567',
       clave: 'Barberly2026',
+      aceptarTerminos: true,
     });
   });
 
@@ -286,22 +305,34 @@ describe('T1.28: Completa tu perfil', () => {
     expect(mockRedirigir).toHaveBeenCalledWith('/completar-perfil');
   });
 
-  it('guarda nombre y teléfono con PATCH /usuarios/yo y vuelve al inicio', async () => {
+  it('guarda nombre y teléfono con PATCH /usuarios/yo y lleva a ¿Cómo usarás Barberly? la primera vez', async () => {
     mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO };
     jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });
     await renderConConsultas(<CompletarPerfil />);
 
-    // El teléfono escrito en el Registro ya viene puesto.
-    expect(screen.getByTestId('campo-telefono').props.value).toBe('+593991234567');
+    // El teléfono escrito en el Registro ya viene puesto en formato de 9 dígitos tras "+593".
+    expect(screen.getByTestId('campo-telefono-prefijo')).toBeTruthy();
+    expect(screen.getByTestId('campo-telefono').props.value).toBe('991234567');
     await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
 
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/como-usaras'));
     expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toEqual({
       nombre: 'Ana',
       telefono: '+593991234567',
     });
     // El teléfono del Registro se borra de la memoria al guardar el perfil.
     expect(olvidarRegistroPendiente).toHaveBeenCalled();
+  });
+
+  it('si ya vio ¿Cómo usarás Barberly?, al completar perfil vuelve directo a /', async () => {
+    mockAlmacen.set('barberly.bienvenidaUso.u1', '1');
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO };
+    jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });
+    await renderConConsultas(<CompletarPerfil />);
+
+    await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
+
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
   });
 
   it('cerrar sesión borra el teléfono del Registro de la memoria', async () => {
@@ -336,4 +367,26 @@ describe('T1.28: Recuperar contraseña (AUT-07)', () => {
     expect(await screen.findByTestId('aviso-recuperar-clave')).toBeTruthy();
     expect(screen.queryByTestId('aviso-enlace-enviado')).toBeNull();
   });
+});
+
+describe('D-53: PantallaFormulario con flecha redonda en todas las pantallas de acceso', () => {
+  it.each([
+    ['Inicio de sesión', () => <IniciarSesion />],
+    ['Recuperar contraseña', () => <RecuperarClave />],
+    ['Verificar correo', () => <VerificarCorreo />],
+    ['Registro', () => <Registro />],
+  ])(
+    '%s muestra flecha redonda arriba a la izquierda sin texto "Volver"',
+    async (_nombre, crear) => {
+      await renderConConsultas(crear());
+
+      const boton = screen.getByTestId('boton-volver');
+      expect(boton.props.accessibilityLabel).toBe('Volver');
+      expect(screen.getByTestId('icono-atras', { includeHiddenElements: true })).toBeTruthy();
+      expect(screen.queryByText('Volver')).toBeNull();
+
+      await fireEvent.press(boton);
+      expect(mockVolver).toHaveBeenCalledTimes(1);
+    },
+  );
 });

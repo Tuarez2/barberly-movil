@@ -1,26 +1,33 @@
-// HU-AUT-01 (AUT-01, D-40): la cuenta se crea en Firebase y el ID token se canjea en la API. Con
-// errores: nodo 67:324. El correo nuevo pasa por Verifica tu correo; el teléfono escrito aquí
-// rellena Completa tu perfil.
+// HU-AUT-01 (AUT-01, D-40, D-53): registro en Firebase y canje del ID token. Nodos 67:286 y 67:324.
+// Incluye iconos en campos, boton ojo, prefijo fijo "+593" con 9 digitos (quita 0 inicial), filtro
+// de nombre y casilla obligatoria de Terminos y privacidad.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import { esquemaClave, esquemaCorreo, esquemaNombre, esquemaTelefono } from '@/api/contrato';
+import { esquemaClave, esquemaCorreo, esquemaNombre } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { CasillaTerminos } from '@/componentes/casilla-terminos';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { registrarConCorreo } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
+import {
+  esquemaTelefonoEcuador,
+  filtrarNombre,
+  filtrarTelefonoEcuador,
+} from '@/utilidades/campos-acceso';
 
 const esquemaFormulario = z.object({
   nombre: esquemaNombre,
   correo: esquemaCorreo,
-  telefono: esquemaTelefono,
+  telefono: esquemaTelefonoEcuador,
   clave: esquemaClave,
+  aceptarTerminos: z.boolean().refine((valor) => valor, textos.terminos.obligatorio),
 });
 type Entrada = z.input<typeof esquemaFormulario>;
 type Salida = z.output<typeof esquemaFormulario>;
@@ -33,7 +40,7 @@ export default function Registro() {
   const router = useRouter();
   const { control, handleSubmit, setError } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaFormulario),
-    defaultValues: { nombre: '', correo: '', telefono: '', clave: '' },
+    defaultValues: { nombre: '', correo: '', telefono: '', clave: '', aceptarTerminos: false },
   });
 
   const mutacion = useAcceso(registrarConCorreo);
@@ -41,12 +48,21 @@ export default function Registro() {
   const enCampo = esCodigo(error, ...EN_CORREO, ...EN_CLAVE);
   const errorGeneral = mutacion.isError && !enCampo ? mensajeDeError(error, MENSAJES_ACCESO) : null;
   const enviar = handleSubmit((datos) =>
-    mutacion.mutate(datos, {
-      onError: (fallo) => {
-        if (esCodigo(fallo, ...EN_CORREO)) setError('correo', { message: mensajeDeError(fallo) });
-        if (esCodigo(fallo, ...EN_CLAVE)) setError('clave', { message: mensajeDeError(fallo) });
+    mutacion.mutate(
+      {
+        nombre: datos.nombre,
+        correo: datos.correo,
+        telefono: datos.telefono,
+        clave: datos.clave,
+        aceptarTerminos: true,
       },
-    }),
+      {
+        onError: (fallo) => {
+          if (esCodigo(fallo, ...EN_CORREO)) setError('correo', { message: mensajeDeError(fallo) });
+          if (esCodigo(fallo, ...EN_CLAVE)) setError('clave', { message: mensajeDeError(fallo) });
+        },
+      },
+    ),
   );
 
   return (
@@ -64,10 +80,14 @@ export default function Registro() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.registro.nombre}
+            icono="usuario"
+            autoCapitalize="words"
             autoComplete="name"
+            maxLength={80}
+            placeholder={textos.registro.pistaNombre}
             textContentType="name"
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={(texto) => field.onChange(filtrarNombre(texto))}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
             testID="campo-nombre"
@@ -80,9 +100,11 @@ export default function Registro() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.registro.correo}
+            icono="correo"
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
+            maxLength={120}
             textContentType="emailAddress"
             placeholder="tu@correo.com"
             value={field.value}
@@ -99,12 +121,15 @@ export default function Registro() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.registro.telefono}
+            icono="telefono"
+            prefijo="+593"
             autoComplete="tel"
-            keyboardType="phone-pad"
+            keyboardType="number-pad"
+            maxLength={10}
             textContentType="telephoneNumber"
-            placeholder="0991234567"
+            placeholder={textos.registro.pistaTelefono}
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
             testID="campo-telefono"
@@ -117,8 +142,10 @@ export default function Registro() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.registro.clave}
+            icono="candado"
             esClave
             autoComplete="new-password"
+            maxLength={72}
             textContentType="newPassword"
             value={field.value}
             onChangeText={field.onChange}
@@ -127,6 +154,18 @@ export default function Registro() {
             error={fieldState.error?.message}
             placeholder={textos.registro.ayudaClave}
             testID="campo-clave"
+          />
+        )}
+      />
+      <Controller
+        control={control}
+        name="aceptarTerminos"
+        render={({ field, fieldState }) => (
+          <CasillaTerminos
+            marcado={field.value}
+            alCambiar={field.onChange}
+            error={fieldState.error?.message}
+            deshabilitado={mutacion.isPending}
           />
         )}
       />

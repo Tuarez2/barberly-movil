@@ -13,7 +13,12 @@ import {
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
-import { ErrorApi, escucharSesionInvalida, renovarSesion } from '@/api/cliente';
+import {
+  ErrorApi,
+  escucharSesionInvalida,
+  escucharTerminosPendientes,
+  renovarSesion,
+} from '@/api/cliente';
 import type { DatosSesion, PerfilUsuario } from '@/api/contrato';
 import { olvidarDispositivo, registrarDispositivo } from '@/notificaciones/push';
 
@@ -70,13 +75,24 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, [intento]);
 
   // D-02: si la renovacion falla en cualquier momento, se vuelve a pedir el inicio de sesion.
+  // D-53: ante TERMINOS_PENDIENTES (403), marca terminosVigentes=false e invalida el perfil para
+  // que las guardias lleven a /aceptar-terminos sin mostrar el error ni cerrar sesion.
   useEffect(() => {
     escucharSesionInvalida(() => {
       clienteConsultas.clear();
       setGuardada(undefined);
       setEstado('sin-sesion');
     });
-    return () => escucharSesionInvalida(undefined);
+    escucharTerminosPendientes(() => {
+      clienteConsultas.setQueryData<PerfilUsuario>(CLAVE_PERFIL, (anterior) =>
+        anterior ? { ...anterior, terminosVigentes: false } : anterior,
+      );
+      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+    });
+    return () => {
+      escucharSesionInvalida(undefined);
+      escucharTerminosPendientes(undefined);
+    };
   }, [clienteConsultas]);
 
   // NOT-03: con la sesión abierta (al entrar o al reabrir la app) registra el token push.

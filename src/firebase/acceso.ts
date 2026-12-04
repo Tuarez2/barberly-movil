@@ -58,9 +58,9 @@ function obtenerAuth(): Auth {
   return auth;
 }
 
-// Teléfono escrito en el Registro: completa el formulario de "Completa tu perfil" de esa cuenta.
-// Solo en memoria; nunca se guarda en el teléfono.
-let registroPendiente: { correo: string; telefono: string } | null = null;
+// Teléfono escrito en el Registro y si aceptó los términos allí: se usa en Verifica tu correo y
+// Completa tu perfil de esa cuenta. Solo en memoria; nunca se guarda en el teléfono.
+let registroPendiente: { correo: string; telefono: string; aceptarTerminos: boolean } | null = null;
 
 export function telefonoPendiente(correo: string): string | undefined {
   return registroPendiente?.correo === correo ? registroPendiente.telefono : undefined;
@@ -80,12 +80,18 @@ interface OpcionesCanje {
   forzar?: boolean;
   // Solo en el primer intento: "Ya verifiqué" no reenvía el correo.
   enviarVerificacion?: boolean;
+  // D-53: en Registro la persona acepto la casilla de Terminos antes de crear la cuenta.
+  aceptarTerminos?: boolean;
 }
 
 async function canjear(usuario: User, opciones: OpcionesCanje = {}): Promise<ResultadoAcceso> {
   try {
     const idToken = await usuario.getIdToken(opciones.forzar ?? false);
-    const datos = await canjearFirebase({ idToken, dispositivo: nombreDispositivo });
+    const datos = await canjearFirebase({
+      idToken,
+      dispositivo: nombreDispositivo,
+      ...(opciones.aceptarTerminos ? { aceptarTerminos: true } : {}),
+    });
     await cerrarFirebase();
     return { tipo: 'sesion', datos };
   } catch (error) {
@@ -112,16 +118,18 @@ export async function registrarConCorreo(entrada: {
   correo: string;
   telefono: string;
   clave: string;
+  aceptarTerminos?: boolean;
 }): Promise<ResultadoAcceso> {
   const { user } = await createUserWithEmailAndPassword(
     obtenerAuth(),
     entrada.correo,
     entrada.clave,
   );
-  registroPendiente = { correo: entrada.correo, telefono: entrada.telefono };
+  const aceptarTerminos = entrada.aceptarTerminos !== false;
+  registroPendiente = { correo: entrada.correo, telefono: entrada.telefono, aceptarTerminos };
   // La API toma el nombre del token; sin él usa la parte local del correo.
   await updateProfile(user, { displayName: entrada.nombre }).catch(() => undefined);
-  return canjear(user, { forzar: true, enviarVerificacion: true });
+  return canjear(user, { forzar: true, enviarVerificacion: true, aceptarTerminos });
 }
 
 type ModuloGoogle = typeof import('@react-native-google-signin/google-signin');
@@ -190,7 +198,10 @@ export function hayVerificacionPendiente(): boolean {
 export async function comprobarVerificacion(): Promise<ResultadoAcceso> {
   const usuario = usuarioPendiente();
   await reload(usuario);
-  return canjear(usuario, { forzar: true });
+  const aceptarTerminos =
+    registroPendiente?.correo === (usuario.email ?? '').toLowerCase() &&
+    registroPendiente.aceptarTerminos;
+  return canjear(usuario, { forzar: true, aceptarTerminos });
 }
 
 export async function reenviarVerificacion(): Promise<void> {
