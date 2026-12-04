@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
 
-import Explorar from '../app/(cliente)/explorar';
+import Explorar from '../app/(cliente)/(pestanas)/explorar';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
@@ -241,7 +241,7 @@ describe('T2.12: Explorar', () => {
     });
   });
 
-  it('la navegación flotante abre el perfil y la tarjeta se anuncia completa', async () => {
+  it('muestra el saludo y anuncia la tarjeta completa', async () => {
     api([CLASICA]);
     await renderConConsultas(<Explorar />);
 
@@ -249,10 +249,5 @@ describe('T2.12: Explorar', () => {
       await screen.findByRole('button', { name: 'Clásica Norte, Av. Principal 1, Abierta' }),
     ).toBeTruthy();
     expect(screen.getByText('Hola, Ana')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Explorar' }).props.accessibilityState).toEqual({
-      selected: true,
-    });
-    await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
-    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil');
   });
 });

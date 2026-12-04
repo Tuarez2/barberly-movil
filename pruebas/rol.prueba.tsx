@@ -6,8 +6,8 @@ import { ELECCION_CLIENTE, type MembresiaActiva, resolverActiva } from '@/sesion
 
 import LayoutBarbero from '../app/(barbero)/_layout';
 import LayoutCliente from '../app/(cliente)/_layout';
-import Explorar from '../app/(cliente)/explorar';
-import Perfil from '../app/(cliente)/perfil';
+import Explorar from '../app/(cliente)/(pestanas)/explorar';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import Inicio from '../app/index';
 import { renderConConsultas } from './utilidades';
 

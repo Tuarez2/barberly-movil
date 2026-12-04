@@ -41,7 +41,7 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.citaBarbero;
 const tEstados = textos.reserva.exito.estados;
 const tReserva = textos.reserva.exito;
-const HOY = '/(barbero)/agenda/hoy';
+const HOY = '/agenda/hoy';
 
 const TAMANO_ATRAS = 44;
 const TAMANO_PUNTO = 8;

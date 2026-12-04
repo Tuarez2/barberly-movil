@@ -4,7 +4,7 @@ import { fireEvent, screen } from '@testing-library/react-native';
 
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 
-import MisCitas from '../app/(cliente)/citas';
+import MisCitas from '../app/(cliente)/(pestanas)/citas';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
@@ -119,7 +119,7 @@ describe('T3.9: Mis citas', () => {
 
     expect(await screen.findByText('Aún no tienes citas.')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-explorar'));
-    expect(mockReemplazar).toHaveBeenCalledWith('/(cliente)/explorar');
+    expect(mockReemplazar).toHaveBeenCalledWith('/explorar');
   });
 
   it('RES-08: Historial agrupa por mes y filtra por estado', async () => {

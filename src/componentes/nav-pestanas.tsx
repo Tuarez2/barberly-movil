@@ -21,6 +21,8 @@ interface PropiedadesNavPestanas<Seccion extends string> {
   pestanas: readonly Pestana<Seccion>[];
   activa: Seccion;
   alElegir: (seccion: Seccion) => void;
+  // Se dispara al volver a tocar la pestaña ya activa (por ejemplo, para subir al inicio).
+  alReelegir?: (seccion: Seccion) => void;
   etiqueta: string;
   estiloBarra: ViewStyle;
   estiloPestana: ViewStyle;
@@ -38,6 +40,7 @@ export function NavPestanas<Seccion extends string>({
   pestanas,
   activa,
   alElegir,
+  alReelegir,
   etiqueta,
   estiloBarra,
   estiloPestana,
@@ -68,7 +71,10 @@ export function NavPestanas<Seccion extends string>({
               accessibilityState={pestana.esAccion ? undefined : { selected: esActiva }}
               testID={`pestana-${pestana.seccion}`}
               onPress={() => {
-                if (esActiva) return;
+                if (esActiva) {
+                  alReelegir?.(pestana.seccion);
+                  return;
+                }
                 haptica.toque();
                 alElegir(pestana.seccion);
               }}

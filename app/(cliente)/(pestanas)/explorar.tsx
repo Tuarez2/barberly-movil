@@ -3,7 +3,7 @@
 // HU-BUS-01, HU-BUS-03, D-26). La API no entrega próxima cita, calificación, distancia ni próximo
 // horario libre: esas partes del diseño no se muestran hasta que existan.
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { type ComponentRef, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -22,8 +22,9 @@ import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
-import { MARGEN_NAV_FLOTANTE, MarcoNavCliente } from '@/componentes/marco-nav-cliente';
+import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -47,6 +48,7 @@ export default function Explorar() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [texto, setTexto] = useState('');
   const [servicio, setServicio] = useState<string | undefined>();
   const [abierta, setAbierta] = useState(false);
@@ -167,8 +169,10 @@ export default function Explorar() {
   const avisoPie = pie();
 
   return (
-    <MarcoNavCliente seccion="explorar">
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <SubirAlInicio referencia={scrollRef} />
       <ScrollView
+        ref={scrollRef}
         testID="explorar"
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
@@ -302,11 +306,12 @@ export default function Explorar() {
           {avisoPie ? <View style={estilos.margen}>{avisoPie}</View> : null}
         </View>
       </ScrollView>
-    </MarcoNavCliente>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio4 },
   margen: { paddingHorizontal: espacios.espacio5 },
   saludo: { gap: espacios.espacio1 },

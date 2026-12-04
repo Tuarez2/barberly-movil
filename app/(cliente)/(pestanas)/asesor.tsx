@@ -2,14 +2,17 @@
 // 56:20; T5.2, IA-01). GET /barberias con scroll infinito; al elegir una abre
 // (cliente)/barberias/[id]/asesor. Reutiliza TarjetaBarberia a lo ancho.
 import { useRouter } from 'expo-router';
+import { useRef } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LIMITE_BARBERIAS, useBarberias } from '@/api/barberias';
+import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
-import { MARGEN_NAV_FLOTANTE, MarcoNavCliente } from '@/componentes/marco-nav-cliente';
+import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
@@ -24,6 +27,7 @@ export default function ElegirBarberiaAsesor() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const listaRef = useRef<FlatList<BarberiaListada>>(null);
   const consulta = useBarberias(SIN_FILTROS);
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
 
@@ -91,8 +95,10 @@ export default function ElegirBarberiaAsesor() {
   };
 
   return (
-    <MarcoNavCliente seccion="asesor">
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <SubirAlInicio referencia={listaRef} />
       <FlatList
+        ref={listaRef}
         testID="asesor-barberias"
         data={barberias}
         keyExtractor={(barberia) => barberia.id}
@@ -141,11 +147,12 @@ export default function ElegirBarberiaAsesor() {
           },
         ]}
       />
-    </MarcoNavCliente>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   encabezado: { gap: espacios.espacio2 },
   lista: { gap: espacios.espacio4 },

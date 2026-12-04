@@ -5,9 +5,9 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
 
-import ElegirBarberiaAsesor from '../app/(cliente)/asesor';
+import ElegirBarberiaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
-import Perfil from '../app/(cliente)/perfil';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();

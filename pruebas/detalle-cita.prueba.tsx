@@ -233,7 +233,7 @@ describe('T3.9: Ver mi cita desde Cita lista', () => {
     await renderConConsultas(<ReservaExito />, cliente);
 
     await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
-    expect(mockDescartarHasta).toHaveBeenCalledWith('/(cliente)/explorar');
+    expect(mockDescartarHasta).toHaveBeenCalledWith('/explorar');
     expect(mockEmpujar).toHaveBeenCalledWith(`/citas/${ID}`);
   });
 });

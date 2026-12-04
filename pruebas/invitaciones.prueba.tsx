@@ -8,7 +8,7 @@ import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
 import InvitacionesBarbero from '../app/(barbero)/agenda/perfil/invitaciones';
-import Perfil from '../app/(cliente)/perfil';
+import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import Invitaciones from '../app/(cliente)/perfil/invitaciones';
 import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
 

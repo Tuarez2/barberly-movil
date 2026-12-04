@@ -19,17 +19,19 @@ export const ALTO_NAV_FLOTANTE = 64;
 interface PropiedadesNavFlotante {
   seccion: SeccionCliente;
   alElegir: (seccion: SeccionCliente) => void;
+  alReelegir?: (seccion: SeccionCliente) => void;
 }
 
 // Navegación inferior flotante del cliente (App 2.0, Figma 70:842): barra de tinta y la pestaña
 // activa en rojo barbero con su nombre.
-export function NavFlotante({ seccion, alElegir }: PropiedadesNavFlotante) {
+export function NavFlotante({ seccion, alElegir, alReelegir }: PropiedadesNavFlotante) {
   const { colores } = useTema();
   return (
     <NavPestanas
       pestanas={PESTANAS}
       activa={seccion}
       alElegir={alElegir}
+      alReelegir={alReelegir}
       etiqueta={textos.navegacion.etiqueta}
       estiloBarra={{
         ...estilos.barra,
