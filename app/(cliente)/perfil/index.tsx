@@ -44,7 +44,8 @@ export default function Perfil() {
   const { perfil, salir } = useSesion();
   const router = useRouter();
   const segmentos: string[] = useSegments();
-  const rutas = RUTAS[segmentos[0] === '(barbero)' ? '(barbero)' : '(cliente)'];
+  const esBarbero = segmentos[0] === '(barbero)';
+  const rutas = RUTAS[esBarbero ? '(barbero)' : '(cliente)'];
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const cierre = useMutation({ mutationFn: salir });
@@ -140,6 +141,14 @@ export default function Perfil() {
             alPresionar={() => router.push(rutas.editar)}
             testID="boton-editar-perfil"
           />
+          {!esBarbero ? (
+            <Boton
+              etiqueta={textos.perfil.listaEspera}
+              tipo="secundario"
+              alPresionar={() => router.push('/(cliente)/perfil/lista-espera')}
+              testID="boton-abrir-lista-espera"
+            />
+          ) : null}
           <Boton
             etiqueta={textos.perfil.invitaciones}
             tipo="secundario"

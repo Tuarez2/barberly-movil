@@ -24,6 +24,10 @@ const MENSAJES: Record<string, string> = {
   SERVICIO_NO_OFRECIDO: 'Ese barbero no ofrece este servicio.',
   // Cancelar (T3.9, RES-10, RN-13, RN-16): docs/errores.md.
   CANCELACION_TARDIA: 'Ya pasó el límite para cancelar. Llama a la barbería.',
+  // Lista de espera (T4.13, NOT-04, D-52): docs/errores.md.
+  HAY_HORARIOS_DISPONIBLES: 'Ya hay horarios libres este día. Actualiza y elige uno.',
+  LIMITE_LISTA_ESPERA:
+    'Ya estás en el máximo de 5 listas de espera. Sal de una para apuntarte a otra.',
   TRANSICION_INVALIDA: 'Esta cita ya cambió de estado y no se puede cancelar.',
   // Asesor de estilo (T5.4, IA-02, IA-03, CU-16): docs/errores.md.
   CONSENTIMIENTO_IA_REQUERIDO: 'Para usar el asesor, primero acepta que una IA analice tu foto.',

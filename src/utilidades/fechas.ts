@@ -83,6 +83,18 @@ export function horaLocal(iso: string, zona: string): string {
 
 // Fechas AAAA-MM-DD sin zona (las del calendario): se calculan y se muestran en UTC al mediodía,
 // así ningún cambio de horario mueve el día.
+const FORMATO_FECHA_LOCAL = /^\d{4}-\d{2}-\d{2}$/;
+
+// Comprueba que el texto tenga formato AAAA-MM-DD y sea una fecha real del calendario.
+export function esFechaLocalValida(valor: unknown): valor is string {
+  if (typeof valor !== 'string' || !FORMATO_FECHA_LOCAL.test(valor)) return false;
+  const [anio, mes, dia] = valor.split('-').map(Number) as [number, number, number];
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  return (
+    fecha.getUTCFullYear() === anio && fecha.getUTCMonth() + 1 === mes && fecha.getUTCDate() === dia
+  );
+}
+
 function mediodiaUtc(fecha: string): Date {
   const [anio, mes, dia] = fecha.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(anio, mes - 1, dia, 12));
