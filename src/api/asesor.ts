@@ -25,6 +25,7 @@ import {
 import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 
 import { asegurarTokenVigente, ErrorApi, pedir } from './cliente';
+import { crearFormularioImagen } from './subida-archivo';
 import type {
   BarberiaPorEstilo,
   CodigoEstiloCorte,
@@ -137,23 +138,13 @@ export function borrarTemporales(uris: readonly string[]): void {
   }
 }
 
-function crearFormularioFoto(uriFoto: string): FormData {
-  const formulario = new FormData();
-  formulario.append('imagen', {
-    uri: uriFoto,
-    name: 'rostro.jpg',
-    type: 'image/jpeg',
-  } as unknown as Blob);
-  return formulario;
-}
-
 // Flujo desde barbería: POST /barberias/:id/asesor-estilo.
 export async function consultarEstilo(
   barberiaId: string,
   uriFoto: string,
 ): Promise<DatosConsultaEstilo> {
   await asegurarTokenVigente();
-  const formulario = crearFormularioFoto(uriFoto);
+  const formulario = crearFormularioImagen(uriFoto, 'rostro.jpg');
   const { datos } = await pedir<DatosConsultaEstilo>(
     `/barberias/${encodeURIComponent(barberiaId)}/asesor-estilo`,
     { metodo: 'POST', cuerpo: formulario, autenticado: true },
@@ -164,7 +155,7 @@ export async function consultarEstilo(
 // Flujo directo de la app (D-48, D-49): POST /asesor-estilo.
 export async function consultarEstiloApp(uriFoto: string): Promise<DatosConsultaEstiloApp> {
   await asegurarTokenVigente();
-  const formulario = crearFormularioFoto(uriFoto);
+  const formulario = crearFormularioImagen(uriFoto, 'rostro.jpg');
   const { datos } = await pedir<DatosConsultaEstiloApp>('/asesor-estilo', {
     metodo: 'POST',
     cuerpo: formulario,
@@ -338,8 +329,7 @@ export async function generarPruebatelo(
   foto: string,
 ): Promise<DatosPruebatelo> {
   await asegurarTokenVigente();
-  const formulario = crearFormularioFoto(foto);
-  formulario.append('estilo', estilo);
+  const formulario = crearFormularioImagen(foto, 'rostro.jpg', { estilo });
   const { datos } = await pedir<DatosPruebatelo>('/asesor-estilo/pruebatelo', {
     metodo: 'POST',
     cuerpo: formulario,

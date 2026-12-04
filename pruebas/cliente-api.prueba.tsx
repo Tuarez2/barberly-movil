@@ -170,10 +170,25 @@ describe('T1.10: cliente HTTP con sesión', () => {
     });
   });
 
-  it('sin red responde SIN_CONEXION', async () => {
-    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+  it('sin red responde SIN_CONEXION y en __DEV__ registra nombre y mensaje sin URIs ni tokens (RN-27)', async () => {
+    const advertir = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      fetchSimulado.mockRejectedValueOnce(
+        new Error(
+          'Unsupported FormDataPart implementation en file:///cache/foto.jpg con Bearer secreto123',
+        ),
+      );
 
-    await expect(pedir('/salud')).rejects.toEqual(expect.any(ErrorApi));
+      await expect(pedir('/salud')).rejects.toEqual(expect.any(ErrorApi));
+      expect(advertir).toHaveBeenCalledTimes(1);
+      const [mensaje] = advertir.mock.calls[0] as [string];
+      expect(mensaje).toContain('Error');
+      expect(mensaje).toContain('Unsupported FormDataPart implementation');
+      expect(mensaje).not.toContain('file:///');
+      expect(mensaje).not.toContain('secreto123');
+    } finally {
+      advertir.mockRestore();
+    }
   });
 
   describe('D-53: manejo global de TERMINOS_PENDIENTES (403)', () => {

@@ -271,7 +271,11 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     expect(opciones.body).toBeInstanceOf(FormData);
     expect(anexar).toHaveBeenCalledWith(
       'imagen',
-      expect.objectContaining({ uri: FOTO, type: 'image/jpeg' }),
+      expect.objectContaining({
+        name: 'rostro.jpg',
+        type: 'image/jpeg',
+        bytes: expect.any(Function),
+      }),
     );
     expect(anexar).toHaveBeenCalledWith('estilo', 'texturizado');
     anexar.mockRestore();
