@@ -118,6 +118,8 @@ const BARBERIA_LISTADA: BarberiaListada = {
   direccion: 'Av. Amazonas 123',
   urlPortada: null,
   abierta: true,
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 
 const DETALLE_BARBERIA: DetalleBarberia = {
@@ -128,6 +130,8 @@ const DETALLE_BARBERIA: DetalleBarberia = {
   telefono: '0991234567',
   urlPortada: null,
   abierta: true,
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
   horarios: [],
   cierres: [],
   zonaHoraria: 'America/Guayaquil',
@@ -160,10 +164,13 @@ const CITA_RESUMIDA: CitaResumida = {
   servicio: { id: SERVICIO_ID, nombre: 'Corte clásico' },
   barbero: { id: BARBERO_ID, nombreVisible: 'Luis', urlFoto: null },
   puedeCancelar: true,
+  tieneResena: false,
+  puedeResenar: false,
 };
 
 const CITA_DETALLE: CitaConFoto = {
   ...CITA_RESUMIDA,
+  resena: null,
   notas: 'Degradado medio',
   canceladaEn: null,
   motivoCancelacion: null,

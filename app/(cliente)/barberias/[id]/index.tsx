@@ -16,8 +16,10 @@ import type {
   BarberoBarberia,
   DetalleBarberia as Detalle,
   HorarioBarberia,
+  Resena,
   ServicioBarberia,
 } from '@/api/contrato';
+import { formatearPromedioCorto, resumenCalificacion, useResenasBarberia } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -240,6 +242,14 @@ function Contenido({
   const [pestana, setPestana] = useState<Pestana>('servicios');
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
+  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
+  const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
+  const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const metaResenas = consultaResenas.data?.pages[0]?.meta;
+  const promedioResumen = formatearPromedioCorto(
+    metaResenas?.promedio ?? barberia.calificacionPromedio,
+  );
+  const totalResumen = metaResenas?.totalResenas ?? barberia.totalResenas;
 
   return (
     <>
@@ -267,19 +277,41 @@ function Contenido({
         {aviso}
         <Entrada indice={0}>
           <View style={estilos.datos}>
-            <View style={estilos.estadoBarberia}>
-              <View
+            <View style={estilos.filaEstadoCalificacion}>
+              <View style={estilos.estadoBarberia}>
+                <View
+                  style={[
+                    estilos.punto,
+                    {
+                      backgroundColor: barberia.abierta
+                        ? colores.colorExito
+                        : colores.colorTextoSecundario,
+                    },
+                  ]}
+                />
+                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
+                  {estado}
+                </Text>
+              </View>
+              <Text
+                accessibilityLabel={
+                  calificacion.esNueva
+                    ? t.nueva
+                    : t.etiquetaCalificacion(
+                        calificacion.promedioCorto ?? '0.0',
+                        barberia.totalResenas,
+                      )
+                }
+                testID="calificacion-barberia-detalle"
                 style={[
-                  estilos.punto,
+                  tipografia.ayudaFuerte,
+                  estilos.cifra,
                   {
-                    backgroundColor: barberia.abierta
-                      ? colores.colorExito
-                      : colores.colorTextoSecundario,
+                    color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
                   },
                 ]}
-              />
-              <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
-                {estado}
+              >
+                {calificacion.texto}
               </Text>
             </View>
             <Text
@@ -361,6 +393,73 @@ function Contenido({
                 ))
               )}
             </Lista>
+          ) : pestana === 'resenas' ? (
+            <View style={estilos.resenas} testID="seccion-resenas">
+              {totalResumen > 0 ? (
+                <View
+                  style={[
+                    estilos.resumenResenas,
+                    { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+                  ]}
+                  testID="resumen-resenas"
+                >
+                  <Icono
+                    nombre="estrella"
+                    color={colores.colorAcentoTexto}
+                    relleno={colores.colorAcentoTexto}
+                    tamano={18}
+                  />
+                  <Text
+                    style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTinta }]}
+                  >
+                    {t.resumenResenas(promedioResumen, totalResumen)}
+                  </Text>
+                </View>
+              ) : null}
+              {consultaResenas.isPending ? (
+                <View
+                  accessibilityLabel={t.cargandoResenas}
+                  accessibilityRole="progressbar"
+                  style={estilos.resenas}
+                  testID="esqueleto-resenas"
+                >
+                  <Esqueleto alto={84} radio={radios.radioTarjeta} />
+                  <Esqueleto alto={84} radio={radios.radioTarjeta} />
+                </View>
+              ) : consultaResenas.isError && resenas.length === 0 ? (
+                <View style={estilos.estado} testID="error-resenas">
+                  <Aviso mensaje={mensajeDeError(consultaResenas.error)} />
+                  <Boton
+                    etiqueta={t.reintentar}
+                    tipo="secundario"
+                    cargando={consultaResenas.isFetching}
+                    alPresionar={() => void consultaResenas.refetch()}
+                    testID="boton-reintentar-resenas"
+                  />
+                </View>
+              ) : resenas.length === 0 ? (
+                <Vacio texto={t.sinResenas} />
+              ) : (
+                <>
+                  <Lista>
+                    {resenas.map((resena) => (
+                      <Separada key={resena.id}>
+                        <FilaResena resena={resena} />
+                      </Separada>
+                    ))}
+                  </Lista>
+                  {consultaResenas.hasNextPage ? (
+                    <Boton
+                      etiqueta={t.cargarMasResenas}
+                      tipo="secundario"
+                      cargando={consultaResenas.isFetchingNextPage}
+                      alPresionar={() => void consultaResenas.fetchNextPage()}
+                      testID="boton-cargar-mas-resenas"
+                    />
+                  ) : null}
+                </>
+              )}
+            </View>
           ) : (
             <View style={estilos.horario}>
               <Lista testID="seccion-horario">
@@ -467,6 +566,74 @@ function Vacio({ texto }: { texto: string }) {
     >
       {texto}
     </Text>
+  );
+}
+
+const ESTRELLAS = [1, 2, 3, 4, 5] as const;
+
+function formatearFechaResena(iso: string): string {
+  const fecha = new Date(iso);
+  if (Number.isNaN(fecha.getTime())) return '';
+  return fecha.toLocaleDateString('es-EC', { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function FilaResena({ resena }: { resena: Resena }) {
+  const { colores } = useTema();
+  const fecha = formatearFechaResena(resena.creadoEn);
+  return (
+    <View style={estilos.filaResena} testID={`resena-${resena.id}`}>
+      <View style={estilos.cabeceraResena}>
+        <View style={estilos.autorResena}>
+          <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+            {resena.autor}
+          </Text>
+          {resena.esPropia ? (
+            <View
+              style={[
+                estilos.etiquetaPropia,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorPrimario },
+              ]}
+              testID={`badge-tu-resena-${resena.id}`}
+            >
+              <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoPrimario }]}>
+                {t.tuResena}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        {fecha ? (
+          <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{fecha}</Text>
+        ) : null}
+      </View>
+      <View
+        accessibilityLabel={textos.resenar.estrellaEtiqueta(resena.calificacion)}
+        style={estilos.filaEstrellas}
+      >
+        {ESTRELLAS.map((n) => (
+          <Icono
+            key={n}
+            nombre="estrella"
+            tamano={14}
+            color={n <= resena.calificacion ? colores.colorAcentoTexto : colores.colorBorde}
+            relleno={n <= resena.calificacion ? colores.colorAcentoTexto : 'none'}
+          />
+        ))}
+        <Text
+          style={[
+            tipografia.ayuda,
+            estilos.servicioResena,
+            { color: colores.colorTextoSecundario },
+          ]}
+        >
+          {`${resena.servicio.nombre} · ${resena.barbero.nombreVisible}`}
+        </Text>
+      </View>
+      {resena.comentario ? (
+        <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
+          {resena.comentario}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -586,7 +753,44 @@ const estilos = StyleSheet.create({
   },
   cuerpoEsqueleto: { marginTop: espacios.espacio4 },
   datos: { gap: espacios.espacio2 },
+  filaEstadoCalificacion: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    justifyContent: 'space-between',
+  },
   estadoBarberia: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  resenas: { gap: espacios.espacio3 },
+  resumenResenas: {
+    alignItems: 'center',
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio3,
+  },
+  filaResena: { gap: espacios.espacio2, paddingVertical: espacios.espacio3 },
+  cabeceraResena: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'space-between',
+  },
+  autorResena: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+  },
+  etiquetaPropia: {
+    borderRadius: radios.radioTotal,
+    borderWidth: 1,
+    paddingHorizontal: espacios.espacio2,
+    paddingVertical: 2,
+  },
+  filaEstrellas: { alignItems: 'center', flexDirection: 'row', gap: 3 },
+  servicioResena: { flexShrink: 1, marginLeft: espacios.espacio2 },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   metaTexto: { flexShrink: 1 },

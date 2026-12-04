@@ -95,4 +95,12 @@ describe('E4B.A (T8.1): unicidad de URLs en app/', () => {
       expect(urlPublica(barbero)).toBe(`/agenda/perfil/${subruta}`);
     }
   });
+
+  it('E4B.F: el detalle de cita y la pantalla de reseñar conviven bajo /citas/[id] sin colisión', () => {
+    const pantallas = listarPantallas(RAIZ_APP);
+    expect(pantallas).toContain('(cliente)/citas/[id]/index.tsx');
+    expect(pantallas).toContain('(cliente)/citas/[id]/resenar.tsx');
+    expect(urlPublica('(cliente)/citas/[id]/index.tsx')).toBe('/citas/[id]');
+    expect(urlPublica('(cliente)/citas/[id]/resenar.tsx')).toBe('/citas/[id]/resenar');
+  });
 });

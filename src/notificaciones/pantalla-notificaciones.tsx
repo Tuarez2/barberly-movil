@@ -50,6 +50,7 @@ const UMBRAL_CARGA_SCROLL = 180;
 function iconoDeNotificacion(tipo: string): NombreIcono {
   if (tipo === 'CITA_CANCELADA') return 'alerta';
   if (tipo === 'HORARIO_LIBERADO') return 'reloj';
+  if (tipo === 'RESENA_SOLICITADA') return 'estrella';
   if (tipo === 'CITA_CREADA' || tipo === 'RECORDATORIO_CITA') return 'calendario';
   return 'campana';
 }

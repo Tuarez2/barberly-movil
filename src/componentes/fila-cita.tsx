@@ -62,23 +62,28 @@ interface PropiedadesFilaCita {
   alPresionar: () => void;
   // Solo en una cita completada (71:588).
   alReservarOtraVez?: () => void;
+  // E4B.F: abre la pantalla de reseñar/ver reseña cuando aplica (`puedeResenar` o `tieneResena`).
+  alResenar?: () => void;
 }
 
 // Una cita en la lista (App 2.0, 71:532 y 71:588; RES-07, RES-08): fecha en bloque, barbería,
-// servicio con barbero y estado. "Reservar otra vez" va fuera de la fila presionable para que el
-// lector de pantalla lo encuentre como un botón propio.
+// servicio con barbero y estado. "Reservar otra vez" y "Califica tu visita" / "Ver tu reseña" van
+// fuera de la fila presionable para que el lector de pantalla los encuentre como botones propios.
 export function FilaCita({
   cita,
   conHora = false,
   zona = ZONA_CITAS,
   alPresionar,
   alReservarOtraVez,
+  alResenar,
 }: PropiedadesFilaCita) {
   const { colores } = useTema();
   const fecha = fechaCita(cita, zona);
   const estado = tReserva.estados[cita.estado];
   const conBarbero = t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible);
   const detalle = conHora ? t.conHora(conBarbero, fecha.hora) : conBarbero;
+  const mostrarResena = Boolean(alResenar && (cita.puedeResenar || cita.tieneResena));
+  const hayAcciones = Boolean(alReservarOtraVez) || mostrarResena;
 
   return (
     <View
@@ -113,22 +118,45 @@ export function FilaCita({
           <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
         </View>
       </FilaPresionable>
-      {alReservarOtraVez ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.etiquetaReservarOtraVez(cita.barberia.nombre)}
-          hitSlop={espacios.espacio3}
-          onPress={() => {
-            haptica.toque();
-            alReservarOtraVez();
-          }}
-          style={estilos.reservarOtraVez}
-          testID={`reservar-otra-vez-${cita.id}`}
-        >
-          <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoPrimario }]}>
-            {t.reservarOtraVez}
-          </Text>
-        </Pressable>
+      {hayAcciones ? (
+        <View style={estilos.acciones}>
+          {alReservarOtraVez ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.etiquetaReservarOtraVez(cita.barberia.nombre)}
+              hitSlop={espacios.espacio3}
+              onPress={() => {
+                haptica.toque();
+                alReservarOtraVez();
+              }}
+              testID={`reservar-otra-vez-${cita.id}`}
+            >
+              <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoPrimario }]}>
+                {t.reservarOtraVez}
+              </Text>
+            </Pressable>
+          ) : null}
+          {mostrarResena && alResenar ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={
+                cita.tieneResena
+                  ? t.etiquetaVerTuResena(cita.barberia.nombre)
+                  : t.etiquetaCalificaTuVisita(cita.barberia.nombre)
+              }
+              hitSlop={espacios.espacio3}
+              onPress={() => {
+                haptica.toque();
+                alResenar();
+              }}
+              testID={cita.tieneResena ? `ver-resena-${cita.id}` : `calificar-cita-${cita.id}`}
+            >
+              <Text style={[tipografia.detalleFuerte, { color: colores.colorAcentoTexto }]}>
+                {cita.tieneResena ? t.verTuResena : t.calificaTuVisita}
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
     </View>
   );
@@ -152,11 +180,15 @@ const estilos = StyleSheet.create({
     width: ANCHO_FECHA,
   },
   texto: { flex: 1, gap: espacios.espacio1 },
-  // Alineado con el texto; con hitSlop el área táctil pasa de 44 px de alto.
-  reservarOtraVez: {
-    alignSelf: 'flex-start',
+  // Alineadas con el texto; con hitSlop el área táctil pasa de 44 px de alto.
+  acciones: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio4,
     marginLeft: espacios.espacio3 + ANCHO_FECHA + espacios.espacioOpcion,
     marginTop: -espacios.espacio1,
     paddingBottom: espacios.espacio3,
+    paddingRight: espacios.espacio3,
   },
 });
