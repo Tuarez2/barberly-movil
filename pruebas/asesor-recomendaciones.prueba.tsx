@@ -6,7 +6,11 @@ import 'react-native-gesture-handler/jestSetup';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import { claveResultadoAsesor, type DatosConsultaEstilo } from '@/api/asesor';
+import {
+  claveResultadoAsesor,
+  type CodigoEstiloCorte,
+  type DatosConsultaEstilo,
+} from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
 import { rutaPaso } from '@/reserva/estado-reserva';
 
@@ -15,11 +19,12 @@ import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
+const mockVolver = jest.fn();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     push: mockEmpujar,
-    back: jest.fn(),
+    back: mockVolver,
     replace: mockReemplazar,
     canGoBack: () => true,
   }),
@@ -39,9 +44,21 @@ jest.mock('react-native-worklets', () => ({
 
 const fetchSimulado = jest.fn();
 
-function recomendacion(id: string, nombre: string, barberos: string[]) {
+function recomendacion(
+  id: string,
+  nombre: string,
+  barberos: string[],
+  etiquetasEstilo: CodigoEstiloCorte[] = ['texturizado'],
+) {
   return {
-    servicio: { id, nombre, descripcion: null, precio: '8.00', duracionMinutos: 30 },
+    servicio: {
+      id,
+      nombre,
+      descripcion: null,
+      precio: '8.00',
+      duracionMinutos: 30,
+      etiquetasEstilo,
+    },
     motivo: `Motivo de ${nombre}`,
     barberos: barberos.map((nombreVisible, indice) => ({
       id: `${id}-br${indice}`,
@@ -119,30 +136,33 @@ describe('T5.5: recomendaciones del asesor (59:139)', () => {
     });
   });
 
-  it('IA-05: el resultado de otra barbería no se mezcla: sin uno propio vuelve al asesor', async () => {
+  it('IA-05: el resultado de otra barbería no se mezcla y muestra aviso con botón para volver (sin redirigir en silencio)', async () => {
     const cliente = crearClienteConsultas();
     cliente.setQueryData(claveResultadoAsesor('b2'), { ...RESULTADO, consultaId: 'c-b2' });
     await renderConConsultas(<Recomendaciones />, cliente);
 
     expect(await screen.findByTestId('recomendaciones-sin-resultado')).toBeTruthy();
+    expect(screen.getByText('No pudimos mostrar tus resultados, intenta de nuevo.')).toBeTruthy();
+    expect(screen.getByTestId('boton-volver-asesor')).toBeTruthy();
     expect(screen.queryByText('Textured crop')).toBeNull();
     expect(mockEmpujar).not.toHaveBeenCalled();
-    expect(mockReemplazar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/asesor',
-      params: { id: 'b1' },
-    });
+    expect(mockReemplazar).not.toHaveBeenCalled();
     expect(fetchSimulado).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-asesor'));
+    expect(mockVolver).toHaveBeenCalledTimes(1);
   });
 
-  it('sin resultado en memoria (p. ej., al recargar) vuelve al asesor', async () => {
+  it('sin resultado en memoria (p. ej., al recargar) muestra el aviso y deja volver manualmente', async () => {
     await renderConConsultas(<Recomendaciones />);
 
     expect(await screen.findByTestId('recomendaciones-sin-resultado')).toBeTruthy();
-    expect(mockReemplazar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/asesor',
-      params: { id: 'b1' },
-    });
+    expect(screen.getByText('No pudimos mostrar tus resultados, intenta de nuevo.')).toBeTruthy();
+    expect(mockReemplazar).not.toHaveBeenCalled();
     expect(fetchSimulado).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-asesor'));
+    expect(mockVolver).toHaveBeenCalledTimes(1);
   });
 
   it('RES-13: la consulta del asesor solo viaja junto a su servicio', () => {
@@ -187,7 +207,7 @@ const fallo = (codigo: string, status: number, detalles?: unknown) =>
 
 function llamadasPruebatelo() {
   return fetchSimulado.mock.calls.filter(([url]) =>
-    String(url).endsWith('/barberias/b1/asesor-estilo/pruebatelo'),
+    String(url).endsWith('/asesor-estilo/pruebatelo'),
   );
 }
 
@@ -246,14 +266,18 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
       disabled: true,
     });
     const [[url, opciones]] = llamadasPruebatelo() as [[string, RequestInit]];
-    expect(url).toBe('http://api.prueba/api/v1/barberias/b1/asesor-estilo/pruebatelo');
+    expect(url).toBe('http://api.prueba/api/v1/asesor-estilo/pruebatelo');
     expect(opciones.method).toBe('POST');
     expect(opciones.body).toBeInstanceOf(FormData);
     expect(anexar).toHaveBeenCalledWith(
       'imagen',
-      expect.objectContaining({ uri: FOTO, type: 'image/jpeg' }),
+      expect.objectContaining({
+        name: 'rostro.jpg',
+        type: 'image/jpeg',
+        bytes: expect.any(Function),
+      }),
     );
-    expect(anexar).toHaveBeenCalledWith('servicioId', 's1');
+    expect(anexar).toHaveBeenCalledWith('estilo', 'texturizado');
     anexar.mockRestore();
 
     await act(async () => responder(exito(1)));
@@ -375,6 +399,21 @@ describe('T5.7: Pruébatelo en las recomendaciones (IA-10, D-36)', () => {
     ).toBeTruthy();
     expect(screen.queryByTestId('boton-reintentar-pruebatelo-s1')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
+  });
+
+  it('D-50: si un servicio no tiene etiquetasEstilo, oculta el botón Pruébatelo para ese servicio', async () => {
+    const sinEtiquetas: DatosConsultaEstilo = {
+      ...CON_PRUEBATELO,
+      recomendaciones: [
+        recomendacion('s1', 'Corte sin etiquetas', ['Luis'], []),
+        recomendacion('s2', 'Degradado', ['Luis'], ['fade-bajo', 'fade']),
+      ],
+    };
+    await renderPruebatelo(sinEtiquetas);
+
+    expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
+    expect(screen.queryByTestId('boton-pruebatelo-s1')).toBeNull();
+    expect(screen.getByTestId('boton-pruebatelo-s2')).toBeTruthy();
   });
 
   it('RN-27: al salir de la pantalla se descarta la foto en memoria', async () => {

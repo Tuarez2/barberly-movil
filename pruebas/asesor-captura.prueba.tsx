@@ -80,14 +80,20 @@ jest.mock('expo-image-manipulator', () => {
 jest.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache/' } },
   File: class {
-    ruta: string;
-    constructor(ruta: string) {
-      this.ruta = ruta;
+    uri: string;
+    name: string;
+    type = 'image/jpeg';
+    constructor(uri: string) {
+      this.uri = uri;
+      this.name = uri.split('/').pop() ?? 'rostro.jpg';
     }
     exists = true;
     size = 1_200_000;
+    bytes() {
+      return Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff]));
+    }
     delete() {
-      mockBorrados.push(this.ruta);
+      mockBorrados.push(this.uri);
     }
   },
 }));
@@ -119,6 +125,7 @@ const RESULTADO: DatosConsultaEstilo = {
         descripcion: null,
         precio: '8.00',
         duracionMinutos: 30,
+        etiquetasEstilo: ['texturizado'],
       },
       motivo: 'Equilibra el rostro ovalado',
       barberos: [{ id: 'br1', nombreVisible: 'Luis', urlFoto: null }],
@@ -192,7 +199,11 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     expect(cuerpo).toBeInstanceOf(FormData);
     expect(anexar).toHaveBeenCalledWith(
       'imagen',
-      expect.objectContaining({ uri: FOTO_COMPRIMIDA, type: 'image/jpeg' }),
+      expect.objectContaining({
+        uri: FOTO_COMPRIMIDA,
+        type: 'image/jpeg',
+        bytes: expect.any(Function),
+      }),
     );
     anexar.mockRestore();
     // El multipart lleva su propio Content-Type; nunca JSON.

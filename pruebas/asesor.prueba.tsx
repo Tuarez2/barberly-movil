@@ -5,7 +5,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
 
-import ElegirBarberiaAsesor from '../app/(cliente)/(pestanas)/asesor';
+import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { renderConConsultas } from './utilidades';
@@ -187,17 +187,16 @@ describe('T5.2: Descubre tu estilo (73:665)', () => {
   });
 });
 
-describe('T5.2: Elige la barbería (pestaña Asesor)', () => {
-  it('lista las barberías de GET /barberias y abre el asesor de la elegida', async () => {
+describe('T5.12: pestaña Asesor directa sin elegir barbería (D-48)', () => {
+  it('abre el asesor directo sin pedir elegir barbería ni consultar GET /barberias', async () => {
     api();
-    await renderConConsultas(<ElegirBarberiaAsesor />);
+    await renderConConsultas(<PestanaAsesor />);
 
-    await fireEvent.press(await screen.findByText('Barbería Urdesa'));
-
-    expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]/asesor',
-      params: { id: 'b1' },
-    });
+    expect(await screen.findByTestId('subtitulo-asesor-app')).toBeTruthy();
+    expect(screen.getByText('Estilos para ti')).toBeTruthy();
+    expect(screen.getByTestId('casilla-consentimiento')).toBeTruthy();
+    expect(screen.queryByTestId('boton-cerrar-asesor')).toBeNull();
+    expect(fetchSimulado.mock.calls.some(([url]) => url.includes('/barberias'))).toBe(false);
   });
 });
 

@@ -12,6 +12,7 @@ import { sumarDias } from '@/utilidades/fechas';
 
 import { claveBarberia, paginaSiguiente } from './barberias';
 import { ErrorApi, pedir } from './cliente';
+import { crearFormularioImagen } from './subida-archivo';
 import type {
   Agenda,
   Cita,
@@ -226,13 +227,7 @@ export function useCancelarCita() {
 // CONFIRMADA y antes del inicio (si no, TRANSICION_INVALIDA). Una segunda foto reemplaza a la
 // anterior. Si la subida falla, la cita sigue válida.
 export async function subirFotoReferencia(id: string, uri: string): Promise<CitaConFoto> {
-  const formulario = new FormData();
-  // React Native sube el archivo desde su URI con este objeto; no hay Blob en memoria.
-  formulario.append('imagen', {
-    uri,
-    name: 'referencia.jpg',
-    type: 'image/jpeg',
-  } as unknown as Blob);
+  const formulario = crearFormularioImagen(uri, 'referencia.jpg');
   const { datos } = await pedir<CitaConFoto>(`${rutaCita(id)}/foto-referencia`, {
     metodo: 'PUT',
     cuerpo: formulario,
