@@ -75,4 +75,12 @@ describe('E4B.A (T8.1): unicidad de URLs en app/', () => {
     );
     expect(fueraDeAgenda).toEqual([]);
   });
+
+  it('E4B.D: cliente y barbero exponen rutas distintas para su bandeja de notificaciones', () => {
+    const pantallas = listarPantallas(RAIZ_APP);
+    expect(pantallas).toContain('(cliente)/notificaciones.tsx');
+    expect(pantallas).toContain('(barbero)/agenda/notificaciones.tsx');
+    expect(urlPublica('(cliente)/notificaciones.tsx')).toBe('/notificaciones');
+    expect(urlPublica('(barbero)/agenda/notificaciones.tsx')).toBe('/agenda/notificaciones');
+  });
 });

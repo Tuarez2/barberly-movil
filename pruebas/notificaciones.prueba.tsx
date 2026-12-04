@@ -37,6 +37,7 @@ jest.mock('expo-notifications', () => ({
   getExpoPushTokenAsync: jest.fn(),
   useLastNotificationResponse: jest.fn(() => null),
   clearLastNotificationResponse: jest.fn(),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 jest.mock('expo-device', () => ({ isDevice: true, modelName: 'Pixel' }));
 // Getter: el módulo se carga antes de que exista mockConstantes.
@@ -59,6 +60,7 @@ jest.mock('@/api/cliente', () => ({
 }));
 jest.mock('@/api/autenticacion', () => ({ consultarPerfil: jest.fn(), cerrarSesion: jest.fn() }));
 jest.mock('@/api/notificaciones', () => ({
+  CLAVE_NOTIFICACIONES: ['notificaciones'],
   registrarTokenPush: jest.fn(),
   borrarTokenPush: jest.fn(),
 }));
@@ -87,6 +89,7 @@ function perfilCon(membresias: MembresiaUsuario[]): PerfilUsuario {
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
     renuevaEn: '2026-11-30T05:00:00.000Z',
+    notificacionesNoLeidas: 0,
     membresias,
   };
 }

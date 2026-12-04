@@ -112,6 +112,7 @@ const PERFIL: PerfilUsuario = {
   consentimientoIaEn: '2026-12-01T15:00:00.000Z',
   consultasIaRestantes: 5,
   renuevaEn: '2026-12-05T05:00:00.000Z',
+  notificacionesNoLeidas: 0,
   membresias: [],
 };
 

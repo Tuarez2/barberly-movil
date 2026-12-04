@@ -20,7 +20,10 @@ const mockSesion = {
   reintentar: jest.fn(),
 };
 
-jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => mockSesion }));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
+  useSesion: () => mockSesion,
+}));
 // Explorar pide GET /barberias al abrir (T2.12): aquí basta con que quede cargando.
 jest.mock('@/api/barberias', () => ({
   LIMITE_BARBERIAS: 10,
@@ -34,6 +37,7 @@ jest.mock('expo-router', () => {
   return {
     Redirect: ({ href }: { href: string }) => <TextoMock>{`redirige a ${href}`}</TextoMock>,
     Stack: () => <TextoMock>pila</TextoMock>,
+    useFocusEffect: jest.fn(),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
     useSegments: () => ['(cliente)', 'perfil'],
   };
@@ -53,6 +57,7 @@ function perfilCon(roles: ('PROPIETARIO' | 'BARBERO')[]): PerfilUsuario {
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
     renuevaEn: '2026-11-30T05:00:00.000Z',
+    notificacionesNoLeidas: 0,
     membresias: roles.map((rol, indice) => ({
       id: `m${indice}`,
       rol,

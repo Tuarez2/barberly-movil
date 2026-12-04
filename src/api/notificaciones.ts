@@ -1,5 +1,20 @@
-// Token push del dispositivo (NOT-03, D-30, T2.14). El contrato no define estos cuerpos: tipos locales.
+// Token push y bandeja de notificaciones (NOT-01 a NOT-04, D-30, D-54, T2.14, T8.10).
+import {
+  type InfiniteData,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
+
+import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
+
 import { pedir } from './cliente';
+import {
+  LIMITE_NOTIFICACIONES_DEFECTO,
+  type NotificacionUsuario,
+  type PerfilUsuario,
+  type RespuestaNotificaciones,
+} from './contrato';
 
 export type PlataformaPush = 'ANDROID' | 'IOS';
 
@@ -7,6 +22,8 @@ export interface EntradaTokenPush {
   token: string;
   plataforma: PlataformaPush;
 }
+
+export const CLAVE_NOTIFICACIONES = ['notificaciones'] as const;
 
 // 204: upsert por token; se llama al entrar y en cada apertura con sesión vigente.
 // D-53: si la API responde 403 TERMINOS_PENDIENTES, se ignora en silencio sin disparar redireccion.
@@ -25,5 +42,131 @@ export async function borrarTokenPush(token: string): Promise<void> {
     metodo: 'DELETE',
     cuerpo: { token },
     autenticado: true,
+  });
+}
+
+// E4B.D (D-54): paginación por cursor `antesDe` (<creadoEn ISO>|<id UUID>) sin duplicados.
+export async function listarNotificaciones(
+  antesDe?: string,
+  limite = LIMITE_NOTIFICACIONES_DEFECTO,
+): Promise<RespuestaNotificaciones> {
+  const parametros: [string, string][] = [['limite', String(limite)]];
+  if (antesDe) parametros.push(['antesDe', antesDe]);
+  const consulta = parametros
+    .map(([clave, valor]) => `${clave}=${encodeURIComponent(valor)}`)
+    .join('&');
+  const respuesta = (await pedir<NotificacionUsuario[]>(`/notificaciones?${consulta}`, {
+    autenticado: true,
+  })) as unknown as RespuestaNotificaciones;
+  return {
+    datos: respuesta.datos,
+    meta: respuesta.meta ?? { limite, siguienteCursor: null },
+  };
+}
+
+export async function marcarNotificacionLeida(id: string): Promise<NotificacionUsuario> {
+  const { datos } = await pedir<NotificacionUsuario>(
+    `/notificaciones/${encodeURIComponent(id)}/leida`,
+    {
+      metodo: 'PATCH',
+      autenticado: true,
+    },
+  );
+  return datos;
+}
+
+export async function marcarTodasNotificacionesLeidas(): Promise<void> {
+  await pedir<void>('/notificaciones/leidas', {
+    metodo: 'PATCH',
+    autenticado: true,
+  });
+}
+
+export function useNotificaciones() {
+  return useInfiniteQuery({
+    queryKey: CLAVE_NOTIFICACIONES,
+    queryFn: ({ pageParam }) => listarNotificaciones(pageParam),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (ultima) => ultima.meta.siguienteCursor ?? undefined,
+  });
+}
+
+export function useMarcarNotificacionLeida() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: marcarNotificacionLeida,
+    onSuccess: (actualizada) => {
+      let pasoALeida = false;
+      cliente.setQueryData<InfiniteData<RespuestaNotificaciones>>(
+        CLAVE_NOTIFICACIONES,
+        (anterior) => {
+          if (!anterior) return anterior;
+          const paginas = anterior.pages.map((pagina) => ({
+            ...pagina,
+            datos: pagina.datos.map((item) => {
+              if (item.id !== actualizada.id) return item;
+              if (item.leidaEn === null && actualizada.leidaEn !== null) pasoALeida = true;
+              return actualizada;
+            }),
+          }));
+          if (pasoALeida && paginas[0]?.meta.noLeidas !== undefined) {
+            paginas[0] = {
+              ...paginas[0],
+              meta: {
+                ...paginas[0].meta,
+                noLeidas: Math.max(0, paginas[0].meta.noLeidas - 1),
+              },
+            };
+          }
+          return { ...anterior, pages: paginas };
+        },
+      );
+      if (pasoALeida) {
+        cliente.setQueryData<PerfilUsuario>(CLAVE_PERFIL, (anterior) =>
+          anterior
+            ? {
+                ...anterior,
+                notificacionesNoLeidas: Math.max(0, anterior.notificacionesNoLeidas - 1),
+              }
+            : anterior,
+        );
+      }
+      void cliente.invalidateQueries({ queryKey: CLAVE_PERFIL });
+      void cliente.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
+    },
+  });
+}
+
+export function useMarcarTodasLeidas() {
+  const cliente = useQueryClient();
+  return useMutation({
+    mutationFn: marcarTodasNotificacionesLeidas,
+    onSuccess: () => {
+      const marca = new Date().toISOString();
+      cliente.setQueryData<InfiniteData<RespuestaNotificaciones>>(
+        CLAVE_NOTIFICACIONES,
+        (anterior) => {
+          if (!anterior) return anterior;
+          return {
+            ...anterior,
+            pages: anterior.pages.map((pagina, indice) => ({
+              ...pagina,
+              meta:
+                indice === 0 && pagina.meta.noLeidas !== undefined
+                  ? { ...pagina.meta, noLeidas: 0 }
+                  : pagina.meta,
+              datos: pagina.datos.map((item) =>
+                item.leidaEn ? item : { ...item, leidaEn: marca },
+              ),
+            })),
+          };
+        },
+      );
+      cliente.setQueryData<PerfilUsuario>(CLAVE_PERFIL, (anterior) =>
+        anterior ? { ...anterior, notificacionesNoLeidas: 0 } : anterior,
+      );
+      void cliente.invalidateQueries({ queryKey: CLAVE_PERFIL });
+      void cliente.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
+    },
   });
 }
