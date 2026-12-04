@@ -14,9 +14,11 @@ import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import { copiarTexto } from '@/utilidades/copiar';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.invitaciones;
@@ -45,10 +47,12 @@ export default function Invitaciones() {
   const segmentos: string[] = useSegments();
   const rutas = RUTAS[segmentos[0] === '(barbero)' ? '(barbero)' : '(cliente)'];
   const { colores } = useTema();
+  const { perfil } = useSesion();
   const margenes = useSafeAreaInsets();
   const consulta = useMisInvitaciones();
   const responder = useResponderInvitacion();
   const [resultado, setResultado] = useState<ResultadoRespuesta | null>(null);
+  const [correoCopiado, setCorreoCopiado] = useState(false);
 
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
@@ -145,6 +149,29 @@ export default function Invitaciones() {
               <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
                 {t.vacioTexto}
               </Text>
+              {perfil?.correo ? (
+                <View
+                  style={[
+                    estilos.tarjetaCorreo,
+                    { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+                  ]}
+                  testID="correo-invitaciones"
+                >
+                  <Text selectable style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                    {perfil.correo}
+                  </Text>
+                  <Boton
+                    etiqueta={correoCopiado ? t.correoCopiado : t.copiarCorreo}
+                    tipo="secundario"
+                    alPresionar={async () => {
+                      haptica.toque();
+                      await copiarTexto(perfil.correo);
+                      setCorreoCopiado(true);
+                    }}
+                    testID="boton-copiar-correo"
+                  />
+                </View>
+              ) : null}
             </View>
           </Entrada>
         ) : (
@@ -273,7 +300,13 @@ const estilos = StyleSheet.create({
   },
   lista: { gap: espacios.espacioOpcion },
   resultado: { gap: espacios.espacio3 },
-  vacio: { gap: espacios.espacio2, paddingTop: espacios.espacio4 },
+  vacio: { gap: espacios.espacio3, paddingTop: espacios.espacio4 },
+  tarjetaCorreo: {
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    gap: espacios.espacio3,
+    padding: espacios.espacio4,
+  },
   tarjeta: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,

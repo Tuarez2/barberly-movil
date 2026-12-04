@@ -1,0 +1,36 @@
+// Filtros y validacion de campos de acceso en Ecuador (D-53, §11.4).
+import { z } from 'zod';
+
+const MAX_NOMBRE = 80;
+const DIGITOS_ECUADOR = 9;
+
+// Solo letras (con tildes y ñ) y espacios, hasta 80 caracteres.
+export function filtrarNombre(valor: string): string {
+  return valor.replace(/[^\p{L} ]/gu, '').slice(0, MAX_NOMBRE);
+}
+
+// Prefijo fijo "+593": acepta 9 digitos empezando por 9. Si la persona escribe un 0 inicial
+// (099...) o pega +59399..., se quita automaticamente el prefijo sobrante.
+export function filtrarTelefonoEcuador(valor: string): string {
+  let digitos = valor.replace(/\D/g, '');
+  if (digitos.startsWith('593') && digitos.length > DIGITOS_ECUADOR) {
+    digitos = digitos.slice(3);
+  }
+  while (digitos.startsWith('0')) {
+    digitos = digitos.slice(1);
+  }
+  return digitos.slice(0, DIGITOS_ECUADOR);
+}
+
+// Convierte un telefono ya guardado (+593991234567 o 0991234567) a los 9 digitos del campo.
+export function digitosTelefonoEcuador(telefono: string | null | undefined): string {
+  if (!telefono) return '';
+  return filtrarTelefonoEcuador(telefono);
+}
+
+// Valida los 9 digitos ecuatorianos tras "+593" y entrega "+5939XXXXXXXX" para la API (D-14).
+export const esquemaTelefonoEcuador = z
+  .string({ error: 'El teléfono es obligatorio' })
+  .transform(filtrarTelefonoEcuador)
+  .pipe(z.string().regex(/^9\d{8}$/, 'Escribe 9 dígitos empezando por 9 (sin el 0 inicial)'))
+  .transform((digitos) => `+593${digitos}`);

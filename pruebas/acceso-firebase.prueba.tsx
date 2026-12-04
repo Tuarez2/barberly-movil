@@ -93,6 +93,8 @@ const datos = {
     correo: 'ana@barberly.test',
     telefono: null,
     perfilCompleto: false,
+    terminosVigentes: false,
+    versionTerminosVigente: '2026-12',
   },
   tokenAcceso: 'acceso',
   tokenRenovacion: 'renovacion',
@@ -189,6 +191,11 @@ describe('T1.28: canje del ID token', () => {
     });
 
     expect(auth.updateProfile).toHaveBeenCalledWith(usuario, { displayName: 'Luis' });
+    expect(canjearFirebase).toHaveBeenCalledWith({
+      idToken: 'id-token',
+      dispositivo: 'Pixel de prueba',
+      aceptarTerminos: true,
+    });
     expect(resultado.tipo).toBe('verificar-correo');
     expect(telefonoPendiente('nuevo@barberly.test')).toBe('+593991234567');
     expect(telefonoPendiente('otro@barberly.test')).toBeUndefined();

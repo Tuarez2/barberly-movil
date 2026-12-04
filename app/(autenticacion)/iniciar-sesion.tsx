@@ -70,6 +70,7 @@ export default function IniciarSesion() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.inicioSesion.correo}
+            icono="correo"
             autoCapitalize="none"
             autoComplete="email"
             keyboardType="email-address"
@@ -89,6 +90,7 @@ export default function IniciarSesion() {
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={textos.inicioSesion.clave}
+            icono="candado"
             esClave
             autoComplete="current-password"
             textContentType="password"

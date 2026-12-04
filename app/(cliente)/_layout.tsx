@@ -10,5 +10,6 @@ export default function LayoutCliente() {
   if (estado !== 'con-sesion') return <Redirect href="/bienvenida" />;
   if (!perfil) return <PantallaCarga />;
   if (!perfil.perfilCompleto) return <Redirect href="/completar-perfil" />;
+  if (!perfil.terminosVigentes) return <Redirect href="/aceptar-terminos" />;
   return <Stack screenOptions={{ headerShown: false }} />;
 }

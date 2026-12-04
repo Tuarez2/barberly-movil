@@ -24,13 +24,22 @@ interface OpcionesPedido {
   metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   cuerpo?: unknown;
   autenticado?: boolean;
+  // D-53: el registro del token push ignora TERMINOS_PENDIENTES en silencio sin disparar recarga.
+  ignorarTerminosPendientes?: boolean;
 }
 
 let alSesionInvalida: (() => void) | undefined;
+let alTerminosPendientes: (() => void) | undefined;
 
 // El proveedor de sesion se entera cuando la renovacion falla y vuelve a la Bienvenida.
 export function escucharSesionInvalida(funcion: (() => void) | undefined): void {
   alSesionInvalida = funcion;
+}
+
+// D-53, RN-CTA-A: el proveedor de sesion recarga el perfil ante TERMINOS_PENDIENTES (403) para que
+// las guardias lleven a "Aceptar terminos" sin mostrar el error ni borrar la sesion.
+export function escucharTerminosPendientes(funcion: (() => void) | undefined): void {
+  alTerminosPendientes = funcion;
 }
 
 async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<RespuestaExito<T>> {
@@ -126,6 +135,11 @@ export async function pedir<T>(
     if (opciones.autenticado && rechazada) {
       await almacenSesion.limpiar();
       alSesionInvalida?.();
+    }
+    // D-53: TERMINOS_PENDIENTES no borra la sesion; avisa para redirigir a "Aceptar terminos".
+    const terminosPendientes = error instanceof ErrorApi && error.codigo === 'TERMINOS_PENDIENTES';
+    if (opciones.autenticado && terminosPendientes && !opciones.ignorarTerminosPendientes) {
+      alTerminosPendientes?.();
     }
     throw error;
   }

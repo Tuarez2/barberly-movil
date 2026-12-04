@@ -19,6 +19,9 @@ export default function Inicio() {
   if (estado === 'con-sesion' && perfil && !perfil.perfilCompleto) {
     return <Redirect href="/completar-perfil" />;
   }
+  if (estado === 'con-sesion' && perfil && !perfil.terminosVigentes) {
+    return <Redirect href="/aceptar-terminos" />;
+  }
   if (estado === 'con-sesion' && activa !== undefined) {
     return <Redirect href={rutaInicial(activa)} />;
   }

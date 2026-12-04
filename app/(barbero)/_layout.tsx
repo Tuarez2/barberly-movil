@@ -11,6 +11,7 @@ export default function LayoutBarbero() {
   if (estado !== 'con-sesion') return <Redirect href="/bienvenida" />;
   if (!perfil) return <PantallaCarga />;
   if (!perfil.perfilCompleto) return <Redirect href="/completar-perfil" />;
+  if (!perfil.terminosVigentes) return <Redirect href="/aceptar-terminos" />;
   if (activa === undefined) return <PantallaCarga />;
   if (!activa) return <Redirect href="/explorar" />;
   return <Stack screenOptions={{ headerShown: false }} />;

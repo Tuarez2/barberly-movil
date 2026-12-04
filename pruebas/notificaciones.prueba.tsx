@@ -6,6 +6,7 @@ import type { ReactElement } from 'react';
 import { Platform, Pressable, Text } from 'react-native';
 
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import { ErrorApi, pedir } from '@/api/cliente';
 import type { MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
 import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
 import {
@@ -81,6 +82,8 @@ function perfilCon(membresias: MembresiaUsuario[]): PerfilUsuario {
     correo: 'ana@barberly.test',
     telefono: '+593991234567',
     perfilCompleto: true,
+    terminosVigentes: true,
+    versionTerminosVigente: '2026-12',
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
     renuevaEn: '2026-11-30T05:00:00.000Z',
@@ -156,6 +159,24 @@ describe('NOT-03: registrar el token push', () => {
 
     expect(Notifications.requestPermissionsAsync).toHaveBeenCalled();
     expect(registrarTokenPush).not.toHaveBeenCalled();
+  });
+
+  it('D-53: ignora 403 TERMINOS_PENDIENTES en silencio, no marca el token y reintenta en la próxima apertura', async () => {
+    jest
+      .mocked(registrarTokenPush)
+      .mockRejectedValueOnce(new ErrorApi('TERMINOS_PENDIENTES', 403, 'Pendiente'))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(registrarDispositivo()).resolves.toBeUndefined();
+    // Como falló, olvidarDispositivo no intenta borrar un token no registrado.
+    await olvidarDispositivo();
+    expect(borrarTokenPush).not.toHaveBeenCalled();
+
+    // En la próxima apertura vuelve a intentar y registra el token.
+    await registrarDispositivo();
+    expect(registrarTokenPush).toHaveBeenCalledTimes(2);
+    await olvidarDispositivo();
+    expect(borrarTokenPush).toHaveBeenCalledWith(TOKEN);
   });
 
   it('si ya lo negó y no se puede volver a pedir, no muestra el diálogo', async () => {
@@ -522,5 +543,46 @@ describe('NOT-04, D-52: abrir un aviso HORARIO_LIBERADO', () => {
 
     await waitFor(() => expect(screen.getByTestId('estado').props.children).toBe('lista'));
     expect(mockNavegar).not.toHaveBeenCalled();
+  });
+});
+
+describe('D-53: ProveedorSesion reacciona a TERMINOS_PENDIENTES', () => {
+  it('al recibir TERMINOS_PENDIENTES (403) actualiza terminosVigentes y recarga el perfil sin cerrar sesión', async () => {
+    const fetchOriginal = globalThis.fetch;
+    globalThis.fetch = jest.fn(async () => ({
+      ok: false,
+      status: 403,
+      json: async () => ({ error: { codigo: 'TERMINOS_PENDIENTES', mensaje: 'Pendiente' } }),
+    })) as unknown as typeof fetch;
+
+    jest
+      .mocked(consultarPerfil)
+      .mockResolvedValueOnce(perfilCon([]))
+      .mockResolvedValueOnce({ ...perfilCon([]), terminosVigentes: false });
+
+    function MonitorTerminos() {
+      const { estado, perfil } = useSesion();
+      return (
+        <>
+          <Text testID="estado-sesion">{estado}</Text>
+          <Text testID="vigentes">{String(perfil?.terminosVigentes)}</Text>
+        </>
+      );
+    }
+
+    try {
+      await renderConSesion(<MonitorTerminos />);
+      await waitFor(() => expect(screen.getByTestId('vigentes').props.children).toBe('true'));
+
+      await expect(
+        pedir('/usuarios/yo', { metodo: 'PATCH', autenticado: true }),
+      ).rejects.toMatchObject({ codigo: 'TERMINOS_PENDIENTES' });
+
+      await waitFor(() => expect(screen.getByTestId('vigentes').props.children).toBe('false'));
+      expect(screen.getByTestId('estado-sesion').props.children).toBe('con-sesion');
+      expect(consultarPerfil).toHaveBeenCalledTimes(2);
+    } finally {
+      globalThis.fetch = fetchOriginal;
+    }
   });
 });

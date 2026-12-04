@@ -1,6 +1,12 @@
 // AUT-04, D-02, D-17: renovacion automatica del token de acceso.
 import { almacenSesion } from '@/api/almacen-sesion';
-import { ErrorApi, escucharSesionInvalida, pedir, urlApi } from '@/api/cliente';
+import {
+  ErrorApi,
+  escucharSesionInvalida,
+  escucharTerminosPendientes,
+  pedir,
+  urlApi,
+} from '@/api/cliente';
 
 const mockAlmacen = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
@@ -167,5 +173,51 @@ describe('T1.10: cliente HTTP con sesión', () => {
     fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
 
     await expect(pedir('/salud')).rejects.toEqual(expect.any(ErrorApi));
+  });
+
+  describe('D-53: manejo global de TERMINOS_PENDIENTES (403)', () => {
+    const pendientes = {
+      error: { codigo: 'TERMINOS_PENDIENTES', mensaje: 'Acepta términos vigentes' },
+    };
+    const alInvalida = jest.fn();
+    const alPendientes = jest.fn();
+
+    beforeEach(() => {
+      alInvalida.mockReset();
+      alPendientes.mockReset();
+      escucharSesionInvalida(alInvalida);
+      escucharTerminosPendientes(alPendientes);
+    });
+    afterEach(() => {
+      escucharSesionInvalida(undefined);
+      escucharTerminosPendientes(undefined);
+    });
+
+    it('avisa a escucharTerminosPendientes sin borrar la sesión', async () => {
+      fetchSimulado.mockReturnValueOnce(respuesta(403, pendientes));
+
+      await expect(
+        pedir('/usuarios/yo', { metodo: 'PATCH', autenticado: true }),
+      ).rejects.toMatchObject({ codigo: 'TERMINOS_PENDIENTES', http: 403 });
+
+      expect(alPendientes).toHaveBeenCalledTimes(1);
+      expect(alInvalida).not.toHaveBeenCalled();
+      expect(await almacenSesion.tokenRenovacion()).toBe('renovacion-1');
+    });
+
+    it('con ignorarTerminosPendientes (PUT token-push) no dispara el aviso global', async () => {
+      fetchSimulado.mockReturnValueOnce(respuesta(403, pendientes));
+
+      await expect(
+        pedir('/usuarios/yo/token-push', {
+          metodo: 'PUT',
+          autenticado: true,
+          ignorarTerminosPendientes: true,
+        }),
+      ).rejects.toMatchObject({ codigo: 'TERMINOS_PENDIENTES', http: 403 });
+
+      expect(alPendientes).not.toHaveBeenCalled();
+      expect(alInvalida).not.toHaveBeenCalled();
+    });
   });
 });
