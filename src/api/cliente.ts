@@ -63,7 +63,17 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
           ? undefined
           : JSON.stringify(opciones.cuerpo),
     });
-  } catch {
+  } catch (error) {
+    if (typeof __DEV__ !== 'undefined' && __DEV__) {
+      const nombre = error instanceof Error ? error.name : typeof error;
+      const mensajeBruto = error instanceof Error ? error.message : 'desconocido';
+      // RN-27: nunca registrar URIs, tokens ni cuerpo en los logs de desarrollo.
+      const mensaje = mensajeBruto.replace(
+        /(?:data:[^\s,;]+|file:\/\/[^\s]+|Bearer\s+\S+)/gi,
+        '[omitido]',
+      );
+      console.warn(`[api] Error en fetch (${nombre}): ${mensaje}`);
+    }
     throw new ErrorApi('SIN_CONEXION', 0, 'Sin conexión');
   }
   if (respuesta.status === 204) return { datos: undefined as T };

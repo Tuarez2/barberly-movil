@@ -64,14 +64,20 @@ jest.mock('expo-image-manipulator', () => {
 jest.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache/' } },
   File: class {
-    ruta: string;
-    constructor(ruta: string) {
-      this.ruta = ruta;
+    uri: string;
+    name: string;
+    type = 'image/jpeg';
+    constructor(uri: string) {
+      this.uri = uri;
+      this.name = uri.split('/').pop() ?? 'referencia.jpg';
     }
     exists = true;
     size = 900_000;
+    bytes() {
+      return Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff]));
+    }
     delete() {
-      mockBorrados.push(this.ruta);
+      mockBorrados.push(this.uri);
     }
   },
 }));
@@ -224,7 +230,11 @@ describe('Detalle (72:590)', () => {
     expect(opciones?.body).toBeInstanceOf(FormData);
     expect(anexar).toHaveBeenCalledWith(
       'imagen',
-      expect.objectContaining({ uri: FOTO_COMPRIMIDA, type: 'image/jpeg' }),
+      expect.objectContaining({
+        uri: FOTO_COMPRIMIDA,
+        type: 'image/jpeg',
+        bytes: expect.any(Function),
+      }),
     );
     expect((opciones?.headers as Record<string, string>)['Content-Type']).toBeUndefined();
     expect(uriMiniatura()).toBe(URL_FOTO_NUEVA);
