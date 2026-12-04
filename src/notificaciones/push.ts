@@ -147,7 +147,7 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
 // con la fecha liberada (NOT-04, D-52). Otros datos o formatos inválidos, nada.
 export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | null {
   if (!esDatosAviso(datos)) return null;
-  if (comoBarbero) return '/hoy';
+  if (comoBarbero) return '/agenda/hoy';
   if (datos.tipo === 'HORARIO_LIBERADO') {
     const params: {
       id: string;

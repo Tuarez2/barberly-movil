@@ -342,7 +342,10 @@ function ContenidoDisponibilidad({
                 accessibilityLabel={`${cuandoCitaAfectada(cita)}, ${cita.servicio.nombre}`}
                 onPress={() => {
                   haptica.toque();
-                  router.push({ pathname: '/(barbero)/citas/[id]', params: { id: cita.id } });
+                  router.push({
+                    pathname: '/(barbero)/agenda/citas/[id]',
+                    params: { id: cita.id },
+                  });
                 }}
                 style={[estilos.citaAfectada, { borderTopColor: colores.colorBorde }]}
                 testID={`cita-afectada-${cita.id}`}

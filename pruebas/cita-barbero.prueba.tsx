@@ -7,8 +7,8 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { CitaPersonal, EstadoCita, FichaEstilo } from '@/api/contrato';
 import { textos } from '@/textos';
 
-import DetalleCitaBarbero from '../app/(barbero)/citas/[id]';
-import RegistrarPago from '../app/(barbero)/citas/[id]/pago';
+import DetalleCitaBarbero from '../app/(barbero)/agenda/citas/[id]';
+import RegistrarPago from '../app/(barbero)/agenda/citas/[id]/pago';
 import { renderConConsultas } from './utilidades';
 
 const ID = '00000000-0000-4000-8000-000000000001';
@@ -186,7 +186,7 @@ describe('T4.7: detalle de la cita del barbero', () => {
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-completar'));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/citas/[id]/pago',
+      pathname: '/(barbero)/agenda/citas/[id]/pago',
       params: { id: ID },
     });
   });

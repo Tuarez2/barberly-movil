@@ -6,8 +6,8 @@ import { AppState, type AppStateStatus } from 'react-native';
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
 
-import Hoy from '../app/(barbero)/hoy';
-import Semana from '../app/(barbero)/semana';
+import Hoy from '../app/(barbero)/agenda/hoy';
+import Semana from '../app/(barbero)/agenda/semana';
 import { renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -160,7 +160,7 @@ describe('T4.6: Hoy del barbero', () => {
     // T4.8: el hueco libre abre Bloquear horario ya lleno con su fecha y sus horas.
     await fireEvent.press(screen.getByTestId('libre-12:00'));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/bloquear',
+      pathname: '/(barbero)/agenda/bloquear',
       params: { fecha: '2026-11-30', desde: '12:00', hasta: '13:00' },
     });
   });
@@ -196,7 +196,7 @@ describe('T4.6: Hoy del barbero', () => {
     expect(rango?.searchParams.get('hasta')).toBe('2026-11-30');
 
     await fireEvent.press(acceso);
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/citas-sin-cerrar');
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/citas-sin-cerrar');
   });
 
   it('sin citas: muestra el estado vacío y el botón para bloquear', async () => {
@@ -222,7 +222,7 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Miércoles, 2.');
     expect(screen.queryByTestId('linea-ahora')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-volver-hoy'));
-    expect(mockReemplazar).toHaveBeenCalledWith('/(barbero)/hoy');
+    expect(mockReemplazar).toHaveBeenCalledWith('/(barbero)/agenda/hoy');
   });
 });
 
@@ -266,7 +266,7 @@ describe('T4.6: Semana del barbero', () => {
     await renderConConsultas(<Semana />);
     await fireEvent.press(await screen.findByTestId('dia-2026-12-02'));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/hoy',
+      pathname: '/(barbero)/agenda/hoy',
       params: { fecha: '2026-12-02' },
     });
   });

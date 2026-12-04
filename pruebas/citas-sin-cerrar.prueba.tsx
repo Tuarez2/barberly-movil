@@ -6,7 +6,7 @@ import type { CitaAgenda, DiaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
-import CitasSinCerrar from '../app/(barbero)/citas-sin-cerrar';
+import CitasSinCerrar from '../app/(barbero)/agenda/citas-sin-cerrar';
 import { renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -149,12 +149,12 @@ describe('T4.7: Citas sin cerrar (79:1421)', () => {
 
     await fireEvent.press(await screen.findByTestId(`cita-sin-cerrar-${ANA.id}`));
     expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(barbero)/citas/[id]',
+      pathname: '/(barbero)/agenda/citas/[id]',
       params: { id: ANA.id },
     });
     await fireEvent.press(screen.getByTestId(`boton-completar-${LUIS.id}`));
     expect(mockEmpujar).toHaveBeenLastCalledWith({
-      pathname: '/(barbero)/citas/[id]/pago',
+      pathname: '/(barbero)/agenda/citas/[id]/pago',
       params: { id: LUIS.id },
     });
   });

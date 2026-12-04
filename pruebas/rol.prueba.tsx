@@ -91,7 +91,7 @@ describe('T1.12: entrada según el rol', () => {
   it('un barbero entra a su día', async () => {
     conPerfil(perfilCon(['BARBERO']));
     await render(<Inicio />);
-    expect(screen.getByText('redirige a /hoy')).toBeTruthy();
+    expect(screen.getByText('redirige a /agenda/hoy')).toBeTruthy();
   });
 
   it('D-10: un propietario entra como cliente y ve el aviso del panel web', async () => {

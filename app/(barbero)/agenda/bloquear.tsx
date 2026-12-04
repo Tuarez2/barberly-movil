@@ -149,7 +149,7 @@ function FormularioBloquear({ barberiaId }: { barberiaId: string }) {
         haptica.exito();
         setConflicto(null);
         if (router.canGoBack()) router.back();
-        else router.replace('/(barbero)/hoy');
+        else router.replace('/(barbero)/agenda/hoy');
       },
       onError: (error) => {
         haptica.error();
@@ -358,7 +358,7 @@ function FormularioBloquear({ barberiaId }: { barberiaId: string }) {
                 <Boton
                   etiqueta={t.verBloqueos}
                   tipo="texto"
-                  alPresionar={() => router.push('/(barbero)/disponibilidad')}
+                  alPresionar={() => router.push('/(barbero)/agenda/disponibilidad')}
                   testID="boton-ver-bloqueos"
                 />
               </View>

@@ -21,9 +21,9 @@ export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 * 2;
 export function useIrASeccionBarbero() {
   const router = useRouter();
   return (seccion: SeccionBarbero) => {
-    if (seccion === 'perfil') router.push('/(barbero)/perfil');
+    if (seccion === 'perfil') router.push('/(barbero)/agenda/perfil');
     else if (seccion === 'bloquear') router.push(rutaBloquear());
-    else router.replace(seccion === 'hoy' ? '/(barbero)/hoy' : '/(barbero)/semana');
+    else router.replace(seccion === 'hoy' ? '/(barbero)/agenda/hoy' : '/(barbero)/agenda/semana');
   };
 }
 
