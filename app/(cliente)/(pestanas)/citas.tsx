@@ -113,6 +113,7 @@ export default function MisCitas() {
   const elementos = enProximas ? elementosProximas(citas) : elementosHistorial(citas);
 
   const abrir = (cita: CitaResumida) => router.push(rutaDetalle(cita.id));
+  const abrirResenar = (cita: CitaResumida) => router.push(`/citas/${cita.id}/resenar`);
   const reservarOtraVez = (cita: CitaResumida) =>
     router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: cita.barberia.id } });
 
@@ -299,6 +300,11 @@ export default function MisCitas() {
               alPresionar={() => abrir(item.cita)}
               alReservarOtraVez={
                 item.cita.estado === 'COMPLETADA' ? () => reservarOtraVez(item.cita) : undefined
+              }
+              alResenar={
+                item.cita.puedeResenar || item.cita.tieneResena
+                  ? () => abrirResenar(item.cita)
+                  : undefined
               }
             />
           </Entrada>

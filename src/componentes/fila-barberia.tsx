@@ -8,6 +8,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import type { BarberiaListada } from '@/api/contrato';
+import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -46,6 +47,7 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
+  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
 
@@ -98,6 +100,18 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
             <EtiquetaEstado texto={estado} tono={barberia.abierta ? 'exito' : 'neutro'} />
           </View>
           <Text
+            testID="calificacion-barberia"
+            style={[
+              tipografia.ayudaFuerte,
+              estilos.calificacion,
+              {
+                color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
+              },
+            ]}
+          >
+            {calificacion.texto}
+          </Text>
+          <Text
             numberOfLines={2}
             style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
           >
@@ -136,4 +150,5 @@ const estilos = StyleSheet.create({
   datos: { gap: espacios.espacio2, padding: espacios.espacio4 },
   cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
   nombre: { flex: 1 },
+  calificacion: { fontVariant: ['tabular-nums'] },
 });

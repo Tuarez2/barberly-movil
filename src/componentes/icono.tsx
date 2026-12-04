@@ -91,10 +91,11 @@ interface PropiedadesIcono {
   nombre: NombreIcono;
   color: string;
   tamano?: number;
+  relleno?: string;
   testID?: string;
 }
 
-export function Icono({ nombre, color, tamano = 24, testID }: PropiedadesIcono) {
+export function Icono({ nombre, color, tamano = 24, relleno = 'none', testID }: PropiedadesIcono) {
   const Componente = ICONOS[nombre];
   return (
     // Icono decorativo: aria-hidden lo oculta al lector de pantalla en iOS, Android y web.
@@ -102,6 +103,7 @@ export function Icono({ nombre, color, tamano = 24, testID }: PropiedadesIcono) 
     <Componente
       aria-hidden
       color={color}
+      fill={relleno}
       size={tamano}
       strokeWidth={TRAZO_ICONO}
       testID={testID ?? `icono-${nombre}`}

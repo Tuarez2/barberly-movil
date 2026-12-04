@@ -65,6 +65,8 @@ const URBAN: BarberiaListada = {
   direccion: 'Av. Las Monjas 10',
   urlPortada: null,
   abierta: true,
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 
 function respuesta(status: number, cuerpo: unknown) {

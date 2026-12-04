@@ -126,6 +126,8 @@ const BARBERIA_LISTADA: BarberiaListada = {
   direccion: 'Av. Amazonas 123',
   urlPortada: null,
   abierta: true,
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 
 const CITA_DETALLE: CitaConFoto = {
@@ -145,6 +147,9 @@ const CITA_DETALLE: CitaConFoto = {
   servicio: { id: SERVICIO_ID, nombre: 'Corte clásico' },
   barbero: { id: BARBERO_ID, nombreVisible: 'Luis', urlFoto: null },
   puedeCancelar: true,
+  tieneResena: false,
+  puedeResenar: false,
+  resena: null,
   notas: null,
   canceladaEn: null,
   motivoCancelacion: null,

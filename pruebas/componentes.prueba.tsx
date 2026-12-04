@@ -78,6 +78,8 @@ describe('D-26: componentes base', () => {
             direccion: 'Av. Amazonas 100',
             urlPortada: null,
             abierta: true,
+            calificacionPromedio: '0.00',
+            totalResenas: 0,
           }}
           alPresionar={alPresionar}
         />
