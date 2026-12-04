@@ -1,22 +1,27 @@
-// Recomendaciones del asesor (App 2.0, nodo 59:139; T5.5, IA-04, IA-05, RES-13, HU-IA-02). Muestra
-// los rasgos, hasta 3 cortes del catálogo con motivo, precio, duración y barberos, y el aviso de que
-// es orientativo. Lee el resultado que dejó el asesor en la caché, sin la foto (RN-27); si no hay
-// (p. ej., tras recargar la app), vuelve al asesor. "Reservar este corte" abre la reserva en el
-// paso 2 con el servicio elegido y la consulta (consultaEstiloId, que el resumen envía en POST /citas, T5.8).
-// T5.7 (IA-10, D-36, RN-27, RN-IA-B): con `pruebateloDisponible`, cada corte lleva "Pruébatelo", que
-// envía la foto que quedó en memoria (sin pedirla de nuevo) y muestra el comparador con la imagen
-// simulada; estados generando, resultado, límite, no disponible y error de red. La foto y las
-// imágenes simuladas solo viven en memoria y se descartan al salir o al reservar. "Guardar en mi
-// perfil" queda fuera. Siempre oscura.
+// Recomendaciones del asesor desde una barbería (App 2.0, nodo 59:139; T5.5, T5.7, T5.12;
+// IA-04, IA-05, IA-10, RES-13, D-50). Envía la primera etiqueta de `etiquetasEstilo` del servicio
+// a POST /asesor-estilo/pruebatelo; si el servicio no tiene etiquetas, oculta el botón Pruébatelo.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { type RecomendacionEstilo, useGenerarPruebatelo, useResultadoAsesor } from '@/api/asesor';
+import {
+  type CodigoEstiloCorte,
+  type RecomendacionEstilo,
+  useGenerarPruebatelo,
+  useResultadoAsesor,
+} from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { descartarFotoAsesor, useFotoAsesor } from '@/asesor/foto-asesor';
+import {
+  type FalloPrueba,
+  falloPruebateloDe,
+  type PruebasRestantes,
+  renovacionDe,
+  textoAgotadas,
+} from '@/asesor/pruebatelo';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { DeslizadorAntesDespues } from '@/componentes/deslizador-antes-despues';
@@ -25,69 +30,15 @@ import { FilaDato } from '@/componentes/fila-dato';
 import { Icono } from '@/componentes/icono';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
-import { mensajeDeError } from '@/textos/errores';
 import { espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
-import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.asesor;
 const tDetalle = textos.detalleBarberia;
 const TAMANO_VOLVER = 44;
 const MAXIMO_RECOMENDACIONES = 3;
-// Borde de la tarjeta (59:173 elegida, 59:177 sin elegir); el relleno lo compensa para no saltar.
 const BORDE_ELEGIDA = 2;
 const BORDE_NORMAL = 1;
-// D-34: las pruebas del día se renuevan a la medianoche de Ecuador.
-const ZONA_LIMITE = 'America/Guayaquil';
-
-// Fallo de la última prueba: solo IA_NO_DISPONIBLE y los errores de red se reintentan; el límite,
-// la bandera apagada (404), la foto rechazada y el consentimiento retirado no.
-interface FalloPrueba {
-  servicioId: string;
-  tipo: 'limite' | 'apagado' | 'fotoInvalida' | 'consentimiento' | 'noDisponible' | 'error';
-  mensaje: string;
-}
-
-interface PruebasRestantes {
-  servicioId: string;
-  cantidad: number;
-  renuevaEn: string | null;
-}
-
-function textoAgotadas(renuevaEn: string | null): string {
-  return renuevaEn
-    ? t.pruebasAgotadas(horaLocal(renuevaEn, ZONA_LIMITE))
-    : t.pruebasAgotadasSinHora;
-}
-
-// LIMITE_IA_ALCANZADO trae `detalles.renuevaEn` en ISO 8601 UTC (docs/errores.md).
-function renovacionDe(error: ErrorApi): string | null {
-  const detalles = error.detalles as { renuevaEn?: unknown } | undefined;
-  return typeof detalles?.renuevaEn === 'string' ? detalles.renuevaEn : null;
-}
-
-function falloDe(servicioId: string, error: unknown): FalloPrueba {
-  if (error instanceof ErrorApi) {
-    if (error.codigo === 'LIMITE_IA_ALCANZADO') {
-      return { servicioId, tipo: 'limite', mensaje: textoAgotadas(renovacionDe(error)) };
-    }
-    // Bandera apagada: la ruta responde como si no existiera (asesor.md, D-36).
-    if (error.codigo === 'NO_ENCONTRADO') {
-      return { servicioId, tipo: 'apagado', mensaje: t.pruebateloNoDisponible };
-    }
-    if (error.codigo === 'IA_NO_DISPONIBLE') {
-      return { servicioId, tipo: 'noDisponible', mensaje: t.pruebateloNoDisponible };
-    }
-    // La misma foto volvería a fallar: hay que tomar otra en el asesor.
-    if (error.codigo === 'DATOS_INVALIDOS') {
-      return { servicioId, tipo: 'fotoInvalida', mensaje: t.pruebateloFotoInvalida };
-    }
-    if (error.codigo === 'CONSENTIMIENTO_IA_REQUERIDO') {
-      return { servicioId, tipo: 'consentimiento', mensaje: mensajeDeError(error) };
-    }
-  }
-  return { servicioId, tipo: 'error', mensaje: mensajeDeError(error) };
-}
 
 export default function Recomendaciones() {
   return (
@@ -113,13 +64,12 @@ function ContenidoRecomendaciones() {
   const sinResultado = recomendaciones.length === 0;
   const foto = useFotoAsesor(id);
   const pruebatelo = useGenerarPruebatelo(id);
-  // Imágenes simuladas por servicio, como URI data: en el estado de la pantalla (RN-IA-B).
   const [simuladas, setSimuladas] = useState<Record<string, string>>({});
   const [restantes, setRestantes] = useState<PruebasRestantes | null>(null);
   const [fallo, setFallo] = useState<FalloPrueba | null>(null);
   const [apagado, setApagado] = useState(false);
 
-  // RN-27, RN-IA-B: al perder el foco (o desmontarse) se descartan la foto y las imágenes simuladas.
+  // RN-27, RN-IA-B: al perder el foco o desmontarse se descartan la foto y las simulaciones.
   useFocusEffect(
     useCallback(
       () => () => {
@@ -145,7 +95,6 @@ function ContenidoRecomendaciones() {
 
   const reservar = () => {
     if (!elegida || !resultado) return;
-    // Salir a la reserva también descarta la foto y las imágenes simuladas (RN-27, RN-IA-B).
     descartarFotoAsesor();
     setSimuladas({});
     setFallo(null);
@@ -172,39 +121,47 @@ function ContenidoRecomendaciones() {
   const conPruebatelo = resultado.pruebateloDisponible;
   const agotadas = restantes?.cantidad === 0;
 
-  const probar = (servicioId: string) => {
+  const probar = (servicioId: string, estilo: CodigoEstiloCorte) => {
     if (!foto || pruebatelo.isPending) return;
     setFallo(null);
-    pruebatelo.mutate(servicioId, {
-      onSuccess: (datos) => {
-        haptica.exito();
-        setSimuladas((actuales) => ({
-          ...actuales,
-          [servicioId]: `data:${datos.tipoMime};base64,${datos.imagen}`,
-        }));
-        setRestantes({ servicioId, cantidad: datos.pruebasRestantes, renuevaEn: datos.renuevaEn });
-        // La mutación no se queda con la imagen (gcTime 0 y sin observador).
-        pruebatelo.reset();
-      },
-      onError: (error) => {
-        haptica.error();
-        const nuevo = falloDe(servicioId, error);
-        setFallo(nuevo);
-        if (nuevo.tipo === 'apagado') setApagado(true);
-        if (nuevo.tipo === 'limite') {
+    pruebatelo.mutate(
+      { clave: servicioId, estilo },
+      {
+        onSuccess: (datos) => {
+          haptica.exito();
+          setSimuladas((actuales) => ({
+            ...actuales,
+            [servicioId]: `data:${datos.tipoMime};base64,${datos.imagen}`,
+          }));
           setRestantes({
-            servicioId,
-            cantidad: 0,
-            renuevaEn: error instanceof ErrorApi ? renovacionDe(error) : null,
+            clave: servicioId,
+            cantidad: datos.pruebasRestantes,
+            renuevaEn: datos.renuevaEn,
           });
-        }
+          pruebatelo.reset();
+        },
+        onError: (error) => {
+          haptica.error();
+          const nuevo = falloPruebateloDe(servicioId, error);
+          setFallo(nuevo);
+          if (nuevo.tipo === 'apagado') setApagado(true);
+          if (nuevo.tipo === 'limite') {
+            setRestantes({
+              clave: servicioId,
+              cantidad: 0,
+              renuevaEn: error instanceof ErrorApi ? renovacionDe(error) : null,
+            });
+          }
+        },
       },
-    });
+    );
   };
 
-  // Pruébatelo bajo cada corte: resultado, generando, fallo o el botón (IA-10).
-  const panelPrueba = (servicioId: string) => {
-    if (!conPruebatelo) return null;
+  // D-50: Pruébatelo solo se muestra si el servicio tiene al menos una etiqueta de ESTILOS_CORTE.
+  const panelPrueba = (recomendacion: RecomendacionEstilo) => {
+    const servicioId = recomendacion.servicio.id;
+    const estilo = recomendacion.servicio.etiquetasEstilo[0];
+    if (!conPruebatelo || !estilo) return null;
     const simulada = simuladas[servicioId];
     if (simulada && foto) {
       return (
@@ -214,7 +171,7 @@ function ContenidoRecomendaciones() {
             despues={simulada}
             testID={`deslizador-${servicioId}`}
           />
-          {restantes?.servicioId === servicioId ? (
+          {restantes?.clave === servicioId ? (
             <Text
               accessibilityLiveRegion="polite"
               style={[tipografia.ayuda, estilos.numeros, { color: colores.colorTextoSecundario }]}
@@ -228,7 +185,7 @@ function ContenidoRecomendaciones() {
         </View>
       );
     }
-    if (pruebatelo.isPending && pruebatelo.variables === servicioId) {
+    if (pruebatelo.isPending && pruebatelo.variables?.clave === servicioId) {
       return (
         <View style={estilos.prueba} testID={`pruebatelo-generando-${servicioId}`}>
           <Aviso tipo="espera" mensaje={t.pruebateloGenerando} />
@@ -236,7 +193,7 @@ function ContenidoRecomendaciones() {
         </View>
       );
     }
-    if (fallo?.servicioId === servicioId) {
+    if (fallo?.clave === servicioId) {
       const reintentable = fallo.tipo === 'noDisponible' || fallo.tipo === 'error';
       return (
         <View style={estilos.prueba}>
@@ -250,7 +207,7 @@ function ContenidoRecomendaciones() {
               etiqueta={t.reintentar}
               tipo="secundario"
               deshabilitado={pruebatelo.isPending}
-              alPresionar={() => probar(servicioId)}
+              alPresionar={() => probar(servicioId, estilo)}
               testID={`boton-reintentar-pruebatelo-${servicioId}`}
             />
           ) : null}
@@ -263,7 +220,7 @@ function ContenidoRecomendaciones() {
         etiqueta={t.pruebatelo}
         tipo="secundario"
         deshabilitado={pruebatelo.isPending}
-        alPresionar={() => probar(servicioId)}
+        alPresionar={() => probar(servicioId, estilo)}
         testID={`boton-pruebatelo-${servicioId}`}
       />
     );
@@ -345,7 +302,7 @@ function ContenidoRecomendaciones() {
                     setElegidoId(recomendacion.servicio.id);
                   }}
                 />
-                {panelPrueba(recomendacion.servicio.id)}
+                {panelPrueba(recomendacion)}
               </View>
             </Entrada>
           ))}
@@ -372,7 +329,6 @@ interface PropiedadesTarjeta {
   alElegir: () => void;
 }
 
-// Tarjeta de un corte recomendado (59:173): la elegida lleva el borde y el precio en latón.
 function TarjetaRecomendacion({ recomendacion, elegida, alElegir }: PropiedadesTarjeta) {
   const { colores } = useTema();
   const { servicio, motivo, barberos } = recomendacion;
@@ -459,18 +415,8 @@ const estilos = StyleSheet.create({
   lista: { gap: espacios.espacioCompacto },
   recomendacion: { gap: espacios.espacioCompacto },
   prueba: { gap: espacios.espacioCompacto },
-  tarjeta: {
-    borderRadius: radios.radioCita,
-    gap: espacios.espacio1,
-  },
+  tarjeta: { borderRadius: radios.radioCita, gap: espacios.espacio1 },
   numeros: { fontVariant: ['tabular-nums'] },
-  barberos: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacioIcono,
-  },
-  pie: {
-    paddingHorizontal: espacios.espacio4,
-    paddingTop: espacios.espacio3,
-  },
+  barberos: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  pie: { paddingHorizontal: espacios.espacio4, paddingTop: espacios.espacio3 },
 });

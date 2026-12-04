@@ -119,6 +119,7 @@ const RESULTADO: DatosConsultaEstilo = {
         descripcion: null,
         precio: '8.00',
         duracionMinutos: 30,
+        etiquetasEstilo: ['texturizado'],
       },
       motivo: 'Equilibra el rostro ovalado',
       barberos: [{ id: 'br1', nombreVisible: 'Luis', urlFoto: null }],

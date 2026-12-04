@@ -215,6 +215,8 @@ export const textos = {
     analizandoDetalle: 'Esto toma unos segundos.',
     pasosAnalisis: (barberia: string) =>
       ['Forma del rostro', 'Tipo y largo del cabello', `Cortes de ${barberia}`] as const,
+    pasosAnalisisApp: ['Forma del rostro', 'Tipo y largo del cabello', 'Estilos para ti'] as const,
+    subtituloApp: 'Estilos para ti',
     estaBarberia: 'esta barbería',
     pasoHecho: (paso: string) => `${paso}, listo`,
     pasoEnCurso: (paso: string) => `${paso}, en curso`,
@@ -239,13 +241,16 @@ export const textos = {
     sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
     sinCoincidencias:
       'No hay un servicio de esta barbería para tu foto. Tu barbero puede ayudarte a decidir en persona.',
+    sinCoincidenciasApp:
+      'No encontramos un estilo claro para tu foto. Prueba con otra foto con buena luz.',
     otraFoto: 'Probar con otra foto',
     // No disponible (74:753; IA_NO_DISPONIBLE, CU-16 A4). La foto ya se borró: se toma otra.
     noDisponibleTitulo: ['El asesor ', 'no responde.'] as const,
     noDisponible: 'No se descontó tu consulta. Intenta de nuevo en un momento.',
     reservarCita: 'Reservar cita',
     volverBarberia: 'Volver a la barbería',
-    // Recomendaciones (59:139; T5.5, IA-04, IA-05, RES-13).
+    explorarBarberias: 'Explorar barberías',
+    // Recomendaciones (59:139; T5.5, T5.12; IA-04, IA-05, RES-13, D-48, D-49).
     recomendacionesTitulo: 'Tu corte ideal',
     resumenRasgos: (forma: string, cabello: string) =>
       `Rostro ${forma.toLocaleLowerCase('es')} · pelo ${cabello.toLocaleLowerCase('es')}`,
@@ -259,7 +264,17 @@ export const textos = {
     teRecomendamos: 'Te recomendamos',
     conBarberos: (nombres: string[]) => `Con ${nombres.join(', ')}`,
     pistaRecomendacion: 'Elige este corte para reservarlo',
+    pistaRecomendacionEstilo: 'Elige este estilo para ver dónde hacértelo',
     reservarCorte: 'Reservar este corte',
+    dondeHacertelo: 'Dónde hacértelo',
+    dondeHacerteloTitulo: ['Dónde ', 'hacértelo.'] as const,
+    dondeHacerteloSubtitulo: (estilo: string) => `Barberías que hacen ${estilo}`,
+    dondeHacerteloCargando: 'Buscando barberías con este estilo',
+    dondeHacerteloVacioTitulo: 'Aún no hay barberías con este estilo',
+    dondeHacerteloVacioTexto:
+      'Ninguna barbería publicada ofrece este estilo todavía. Prueba con otro corte o explora todas las barberías.',
+    dondeHacerteloDesde: (precio: string, duracion: string) => `Desde ${precio} · ${duracion}`,
+    dondeHacerteloPista: 'Abre la reserva en esta barbería con el servicio elegido',
     // Pruébatelo (sin nodo; IA-10, D-36, RN-IA-B): imagen simulada, solo en memoria.
     pruebatelo: 'Pruébatelo',
     pruebateloGenerando: 'Generando tu simulación. Esto toma unos segundos.',

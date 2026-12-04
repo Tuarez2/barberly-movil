@@ -83,6 +83,41 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
 
 let renovacionEnCurso: Promise<boolean> | null = null;
 
+// Margen preventivo antes de subir fotos multipart (asesor.md, T5.12): evita 401 a mitad de subida.
+const MARGEN_RENOVACION_SEGUNDOS = 60;
+
+function vencimientoJwtSegundos(token: string): number | null {
+  const partes = token.split('.');
+  if (partes.length !== 3 || !partes[1]) return null;
+  try {
+    const base64 = partes[1].replace(/-/g, '+').replace(/_/g, '/');
+    const relleno = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    if (typeof globalThis.atob !== 'function') return null;
+    const decodificado = globalThis.atob(relleno);
+    const carga = JSON.parse(decodificado) as { exp?: unknown };
+    return typeof carga.exp === 'number' && Number.isFinite(carga.exp) ? carga.exp : null;
+  } catch {
+    return null;
+  }
+}
+
+// Verifica `exp` del tokenAcceso antes de construir y subir un FormData (asesor.md, T5.12).
+// Si falta o vence en menos de 60 s, llama a renovarSesion() (una sola renovacion a la vez).
+export async function asegurarTokenVigente(
+  margenSegundos: number = MARGEN_RENOVACION_SEGUNDOS,
+): Promise<void> {
+  const token = almacenSesion.tokenAcceso();
+  if (!token) {
+    await renovarSesion();
+    return;
+  }
+  const exp = vencimientoJwtSegundos(token);
+  if (exp === null) return;
+  if (exp - Date.now() / 1000 < margenSegundos) {
+    await renovarSesion();
+  }
+}
+
 // Una sola renovacion a la vez: si varias solicitudes encuentran el token vencido, esperan la misma.
 export function renovarSesion(): Promise<boolean> {
   renovacionEnCurso ??= (async () => {

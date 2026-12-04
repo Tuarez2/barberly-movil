@@ -1,0 +1,323 @@
+// T5.12: asesor de la app sin elegir barbería (D-48, D-49, D-50, RN-27):
+// - Pestaña Asesor directa: renovación preventiva de token (< 60 s) antes de subir la foto a
+//   POST /asesor-estilo, borrado de archivos temporales en finally y salto a recomendaciones.
+// - Recomendaciones de estilos: 3 estilos con descripción y motivo, Pruébatelo por estilo con
+//   DeslizadorAntesDespues (sin guardar foto en caché) y botón "Dónde hacértelo" con descarte RN-27.
+// - "Dónde hacértelo": GET /asesor-estilo/barberias paginado → reserva paso 2 con servicioId y
+//   consultaEstiloId, además de estado vacío.
+import 'react-native-gesture-handler/jestSetup';
+
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import { almacenSesion } from '@/api/almacen-sesion';
+import {
+  claveResultadoAsesorApp,
+  type BarberiaPorEstilo,
+  type DatosConsultaEstiloApp,
+} from '@/api/asesor';
+import type { PerfilUsuario } from '@/api/contrato';
+import {
+  AMBITO_ASESOR_APP,
+  descartarFotoAsesor,
+  fotoAsesor,
+  guardarFotoAsesor,
+} from '@/asesor/foto-asesor';
+
+import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
+import DondeHacertelo from '../app/(cliente)/asesor/donde-hacertelo';
+import RecomendacionesApp from '../app/(cliente)/asesor/recomendaciones';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const mockEmpujar = jest.fn();
+const mockReemplazar = jest.fn();
+const mockVolver = jest.fn();
+const mockTomarFoto = jest.fn();
+const mockBorrados: string[] = [];
+const mockAlmacen = new Map<string, string>();
+let mockParametros: Record<string, string> = {};
+
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn(async (clave: string, valor: string) => void mockAlmacen.set(clave, valor)),
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacen.get(clave) ?? null),
+  deleteItemAsync: jest.fn(async (clave: string) => void mockAlmacen.delete(clave)),
+}));
+
+jest.mock('expo-router', () => ({
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: mockVolver,
+    replace: mockReemplazar,
+    canGoBack: () => true,
+  }),
+  useLocalSearchParams: () => mockParametros,
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('react-native-worklets', () => ({
+  ...jest.requireActual('react-native-worklets'),
+  getUIRuntimeHolder: () => ({}),
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
+  useSesion: () => ({ perfil: mockPerfil }),
+}));
+jest.mock('expo-camera', () => {
+  const React = jest.requireActual<typeof import('react')>('react');
+  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
+  function CameraView(propiedades: {
+    ref?: React.Ref<unknown>;
+    onCameraReady?: () => void;
+    testID?: string;
+  }) {
+    React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
+    React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
+    return React.createElement(View, { testID: propiedades.testID });
+  }
+  return {
+    CameraView,
+    useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
+  };
+});
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-manipulator', () => {
+  const contexto = {
+    resize: () => contexto,
+    renderAsync: () =>
+      Promise.resolve({
+        saveAsync: () =>
+          Promise.resolve({
+            uri: 'file:///cache/ImageManipulator/comprimida-app.jpg',
+            base64: 'Rk9UTw==',
+          }),
+        release: () => undefined,
+      }),
+    release: () => undefined,
+  };
+  return { ImageManipulator: { manipulate: () => contexto }, SaveFormat: { JPEG: 'jpeg' } };
+});
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: { uri: 'file:///cache/' } },
+  File: class {
+    ruta: string;
+    constructor(ruta: string) {
+      this.ruta = ruta;
+    }
+    exists = true;
+    size = 900_000;
+    delete() {
+      mockBorrados.push(this.ruta);
+    }
+  },
+}));
+
+const mockPerfil: PerfilUsuario = {
+  id: 'u1',
+  nombre: 'Ana Pérez',
+  correo: 'ana@barberly.test',
+  telefono: '+593991234567',
+  perfilCompleto: true,
+  terminosVigentes: true,
+  versionTerminosVigente: '2026-12',
+  consentimientoIaEn: '2026-11-28T10:00:00.000Z',
+  consultasIaRestantes: 5,
+  renuevaEn: '2026-12-02T05:00:00.000Z',
+  membresias: [],
+};
+
+const RESULTADO_APP: DatosConsultaEstiloApp = {
+  consultaId: 'c-app-1',
+  rasgos: {
+    formaRostro: 'Ovalado',
+    tipoCabello: 'Ondulado',
+    largoCabello: 'Medio',
+    notas: 'Buen volumen arriba',
+  },
+  sinCoincidencias: false,
+  recomendaciones: [
+    {
+      estilo: {
+        codigo: 'fade-bajo',
+        nombre: 'Fade bajo',
+        descripcion: 'Degradado que empieza sobre la oreja',
+      },
+      motivo: 'Suaviza los laterales y equilibra tu rostro',
+    },
+    {
+      estilo: {
+        codigo: 'pompadour',
+        nombre: 'Pompadour',
+        descripcion: 'Volumen alto hacia arriba y atrás',
+      },
+      motivo: 'Aprovecha tu cabello ondulado',
+    },
+  ],
+  consultasRestantes: 4,
+  renuevaEn: '2026-12-02T05:00:00.000Z',
+  pruebateloDisponible: true,
+};
+
+const OPCION_CENTRO: BarberiaPorEstilo = {
+  barberia: {
+    id: 'b-centro',
+    nombre: 'Barbería Centro',
+    direccion: 'Av. 9 de Octubre 100',
+    urlPortada: null,
+    abierta: true,
+  },
+  servicio: {
+    id: 's-fade',
+    nombre: 'Degradado fade',
+    descripcion: 'Con terminación a navaja',
+    precio: '10.00',
+    duracionMinutos: 30,
+  },
+  precioDesde: '10.00',
+  duracionMinutos: 30,
+};
+
+const FOTO_MEMORIA = 'data:image/jpeg;base64,Rk9UTw==';
+const SIMULADA_BASE64 = 'U0lNVUxBREE=';
+
+function aBase64Url(objeto: unknown): string {
+  return btoa(JSON.stringify(objeto)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function crearJwt(expSegundos: number): string {
+  return `${aBase64Url({ alg: 'HS256', typ: 'JWT' })}.${aBase64Url({ sub: 'u1', exp: expSegundos })}.firma`;
+}
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  mockAlmacen.clear();
+  mockBorrados.length = 0;
+  mockParametros = {};
+  descartarFotoAsesor();
+  await almacenSesion.limpiar();
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+});
+
+describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
+  it('renueva un token próximo a vencer (< 60 s) antes de subir a POST /asesor-estilo, borra temporales y navega a recomendaciones', async () => {
+    const jwtPorVencer = crearJwt(Math.floor(Date.now() / 1000) + 20);
+    const jwtFresco = crearJwt(Math.floor(Date.now() / 1000) + 900);
+    await almacenSesion.guardar({
+      tokenAcceso: jwtPorVencer,
+      tokenRenovacion: 'renovacion-1',
+    });
+    mockTomarFoto.mockResolvedValueOnce({ uri: 'file:///cache/Camera/selfie-app.jpg' });
+    fetchSimulado.mockImplementation(async (url) => {
+      if (url.endsWith('/autenticacion/renovar')) {
+        return respuesta(200, {
+          datos: { tokenAcceso: jwtFresco, tokenRenovacion: 'renovacion-2' },
+        });
+      }
+      if (url.endsWith('/asesor-estilo')) {
+        return respuesta(200, { datos: RESULTADO_APP });
+      }
+      return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'x' } });
+    });
+
+    await renderConConsultas(<PestanaAsesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+
+    await waitFor(() =>
+      expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/asesor/recomendaciones'),
+    );
+    const urls = fetchSimulado.mock.calls.map(([url]) => url);
+    expect(urls).toEqual([
+      'http://api.prueba/api/v1/autenticacion/renovar',
+      'http://api.prueba/api/v1/asesor-estilo',
+    ]);
+    const opcionesAsesor = fetchSimulado.mock.calls[1]?.[1];
+    expect((opcionesAsesor?.headers as Record<string, string>).Authorization).toBe(
+      `Bearer ${jwtFresco}`,
+    );
+    expect(mockBorrados).toEqual([
+      'file:///cache/Camera/selfie-app.jpg',
+      'file:///cache/ImageManipulator/comprimida-app.jpg',
+    ]);
+    expect(fotoAsesor(AMBITO_ASESOR_APP)).toBe(FOTO_MEMORIA);
+  });
+
+  it('RecomendacionesApp muestra los estilos, permite Pruébatelo por estilo y "Dónde hacértelo" descarta la foto (RN-27)', async () => {
+    guardarFotoAsesor(AMBITO_ASESOR_APP, FOTO_MEMORIA);
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveResultadoAsesorApp, RESULTADO_APP);
+    fetchSimulado.mockResolvedValueOnce(
+      respuesta(200, {
+        datos: {
+          imagen: SIMULADA_BASE64,
+          tipoMime: 'image/png',
+          pruebasRestantes: 1,
+          renuevaEn: '2026-12-02T05:00:00.000Z',
+        },
+      }),
+    );
+
+    const anexar = jest.spyOn(FormData.prototype, 'append');
+    await renderConConsultas(<RecomendacionesApp />, cliente);
+
+    expect(await screen.findByText('Fade bajo')).toBeTruthy();
+    expect(screen.getByText('Degradado que empieza sobre la oreja')).toBeTruthy();
+    expect(screen.getByText('Suaviza los laterales y equilibra tu rostro')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo-fade-bajo'));
+    expect(await screen.findByTestId('pruebatelo-resultado-fade-bajo')).toBeTruthy();
+    expect(anexar).toHaveBeenCalledWith('estilo', 'fade-bajo');
+    anexar.mockRestore();
+
+    // Selecciona el segundo estilo y toca "Dónde hacértelo": descarta la foto y pasa estilo + consultaEstiloId.
+    await fireEvent.press(screen.getByTestId('recomendacion-estilo-pompadour'));
+    await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
+
+    expect(fotoAsesor(AMBITO_ASESOR_APP)).toBeNull();
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/asesor/donde-hacertelo',
+      params: { estilo: 'pompadour', consultaEstiloId: 'c-app-1' },
+    });
+  });
+
+  it('DondeHacertelo lista barberías de GET /asesor-estilo/barberias y salta a reserva paso 2 con servicioId y consultaEstiloId', async () => {
+    mockParametros = { estilo: 'fade-bajo', consultaEstiloId: 'c-app-1' };
+    fetchSimulado.mockResolvedValueOnce(
+      respuesta(200, { datos: [OPCION_CENTRO], meta: { pagina: 1, limite: 10, total: 1 } }),
+    );
+
+    await renderConConsultas(<DondeHacertelo />);
+
+    expect(await screen.findByText('Barbería Centro')).toBeTruthy();
+    expect(screen.getByText('Degradado fade')).toBeTruthy();
+    expect(screen.getByText('Desde $10.00 · 30 min')).toBeTruthy();
+    expect(fetchSimulado.mock.calls[0]?.[0]).toBe(
+      'http://api.prueba/api/v1/asesor-estilo/barberias?estilo=fade-bajo&pagina=1&limite=10',
+    );
+
+    await fireEvent.press(screen.getByTestId('barberia-estilo-b-centro'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: 'b-centro', servicioId: 's-fade', consultaEstiloId: 'c-app-1' },
+    });
+  });
+
+  it('DondeHacertelo muestra estado vacío cuando ninguna barbería ofrece el estilo', async () => {
+    mockParametros = { estilo: 'mullet', consultaEstiloId: 'c-app-1' };
+    fetchSimulado.mockResolvedValueOnce(
+      respuesta(200, { datos: [], meta: { pagina: 1, limite: 10, total: 0 } }),
+    );
+
+    await renderConConsultas(<DondeHacertelo />);
+
+    expect(await screen.findByTestId('donde-hacertelo-vacio')).toBeTruthy();
+    expect(screen.getByText('Aún no hay barberías con este estilo')).toBeTruthy();
+  });
+});
