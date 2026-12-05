@@ -139,6 +139,60 @@ export const textos = {
     quitarFiltros: 'Quitar filtros',
     reintentar: 'Reintentar',
     errorMas: 'No pudimos cargar más barberías.',
+    // App 2.0 (56:20, D-58).
+    accesos: 'Accesos rápidos',
+    accesoCerca: 'Cerca de ti',
+    accesoLibreHoy: 'Libre hoy',
+    accesoMejorValoradas: 'Mejor valoradas',
+    accesoFavoritas: 'Favoritas',
+    verTodas: 'Ver todas',
+    etiquetaVerTodas: 'Ver todas las barberías',
+    abrirFiltros: 'Abrir filtros',
+    tituloFiltros: 'Filtros',
+    servicioFiltro: 'Servicio',
+    aplicarFiltros: 'Ver resultados',
+    cerrarFiltros: 'Cerrar filtros',
+    libreHoyHora: (hora: string) => `Libre hoy ${hora}`,
+    distancia: (km: number) => `${km.toFixed(1).replace('.', ',')} km`,
+    agregarFavorita: 'Agregar a favoritas',
+    quitarFavorita: 'Quitar de favoritas',
+    errorFavorita: 'No pudimos actualizar tus favoritas. Inténtalo de nuevo.',
+    ubicacionNegada:
+      'Sin tu ubicación no podemos ordenar por cercanía. Puedes activarla en los ajustes del teléfono.',
+    ubicacionNoDisponible:
+      'Esta versión de la app aún no puede usar tu ubicación. Actualízala para ordenar por cercanía.',
+    ubicacionTiempo:
+      'Tu ubicación está tardando demasiado. Revisa tu señal o el GPS e inténtalo otra vez.',
+    ubicacionError:
+      'No pudimos obtener tu ubicación. Revisa que el GPS esté encendido e inténtalo otra vez.',
+    buscandoUbicacion: 'Buscando tu ubicación',
+    asesor: {
+      titulo: '¿No sabes qué pedirte?',
+      detalle: 'El asesor IA te recomienda un corte',
+      etiqueta: '¿No sabes qué pedirte? El asesor IA te recomienda un corte. Abrir el asesor',
+    },
+    ticket: {
+      etiqueta: 'Próxima cita',
+      hoy: 'Hoy',
+      manana: 'Mañana',
+      cuando: (dia: string, hora: string) => `${dia}, ${hora}`,
+      horas: (n: number) => (n === 1 ? 'hora' : 'horas'),
+      dias: (n: number) => (n === 1 ? 'día' : 'días'),
+      accesible: (cuando: string, detalle: string, falta: string) =>
+        `Próxima cita: ${cuando}, ${detalle}. Falta ${falta}. Abrir la cita`,
+    },
+  },
+  favoritas: {
+    titulo: ['Tus ', 'favoritas.'] as const,
+    vacioTitulo: 'Aún no tienes favoritas.',
+    vacio: 'Toca el corazón de una barbería para guardarla aquí.',
+    explorar: 'Explorar barberías',
+    perfilFila: 'Barberías favoritas',
+    atras: 'Volver al perfil',
+  },
+  verTodas: {
+    titulo: ['Todas las ', 'barberías'] as const,
+    atras: 'Volver a Explorar',
   },
   detalleBarberia: {
     cargando: 'Cargando barbería',
@@ -161,6 +215,10 @@ export const textos = {
     precioDuracion: (precio: string, duracion: string) => `${precio} · ${duracion}`,
     reservarServicio: 'Reservar',
     desde: 'Desde',
+    abiertoCierra: (hora: string) => `Abierto · cierra ${hora}`,
+    abierto: 'Abierto',
+    comoLlegar: 'Cómo llegar',
+    sinApp: 'No pudimos abrir Google Maps en tu teléfono.',
     pestanas: {
       servicios: 'Servicios',
       barberos: 'Barberos',

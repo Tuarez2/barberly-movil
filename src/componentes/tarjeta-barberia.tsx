@@ -11,6 +11,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
@@ -21,27 +22,48 @@ interface PropiedadesTarjetaBarberia {
   barberia: BarberiaListada;
   alPresionar: () => void;
   ancho?: DimensionValue;
+  // Corazón de favorita (BUS-09); sin esta función no se muestra (p. ej. "Dónde hacértelo").
+  alAlternarFavorita?: (barberia: BarberiaListada) => void;
 }
 
 export const ANCHO_TARJETA_BARBERIA = 240;
 const ALTO_FOTO = 150;
 const TAMANO_PUNTO = 6;
+// 40 px + hitSlop = 44 pt de área táctil.
+const TAMANO_CORAZON = 40;
 // Corte diagonal de 9° sobre la foto (Figma 53:40).
 const CORTE = { alto: 60, ancho: 320, izquierda: -17, arriba: 125, giro: '-9deg' } as const;
 
-// Barbería en Explorar (App 2.0, Figma 53:38, BUS-01): foto con el corte diagonal de 9°, insignia de
-// estado y la dirección. La API no entrega calificación, distancia ni próximo horario libre, así que
-// la insignia muestra si está abierta y la línea de abajo la dirección.
+// "★ 4.8 (12) · 1,2 km": con ubicación y coordenadas, la distancia; si no, la dirección (D-58).
+export function lineaBarberia(barberia: BarberiaListada): string {
+  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
+  const lugar =
+    barberia.distanciaKm === null
+      ? barberia.direccion
+      : textos.explorar.distancia(barberia.distanciaKm);
+  return `${calificacion.texto} · ${lugar}`;
+}
+
+// Barbería en Explorar (App 2.0, Figma 53:38, BUS-01, D-58): foto con el corte diagonal de 9°, píldora
+// "Libre hoy HH:MM" (en la hora de la barbería) o el estado, corazón de favorita, y una línea con
+// estrellas y distancia o dirección.
 export function TarjetaBarberia({
   barberia,
   alPresionar,
   ancho = ANCHO_TARJETA_BARBERIA,
+  alAlternarFavorita,
 }: PropiedadesTarjetaBarberia) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
+  const libre = barberia.proximoHorarioHoy
+    ? textos.explorar.libreHoyHora(horaLocal(barberia.proximoHorarioHoy, barberia.zonaHoraria))
+    : null;
   const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
+  const etiquetaFavorita = barberia.esFavorita
+    ? textos.explorar.quitarFavorita
+    : textos.explorar.agregarFavorita;
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
   const animarA = (valor: number) => {
@@ -55,7 +77,7 @@ export function TarjetaBarberia({
         accessibilityLabel={textos.explorar.etiquetaFila(
           barberia.nombre,
           barberia.direccion,
-          estado,
+          libre ?? estado,
         )}
         accessibilityHint={textos.explorar.pistaFila}
         testID={`tarjeta-barberia-${barberia.id}`}
@@ -89,53 +111,58 @@ export function TarjetaBarberia({
               style={[
                 estilos.punto,
                 {
-                  backgroundColor: barberia.abierta
-                    ? colores.colorExito
-                    : colores.colorTextoSecundario,
+                  backgroundColor:
+                    libre || barberia.abierta ? colores.colorExito : colores.colorTextoSecundario,
                 },
               ]}
             />
             <Text style={[tipografia.ayuda, estilos.textoInsignia, { color: colores.colorFondo }]}>
-              {estado}
+              {libre ?? estado}
             </Text>
           </View>
         </View>
         <View style={estilos.info}>
-          <View style={estilos.cabeceraInfo}>
-            <Text
-              numberOfLines={1}
-              style={[tipografia.tituloTarjeta, estilos.nombre, { color: colores.colorTinta }]}
-            >
-              {barberia.nombre}
-            </Text>
+          <Text numberOfLines={1} style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
+            {barberia.nombre}
+          </Text>
+          <View style={estilos.meta}>
             <Text
               testID="calificacion-barberia"
+              numberOfLines={1}
               style={[
-                tipografia.ayudaFuerte,
-                estilos.calificacion,
+                tipografia.detalle,
+                estilos.direccion,
                 {
                   color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
                 },
               ]}
             >
-              {calificacion.texto}
-            </Text>
-          </View>
-          <View style={estilos.meta}>
-            <Icono nombre="ubicacion" color={colores.colorAcentoTexto} tamano={14} />
-            <Text
-              numberOfLines={1}
-              style={[
-                tipografia.detalle,
-                estilos.direccion,
-                { color: colores.colorTextoSecundario },
-              ]}
-            >
-              {barberia.direccion}
+              {lineaBarberia(barberia)}
             </Text>
           </View>
         </View>
       </Pressable>
+      {alAlternarFavorita ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={etiquetaFavorita}
+          accessibilityState={{ selected: barberia.esFavorita }}
+          hitSlop={espacios.espacio1}
+          onPress={() => {
+            haptica.toque();
+            alAlternarFavorita(barberia);
+          }}
+          style={[estilos.corazon, { backgroundColor: colores.colorSuperficie }]}
+          testID={`favorita-${barberia.id}`}
+        >
+          <Icono
+            nombre="corazon"
+            color={barberia.esFavorita ? colores.colorPrimario : colores.colorTinta}
+            relleno={barberia.esFavorita ? colores.colorPrimario : 'none'}
+            tamano={20}
+          />
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 }
@@ -186,6 +213,16 @@ const estilos = StyleSheet.create({
     position: 'absolute',
     top: espacios.espacio3,
   },
+  corazon: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    height: TAMANO_CORAZON,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: espacios.espacio3,
+    top: espacios.espacio3,
+    width: TAMANO_CORAZON,
+  },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   textoInsignia: { fontFamily: tipografia.detalleFuerte.fontFamily },
   info: {
@@ -194,14 +231,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingTop: espacios.espacio1,
   },
-  cabeceraInfo: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-    justifyContent: 'space-between',
-  },
-  nombre: { flex: 1 },
-  calificacion: { fontVariant: ['tabular-nums'] },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   direccion: { flexShrink: 1, fontFamily: tipografia.ayuda.fontFamily },
 });

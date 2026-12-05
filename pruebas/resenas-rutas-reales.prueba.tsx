@@ -116,6 +116,11 @@ const BARBERIA_LISTADA: BarberiaListada = {
   abierta: true,
   calificacionPromedio: '4.50',
   totalResenas: 4,
+  esFavorita: false,
+  distanciaKm: null,
+  proximoHorarioHoy: null,
+  precioDesde: '8.00',
+  zonaHoraria: 'America/Guayaquil',
 };
 
 const CITA_RESUMIDA_COMPLETADA: CitaResumida = {

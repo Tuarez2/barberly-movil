@@ -28,6 +28,11 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 jest.mock('@/api/barberias', () => ({
   LIMITE_BARBERIAS: 10,
   useBarberias: () => ({ data: undefined, isPending: true }),
+  useAlternarFavorita: () => ({ mutate: jest.fn(), isError: false }),
+}));
+jest.mock('@/api/citas', () => ({
+  ESTADOS_PROXIMAS: ['PENDIENTE', 'CONFIRMADA'],
+  useMisCitas: () => ({ data: undefined }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),

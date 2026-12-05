@@ -50,6 +50,11 @@ const BARBERIA: DetalleBarberia = {
   abierta: true,
   calificacionPromedio: '0.00',
   totalResenas: 0,
+  cierraA: null,
+  esFavorita: false,
+  precioDesde: '10.50',
+  latitud: null,
+  longitud: null,
   horarios: [
     {
       diaSemana: 1,
@@ -128,7 +133,7 @@ describe('T2.13: Detalle de barbería', () => {
       ].sort(),
     );
 
-    expect(screen.getByText('Abierta')).toBeTruthy();
+    expect(screen.getByText('Abierto')).toBeTruthy();
     expect(screen.getByText('Av. Amazonas 123')).toBeTruthy();
     expect(screen.getByText('+593991234567')).toBeTruthy();
     expect(screen.getByText('Barbería de barrio desde 1998.')).toBeTruthy();

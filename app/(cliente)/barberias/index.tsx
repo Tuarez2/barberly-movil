@@ -1,0 +1,178 @@
+// Ver todas (T8.20, BUS-01, BUS-03, BUS-04, BUS-09, D-58): la lista completa de barberías, vertical y
+// con scroll infinito, con los mismos filtros que Explorar.
+import { useRouter } from 'expo-router';
+import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useAlternarFavorita, useBarberias } from '@/api/barberias';
+import type { BarberiaListada } from '@/api/contrato';
+import { Aviso } from '@/componentes/aviso';
+import { Boton } from '@/componentes/boton';
+import { BotonCircular } from '@/componentes/boton-circular';
+import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
+import {
+  aConsulta,
+  hayFiltrosActivos,
+  reiniciarFiltros,
+  useFiltrosExplorar,
+} from '@/explorar/filtros';
+import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { espacios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+import { useValorConRetardo } from '@/utilidades/retardo';
+
+const RETARDO_BUSQUEDA = 300;
+const ESQUELETOS = [0, 1, 2];
+const t = textos.explorar;
+
+export default function VerTodasBarberias() {
+  const router = useRouter();
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  const filtros = useFiltrosExplorar();
+  const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
+  const consulta = useBarberias(aConsulta(filtros, busqueda));
+  const favorita = useAlternarFavorita();
+  const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const [linea1, resto] = textos.verTodas.titulo;
+
+  const alternarFavorita = (barberia: BarberiaListada) =>
+    favorita.mutate(
+      { id: barberia.id, esFavorita: !barberia.esFavorita },
+      { onError: () => haptica.error() },
+    );
+
+  const cargarMas = () => {
+    if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
+      void consulta.fetchNextPage();
+    }
+  };
+
+  const vacio = () => {
+    if (consulta.isPending) {
+      return (
+        <View
+          accessibilityLabel={t.cargando}
+          accessibilityRole="progressbar"
+          style={estilos.lista}
+          testID="esqueleto-todas"
+        >
+          {ESQUELETOS.map((indice) => (
+            <EsqueletoTarjetaBarberia key={indice} ancho="100%" />
+          ))}
+        </View>
+      );
+    }
+    if (consulta.isError) {
+      return (
+        <View style={estilos.estado} testID="error-todas">
+          <Aviso mensaje={mensajeDeError(consulta.error)} />
+          <Boton
+            etiqueta={t.reintentar}
+            tipo="secundario"
+            cargando={consulta.isFetching}
+            alPresionar={() => void consulta.refetch()}
+            testID="boton-reintentar"
+          />
+        </View>
+      );
+    }
+    return (
+      <View style={estilos.estado} testID="sin-resultados-todas">
+        <Text style={[tipografia.tituloEstado, { color: colores.colorTinta }]}>
+          {t.sinResultadosTitulo}
+        </Text>
+        <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+          {hayFiltrosActivos(filtros, busqueda) ? t.sinResultados(busqueda) : t.sinBarberias}
+        </Text>
+        {hayFiltrosActivos(filtros, busqueda) ? (
+          <Boton
+            etiqueta={t.quitarFiltros}
+            tipo="texto"
+            alPresionar={reiniciarFiltros}
+            testID="boton-quitar-filtros"
+          />
+        ) : null}
+      </View>
+    );
+  };
+
+  return (
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FlatList
+        testID="todas-barberias"
+        data={barberias}
+        keyExtractor={(barberia) => barberia.id}
+        refreshControl={
+          <RefreshControl
+            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
+            onRefresh={() => void consulta.refetch()}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
+          />
+        }
+        ListHeaderComponent={
+          <View style={estilos.cabecera}>
+            <BotonCircular
+              icono="atras"
+              etiqueta={textos.verTodas.atras}
+              alPresionar={() => router.back()}
+              testID="boton-atras"
+            />
+            <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
+            {favorita.isError ? (
+              <Aviso
+                mensaje={mensajeDeError(favorita.error, { NO_ENCONTRADO: t.errorFavorita })}
+                testID="aviso-favorita"
+              />
+            ) : null}
+          </View>
+        }
+        renderItem={({ item }) => (
+          <TarjetaBarberia
+            barberia={item}
+            ancho="100%"
+            alAlternarFavorita={alternarFavorita}
+            alPresionar={() =>
+              router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
+            }
+          />
+        )}
+        ListEmptyComponent={vacio()}
+        ListFooterComponent={
+          consulta.isFetchingNextPage ? (
+            <EsqueletoTarjetaBarberia ancho="100%" />
+          ) : consulta.isFetchNextPageError ? (
+            <View style={estilos.estado} testID="error-mas">
+              <Aviso mensaje={`${t.errorMas} ${mensajeDeError(consulta.error)}`} />
+              <Boton
+                etiqueta={t.reintentar}
+                tipo="secundario"
+                alPresionar={() => void consulta.fetchNextPage()}
+              />
+            </View>
+          ) : undefined
+        }
+        onEndReached={cargarMas}
+        onEndReachedThreshold={0.5}
+        contentContainerStyle={[
+          estilos.lista,
+          {
+            paddingTop: margenes.top + espacios.espacio4,
+            paddingBottom: margenes.bottom + espacios.espacio6,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
+  lista: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
+  cabecera: { alignItems: 'flex-start', gap: espacios.espacio3 },
+  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
+});
