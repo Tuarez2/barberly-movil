@@ -11,7 +11,7 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAhora, ZONA_AGENDA } from '@/agenda/agenda';
+import { useAhora } from '@/agenda/agenda';
 import {
   anticipoPagado,
   useCambiarEstadoCita,
@@ -60,12 +60,14 @@ function primerNombreCliente(nombre: string | null): string | null {
 }
 
 // "Vie 27 nov · 10:30 a 11:15"
+// Siempre en la zona de la barbería de la cita, nunca la del teléfono.
 function cuandoCita(cita: CitaPersonal): string {
-  const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), ZONA_AGENDA));
+  const zona = cita.barberia.zonaHoraria;
+  const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
   return t.cuando(
     tReserva.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto),
-    horaLocal(cita.iniciaEn, ZONA_AGENDA),
-    horaLocal(cita.terminaEn, ZONA_AGENDA),
+    horaLocal(cita.iniciaEn, zona),
+    horaLocal(cita.terminaEn, zona),
   );
 }
 
@@ -112,7 +114,7 @@ export default function DetalleCitaBarbero() {
               {t.noEncontradaTitulo}
             </Text>
             <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-              {mensajeDeError(consulta.error, t.mensajes)}
+              {t.noEncontradaTexto}
             </Text>
             <Boton
               etiqueta={t.irHoy}
@@ -314,7 +316,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                   { color: colores.colorTextoSecundario },
                 ]}
               >
-                {t.completarDesde(horaLocal(cita.iniciaEn, ZONA_AGENDA))}
+                {t.completarDesde(horaLocal(cita.iniciaEn, cita.barberia.zonaHoraria))}
               </Text>
             </View>
           ) : undefined
@@ -449,7 +451,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
         <Entrada indice={3}>
           <FichaEstilo
             ficha={ficha.data}
-            zona={ZONA_AGENDA}
+            zona={cita.barberia.zonaHoraria}
             error={ficha.isError ? t.errorFicha : null}
             reintentando={ficha.isFetching}
             alReintentar={() => void ficha.refetch()}

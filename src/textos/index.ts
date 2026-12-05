@@ -645,6 +645,8 @@ export const textos = {
     vacioDia: 'No hay citas este día',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
     bloquearHorario: 'Bloquear horario',
+    registrarCita: 'Registrar cita',
+    pistaRegistrarCita: 'Registra una cita para un cliente',
     semana: {
       // "Tu *semana.*"
       titulo: ['Tu ', 'semana.'] as const,
@@ -689,7 +691,10 @@ export const textos = {
   citaBarbero: {
     cargando: 'Cargando la cita',
     reintentar: 'Reintentar',
-    noEncontradaTitulo: 'No encontramos esta cita',
+    // Cita reasignada a otro barbero o que ya no es suya (ADM-09): solo lectura.
+    noEncontradaTitulo: 'Esta cita ya no está en tu agenda',
+    noEncontradaTexto:
+      'Es posible que se haya reasignado a otro barbero o que ya no exista. No necesitas hacer nada.',
     irHoy: 'Volver a Hoy',
     cliente: 'Cliente',
     // "Vie 27 nov · 10:30 a 11:15"
@@ -746,6 +751,50 @@ export const textos = {
       PAGO_YA_REGISTRADO: 'Esta cita ya tiene un pago registrado.',
       ACCESO_DENEGADO: 'Solo el barbero asignado puede cerrar esta cita.',
     },
+  },
+  // Registrar cita del barbero (Hueco 4, Figma 23:1981; T9.9; RES-16, D-66, D-67, RN-PNL-C).
+  registrarCita: {
+    // "Registrar *cita.*"
+    titulo: ['Registrar ', 'cita.'] as const,
+    subtitulo: 'Para un cliente con o sin cuenta.',
+    servicio: 'Servicio',
+    cargandoServicios: 'Cargando servicios',
+    sinServicios: 'La barbería aún no tiene servicios activos.',
+    fecha: 'Fecha',
+    hora: 'Hora',
+    cargandoHorarios: 'Cargando horarios',
+    sinHorarios: 'No hay horarios libres este día. Elige otra fecha.',
+    reintentar: 'Reintentar',
+    zona: (zona: string) => `Horas de la barbería (${zona}).`,
+    cliente: 'Cliente',
+    telefono: 'Teléfono',
+    placeholderTelefono: '09XXXXXXXX',
+    ayudaTelefono: 'Escribe el teléfono para buscar si ya es cliente de la barbería.',
+    telefonoInvalido: 'Escribe un teléfono de Ecuador, por ejemplo 0991234567.',
+    buscando: 'Buscando cliente',
+    usarCliente: (nombre: string) => `Usar ${nombre}`,
+    clienteElegido: (nombre: string) => `Cliente: ${nombre}`,
+    quitarCliente: 'Quitar',
+    nombre: 'Nombre del cliente',
+    placeholderNombre: 'Nombre y apellido',
+    nombreInvalido: 'El nombre debe tener entre 2 y 80 caracteres.',
+    notasLargas: 'Las notas deben tener como máximo 200 caracteres.',
+    esperaCliente: 'Espera a que terminemos de buscar al cliente.',
+    notas: 'Notas',
+    placeholderNotas: 'Opcional',
+    guardar: 'Guardar cita',
+    // Códigos con texto propio al registrar (errores.md).
+    mensajes: {
+      HORARIO_OCUPADO: 'Ese horario ya fue tomado. Elige otro.',
+      BARBERO_NO_DISPONIBLE: 'No estás disponible en ese horario. Elige otro.',
+      HORARIO_PASADO: 'Ese horario ya pasó. Elige otro.',
+      FUERA_DE_HORARIO: 'Ese horario está fuera del horario de la barbería. Elige otro.',
+      DATOS_INVALIDOS: 'Revisa los datos de la cita.',
+      CRUCE_DEL_CLIENTE: 'Ese cliente ya tiene una cita a esa hora.',
+      SERVICIO_NO_OFRECIDO: 'No ofreces este servicio. Elige otro.',
+      RECURSO_INACTIVO: 'Este servicio ya no está disponible. Elige otro.',
+      NO_ENCONTRADO: 'No encontramos el servicio o el cliente. Revisa los datos.',
+    } as Record<string, string>,
   },
   // Registrar pago (App 2.0: 78:1113 y con ajuste 78:1152; T4.7; AGE-13, PAG-01, RN-32, RN-33, D-46).
   registrarPago: {
