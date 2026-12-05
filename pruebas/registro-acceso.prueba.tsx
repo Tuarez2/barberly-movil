@@ -62,7 +62,16 @@ jest.mock('@/api/usuarios', () => ({
 }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
-  useSesion: () => ({ entrar: mockEntrar, salir: mockSalir, ...mockSesion }),
+  useSesion: () => ({
+    entrar: mockEntrar,
+    salir: mockSalir,
+    ...mockSesion,
+    // D-53: como el proveedor real, guardan la elección de uso en expo-secure-store.
+    iniciarEleccionUso: (id: string) =>
+      jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarEleccionUsoPendiente(id),
+    terminarEleccionUso: (id: string) =>
+      jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarBienvenidaUsoVista(id),
+  }),
 }));
 
 const PERFIL_BASE: PerfilUsuario = {

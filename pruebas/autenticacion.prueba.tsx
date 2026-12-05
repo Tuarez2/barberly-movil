@@ -66,7 +66,15 @@ jest.mock('@/firebase/acceso', () => ({
 jest.mock('@/api/usuarios', () => ({ editarPerfil: jest.fn(), aceptarTerminos: jest.fn() }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
-  useSesion: () => ({ entrar: mockEntrar, ...mockSesion }),
+  useSesion: () => ({
+    entrar: mockEntrar,
+    ...mockSesion,
+    // D-53: como el proveedor real, guardan la elección de uso en expo-secure-store.
+    iniciarEleccionUso: (id: string) =>
+      jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarEleccionUsoPendiente(id),
+    terminarEleccionUso: (id: string) =>
+      jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarBienvenidaUsoVista(id),
+  }),
 }));
 
 const sesion = {
