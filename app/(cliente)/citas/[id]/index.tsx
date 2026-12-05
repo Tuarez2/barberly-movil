@@ -2,23 +2,26 @@
 // cancelada 72:751; T3.9; RES-09, RES-10, RN-13, RN-16, HU-RES-02, D-26). GET /citas/:id y
 // PATCH /citas/:id/cancelar (docs/especificaciones/reservas.md). La portada y la zona horaria salen
 // de la propia cita (D-59: urlPortada, zonaHoraria, latitud, longitud, cancelableHastaEn). Tras
-// cancelar, la caché guarda la <cita> del PATCH, que no las trae: entonces salen del detalle de la
-// barbería (GET /barberias/:id, en caché) y, sin él, portada vacía y hora de Ecuador.
-// Plazo: con `puedeCancelar`, "Puedes cancelar hasta ..." con `cancelableHastaEn`; sin él, la cita
-// activa muestra "fuera de plazo" (72:696), nunca una hora límite pasada.
+// cancelar, la caché guarda un instante la <cita> del PATCH, que no las trae (se usa el detalle de
+// la barbería si ya está en caché, sin pedirlo); useCancelarCita invalida la cita y el GET /citas/:id
+// devuelve la forma completa.
+// Plazo: con `puedeCancelar`, "Puedes cancelar hasta ..." con `cancelableHastaEn`; sin él, o con la
+// hora límite ya vencida (se re-evalúa con un temporizador y al volver a la app), la cita activa
+// muestra "fuera de plazo" (72:696), nunca una hora límite pasada.
 // Foto de referencia (T4.11, RES-14, RN-31): solo en una cita activa; urlFotoReferencia de GET
 // /citas/:id y PUT o DELETE /citas/:id/foto-referencia.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
-import { useBarberia } from '@/api/barberias';
+import { claveBarberia } from '@/api/barberias';
 import { useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import {
@@ -64,6 +67,14 @@ const TAMANO_ATRAS = 44;
 const ALFA_ATRAS = 0.92;
 const TAMANO_FOTO = 40;
 const TAMANO_RELOJ = 14;
+// setTimeout falla con esperas mayores a 2^31 - 1 ms.
+const MAXIMO_ESPERA = 2_147_483_647;
+
+// El tel: lleva solo dígitos y "+"; sin ningún dígito no hay a quién llamar.
+function numeroParaLlamar(telefono: string): string | null {
+  const numero = telefono.replace(/[^\d+]/g, '');
+  return /\d/.test(numero) ? numero : null;
+}
 
 const esquemaMotivo = esquemaCancelarCita.unwrap();
 type EntradaMotivo = z.input<typeof esquemaMotivo>;
@@ -230,7 +241,12 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
   const { colores } = useTema();
   const reducir = useReducedMotion();
-  const barberia = useBarberia(cita.barberia.id);
+  const clienteConsultas = useQueryClient();
+  const barberia = {
+    data: clienteConsultas.getQueryData<Partial<CitaConFoto['barberia']>>(
+      claveBarberia(cita.barberia.id),
+    ),
+  };
   // La <cita> del PATCH (tras cancelar) no trae estos datos de la barbería: se completan con el detalle.
   const propia: Partial<CitaConFoto['barberia']> = cita.barberia;
   const zona = propia.zonaHoraria ?? barberia.data?.zonaHoraria ?? ZONA_CITAS;
@@ -247,6 +263,8 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const [avisoCancelar, setAvisoCancelar] = useState<string | null>(null);
   const [sinApp, setSinApp] = useState(false);
   const [sinCalendario, setSinCalendario] = useState(false);
+  const calendarioAbierto = useRef(false);
+  const [ahora, setAhora] = useState(() => Date.now());
   const formulario = useForm<EntradaMotivo, unknown, SalidaMotivo>({
     resolver: zodResolver(esquemaMotivo),
     defaultValues: { motivo: '' },
@@ -256,29 +274,53 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const estado = tEstados[cita.estado];
   const activa = esActiva(cita);
   const cancelada = cita.estado === 'CANCELADA';
-  const fueraDePlazo = activa && (!cita.puedeCancelar || telefonoTardio !== null);
+  const limiteMs = cita.cancelableHastaEn ? Date.parse(cita.cancelableHastaEn) : null;
+  const vencido = limiteMs !== null && limiteMs <= ahora;
+  const fueraDePlazo = activa && (!cita.puedeCancelar || telefonoTardio !== null || vencido);
   const telefono = (telefonoTardio ?? cita.barberia.telefono).trim();
   const plazo = activa && cita.puedeCancelar && cita.cancelableHastaEn;
+
+  // El plazo puede vencer con la pantalla abierta: temporizador hasta el límite y al volver a la app.
+  useEffect(() => {
+    if (!activa || limiteMs === null || limiteMs <= ahora) return;
+    const espera = Math.min(limiteMs - ahora + 50, MAXIMO_ESPERA);
+    const temporizador = setTimeout(() => setAhora(Date.now()), espera);
+    const suscripcion = AppState.addEventListener('change', (estadoApp) => {
+      if (estadoApp === 'active') setAhora(Date.now());
+    });
+    return () => {
+      clearTimeout(temporizador);
+      suscripcion.remove();
+    };
+  }, [activa, limiteMs, ahora]);
   const duracion = textos.detalleBarberia.duracion(cita.duracionReserva);
 
   const abrir = (url: string) => {
     setSinApp(false);
     Linking.openURL(url).catch(() => setSinApp(true));
   };
-  const llamar = () => abrir(`tel:${telefono.replace(/[^\d+]/g, '')}`);
+  const numero = numeroParaLlamar(telefono);
+  const llamar = () => numero && abrir(`tel:${numero}`);
   const comoLlegar = () => abrir(urlComoLlegar({ ...cita.barberia, latitud, longitud }));
   const reservarDeNuevo = () => void reserva.reservar(cita);
   const agregarCalendario = async () => {
+    // Sin segundo toque mientras la pantalla del sistema sigue abierta.
+    if (calendarioAbierto.current) return;
+    calendarioAbierto.current = true;
     setSinCalendario(false);
-    const resultado = await agregarAlCalendario({
-      titulo: t.tituloEvento(cita.barberia.nombre),
-      inicia: cita.iniciaEn,
-      termina: cita.terminaEn,
-      zonaHoraria: zona,
-      ubicacion: cita.barberia.direccion,
-      notas: t.notasEvento(cita.servicio.nombre, cita.barbero.nombreVisible),
-    });
-    if (resultado === 'no-disponible') setSinCalendario(true);
+    try {
+      const resultado = await agregarAlCalendario({
+        titulo: t.tituloEvento(cita.barberia.nombre),
+        inicia: cita.iniciaEn,
+        termina: cita.terminaEn,
+        zonaHoraria: zona,
+        ubicacion: cita.barberia.direccion,
+        notas: t.notasEvento(cita.servicio.nombre, cita.barbero.nombreVisible),
+      });
+      if (resultado === 'no-disponible') setSinCalendario(true);
+    } finally {
+      calendarioAbierto.current = false;
+    }
   };
   const abrirResenar = () => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`);
 
@@ -348,7 +390,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
             <Aviso tipo="espera" mensaje={t.fueraDePlazo(telefono)} testID="aviso-fuera-de-plazo" />
           }
         >
-          {telefono ? (
+          {numero ? (
             <Boton
               etiqueta={t.llamar}
               tipo="secundario"
@@ -426,7 +468,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           ) : null}
           <Boton
             etiqueta={t.reservarDeNuevo}
-            cargando={reserva.cargandoId !== null}
+            cargando={reserva.cargandoId === cita.id}
             alPresionar={reservarDeNuevo}
             testID="boton-reservar-de-nuevo"
           />
@@ -541,7 +583,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                 alPresionar={comoLlegar}
                 testID="boton-como-llegar"
               />
-              {telefono ? (
+              {numero ? (
                 <BotonCircular
                   icono="telefono"
                   etiqueta={t.llamarA(cita.barberia.nombre)}

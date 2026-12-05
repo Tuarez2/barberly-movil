@@ -23,6 +23,8 @@ import { rutaPaso } from './estado-reserva';
 
 // Lo que hace falta de la cita (la <cita resumida> y la <cita> del detalle lo traen).
 export interface CitaParaReservar {
+  // Identifica la fila que muestra la carga; sin él, la barbería.
+  id?: string;
   barberia: { id: string };
   servicio: { id: string };
   barbero: { id: string };
@@ -39,7 +41,7 @@ export function useReservarDeNuevo() {
   const reservar = async (cita: CitaParaReservar) => {
     if (enCurso.current) return;
     enCurso.current = true;
-    setCargandoId(cita.barberia.id);
+    setCargandoId(cita.id ?? cita.barberia.id);
     setMensaje(null);
     const barberiaId = cita.barberia.id;
     try {

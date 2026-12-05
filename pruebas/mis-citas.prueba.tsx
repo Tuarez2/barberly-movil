@@ -182,6 +182,24 @@ describe('T3.9: Mis citas', () => {
     });
   });
 
+  it('E4B.H app: la carga de "Reservar otra vez" solo sale en la fila tocada', async () => {
+    const OTRA = cita('6', 'COMPLETADA', '2026-11-10T15:00:00Z', 'Barbería Urdesa');
+    api([COMPLETADA, OTRA]);
+    const normal = fetchSimulado.getMockImplementation();
+    // El detalle de la barbería queda pendiente: la carga se mantiene visible.
+    fetchSimulado.mockImplementation(async (url, init) => {
+      if (/\/barberias\/[^/]+$/.test(new URL(url).pathname)) return new Promise<Response>(() => {});
+      return normal!(url, init);
+    });
+    await renderConConsultas(<MisCitas />);
+    await fireEvent.press(await screen.findByTestId('pestana-historial'));
+    await screen.findByTestId(`reservar-otra-vez-${COMPLETADA.id}`);
+
+    await fireEvent.press(screen.getByTestId(`reservar-otra-vez-${COMPLETADA.id}`));
+    expect(await screen.findByTestId(`cargando-reservar-${COMPLETADA.id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`cargando-reservar-${OTRA.id}`)).toBeNull();
+  });
+
   it('E4B.H app: "Califica tu visita" aparece solo si puedeResenar y abre la reseña', async () => {
     api([PARA_RESENAR, COMPLETADA]);
     await renderConConsultas(<MisCitas />);
