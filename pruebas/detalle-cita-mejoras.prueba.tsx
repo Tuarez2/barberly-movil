@@ -85,8 +85,12 @@ async function abrir(c: CitaConFoto) {
   await screen.findByTestId('detalle-cita');
 }
 
+// Las horas límite de las citas de prueba son del 1 dic 2026: el reloj se fija antes.
+const ANTES_DEL_LIMITE = Date.parse('2026-12-01T12:00:00.000Z');
+
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.useFakeTimers({ now: ANTES_DEL_LIMITE, advanceTimers: true });
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   fetchSimulado.mockImplementation(async (url) => {
@@ -98,6 +102,10 @@ beforeEach(() => {
     if (ruta.endsWith(`/citas/${ID}`)) return respuesta(citaServidor);
     return respuesta({ id: BARBERIA_ID });
   });
+});
+
+afterEach(() => {
+  jest.useRealTimers();
 });
 
 describe('E4B.H app: plazo de cancelación', () => {
@@ -137,6 +145,25 @@ describe('E4B.H app: plazo de cancelación', () => {
   });
 });
 
+describe('E4B.H app: plazo vencido con la pantalla abierta', () => {
+  it('al llegar la hora límite pasa a fuera de plazo y quita la hora', async () => {
+    const limite = new Date(Date.now() + 300).toISOString();
+    await abrir(cita('CONFIRMADA', { cancelableHastaEn: limite }));
+    expect(screen.getByTestId('nota-plazo')).toBeTruthy();
+
+    jest.setSystemTime(Date.parse(limite) + 1000);
+    expect(await screen.findByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.queryByTestId('nota-plazo')).toBeNull();
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+  });
+
+  it('ya vencida al abrir (puedeCancelar viejo en caché): fuera de plazo', async () => {
+    await abrir(cita('CONFIRMADA', { cancelableHastaEn: '2026-12-01T11:00:00.000Z' }));
+    expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.queryByText(/Puedes cancelar hasta/)).toBeNull();
+  });
+});
+
 describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
   it('Cómo llegar abre Google Maps con latitud,longitud y llamar usa tel:', async () => {
     const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
@@ -167,6 +194,22 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     );
   });
 
+  it('teléfono sin dígitos: no ofrece llamar', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    const base = cita('CONFIRMADA');
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: ' - () ' } });
+    expect(screen.queryByTestId('boton-llamar-barberia')).toBeNull();
+    expect(abrirUrl).not.toHaveBeenCalled();
+  });
+
+  it('el tel: lleva solo dígitos y +', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    const base = cita('CONFIRMADA');
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '+593 (99) 123-4567' } });
+    await fireEvent.press(screen.getByTestId('boton-llamar-barberia'));
+    expect(abrirUrl).toHaveBeenLastCalledWith('tel:+593991234567');
+  });
+
   it('fuera de plazo sin teléfono: no ofrece llamar', async () => {
     const base = cita('CONFIRMADA', { puedeCancelar: false });
     await abrir({ ...base, barberia: { ...base.barberia, telefono: '' } });
@@ -192,6 +235,22 @@ describe('E4B.H app: Agregar al calendario', () => {
       notes: 'Degradado con Andrés',
     });
     expect(screen.queryByTestId('aviso-sin-calendario')).toBeNull();
+  });
+
+  it('un segundo toque con la pantalla del sistema abierta no la abre otra vez', async () => {
+    let cerrar!: (valor: { action: string }) => void;
+    mockCrearEvento.mockReturnValue(new Promise((resolver) => (cerrar = resolver)));
+    await abrir(cita('CONFIRMADA'));
+
+    await fireEvent.press(screen.getByTestId('boton-agregar-calendario'));
+    await fireEvent.press(screen.getByTestId('boton-agregar-calendario'));
+    expect(mockCrearEvento).toHaveBeenCalledTimes(1);
+
+    cerrar({ action: 'saved' });
+    await waitFor(() => expect(mockCrearEvento).toHaveBeenCalledTimes(1));
+    mockCrearEvento.mockResolvedValue({ action: 'saved', id: 'e2' });
+    await fireEvent.press(screen.getByTestId('boton-agregar-calendario'));
+    await waitFor(() => expect(mockCrearEvento).toHaveBeenCalledTimes(2));
   });
 
   it('cancelado por la persona: sin aviso de error', async () => {

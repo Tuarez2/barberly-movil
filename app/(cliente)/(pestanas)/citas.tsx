@@ -306,7 +306,7 @@ export default function MisCitas() {
                   ? () => void reserva.reservar(item.cita)
                   : undefined
               }
-              reservando={reserva.cargandoId === item.cita.barberia.id}
+              reservando={reserva.cargandoId === item.cita.id}
               alResenar={
                 item.cita.puedeResenar || item.cita.tieneResena
                   ? () => abrirResenar(item.cita)
