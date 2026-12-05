@@ -1,0 +1,66 @@
+import { Pressable, StyleSheet } from 'react-native';
+
+import { textos } from '@/textos';
+import { espacios, radios, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+import { Icono } from './icono';
+
+interface PropiedadesBotonFavorita {
+  esFavorita: boolean;
+  alAlternar: () => void;
+  // Posición absoluta sobre una portada; sin ella, en línea.
+  flotante?: boolean;
+  testID?: string;
+}
+
+const TAMANO = 40;
+
+// Corazón de favorita (BUS-09, D-58): "Agregar a favoritas" / "Quitar de favoritas". 40 px más el
+// hitSlop dan el área táctil de 44 pt.
+export function BotonFavorita({
+  esFavorita,
+  alAlternar,
+  flotante = false,
+  testID,
+}: PropiedadesBotonFavorita) {
+  const { colores } = useTema();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={
+        esFavorita ? textos.explorar.quitarFavorita : textos.explorar.agregarFavorita
+      }
+      accessibilityState={{ selected: esFavorita }}
+      hitSlop={espacios.espacio1}
+      onPress={() => {
+        haptica.toque();
+        alAlternar();
+      }}
+      style={[
+        estilos.boton,
+        { backgroundColor: colores.colorSuperficie },
+        flotante && estilos.flotante,
+      ]}
+      testID={testID}
+    >
+      <Icono
+        nombre="corazon"
+        color={esFavorita ? colores.colorPrimario : colores.colorTinta}
+        relleno={esFavorita ? colores.colorPrimario : 'none'}
+        tamano={20}
+      />
+    </Pressable>
+  );
+}
+
+const estilos = StyleSheet.create({
+  boton: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    height: TAMANO,
+    justifyContent: 'center',
+    width: TAMANO,
+  },
+  flotante: { position: 'absolute', right: espacios.espacio4, top: espacios.espacio3 },
+});

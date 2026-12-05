@@ -6,11 +6,24 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Linking,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useBarberia, useBarberosBarberia, useServiciosBarberia } from '@/api/barberias';
+import {
+  useAlternarFavorita,
+  useBarberia,
+  useBarberosBarberia,
+  useServiciosBarberia,
+} from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import type {
   BarberoBarberia,
@@ -23,6 +36,7 @@ import { formatearPromedioCorto, resumenCalificacion, useResenasBarberia } from 
 import { Aviso } from '@/componentes/aviso';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
+import { BotonFavorita } from '@/componentes/boton-favorita';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -139,7 +153,7 @@ export default function DetalleBarberia() {
     return <EsqueletoDetalle alVolver={volver} />;
   }
 
-  const desde = precioMinimo(servicios.data);
+  const desde = detalle.data.precioDesde ?? precioMinimo(servicios.data);
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
@@ -241,7 +255,24 @@ function Contenido({
   const reducir = useReducedMotion();
   const [pestana, setPestana] = useState<Pestana>('servicios');
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
-  const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
+  const estado = barberia.abierta
+    ? barberia.cierraA
+      ? t.abiertoCierra(barberia.cierraA)
+      : t.abierto
+    : textos.explorar.cerrada;
+  const favorita = useAlternarFavorita();
+  const [sinApp, setSinApp] = useState(false);
+  // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
+  const comoLlegar = () => {
+    setSinApp(false);
+    const consulta =
+      barberia.latitud !== null && barberia.longitud !== null
+        ? `${barberia.latitud},${barberia.longitud}`
+        : `${barberia.nombre}, ${barberia.direccion}`;
+    Linking.openURL(
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}`,
+    ).catch(() => setSinApp(true));
+  };
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
   const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
   const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
@@ -271,10 +302,30 @@ function Contenido({
           <CorteDiagonal ancho={FILO.ancho} retraso={movimiento.duracionRapida} sentido="baja" />
         </View>
         <BotonAtras alPresionar={alVolver} flotante />
+        <BotonFavorita
+          flotante
+          esFavorita={barberia.esFavorita}
+          alAlternar={() =>
+            favorita.mutate(
+              { id: barberia.id, esFavorita: !barberia.esFavorita },
+              { onError: () => haptica.error() },
+            )
+          }
+          testID="boton-favorita"
+        />
       </View>
 
       <View style={estilos.cuerpo}>
         {aviso}
+        {favorita.isError ? (
+          <Aviso
+            mensaje={mensajeDeError(favorita.error, {
+              NO_ENCONTRADO: textos.explorar.errorFavorita,
+            })}
+            testID="aviso-favorita"
+          />
+        ) : null}
+        {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
         <Entrada indice={0}>
           <View style={estilos.datos}>
             <View style={estilos.filaEstadoCalificacion}>
@@ -332,6 +383,12 @@ function Contenido({
                 {barberia.direccion}
               </Text>
             </View>
+            <Boton
+              etiqueta={t.comoLlegar}
+              tipo="secundario"
+              alPresionar={comoLlegar}
+              testID="boton-como-llegar"
+            />
             {barberia.telefono ? (
               <Text
                 accessibilityLabel={t.telefono(barberia.telefono)}

@@ -18,6 +18,10 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.CAMERA"],
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
+      ],
       "googleServicesFile": "./google-services.json"
     },
     "web": {
@@ -33,6 +37,18 @@
           "cameraPermission": "Barberly usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
           "microphonePermission": false,
           "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": false,
+          "locationAlwaysPermission": false,
+          "motionUsagePermission": false,
+          "locationWhenInUsePermission": "Barberly usa tu ubicación solo para ordenar las barberías por cercanía. No la guardamos.",
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": false,
+          "isIosBackgroundLocationEnabled": false
         }
       ],
       [
