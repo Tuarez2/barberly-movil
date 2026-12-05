@@ -17,6 +17,15 @@ export interface EstadoReserva {
   consultaEstiloId?: string | null;
 }
 
+// Aviso que un paso muestra al llegar desde "Reservar de nuevo" (D-59): lo elegido ya no está.
+export type AvisoReserva = 'servicio-no-disponible' | 'barbero-no-disponible';
+
+export function useAvisoReserva(): AvisoReserva | null {
+  const { aviso } = useLocalSearchParams<{ aviso?: string }>();
+  const valor = unico(aviso);
+  return valor === 'servicio-no-disponible' || valor === 'barbero-no-disponible' ? valor : null;
+}
+
 export type PasoReserva = 'servicio' | 'barbero' | 'fecha-hora' | 'resumen';
 
 const RUTAS = {
@@ -52,13 +61,14 @@ export function useEstadoReserva(): EstadoReserva {
 
 // Ruta tipada de un paso con lo elegido hasta ahí; lo que falta no se envía. La consulta del asesor
 // solo viaja junto a su servicio.
-export function rutaPaso(paso: PasoReserva, estado: EstadoReserva) {
+export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: AvisoReserva) {
   const params: {
     id: string;
     servicioId?: string;
     barberoId?: string;
     iniciaEn?: string;
     consultaEstiloId?: string;
+    aviso?: AvisoReserva;
   } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
   if (estado.servicioId && estado.consultaEstiloId) {
@@ -66,5 +76,6 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva) {
   }
   if (estado.barberoId) params.barberoId = estado.barberoId;
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;
+  if (aviso) params.aviso = aviso;
   return { pathname: RUTAS[paso], params };
 }

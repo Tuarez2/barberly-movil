@@ -70,6 +70,10 @@ function crearCita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     anticipoVenceEn: null,
     barberia: {
       id: BARBERIA_ID,
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+      latitud: null,
+      longitud: null,
       nombre: 'Barbería Centro',
       direccion: 'Av. 9 de Octubre 100',
       telefono: '0991234567',
@@ -83,6 +87,8 @@ function crearCita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     puedeResenar: true,
     resena: null,
     urlFotoReferencia: null,
+    cancelableHastaEn: null,
+    anticipoPagado: null,
     ...cambios,
   };
 }

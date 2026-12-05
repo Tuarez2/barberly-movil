@@ -208,6 +208,8 @@ export function useCancelarCita() {
       cancelarCita(id, entrada),
     onSuccess: (cita) => {
       clienteConsultas.setQueryData(claveCita(cita.id), cita);
+      // La <cita> del PATCH no trae portada ni zona: se vuelve a pedir la forma completa.
+      void clienteConsultas.invalidateQueries({ queryKey: claveCita(cita.id) });
       void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
       // El horario queda libre al instante (RN-17).
       void clienteConsultas.invalidateQueries({

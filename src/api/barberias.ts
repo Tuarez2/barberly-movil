@@ -93,6 +93,14 @@ export function claveBarberia(id: string) {
   return [...CLAVE_BARBERIAS, id] as const;
 }
 
+export function claveServicios(id: string) {
+  return [...claveBarberia(id), 'servicios'] as const;
+}
+
+export function claveBarberos(id: string) {
+  return [...claveBarberia(id), 'barberos'] as const;
+}
+
 export async function obtenerBarberia(id: string): Promise<DetalleBarberia> {
   const { datos } = await pedir<DetalleBarberia>(rutaBarberia(id), { autenticado: true });
   return datos;
@@ -118,14 +126,14 @@ export function useBarberia(id: string) {
 
 export function useServiciosBarberia(id: string) {
   return useQuery({
-    queryKey: [...claveBarberia(id), 'servicios'],
+    queryKey: claveServicios(id),
     queryFn: () => listarServiciosBarberia(id),
   });
 }
 
 export function useBarberosBarberia(id: string) {
   return useQuery({
-    queryKey: [...claveBarberia(id), 'barberos'],
+    queryKey: claveBarberos(id),
     queryFn: () => listarBarberosBarberia(id),
   });
 }

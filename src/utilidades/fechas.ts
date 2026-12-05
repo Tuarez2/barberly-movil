@@ -135,6 +135,16 @@ export interface PartesFecha {
   mesCorto: string;
 }
 
+// Momento ISO UTC visto en la zona de la barbería: dia "mar 1 dic" (minúsculas, sin punto) y hora
+// "08:30" (plazo de cancelación, D-59). El día de calendario es el de la zona, no el del teléfono.
+export function cuandoLocal(iso: string, zona: string): { dia: string; hora: string } {
+  const partes = partesFecha(fechaLocal(new Date(iso), zona));
+  return {
+    dia: `${partes.diaSemana.toLowerCase()} ${partes.dia} ${partes.mesCorto}`,
+    hora: horaLocal(iso, zona),
+  };
+}
+
 export function partesFecha(fecha: string): PartesFecha {
   const instante = mediodiaUtc(fecha);
   return {

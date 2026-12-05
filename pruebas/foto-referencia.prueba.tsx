@@ -121,6 +121,10 @@ function cita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     anticipoVenceEn: null,
     barberia: {
       id: BARBERIA_ID,
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+      latitud: null,
+      longitud: null,
       nombre: 'La Navaja',
       direccion: 'Av. Amazonas 123',
       telefono: '0991234567',
@@ -134,6 +138,8 @@ function cita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     puedeResenar: false,
     resena: null,
     urlFotoReferencia: null,
+    cancelableHastaEn: null,
+    anticipoPagado: null,
     ...cambios,
   };
 }

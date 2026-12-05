@@ -1,6 +1,6 @@
 // T3.9 (App 2.0): Mis citas del cliente, Próximas, Historial y sin citas (RES-07, RES-08,
 // HU-RES-03). Se simula fetch para comprobar la consulta real que llega a GET /citas/mias.
-import { fireEvent, screen } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 
@@ -30,7 +30,13 @@ function cita(id: string, estado: EstadoCita, iniciaEn: string, barberia: string
     duracionReserva: 30,
     precioReserva: '12.00',
     anticipoVenceEn: null,
-    barberia: { id: `b-${barberia}`, nombre: barberia, telefono: '+593991234567' },
+    barberia: {
+      id: `b-${barberia}`,
+      nombre: barberia,
+      telefono: '+593991234567',
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+    },
     servicio: { id: 's1', nombre: 'Degradado' },
     barbero: { id: 'p1', nombreVisible: 'Andrés', urlFoto: null },
     puedeCancelar: estado === 'CONFIRMADA',
@@ -38,6 +44,11 @@ function cita(id: string, estado: EstadoCita, iniciaEn: string, barberia: string
     puedeResenar: false,
   };
 }
+
+const PARA_RESENAR: CitaResumida = {
+  ...cita('6', 'COMPLETADA', '2026-11-20T15:00:00Z', 'Barbería Urdesa'),
+  puedeResenar: true,
+};
 
 const PROXIMA = cita('1', 'CONFIRMADA', '2026-12-01T15:30:00Z', 'Barbería Urdesa');
 const LUEGO = cita('2', 'PENDIENTE', '2026-12-12T21:00:00Z', 'La Esquina del Corte');
@@ -50,6 +61,13 @@ const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 // Responde según `estado`, como haría la API.
 function api(citas: CitaResumida[]) {
   fetchSimulado.mockImplementation(async (url) => {
+    // "Reservar otra vez" consulta la barbería, sus servicios y sus barberos.
+    const ruta = new URL(url).pathname;
+    if (/\/barberias\/[^/]+\/servicios$/.test(ruta)) return respuesta([{ id: 's1' }]);
+    if (/\/barberias\/[^/]+\/barberos$/.test(ruta)) {
+      return respuesta([{ id: 'p1', nombreVisible: 'Andrés', urlFoto: null, servicios: ['s1'] }]);
+    }
+    if (/\/barberias\/[^/]+$/.test(ruta)) return respuesta({ id: 'b' });
     const estados = new URL(url).searchParams.get('estado')?.split(',') ?? [];
     const datos = citas.filter((c) => estados.includes(c.estado));
     return {
@@ -58,6 +76,14 @@ function api(citas: CitaResumida[]) {
       json: () => Promise.resolve({ datos, meta: { pagina: 1, limite: 20, total: datos.length } }),
     } as unknown as Response;
   });
+}
+
+function respuesta(datos: unknown): Response {
+  return {
+    ok: true,
+    status: 200,
+    json: () => Promise.resolve({ datos, meta: { pagina: 1, limite: 20, total: 1 } }),
+  } as unknown as Response;
 }
 
 function consultas(): URLSearchParams[] {
@@ -139,10 +165,12 @@ describe('T3.9: Mis citas', () => {
     expect(screen.queryByTestId(`cita-destacada-${PROXIMA.id}`)).toBeNull();
 
     await fireEvent.press(screen.getByTestId(`reservar-otra-vez-${COMPLETADA.id}`));
-    expect(mockEmpujar).toHaveBeenLastCalledWith({
-      pathname: '/(cliente)/barberias/[id]',
-      params: { id: COMPLETADA.barberia.id },
-    });
+    await waitFor(() =>
+      expect(mockEmpujar).toHaveBeenLastCalledWith({
+        pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+        params: { id: COMPLETADA.barberia.id, servicioId: 's1', barberoId: 'p1' },
+      }),
+    );
     expect(screen.queryByTestId(`reservar-otra-vez-${CANCELADA.id}`)).toBeNull();
 
     await fireEvent.press(screen.getByTestId('chip-canceladas'));
@@ -152,6 +180,36 @@ describe('T3.9: Mis citas', () => {
     expect(screen.getByTestId('chip-canceladas').props.accessibilityState).toMatchObject({
       selected: true,
     });
+  });
+
+  it('E4B.H app: la carga de "Reservar otra vez" solo sale en la fila tocada', async () => {
+    const OTRA = cita('6', 'COMPLETADA', '2026-11-10T15:00:00Z', 'Barbería Urdesa');
+    api([COMPLETADA, OTRA]);
+    const normal = fetchSimulado.getMockImplementation();
+    // El detalle de la barbería queda pendiente: la carga se mantiene visible.
+    fetchSimulado.mockImplementation(async (url, init) => {
+      if (/\/barberias\/[^/]+$/.test(new URL(url).pathname)) return new Promise<Response>(() => {});
+      return normal!(url, init);
+    });
+    await renderConConsultas(<MisCitas />);
+    await fireEvent.press(await screen.findByTestId('pestana-historial'));
+    await screen.findByTestId(`reservar-otra-vez-${COMPLETADA.id}`);
+
+    await fireEvent.press(screen.getByTestId(`reservar-otra-vez-${COMPLETADA.id}`));
+    expect(await screen.findByTestId(`cargando-reservar-${COMPLETADA.id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`cargando-reservar-${OTRA.id}`)).toBeNull();
+  });
+
+  it('E4B.H app: "Califica tu visita" aparece solo si puedeResenar y abre la reseña', async () => {
+    api([PARA_RESENAR, COMPLETADA]);
+    await renderConConsultas(<MisCitas />);
+    await fireEvent.press(await screen.findByTestId('pestana-historial'));
+
+    expect(await screen.findByTestId(`calificar-cita-${PARA_RESENAR.id}`)).toBeTruthy();
+    expect(screen.getByText('Califica tu visita')).toBeTruthy();
+    expect(screen.queryByTestId(`calificar-cita-${COMPLETADA.id}`)).toBeNull();
+    await fireEvent.press(screen.getByTestId(`calificar-cita-${PARA_RESENAR.id}`));
+    expect(mockEmpujar).toHaveBeenLastCalledWith(`/citas/${PARA_RESENAR.id}/resenar`);
   });
 
   it('muestra el error de la API con Reintentar', async () => {
