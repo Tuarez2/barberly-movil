@@ -6,9 +6,10 @@ import { useState } from 'react';
 
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { BarraInferior } from '@/componentes/barra-inferior';
+import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
-import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
+import { rutaPaso, useAvisoReserva, useEstadoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
   ListaOpciones,
@@ -23,6 +24,8 @@ const tDetalle = textos.detalleBarberia;
 export default function ReservaServicio() {
   const router = useRouter();
   const estado = useEstadoReserva();
+  // "Reservar de nuevo": el servicio de la cita anterior ya no está activo.
+  const aviso = useAvisoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
   // Solo para el subtítulo: viene en caché desde el detalle; si falta, el paso sigue igual.
   const barberia = useBarberia(estado.barberiaId);
@@ -67,22 +70,31 @@ export default function ReservaServicio() {
       <ContenidoConsultas consultas={[servicios]} cargando={t.cargando}>
         {() =>
           servicios.data?.length ? (
-            <ListaOpciones>
-              {servicios.data.map((servicio) => {
-                const duracion = tDetalle.duracion(servicio.duracionMinutos);
-                return (
-                  <OpcionTarjeta
-                    key={servicio.id}
-                    titulo={servicio.nombre}
-                    detalle={t.detalle(servicio.descripcion, duracion)}
-                    valor={tDetalle.precio(servicio.precio)}
-                    seleccionada={servicio.id === elegidoId}
-                    alPresionar={() => setElegidoId(servicio.id)}
-                    testID={`opcion-servicio-${servicio.id}`}
-                  />
-                );
-              })}
-            </ListaOpciones>
+            <>
+              {aviso === 'servicio-no-disponible' ? (
+                <Aviso
+                  tipo="informacion"
+                  mensaje={textos.reserva.deNuevo.servicioNoDisponible}
+                  testID="aviso-servicio-no-disponible"
+                />
+              ) : null}
+              <ListaOpciones>
+                {servicios.data.map((servicio) => {
+                  const duracion = tDetalle.duracion(servicio.duracionMinutos);
+                  return (
+                    <OpcionTarjeta
+                      key={servicio.id}
+                      titulo={servicio.nombre}
+                      detalle={t.detalle(servicio.descripcion, duracion)}
+                      valor={tDetalle.precio(servicio.precio)}
+                      seleccionada={servicio.id === elegidoId}
+                      alPresionar={() => setElegidoId(servicio.id)}
+                      testID={`opcion-servicio-${servicio.id}`}
+                    />
+                  );
+                })}
+              </ListaOpciones>
+            </>
           ) : (
             <MensajeVacio texto={t.sinServicios} testID="sin-servicios" />
           )

@@ -206,7 +206,7 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
   });
 
-  it('RES-09: una cita cancelada muestra la nota y Reservar de nuevo abre la barbería', async () => {
+  it('RES-09: una cita cancelada muestra la nota y Reservar de nuevo consulta la barbería', async () => {
     citaServidor = cita('CANCELADA', {
       canceladaEn: CANCELADA_EN,
       motivoCancelacion: 'Me salió un viaje',
@@ -217,11 +217,10 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.getByTestId('nota-cancelada')).toBeTruthy();
     expect(screen.getByText('Cancelada el 30 nov · Me salió un viaje')).toBeTruthy();
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+    // Este fetch simulado responde 404 a la barbería: Reservar de nuevo avisa y no navega (D-59).
     await fireEvent.press(screen.getByTestId('boton-reservar-de-nuevo'));
-    expect(mockEmpujar).toHaveBeenCalledWith({
-      pathname: '/(cliente)/barberias/[id]',
-      params: { id: BARBERIA_ID },
-    });
+    expect(await screen.findByText('Esta barbería ya no está disponible.')).toBeTruthy();
+    expect(mockEmpujar).not.toHaveBeenCalled();
   });
 });
 

@@ -24,14 +24,15 @@ const CORTE = { alto: 80, sobrante: 40, arriba: 96, giro: '-9deg' } as const;
 interface PropiedadesTarjetaProximaCita {
   cita: CitaResumida;
   alVer: () => void;
-  // La <cita resumida> no trae portada: sin ella va la portada vacía.
+  // Por omisión, la portada y la zona horaria de la barbería de la cita (D-59); sin portada va la vacía.
   urlPortada?: string | null;
   zona?: string;
   // "Hoy" para calcular cuánto falta; en las pruebas se fija.
   ahora?: Date;
 }
 
-// Días locales que faltan para la cita: 0 hoy, 1 mañana.
+// Días de calendario que faltan para la cita en la zona de la barbería: 0 hoy, 1 mañana (una cita a
+// las 00:30 locales de mañana es mañana aunque falten menos de 24 h).
 export function diasHastaCita(fecha: string, zona = ZONA_CITAS, ahora = new Date()): number {
   const hoy = fechaLocal(ahora, zona);
   return Math.round((Date.parse(fecha) - Date.parse(hoy)) / MILISEGUNDOS_DIA);
@@ -50,8 +51,8 @@ export function TarjetaProximaCita(propiedades: PropiedadesTarjetaProximaCita) {
 function ContenidoProximaCita({
   cita,
   alVer,
-  urlPortada,
-  zona = ZONA_CITAS,
+  urlPortada = cita.barberia.urlPortada,
+  zona = cita.barberia.zonaHoraria,
   ahora,
 }: PropiedadesTarjetaProximaCita) {
   const { colores } = useTema();

@@ -145,6 +145,10 @@ const CITA_DETALLE: CitaConFoto = {
   anticipoVenceEn: null,
   barberia: {
     id: BARBERIA_ID,
+    urlPortada: null,
+    zonaHoraria: 'America/Guayaquil',
+    latitud: null,
+    longitud: null,
     nombre: 'Barbería Centro',
     direccion: 'Av. Amazonas 123',
     telefono: '+593991234567',
@@ -159,6 +163,8 @@ const CITA_DETALLE: CitaConFoto = {
   canceladaEn: null,
   motivoCancelacion: null,
   urlFotoReferencia: null,
+  cancelableHastaEn: null,
+  anticipoPagado: null,
 };
 
 function respuesta(status: number, cuerpo?: unknown) {

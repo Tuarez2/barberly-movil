@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
@@ -12,7 +12,7 @@ import { FilaPresionable } from './fila-presionable';
 const t = textos.misCitas;
 const tReserva = textos.reserva.exito;
 
-// La <cita resumida> no trae la zona horaria de la barbería: las fechas se muestran en la de Ecuador.
+// Zona de respaldo (Ecuador) para quien no tiene la zona de la barbería a mano.
 export const ZONA_CITAS = 'America/Guayaquil';
 
 // Bloque de fecha de la fila (71:533).
@@ -62,6 +62,8 @@ interface PropiedadesFilaCita {
   alPresionar: () => void;
   // Solo en una cita completada (71:588).
   alReservarOtraVez?: () => void;
+  // Consultando si lo de la cita sigue disponible: sin segundo toque.
+  reservando?: boolean;
   // E4B.F: abre la pantalla de reseñar/ver reseña cuando aplica (`puedeResenar` o `tieneResena`).
   alResenar?: () => void;
 }
@@ -72,9 +74,10 @@ interface PropiedadesFilaCita {
 export function FilaCita({
   cita,
   conHora = false,
-  zona = ZONA_CITAS,
+  zona = cita.barberia.zonaHoraria,
   alPresionar,
   alReservarOtraVez,
+  reservando = false,
   alResenar,
 }: PropiedadesFilaCita) {
   const { colores } = useTema();
@@ -124,6 +127,8 @@ export function FilaCita({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t.etiquetaReservarOtraVez(cita.barberia.nombre)}
+              accessibilityState={{ busy: reservando, disabled: reservando }}
+              disabled={reservando}
               hitSlop={espacios.espacio3}
               onPress={() => {
                 haptica.toque();
@@ -131,9 +136,17 @@ export function FilaCita({
               }}
               testID={`reservar-otra-vez-${cita.id}`}
             >
-              <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoPrimario }]}>
-                {t.reservarOtraVez}
-              </Text>
+              {reservando ? (
+                <ActivityIndicator
+                  color={colores.colorTextoPrimario}
+                  size="small"
+                  testID={`cargando-reservar-${cita.id}`}
+                />
+              ) : (
+                <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoPrimario }]}>
+                  {t.reservarOtraVez}
+                </Text>
+              )}
             </Pressable>
           ) : null}
           {mostrarResena && alResenar ? (

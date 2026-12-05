@@ -1,0 +1,275 @@
+// E4B.H app (D-59, RES-09, RES-10): Detalle de cita 72:590 con portada, plazo, llamar, Cómo llegar,
+// Agregar al calendario, Reservar de nuevo y reseña. Se simula fetch y el módulo expo-calendar.
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { Linking } from 'react-native';
+
+import type { CitaConFoto, EstadoCita } from '@/api/contrato';
+import { agregarAlCalendario } from '@/utilidades/calendario';
+import { cuandoLocal } from '@/utilidades/fechas';
+
+import DetalleCita from '../app/(cliente)/citas/[id]';
+import { renderConConsultas } from './utilidades';
+
+const ID = '00000000-0000-4000-8000-000000000001';
+const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
+const SERVICIO_ID = '00000000-0000-4000-8000-000000000051';
+const BARBERO_ID = '00000000-0000-4000-8000-0000000000a1';
+
+const mockEmpujar = jest.fn();
+const mockCrearEvento = jest.fn();
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000001' }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: () => true,
+  }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+jest.mock('expo-calendar/legacy', () => ({
+  createEventInCalendarAsync: (...argumentos: unknown[]) => mockCrearEvento(...argumentos),
+}));
+
+function cita(estado: EstadoCita, cambios: Partial<CitaConFoto> = {}): CitaConFoto {
+  return {
+    id: ID,
+    estado,
+    iniciaEn: '2026-12-01T15:30:00.000Z',
+    terminaEn: '2026-12-01T16:15:00.000Z',
+    duracionReserva: 45,
+    precioReserva: '18.00',
+    notas: null,
+    anticipoVenceEn: null,
+    barberia: {
+      id: BARBERIA_ID,
+      nombre: 'Barbería Urdesa',
+      direccion: 'Av. Víctor Emilio Estrada 123',
+      telefono: '+593991234567',
+      urlPortada: 'https://ejemplo.test/portada.jpg',
+      zonaHoraria: 'America/Guayaquil',
+      latitud: -2.17,
+      longitud: -79.9,
+    },
+    servicio: { id: SERVICIO_ID, nombre: 'Degradado' },
+    barbero: { id: BARBERO_ID, nombreVisible: 'Andrés', urlFoto: null },
+    canceladaEn: null,
+    motivoCancelacion: null,
+    puedeCancelar: true,
+    cancelableHastaEn: '2026-12-01T13:30:00.000Z',
+    anticipoPagado: null,
+    urlFotoReferencia: null,
+    tieneResena: false,
+    puedeResenar: false,
+    resena: null,
+    ...cambios,
+  };
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+let citaServidor: CitaConFoto;
+
+function respuesta(datos: unknown): Response {
+  return { ok: true, status: 200, json: () => Promise.resolve({ datos }) } as unknown as Response;
+}
+
+async function abrir(c: CitaConFoto) {
+  citaServidor = c;
+  await renderConConsultas(<DetalleCita />);
+  await screen.findByTestId('detalle-cita');
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  fetchSimulado.mockImplementation(async (url) => {
+    const ruta = new URL(url).pathname;
+    if (ruta.endsWith('/servicios')) return respuesta([{ id: SERVICIO_ID }]);
+    if (ruta.endsWith('/barberos')) {
+      return respuesta([{ id: BARBERO_ID, nombreVisible: 'Andrés', servicios: [SERVICIO_ID] }]);
+    }
+    if (ruta.endsWith(`/citas/${ID}`)) return respuesta(citaServidor);
+    return respuesta({ id: BARBERIA_ID });
+  });
+});
+
+describe('E4B.H app: plazo de cancelación', () => {
+  it('puedeCancelar: muestra "Puedes cancelar hasta ..." en la zona de la barbería', async () => {
+    await abrir(cita('CONFIRMADA'));
+
+    // 13:30Z = 08:30 en Guayaquil.
+    expect(screen.getByText('Puedes cancelar hasta el mar 1 dic a las 08:30.')).toBeTruthy();
+    expect(screen.getByTestId('boton-cancelar')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-fuera-de-plazo')).toBeNull();
+    expect(screen.getByTestId('portada-cita')).toBeTruthy();
+  });
+
+  it('cerca de medianoche usa el día de la zona de la barbería, no el del teléfono', async () => {
+    // 15:30Z del 1 dic = 00:30 del 2 dic en Tokio.
+    expect(cuandoLocal('2026-12-01T15:30:00.000Z', 'Asia/Tokyo')).toEqual({
+      dia: 'mié 2 dic',
+      hora: '00:30',
+    });
+    const base = cita('CONFIRMADA');
+    await abrir({
+      ...base,
+      cancelableHastaEn: '2026-12-01T15:30:00.000Z',
+      barberia: { ...base.barberia, zonaHoraria: 'Asia/Tokyo' },
+    });
+
+    expect(screen.getByText('Puedes cancelar hasta el mié 2 dic a las 00:30.')).toBeTruthy();
+  });
+
+  it('activa con puedeCancelar falso: estado fuera de plazo y ninguna hora límite', async () => {
+    await abrir(cita('CONFIRMADA', { puedeCancelar: false }));
+
+    expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.queryByTestId('nota-plazo')).toBeNull();
+    expect(screen.queryByText(/Puedes cancelar hasta/)).toBeNull();
+    expect(screen.queryByTestId('boton-cancelar')).toBeNull();
+  });
+});
+
+describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
+  it('Cómo llegar abre Google Maps con latitud,longitud y llamar usa tel:', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    await abrir(cita('CONFIRMADA'));
+
+    await fireEvent.press(screen.getByTestId('boton-como-llegar'));
+    expect(abrirUrl).toHaveBeenLastCalledWith(
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('-2.17,-79.9')}`,
+    );
+    await fireEvent.press(screen.getByTestId('boton-llamar-barberia'));
+    expect(abrirUrl).toHaveBeenLastCalledWith('tel:+593991234567');
+  });
+
+  it('sin coordenadas usa la dirección; con teléfono vacío no hay botón de llamar', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    const base = cita('CONFIRMADA');
+    await abrir({
+      ...base,
+      barberia: { ...base.barberia, latitud: null, longitud: null, telefono: '   ' },
+    });
+
+    expect(screen.queryByTestId('boton-llamar-barberia')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-como-llegar'));
+    expect(abrirUrl).toHaveBeenLastCalledWith(
+      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+        'Barbería Urdesa, Av. Víctor Emilio Estrada 123',
+      )}`,
+    );
+  });
+
+  it('fuera de plazo sin teléfono: no ofrece llamar', async () => {
+    const base = cita('CONFIRMADA', { puedeCancelar: false });
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '' } });
+
+    expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.queryByTestId('boton-llamar')).toBeNull();
+  });
+});
+
+describe('E4B.H app: Agregar al calendario', () => {
+  it('abre la pantalla del sistema con el evento real de la cita', async () => {
+    mockCrearEvento.mockResolvedValue({ action: 'saved', id: 'e1' });
+    await abrir(cita('CONFIRMADA'));
+
+    await fireEvent.press(screen.getByTestId('boton-agregar-calendario'));
+    await waitFor(() => expect(mockCrearEvento).toHaveBeenCalledTimes(1));
+    expect(mockCrearEvento).toHaveBeenCalledWith({
+      title: 'Cita en Barbería Urdesa',
+      startDate: '2026-12-01T15:30:00.000Z',
+      endDate: '2026-12-01T16:15:00.000Z',
+      timeZone: 'America/Guayaquil',
+      location: 'Av. Víctor Emilio Estrada 123',
+      notes: 'Degradado con Andrés',
+    });
+    expect(screen.queryByTestId('aviso-sin-calendario')).toBeNull();
+  });
+
+  it('cancelado por la persona: sin aviso de error', async () => {
+    mockCrearEvento.mockResolvedValue({ action: 'canceled', id: null });
+    await abrir(cita('CONFIRMADA'));
+
+    await fireEvent.press(screen.getByTestId('boton-agregar-calendario'));
+    await waitFor(() => expect(mockCrearEvento).toHaveBeenCalledTimes(1));
+    expect(screen.queryByTestId('aviso-sin-calendario')).toBeNull();
+  });
+
+  it('el sistema no puede abrir el calendario: aviso amable', async () => {
+    mockCrearEvento.mockRejectedValue(new Error('no disponible'));
+    await abrir(cita('CONFIRMADA'));
+
+    await fireEvent.press(screen.getByTestId('boton-agregar-calendario'));
+    expect(await screen.findByText('No pudimos abrir el calendario en tu teléfono.')).toBeTruthy();
+  });
+
+  it('no se ofrece en una cita cancelada', async () => {
+    await abrir(cita('CANCELADA', { puedeCancelar: false, cancelableHastaEn: null }));
+    expect(screen.queryByTestId('boton-agregar-calendario')).toBeNull();
+  });
+});
+
+describe('E4B.H app: utilidad de calendario sin módulo nativo', () => {
+  it('módulo no disponible: responde no-disponible sin lanzar', async () => {
+    let sinModulo!: typeof agregarAlCalendario;
+    // Un registro de módulos aparte: no toca la copia de React de las demás pruebas.
+    jest.isolateModules(() => {
+      jest.doMock('expo-calendar/legacy', () => {
+        throw new Error('Cannot find native module');
+      });
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      sinModulo = (require('@/utilidades/calendario') as typeof import('@/utilidades/calendario'))
+        .agregarAlCalendario;
+    });
+    await expect(
+      sinModulo({
+        titulo: 't',
+        inicia: '2026-12-01T15:30:00.000Z',
+        termina: '2026-12-01T16:15:00.000Z',
+        zonaHoraria: 'America/Guayaquil',
+        ubicacion: 'x',
+        notas: 'y',
+      }),
+    ).resolves.toBe('no-disponible');
+  });
+});
+
+describe('E4B.H app: Reservar de nuevo y reseña en el detalle', () => {
+  it('completada con puedeResenar: "Califica tu visita" y Reservar de nuevo a Fecha y hora', async () => {
+    await abrir(
+      cita('COMPLETADA', { puedeCancelar: false, cancelableHastaEn: null, puedeResenar: true }),
+    );
+
+    await fireEvent.press(screen.getByTestId('boton-calificar-cita'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith(`/citas/${ID}/resenar`);
+    await fireEvent.press(screen.getByTestId('boton-reservar-de-nuevo'));
+    await waitFor(() =>
+      expect(mockEmpujar).toHaveBeenLastCalledWith({
+        pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+        params: { id: BARBERIA_ID, servicioId: SERVICIO_ID, barberoId: BARBERO_ID },
+      }),
+    );
+  });
+
+  it('con reseña propia: "Ver tu reseña" en lugar de calificar', async () => {
+    await abrir(
+      cita('COMPLETADA', {
+        puedeCancelar: false,
+        cancelableHastaEn: null,
+        tieneResena: true,
+        resena: { id: 'r1' } as unknown as CitaConFoto['resena'],
+      }),
+    );
+
+    expect(screen.getByTestId('boton-ver-resena')).toBeTruthy();
+    expect(screen.queryByTestId('boton-calificar-cita')).toBeNull();
+  });
+});
