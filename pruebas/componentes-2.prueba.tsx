@@ -206,6 +206,11 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
     abierta: true,
     calificacionPromedio: '0.00',
     totalResenas: 0,
+    esFavorita: false,
+    distanciaKm: null,
+    proximoHorarioHoy: null,
+    precioDesde: '8.00',
+    zonaHoraria: 'America/Guayaquil',
   };
 
   it('muestra nombre, dirección y la insignia de abierta', async () => {
@@ -213,7 +218,7 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
     await render(<TarjetaBarberia barberia={barberia} alPresionar={alPresionar} />);
 
     expect(screen.getByText('Barbería Urdesa')).toBeTruthy();
-    expect(screen.getByText('Av. Víctor Emilio Estrada 123')).toBeTruthy();
+    expect(screen.getByText('Nueva · Av. Víctor Emilio Estrada 123')).toBeTruthy();
     expect(screen.getByText('Abierta')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
 

@@ -1,7 +1,7 @@
-// Explorar (App 2.0, nodos 56:20 y 76:949; T2.12 y T2.16): búsqueda mientras escribe, filtros por
-// servicio y abierta ahora, y carrusel de barberías con scroll infinito (BUS-01, BUS-02, BUS-03,
-// HU-BUS-01, HU-BUS-03, D-26). La API no entrega próxima cita, calificación, distancia ni próximo
-// horario libre: esas partes del diseño no se muestran hasta que existan.
+// Explorar (App 2.0, nodos 56:20 y 76:949; T2.12, T2.16 y T8.20): búsqueda mientras escribe, ticket de
+// la próxima cita, accesos rápidos (cerca de ti, abierta ahora, libre hoy, mejor valoradas y
+// favoritas), hoja de filtros, tarjeta del asesor y carrusel con corazón de favorita, estrellas,
+// distancia y "Libre hoy" (BUS-01, BUS-02, BUS-03, BUS-04, BUS-09, RN-BUS-A, D-26, D-58).
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import {
@@ -16,25 +16,39 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { LIMITE_BARBERIAS, useBarberias } from '@/api/barberias';
+import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
+import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { BotonCircular } from '@/componentes/boton-circular';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
+import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
+import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
 import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import { TicketProximaCita } from '@/componentes/ticket-proxima-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import {
+  aConsulta,
+  cambiarFiltros,
+  hayFiltrosActivos,
+  reiniciarFiltros,
+  useFiltrosExplorar,
+} from '@/explorar/filtros';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { esPropietario, primerNombre } from '@/sesion/rol';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
+import type { BarberiaListada } from '@/api/contrato';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { useValorConRetardo } from '@/utilidades/retardo';
+import { obtenerUbicacion } from '@/utilidades/ubicacion';
 
 // busqueda.md, Pantallas: se busca 300 ms después de la última tecla.
 const RETARDO_BUSQUEDA = 300;
@@ -51,24 +65,59 @@ export default function Explorar() {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [texto, setTexto] = useState('');
-  const [servicio, setServicio] = useState<string | undefined>();
-  const [abierta, setAbierta] = useState(false);
-  const busqueda = useValorConRetardo(texto.trim(), RETARDO_BUSQUEDA);
-  const consulta = useBarberias({ q: busqueda || undefined, servicio, abierta });
+  const filtros = useFiltrosExplorar();
+  const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
+  const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
+  const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
+  const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
+  const consulta = useBarberias(aConsulta(filtros, busqueda));
+  const proximas = useMisCitas({ estados: ESTADOS_PROXIMAS, desdeAhora: true });
+  const favorita = useAlternarFavorita();
 
   if (!perfil) return <PantallaCarga />;
 
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
-  const hayFiltros = busqueda !== '' || servicio !== undefined || abierta;
+  const hayFiltros = hayFiltrosActivos(filtros, busqueda);
+  const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
 
   const quitarFiltros = () => {
     haptica.toque();
-    setTexto('');
-    setServicio(undefined);
-    setAbierta(false);
+    setAvisoUbicacion(undefined);
+    reiniciarFiltros();
   };
+
+  const alternarFavorita = (barberia: BarberiaListada) =>
+    favorita.mutate(
+      { id: barberia.id, esFavorita: !barberia.esFavorita },
+      { onError: () => haptica.error() },
+    );
+
+  // RN-BUS-A: el permiso se pide solo aquí, al tocar "Cerca de ti"; la posición queda en memoria.
+  const alternarCerca = async () => {
+    setAvisoUbicacion(undefined);
+    if (filtros.orden === 'cercania') {
+      cambiarFiltros({ orden: 'nombre', ubicacion: undefined });
+      return;
+    }
+    setBuscandoUbicacion(true);
+    const resultado = await obtenerUbicacion();
+    setBuscandoUbicacion(false);
+    if (resultado.estado === 'ok') {
+      cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
+    } else {
+      setAvisoUbicacion(
+        resultado.estado === 'negada'
+          ? t.ubicacionNegada
+          : resultado.estado === 'no-disponible'
+            ? t.ubicacionNoDisponible
+            : t.ubicacionError,
+      );
+    }
+  };
+
+  const alternarValoradas = () =>
+    cambiarFiltros({ orden: filtros.orden === 'valoracion' ? 'nombre' : 'valoracion' });
 
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
@@ -233,8 +282,8 @@ export default function Explorar() {
                 placeholderTextColor={colores.colorTextoSecundario}
                 cursorColor={colores.colorPrimario}
                 selectionColor={colores.colorPrimario}
-                value={texto}
-                onChangeText={setTexto}
+                value={filtros.texto}
+                onChangeText={(texto) => cambiarFiltros({ texto })}
                 maxLength={LARGO_MAXIMO_BUSQUEDA}
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -242,48 +291,112 @@ export default function Explorar() {
                 style={[tipografia.cuerpoMedio, estilos.entrada, { color: colores.colorTinta }]}
                 testID="campo-buscar"
               />
+              <BotonCircular
+                icono="filtro"
+                etiqueta={t.abrirFiltros}
+                alPresionar={() => setFiltrosAbiertos(true)}
+                testID="boton-filtros"
+              />
             </View>
           </View>
         </Entrada>
 
-        <Entrada indice={2}>
+        {proxima ? (
+          <Entrada indice={2}>
+            <View style={estilos.margen}>
+              <TicketProximaCita
+                cita={proxima}
+                alAbrir={() => router.push(`/citas/${proxima.id}`)}
+              />
+            </View>
+          </Entrada>
+        ) : null}
+
+        <Entrada indice={3}>
           <ScrollView
             horizontal
-            accessibilityLabel={t.filtros}
+            accessibilityLabel={t.accesos}
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={estilos.chips}
           >
             <Chip
+              etiqueta={buscandoUbicacion ? t.buscandoUbicacion : t.accesoCerca}
+              seleccionado={filtros.orden === 'cercania'}
+              alPresionar={() => void alternarCerca()}
+              testID="chip-cerca"
+            />
+            <Chip
               etiqueta={t.abiertaAhora}
-              seleccionado={abierta}
-              alPresionar={() => setAbierta((actual) => !actual)}
+              seleccionado={filtros.abierta}
+              alPresionar={() => cambiarFiltros({ abierta: !filtros.abierta })}
               testID="chip-abierta"
             />
-            {t.servicios.map((nombre) => (
-              <Chip
-                key={nombre}
-                etiqueta={nombre}
-                seleccionado={servicio === nombre}
-                alPresionar={() =>
-                  setServicio((actual) => (actual === nombre ? undefined : nombre))
-                }
-                testID={`chip-servicio-${nombre}`}
-              />
-            ))}
+            <Chip
+              etiqueta={t.accesoLibreHoy}
+              seleccionado={filtros.libreHoy}
+              alPresionar={() => cambiarFiltros({ libreHoy: !filtros.libreHoy })}
+              testID="chip-libre-hoy"
+            />
+            <Chip
+              etiqueta={t.accesoMejorValoradas}
+              seleccionado={filtros.orden === 'valoracion'}
+              alPresionar={alternarValoradas}
+              testID="chip-valoradas"
+            />
+            <Chip
+              etiqueta={t.accesoFavoritas}
+              seleccionado={filtros.favoritas}
+              alPresionar={() => cambiarFiltros({ favoritas: !filtros.favoritas })}
+              testID="chip-favoritas"
+            />
           </ScrollView>
+        </Entrada>
+
+        {avisoUbicacion ? (
+          <View style={estilos.margen}>
+            <Aviso mensaje={avisoUbicacion} testID="aviso-ubicacion" />
+          </View>
+        ) : null}
+        {favorita.isError ? (
+          <View style={estilos.margen}>
+            <Aviso
+              mensaje={mensajeDeError(favorita.error, { NO_ENCONTRADO: t.errorFavorita })}
+              testID="aviso-favorita"
+            />
+          </View>
+        ) : null}
+
+        <Entrada indice={4}>
+          <TarjetaAsesor alAbrir={() => router.push('/(cliente)/(pestanas)/asesor')} />
         </Entrada>
 
         <View style={estilos.seccion}>
           {barberias.length > 0 ? (
             <>
-              <Entrada indice={3}>
-                <Text
-                  accessibilityRole="header"
-                  style={[estilos.margen, tipografia.tituloSeccion, { color: colores.colorTinta }]}
-                >
-                  {t.seccionBarberias}
-                </Text>
+              <Entrada indice={5}>
+                <View style={[estilos.margen, estilos.tituloSeccion]}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+                  >
+                    {t.seccionBarberias}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={t.etiquetaVerTodas}
+                    hitSlop={espacios.espacio3}
+                    onPress={() => {
+                      haptica.toque();
+                      router.push('/(cliente)/barberias');
+                    }}
+                    testID="ver-todas"
+                  >
+                    <Text style={[tipografia.enlace, { color: colores.colorTextoPrimario }]}>
+                      {t.verTodas}
+                    </Text>
+                  </Pressable>
+                </View>
               </Entrada>
               <FlatList
                 horizontal
@@ -294,6 +407,7 @@ export default function Explorar() {
                   <Entrada indice={index % LIMITE_BARBERIAS}>
                     <TarjetaBarberia
                       barberia={item}
+                      alAlternarFavorita={alternarFavorita}
                       alPresionar={() =>
                         router.push({
                           pathname: '/(cliente)/barberias/[id]',
@@ -318,6 +432,14 @@ export default function Explorar() {
           {avisoPie ? <View style={estilos.margen}>{avisoPie}</View> : null}
         </View>
       </ScrollView>
+      <HojaFiltrosExplorar
+        visible={filtrosAbiertos}
+        alCerrar={() => setFiltrosAbiertos(false)}
+        servicio={filtros.servicio}
+        abierta={filtros.abierta}
+        alElegirServicio={(servicio) => cambiarFiltros({ servicio })}
+        alCambiarAbierta={(abierta) => cambiarFiltros({ abierta })}
+      />
     </View>
   );
 }
@@ -341,9 +463,14 @@ const estilos = StyleSheet.create({
     gap: espacios.espacioCompacto,
     height: ALTO_BUSCADOR,
     paddingLeft: espacios.espacio4,
-    paddingRight: espacios.espacio2,
+    paddingRight: espacios.espacio1,
   },
   entrada: { flex: 1, paddingVertical: 0 },
+  tituloSeccion: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
   chips: { gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
   seccion: { gap: espacios.espacio3 },
   carrusel: { flexDirection: 'row', gap: espacios.espacio3, paddingHorizontal: espacios.espacio5 },

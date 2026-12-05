@@ -114,6 +114,11 @@ const DETALLE_BARBERIA: TipoDetalleBarberia = {
   abierta: true,
   calificacionPromedio: '4.80',
   totalResenas: 12,
+  cierraA: null,
+  esFavorita: false,
+  precioDesde: '8.00',
+  latitud: null,
+  longitud: null,
   horarios: [],
   cierres: [],
   zonaHoraria: 'America/Guayaquil',
@@ -158,6 +163,11 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
       abierta: true,
       calificacionPromedio: '0.00',
       totalResenas: 0,
+      esFavorita: false,
+      distanciaKm: null,
+      proximoHorarioHoy: null,
+      precioDesde: '8.00',
+      zonaHoraria: 'America/Guayaquil',
     };
     const conResenas: BarberiaListada = {
       ...nueva,
@@ -165,12 +175,17 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
       nombre: 'Barbería Top',
       calificacionPromedio: '4.80',
       totalResenas: 12,
+      esFavorita: false,
+      distanciaKm: null,
+      proximoHorarioHoy: null,
+      precioDesde: '8.00',
+      zonaHoraria: 'America/Guayaquil',
     };
 
     const vista1 = await renderConConsultas(
       <TarjetaBarberia barberia={nueva} alPresionar={jest.fn()} />,
     );
-    expect(vista1.getByTestId('calificacion-barberia').props.children).toBe('Nueva');
+    expect(vista1.getByTestId('calificacion-barberia').props.children).toBe('Nueva · Av. Norte 1');
     expect(vista1.queryByText(/0\.0/)).toBeNull();
     await vista1.unmount();
 

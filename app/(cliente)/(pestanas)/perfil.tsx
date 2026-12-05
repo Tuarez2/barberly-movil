@@ -301,13 +301,21 @@ export default function Perfil() {
         <Entrada indice={4}>
           <GrupoPerfil titulo={t.secciones.barberias}>
             {!esBarbero ? (
-              <FilaOpcion
-                primera
-                icono="reloj"
-                etiqueta={t.listaEspera}
-                alPresionar={() => router.push('/(cliente)/perfil/lista-espera')}
-                testID="boton-abrir-lista-espera"
-              />
+              <>
+                <FilaOpcion
+                  primera
+                  icono="reloj"
+                  etiqueta={t.listaEspera}
+                  alPresionar={() => router.push('/(cliente)/perfil/lista-espera')}
+                  testID="boton-abrir-lista-espera"
+                />
+                <FilaOpcion
+                  icono="corazon"
+                  etiqueta={textos.favoritas.perfilFila}
+                  alPresionar={() => router.push('/(cliente)/perfil/favoritas')}
+                  testID="boton-abrir-favoritas"
+                />
+              </>
             ) : null}
             <FilaOpcion
               primera={esBarbero}

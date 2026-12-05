@@ -67,6 +67,11 @@ const URBAN: BarberiaListada = {
   abierta: true,
   calificacionPromedio: '0.00',
   totalResenas: 0,
+  esFavorita: false,
+  distanciaKm: null,
+  proximoHorarioHoy: null,
+  precioDesde: '8.00',
+  zonaHoraria: 'America/Guayaquil',
 };
 
 function respuesta(status: number, cuerpo: unknown) {

@@ -1,5 +1,5 @@
 // Listado y detalle publicos de barberias (BUS-01 a BUS-08, D-07, D-32). Exigen sesion (Pub, §10.2).
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { pedir } from './cliente';
 import type {
@@ -16,6 +16,21 @@ export interface FiltrosBarberias {
   q?: string;
   servicio?: string;
   abierta?: boolean;
+  // BUS-03, D-58: solo con un horario libre hoy / solo las favoritas del usuario.
+  libreHoy?: boolean;
+  favoritas?: boolean;
+  // BUS-04: nombre (defecto), cercania (exige lat y lng) o valoracion (mejor valoradas).
+  orden?: OrdenBarberias;
+  // RN-BUS-A: solo viajan en la consulta; se redondean a 3 decimales (~110 m) y no se guardan.
+  lat?: number;
+  lng?: number;
+}
+
+export type OrdenBarberias = 'nombre' | 'cercania' | 'valoracion';
+
+// Coordenada aproximada a 3 decimales (RN-BUS-A): la API no necesita más precisión.
+export function redondearCoordenada(valor: number): number {
+  return Math.round(valor * 1000) / 1000;
 }
 
 export const LIMITE_BARBERIAS = 10;
@@ -28,6 +43,16 @@ function consulta(filtros: FiltrosBarberias, pagina: number, limite: number): st
   if (q) parametros.push(['q', q]);
   if (servicio) parametros.push(['servicio', servicio]);
   if (filtros.abierta) parametros.push(['abierta', 'true']);
+  if (filtros.libreHoy) parametros.push(['libreHoy', 'true']);
+  if (filtros.favoritas) parametros.push(['favoritas', 'true']);
+  if (filtros.orden && filtros.orden !== 'nombre') parametros.push(['orden', filtros.orden]);
+  // lat y lng siempre juntos (D-58).
+  if (filtros.lat !== undefined && filtros.lng !== undefined) {
+    parametros.push(
+      ['lat', String(redondearCoordenada(filtros.lat))],
+      ['lng', String(redondearCoordenada(filtros.lng))],
+    );
+  }
   parametros.push(['pagina', String(pagina)], ['limite', String(limite)]);
   return parametros.map(([clave, valor]) => `${clave}=${encodeURIComponent(valor)}`).join('&');
 }
@@ -51,7 +76,8 @@ export function paginaSiguiente({ pagina, limite, total }: MetaPaginacion): numb
 
 export function useBarberias(filtros: FiltrosBarberias) {
   return useInfiniteQuery({
-    queryKey: [...CLAVE_BARBERIAS, filtros],
+    // Las coordenadas viven solo en la caché en memoria; nada se persiste (RN-BUS-A).
+    queryKey: [...CLAVE_BARBERIAS, 'lista', filtros],
     queryFn: ({ pageParam }) => listarBarberias(filtros, pageParam),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
@@ -101,5 +127,56 @@ export function useBarberosBarberia(id: string) {
   return useQuery({
     queryKey: [...claveBarberia(id), 'barberos'],
     queryFn: () => listarBarberosBarberia(id),
+  });
+}
+
+// Favoritas (BUS-09, D-58): PUT/DELETE /barberias/:id/favorito, idempotentes, responden 204.
+export async function cambiarFavorita(id: string, esFavorita: boolean): Promise<void> {
+  await pedir<undefined>(`${rutaBarberia(id)}/favorito`, {
+    metodo: esFavorita ? 'PUT' : 'DELETE',
+    autenticado: true,
+  });
+}
+
+// Pone `esFavorita` en la barbería `id` dentro de lo que haya en la caché: páginas de un listado o
+// el detalle. Cualquier otra cosa (servicios, barberos, reseñas) se deja igual.
+export function aplicarFavorita(datos: unknown, id: string, esFavorita: boolean): unknown {
+  if (!datos || typeof datos !== 'object') return datos;
+  if ('pages' in datos && Array.isArray(datos.pages)) {
+    return {
+      ...datos,
+      pages: (datos.pages as RespuestaListadoBarberias[]).map((pagina) => ({
+        ...pagina,
+        datos: pagina.datos.map((b) => (b.id === id ? { ...b, esFavorita } : b)),
+      })),
+    };
+  }
+  if ('id' in datos && datos.id === id && 'esFavorita' in datos) return { ...datos, esFavorita };
+  return datos;
+}
+
+// Corazón optimista: la caché cambia al instante y vuelve atrás si la API falla. Al terminar se
+// invalida todo lo de barberías (Explorar, Ver todas, Favoritas y el detalle).
+export function useAlternarFavorita() {
+  const clienteConsultas = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, esFavorita }: { id: string; esFavorita: boolean }) =>
+      cambiarFavorita(id, esFavorita),
+    onMutate: async ({ id, esFavorita }) => {
+      await clienteConsultas.cancelQueries({ queryKey: CLAVE_BARBERIAS });
+      const anteriores = clienteConsultas.getQueriesData({ queryKey: CLAVE_BARBERIAS });
+      clienteConsultas.setQueriesData({ queryKey: CLAVE_BARBERIAS }, (datos: unknown) =>
+        aplicarFavorita(datos, id, esFavorita),
+      );
+      return { anteriores };
+    },
+    onError: (_error, _entrada, contexto) => {
+      contexto?.anteriores.forEach(([clave, datos]) => {
+        clienteConsultas.setQueryData(clave, datos);
+      });
+    },
+    onSettled: async () => {
+      await clienteConsultas.invalidateQueries({ queryKey: CLAVE_BARBERIAS });
+    },
   });
 }

@@ -5,6 +5,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
 
 import Explorar from '../app/(cliente)/(pestanas)/explorar';
+import { reiniciarFiltros } from '../src/explorar/filtros';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
@@ -46,6 +47,11 @@ function barberia(numero: number, cambios: Partial<BarberiaListada> = {}): Barbe
     abierta: false,
     calificacionPromedio: '0.00',
     totalResenas: 0,
+    esFavorita: false,
+    distanciaKm: null,
+    proximoHorarioHoy: null,
+    precioDesde: '8.00',
+    zonaHoraria: 'America/Guayaquil',
     ...cambios,
   };
 }
@@ -66,6 +72,8 @@ const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 // Responde según la consulta, como haría la API (búsqueda sin tildes ni mayúsculas, BUS-02).
 function api(barberias: BarberiaListada[]) {
   fetchSimulado.mockImplementation(async (url) => {
+    // T8.20: Explorar también pide la próxima cita; aquí el cliente no tiene ninguna.
+    if (url.includes('/citas/mias')) return exito([], 1, 0);
     const parametros = new URL(url).searchParams;
     const q = parametros.get('q');
     const pagina = Number(parametros.get('pagina'));
@@ -81,12 +89,28 @@ function api(barberias: BarberiaListada[]) {
 }
 
 function consultas(): URLSearchParams[] {
-  return fetchSimulado.mock.calls.map(([url]) => new URL(url).searchParams);
+  return fetchSimulado.mock.calls
+    .filter(([url]) => url.includes('/barberias?'))
+    .map(([url]) => new URL(url).searchParams);
+}
+
+// Hace fallar una vez la próxima consulta de barberías (la de citas no cuenta) y sigue con la respuesta previa.
+function fallarUnaVez() {
+  const previa = fetchSimulado.getMockImplementation();
+  let hecho = false;
+  fetchSimulado.mockImplementation(async (url, init) => {
+    if (!hecho && url.includes('/barberias?')) {
+      hecho = true;
+      throw new TypeError('Network request failed');
+    }
+    return previa ? previa(url, init) : exito([], 1, 0);
+  });
 }
 
 describe('T2.12: Explorar', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    reiniciarFiltros();
     fetchSimulado.mockReset();
     globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   });
@@ -100,14 +124,14 @@ describe('T2.12: Explorar', () => {
     await responder();
     expect(await screen.findByText('Clásica Norte')).toBeTruthy();
     expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
-    expect(screen.getByText('Av. Principal 1')).toBeTruthy();
+    expect(screen.getByText('Nueva · Av. Principal 1')).toBeTruthy();
     expect(screen.getByText('Abierta')).toBeTruthy();
     expect(screen.getByText('Cerrada')).toBeTruthy();
     expect(screen.getAllByTestId('portada-vacia')).toHaveLength(1);
     expect(screen.getAllByTestId('portada-barberia')).toHaveLength(1);
 
     const [primera] = consultas();
-    expect(fetchSimulado.mock.calls[0]?.[0]).toMatch(/\/barberias\?/);
+    expect(fetchSimulado.mock.calls.some(([url]) => /\/barberias\?/.test(url))).toBe(true);
     expect(primera?.get('pagina')).toBe('1');
     expect(primera?.get('limite')).toBe('10');
     expect(primera?.has('q')).toBe(false);
@@ -130,7 +154,7 @@ describe('T2.12: Explorar', () => {
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
   });
 
-  it('BUS-03: los chips filtran por abierta ahora y por servicio', async () => {
+  it('BUS-03: el acceso rápido y la hoja de filtros filtran por abierta ahora y por servicio', async () => {
     api([CLASICA, SUR]);
     await renderConConsultas(<Explorar />);
     await screen.findByText('Barber Sur');
@@ -142,11 +166,12 @@ describe('T2.12: Explorar', () => {
       selected: true,
     });
 
-    await fireEvent.press(screen.getByTestId('chip-servicio-Corte'));
+    await fireEvent.press(screen.getByTestId('boton-filtros'));
+    await fireEvent.press(screen.getByTestId('filtro-servicio-Corte'));
     await waitFor(() => expect(consultas().at(-1)?.get('servicio')).toBe('Corte'));
     expect(consultas().at(-1)?.get('abierta')).toBe('true');
 
-    await fireEvent.press(screen.getByTestId('chip-servicio-Corte'));
+    await fireEvent.press(screen.getByTestId('filtro-servicio-Corte'));
     await waitFor(() => expect(consultas().at(-1)?.has('servicio')).toBe(false));
   });
 
@@ -184,7 +209,7 @@ describe('T2.12: Explorar', () => {
   });
 
   it('un error de red muestra el mensaje y Reintentar vuelve a pedir la lista', async () => {
-    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+    fallarUnaVez();
     await renderConConsultas(<Explorar />);
 
     expect(await screen.findByTestId('error-explorar')).toBeTruthy();
@@ -197,7 +222,7 @@ describe('T2.12: Explorar', () => {
 
     expect(await screen.findByText('Clásica Norte')).toBeTruthy();
     expect(screen.queryByTestId('error-explorar')).toBeNull();
-    expect(fetchSimulado).toHaveBeenCalledTimes(2);
+    expect(consultas()).toHaveLength(2);
   });
 
   it('HU-BUS-01: con 12 barberías pide la página 2 al llegar al final y no pide una tercera', async () => {
@@ -213,7 +238,7 @@ describe('T2.12: Explorar', () => {
     await waitFor(() => expect(screen.queryByTestId('esqueleto-mas-barberias')).toBeNull());
 
     await fireEvent(screen.getByTestId('lista-barberias'), 'onEndReached');
-    expect(fetchSimulado).toHaveBeenCalledTimes(2);
+    expect(consultas()).toHaveLength(2);
   });
 
   it('si falla la página siguiente, conserva la lista y permite reintentar', async () => {
@@ -222,7 +247,7 @@ describe('T2.12: Explorar', () => {
     await renderConConsultas(<Explorar />);
     await screen.findByText('Barbería 01');
 
-    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+    fallarUnaVez();
     await fireEvent(screen.getByTestId('lista-barberias'), 'onEndReached');
 
     expect(await screen.findByTestId('error-mas')).toBeTruthy();
@@ -239,7 +264,7 @@ describe('T2.12: Explorar', () => {
     await renderConConsultas(<Explorar />);
     await screen.findByText('Clásica Norte');
 
-    fetchSimulado.mockRejectedValueOnce(new TypeError('Network request failed'));
+    fallarUnaVez();
     const desplazable = screen.getByTestId('explorar');
     await act(() => desplazable.props.refreshControl.props.onRefresh());
 
