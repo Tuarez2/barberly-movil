@@ -9,10 +9,11 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import type { BarberoBarberia } from '@/api/contrato';
 import { BarraInferior } from '@/componentes/barra-inferior';
+import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Icono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
-import { rutaPaso } from '@/reserva/estado-reserva';
+import { rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
   ListaOpciones,
@@ -29,6 +30,8 @@ const CUALQUIERA = 'cualquiera';
 
 export default function ReservaBarbero() {
   const router = useRouter();
+  // "Reservar de nuevo": el barbero de la cita anterior ya no está o no ofrece el servicio.
+  const aviso = useAvisoReserva();
   const { estado, servicios, barberos, servicio, ofrecen } = useSeleccionReserva();
   const [elegido, setElegido] = useState<string | null>(estado.barberoId);
   const barberoElegido = ofrecen.find((barbero) => barbero.id === elegido);
@@ -88,30 +91,39 @@ export default function ReservaBarbero() {
           }
           const nombres = new Map(servicios.data?.map((s) => [s.id, s.nombre]));
           return (
-            <ListaOpciones>
-              {[
-                <OpcionTarjeta
-                  key={CUALQUIERA}
-                  titulo={t.cualquiera}
-                  detalle={t.cualquieraDetalle}
-                  avatar={<AvatarCualquiera />}
-                  seleccionada={elegido === CUALQUIERA}
-                  alPresionar={() => setElegido(CUALQUIERA)}
-                  testID="fila-cualquiera"
-                />,
-                ...ofrecen.map((barbero) => (
-                  <OpcionBarbero
-                    key={barbero.id}
-                    barbero={barbero}
-                    servicios={barbero.servicios
-                      .map((id) => nombres.get(id))
-                      .filter((nombre): nombre is string => nombre !== undefined)}
-                    seleccionada={elegido === barbero.id}
-                    alPresionar={() => setElegido(barbero.id)}
-                  />
-                )),
-              ]}
-            </ListaOpciones>
+            <>
+              {aviso === 'barbero-no-disponible' ? (
+                <Aviso
+                  tipo="informacion"
+                  mensaje={textos.reserva.deNuevo.barberoNoDisponible}
+                  testID="aviso-barbero-no-disponible"
+                />
+              ) : null}
+              <ListaOpciones>
+                {[
+                  <OpcionTarjeta
+                    key={CUALQUIERA}
+                    titulo={t.cualquiera}
+                    detalle={t.cualquieraDetalle}
+                    avatar={<AvatarCualquiera />}
+                    seleccionada={elegido === CUALQUIERA}
+                    alPresionar={() => setElegido(CUALQUIERA)}
+                    testID="fila-cualquiera"
+                  />,
+                  ...ofrecen.map((barbero) => (
+                    <OpcionBarbero
+                      key={barbero.id}
+                      barbero={barbero}
+                      servicios={barbero.servicios
+                        .map((id) => nombres.get(id))
+                        .filter((nombre): nombre is string => nombre !== undefined)}
+                      seleccionada={elegido === barbero.id}
+                      alPresionar={() => setElegido(barbero.id)}
+                    />
+                  )),
+                ]}
+              </ListaOpciones>
+            </>
           );
         }}
       </ContenidoConsultas>

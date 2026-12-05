@@ -408,6 +408,12 @@ export const textos = {
       barberoNoDisponible: 'Ese barbero ya no está disponible para este servicio. Elige otro.',
       otroBarbero: 'Elegir otro barbero',
     },
+    // "Reservar de nuevo" (D-59): avisos de lo que cambió desde la cita anterior.
+    deNuevo: {
+      barberiaNoDisponible: 'Esta barbería ya no está disponible.',
+      servicioNoDisponible: 'Ese servicio ya no está disponible. Elige otro.',
+      barberoNoDisponible: 'Ese barbero ya no está disponible, elige otro',
+    },
     fechaHora: {
       // App 2.0 (57:136): "¿Cuándo te / *esperamos?*".
       titulo: ['¿Cuándo te\n', 'esperamos?'] as const,
@@ -580,6 +586,14 @@ export const textos = {
     noEncontradaTitulo: 'No encontramos esta cita',
     irMisCitas: 'Ir a Mis citas',
     sinApp: 'No pudimos abrir esa aplicación en tu teléfono.',
+    // Plazo (D-59): "Puedes cancelar hasta el mar 1 dic a las 08:30."
+    puedesCancelarHasta: (dia: string, hora: string) =>
+      `Puedes cancelar hasta el ${dia} a las ${hora}.`,
+    // Agregar al calendario (D-59): evento "Cita en <barbería>".
+    agregarAlCalendario: 'Agregar al calendario',
+    tituloEvento: (barberia: string) => `Cita en ${barberia}`,
+    notasEvento: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
+    sinCalendario: 'No pudimos abrir el calendario en tu teléfono.',
     hoja: {
       // "¿Cancelar tu *cita?*" (72:684).
       titulo: ['¿Cancelar tu ', 'cita?'] as const,

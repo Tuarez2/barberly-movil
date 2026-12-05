@@ -51,6 +51,7 @@ import { mensajeDeError } from '@/textos/errores';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { rangoLocal } from '@/utilidades/fechas';
+import { urlComoLlegar } from '@/utilidades/mapas';
 
 const ALTO_PORTADA = 290;
 const TAMANO_ATRAS = 44;
@@ -267,13 +268,7 @@ function Contenido({
   // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
   const comoLlegar = () => {
     setSinApp(false);
-    const consulta =
-      barberia.latitud !== null && barberia.longitud !== null
-        ? `${barberia.latitud},${barberia.longitud}`
-        : `${barberia.nombre}, ${barberia.direccion}`;
-    Linking.openURL(
-      `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(consulta)}`,
-    ).catch(() => setSinApp(true));
+    Linking.openURL(urlComoLlegar(barberia)).catch(() => setSinApp(true));
   };
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
   const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');

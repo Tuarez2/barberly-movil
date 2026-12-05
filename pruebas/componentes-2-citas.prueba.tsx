@@ -37,7 +37,13 @@ function cita(estado: EstadoCita, iniciaEn = '2026-12-12T21:00:00Z'): CitaResumi
     duracionReserva: 30,
     precioReserva: '12.00',
     anticipoVenceEn: null,
-    barberia: { id: 'b1', nombre: 'La Esquina del Corte', telefono: '+593991234567' },
+    barberia: {
+      id: 'b1',
+      nombre: 'La Esquina del Corte',
+      telefono: '+593991234567',
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+    },
     servicio: { id: 's1', nombre: 'Corte y barba' },
     barbero: { id: 'p1', nombreVisible: 'Luis', urlFoto: null },
     puedeCancelar: estado === 'CONFIRMADA',
@@ -172,6 +178,37 @@ describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
 
     expect(screen.getByTestId('portada-cita')).toBeTruthy();
     expect(screen.queryByTestId('portada-vacia')).toBeNull();
+  });
+
+  it('E4B.H app: usa la portada real de la barbería de la cita (urlPortada)', async () => {
+    const conPortada = cita('CONFIRMADA');
+    conPortada.barberia.urlPortada = 'https://ejemplo.test/barberia.jpg';
+    await render(<TarjetaProximaCita cita={conPortada} alVer={jest.fn()} />);
+
+    expect(screen.getByTestId('portada-cita')).toBeTruthy();
+    expect(screen.queryByTestId('portada-vacia')).toBeNull();
+  });
+
+  it('E4B.H app: la insignia cuenta días de calendario en la zona de la barbería, no 24 h', async () => {
+    // 00:30 del 2 dic en Tokio (UTC+9) = 15:30Z del 1 dic. Ahora: 19:00 del 1 dic en Tokio.
+    const tokio = cita('CONFIRMADA', '2026-12-01T15:30:00Z');
+    tokio.barberia.zonaHoraria = 'Asia/Tokyo';
+    const ahora = new Date('2026-12-01T10:00:00Z');
+    await render(<TarjetaProximaCita cita={tokio} alVer={jest.fn()} ahora={ahora} />);
+
+    // Faltan 5 h 30 min y es otro día de calendario: "Mañana". En la zona del teléfono (Ecuador,
+    // 1 dic 10:30 y 05:00) sería "Hoy".
+    expect(screen.getByText('Mañana')).toBeTruthy();
+    expect(screen.getByText('Mié 2 dic · 00:30')).toBeTruthy();
+    expect(diasHastaCita('2026-12-01', 'America/Guayaquil', ahora)).toBe(0);
+  });
+
+  it('E4B.H app: 00:30 locales de mañana es "Mañana" aunque en UTC sea el mismo día', async () => {
+    const proxima = cita('CONFIRMADA', '2026-12-01T05:30:00Z');
+    const ahora = new Date('2026-12-01T03:00:00Z');
+    await render(<TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={ahora} />);
+
+    expect(screen.getByText('Mañana')).toBeTruthy();
   });
 
   it('cuenta los días locales: hoy, mañana y después', () => {

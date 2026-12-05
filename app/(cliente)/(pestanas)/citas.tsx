@@ -1,8 +1,8 @@
 // Mis citas (App 2.0: Próximas 71:509, Historial 71:567 y sin citas 71:657; T3.9; RES-07, RES-08,
 // HU-RES-03, D-26). Próximas: la más cercana destacada y las demás en "Más adelante"; Historial:
 // filtros por estado y agrupado por mes. Cada cita abre su detalle (/citas/<id>).
-// La <cita resumida> no trae portada ni zona horaria de la barbería: la tarjeta destacada usa la
-// portada vacía y las fechas se muestran en la zona de Ecuador.
+// La tarjeta destacada usa la portada real y las fechas, la zona horaria de la barbería (D-59).
+// "Reservar otra vez" revisa lo que sigue disponible antes de abrir Fecha y hora.
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -22,6 +22,7 @@ import { PosteBarbero } from '@/componentes/poste-barbero';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TarjetaProximaCita } from '@/componentes/tarjeta-proxima-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -80,7 +81,7 @@ function elementosHistorial(citas: CitaResumida[]): Elemento[] {
   const elementos: Elemento[] = [];
   let mesAnterior = '';
   for (const cita of citas) {
-    const fecha = fechaCita(cita);
+    const fecha = fechaCita(cita, cita.barberia.zonaHoraria);
     const claveMes = fecha.fecha.slice(0, 7);
     if (claveMes !== mesAnterior) {
       mesAnterior = claveMes;
@@ -114,8 +115,7 @@ export default function MisCitas() {
 
   const abrir = (cita: CitaResumida) => router.push(rutaDetalle(cita.id));
   const abrirResenar = (cita: CitaResumida) => router.push(`/citas/${cita.id}/resenar`);
-  const reservarOtraVez = (cita: CitaResumida) =>
-    router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: cita.barberia.id } });
+  const reserva = useReservarDeNuevo();
 
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
@@ -233,6 +233,9 @@ export default function MisCitas() {
           />
         </View>
       </Entrada>
+      {reserva.mensaje ? (
+        <Aviso mensaje={reserva.mensaje} testID="error-reservar-de-nuevo" />
+      ) : null}
       {enProximas ? null : (
         <Entrada indice={1}>
           <ScrollView
@@ -299,8 +302,11 @@ export default function MisCitas() {
               conHora={item.conHora}
               alPresionar={() => abrir(item.cita)}
               alReservarOtraVez={
-                item.cita.estado === 'COMPLETADA' ? () => reservarOtraVez(item.cita) : undefined
+                item.cita.estado === 'COMPLETADA'
+                  ? () => void reserva.reservar(item.cita)
+                  : undefined
               }
+              reservando={reserva.cargandoId === item.cita.barberia.id}
               alResenar={
                 item.cita.puedeResenar || item.cita.tieneResena
                   ? () => abrirResenar(item.cita)
