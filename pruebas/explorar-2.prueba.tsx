@@ -151,6 +151,72 @@ describe('RN-BUS-A, BUS-04: ubicación de "Cerca de ti"', () => {
   });
 });
 
+describe('Cerca de ti: solicitud en curso y tiempo límite', () => {
+  function respuestaTardia() {
+    let liberar!: () => void;
+    mockPermiso.mockImplementation(
+      () =>
+        new Promise((resolver) => {
+          liberar = () => resolver({ status: 'granted' });
+        }),
+    );
+    mockPosicion.mockResolvedValue({ coords: { latitude: -2.17, longitude: -79.92 } });
+    return () => liberar();
+  }
+
+  it('ignora toques repetidos mientras se obtiene la ubicación', async () => {
+    fetchSimulado.mockImplementation(async (url) =>
+      url.includes('/citas/mias') ? listado([]) : listado([barberia()]),
+    );
+    const liberar = respuestaTardia();
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Clásica Norte');
+
+    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    await act(async () => liberar());
+
+    await waitFor(() => expect(consultasBarberias().at(-1)?.get('orden')).toBe('cercania'));
+    expect(mockPermiso).toHaveBeenCalledTimes(1);
+  });
+
+  it('si el usuario quita los filtros antes de que llegue la ubicación, la descarta', async () => {
+    fetchSimulado.mockImplementation(async (url) => {
+      if (url.includes('/citas/mias')) return listado([]);
+      return listado(url.includes('q=zzz') ? [] : [barberia()]);
+    });
+    const liberar = respuestaTardia();
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Clásica Norte');
+
+    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    await fireEvent.changeText(screen.getByTestId('campo-buscar'), 'zzz');
+    await fireEvent.press(await screen.findByTestId('boton-quitar-filtros'));
+    await act(async () => liberar());
+
+    await screen.findByText('Clásica Norte');
+    expect(consultasBarberias().every((c) => !c.has('lat') && !c.has('orden'))).toBe(true);
+    expect(screen.getByTestId('chip-cerca').props.accessibilityState).toMatchObject({
+      selected: false,
+    });
+  });
+
+  it('si la posición tarda más de 10 s, avisa con amabilidad', async () => {
+    jest.useFakeTimers();
+    try {
+      mockPermiso.mockResolvedValue({ status: 'granted' });
+      mockPosicion.mockReturnValue(new Promise(() => undefined));
+      const pendiente = obtenerUbicacion();
+      await jest.advanceTimersByTimeAsync(10_000);
+
+      await expect(pendiente).resolves.toEqual({ estado: 'tiempo-agotado' });
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('obtenerUbicacion', () => {
   it('redondea la posición a 3 decimales', async () => {
     mockPermiso.mockResolvedValue({ status: 'granted' });

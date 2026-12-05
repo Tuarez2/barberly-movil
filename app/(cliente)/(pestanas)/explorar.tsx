@@ -58,6 +58,12 @@ const ALTO_BUSCADOR = 52;
 const TAMANO_CIRCULO_VACIO = 56;
 const TAMANO_ICONO_VACIO = 24;
 const t = textos.explorar;
+const MENSAJES_UBICACION = {
+  negada: t.ubicacionNegada,
+  'no-disponible': t.ubicacionNoDisponible,
+  'tiempo-agotado': t.ubicacionTiempo,
+  error: t.ubicacionError,
+} as const;
 
 export default function Explorar() {
   const { perfil } = useSesion();
@@ -68,6 +74,8 @@ export default function Explorar() {
   const filtros = useFiltrosExplorar();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
+  const buscandoRef = useRef(false);
+  const solicitudUbicacion = useRef(0);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
   const consulta = useBarberias(aConsulta(filtros, busqueda));
@@ -83,6 +91,10 @@ export default function Explorar() {
 
   const quitarFiltros = () => {
     haptica.toque();
+    // Descarta una ubicación que aún esté en camino.
+    solicitudUbicacion.current += 1;
+    buscandoRef.current = false;
+    setBuscandoUbicacion(false);
     setAvisoUbicacion(undefined);
     reiniciarFiltros();
   };
@@ -95,24 +107,25 @@ export default function Explorar() {
 
   // RN-BUS-A: el permiso se pide solo aquí, al tocar "Cerca de ti"; la posición queda en memoria.
   const alternarCerca = async () => {
+    // Mientras llega la ubicación, los toques repetidos no hacen nada.
+    if (buscandoRef.current) return;
     setAvisoUbicacion(undefined);
     if (filtros.orden === 'cercania') {
       cambiarFiltros({ orden: 'nombre', ubicacion: undefined });
       return;
     }
+    const solicitud = (solicitudUbicacion.current += 1);
+    buscandoRef.current = true;
     setBuscandoUbicacion(true);
     const resultado = await obtenerUbicacion();
+    // Quitar filtros mientras tanto invalida la solicitud: la respuesta tardía se descarta.
+    if (solicitud !== solicitudUbicacion.current) return;
+    buscandoRef.current = false;
     setBuscandoUbicacion(false);
     if (resultado.estado === 'ok') {
       cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
     } else {
-      setAvisoUbicacion(
-        resultado.estado === 'negada'
-          ? t.ubicacionNegada
-          : resultado.estado === 'no-disponible'
-            ? t.ubicacionNoDisponible
-            : t.ubicacionError,
-      );
+      setAvisoUbicacion(MENSAJES_UBICACION[resultado.estado]);
     }
   };
 
