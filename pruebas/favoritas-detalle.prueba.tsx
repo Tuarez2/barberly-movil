@@ -101,6 +101,15 @@ describe('Detalle 2.0 (56:132)', () => {
     expect(screen.getByText('$8.00')).toBeTruthy();
   });
 
+  it('con precioDesde "0.00" (sin servicios activos) no muestra "Desde $0.00"', async () => {
+    api({ ...DETALLE, precioDesde: '0.00' });
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    expect(screen.queryByText('$0.00')).toBeNull();
+    expect(screen.queryByText('Desde')).toBeNull();
+  });
+
   it('el corazón cambia al instante, llama a PUT y a DELETE y conserva las etiquetas', async () => {
     api(DETALLE);
     await renderConConsultas(<Detalle />);

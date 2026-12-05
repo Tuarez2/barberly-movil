@@ -14,8 +14,13 @@ export type ResultadoUbicacion =
   | { estado: 'negada' }
   // La versión instalada de la app no trae el módulo nativo (build de desarrollo vieja).
   | { estado: 'no-disponible' }
+  // Pasaron TIEMPO_LIMITE_UBICACION ms sin posición.
+  | { estado: 'tiempo-agotado' }
   // Permiso dado, pero no hubo posición (GPS apagado, sin señal).
   | { estado: 'error' };
+
+// Tope de espera de la posición (el GPS en interiores puede no responder nunca).
+export const TIEMPO_LIMITE_UBICACION = 10_000;
 
 type ModuloUbicacion = typeof import('expo-location');
 
@@ -39,9 +44,15 @@ export async function obtenerUbicacion(): Promise<ResultadoUbicacion> {
     return { estado: 'no-disponible' };
   }
   try {
-    const posicion = await modulo.getCurrentPositionAsync({
-      accuracy: modulo.Accuracy.Balanced,
+    let temporizador: ReturnType<typeof setTimeout> | undefined;
+    const limite = new Promise<'tiempo'>((resolver) => {
+      temporizador = setTimeout(() => resolver('tiempo'), TIEMPO_LIMITE_UBICACION);
     });
+    const posicion = await Promise.race([
+      modulo.getCurrentPositionAsync({ accuracy: modulo.Accuracy.Balanced }),
+      limite,
+    ]).finally(() => clearTimeout(temporizador));
+    if (posicion === 'tiempo') return { estado: 'tiempo-agotado' };
     return {
       estado: 'ok',
       coordenadas: {

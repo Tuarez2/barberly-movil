@@ -161,6 +161,8 @@ export const textos = {
       'Sin tu ubicación no podemos ordenar por cercanía. Puedes activarla en los ajustes del teléfono.',
     ubicacionNoDisponible:
       'Esta versión de la app aún no puede usar tu ubicación. Actualízala para ordenar por cercanía.',
+    ubicacionTiempo:
+      'Tu ubicación está tardando demasiado. Revisa tu señal o el GPS e inténtalo otra vez.',
     ubicacionError:
       'No pudimos obtener tu ubicación. Revisa que el GPS esté encendido e inténtalo otra vez.',
     buscandoUbicacion: 'Buscando tu ubicación',
@@ -216,7 +218,6 @@ export const textos = {
     abiertoCierra: (hora: string) => `Abierto · cierra ${hora}`,
     abierto: 'Abierto',
     comoLlegar: 'Cómo llegar',
-    etiquetaComoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     sinApp: 'No pudimos abrir Google Maps en tu teléfono.',
     pestanas: {
       servicios: 'Servicios',

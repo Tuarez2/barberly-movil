@@ -153,7 +153,9 @@ export default function DetalleBarberia() {
     return <EsqueletoDetalle alVolver={volver} />;
   }
 
-  const desde = detalle.data.precioDesde ?? precioMinimo(servicios.data);
+  // Sin servicios activos la API manda "0.00": no es un precio, se usa el mínimo cargado o nada.
+  const precioApi = Number(detalle.data.precioDesde) > 0 ? detalle.data.precioDesde : null;
+  const desde = precioApi ?? precioMinimo(servicios.data);
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
