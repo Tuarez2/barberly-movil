@@ -1,10 +1,10 @@
-// "¿Cómo usarás Barberly?" (D-53): se muestra una sola vez tras el primer registro (bandera local
-// por usuarioId en expo-secure-store; no guarda ningun rol en el servidor).
+// "¿Cómo usarás Barberly?" (D-53): se muestra tras el primer registro hasta que el usuario elige una
+// opción, aunque cierre la app (banderas locales por usuarioId en expo-secure-store; no guarda
+// ningun rol en el servidor).
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { almacenSesion } from '@/api/almacen-sesion';
 import { Boton } from '@/componentes/boton';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
@@ -70,7 +70,7 @@ function OpcionUso({
 export default function ComoUsaras() {
   const router = useRouter();
   const { colores } = useTema();
-  const { estado, perfil } = useSesion();
+  const { estado, perfil, terminarEleccionUso } = useSesion();
   const [mostrarBarberia, setMostrarBarberia] = useState(false);
   const hayPanel = urlPanel() !== null;
 
@@ -78,7 +78,7 @@ export default function ComoUsaras() {
   if (!perfil) return <PantallaCarga />;
 
   const continuarA = async (destino: '/explorar' | '/(cliente)/perfil/invitaciones') => {
-    await almacenSesion.marcarBienvenidaUsoVista(perfil.id);
+    await terminarEleccionUso(perfil.id);
     router.replace(destino);
   };
 

@@ -1,7 +1,7 @@
 // Completa tu perfil (D-40, D-53, HU-AUT-02). Una cuenta creada con Firebase no tiene teléfono
 // (perfilCompleto falso). Si terminosVigentes es falso, exige la casilla y llama PRIMERO a
 // POST /usuarios/yo/aceptar-terminos y DESPUÉS a PATCH /usuarios/yo (RN-CTA-A). Tras completar el
-// primer registro muestra "¿Cómo usarás Barberly?" una sola vez por usuarioId.
+// primer registro muestra "¿Cómo usarás Barberly?" hasta que el usuario elige (por usuarioId).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
@@ -69,7 +69,7 @@ function Formulario({
   versionTerminos,
 }: PropiedadesFormulario) {
   const router = useRouter();
-  const { salir } = useSesion();
+  const { salir, iniciarEleccionUso } = useSesion();
   const [terminosMarcados, setTerminosMarcados] = useState(false);
   const [errorTerminos, setErrorTerminos] = useState<string | undefined>();
 
@@ -85,6 +85,10 @@ function Formulario({
 
   const mutacion = useMutation({
     mutationFn: async (datos: Salida) => {
+      // D-53: antes de guardar, para que cerrar la app en cualquier punto retome la elección.
+      if (!(await almacenSesion.bienvenidaUsoVista(usuarioId))) {
+        await iniciarEleccionUso(usuarioId);
+      }
       // D-53, RN-CTA-A: PATCH /usuarios/yo no esta en la lista blanca de TERMINOS_PENDIENTES;
       // se llama primero a POST /usuarios/yo/aceptar-terminos y luego a PATCH /usuarios/yo.
       if (requiereTerminos) {
