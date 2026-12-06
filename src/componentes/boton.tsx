@@ -14,6 +14,7 @@ interface PropiedadesBoton {
   tipo?: 'primario' | 'secundario' | 'peligro' | 'texto';
   cargando?: boolean;
   deshabilitado?: boolean;
+  unaLinea?: boolean;
   alPresionar: () => void;
   testID?: string;
 }
@@ -25,6 +26,7 @@ export function Boton({
   tipo = 'primario',
   cargando = false,
   deshabilitado = false,
+  unaLinea = false,
   alPresionar,
   testID,
 }: PropiedadesBoton) {
@@ -80,7 +82,13 @@ export function Boton({
         {cargando ? (
           <ActivityIndicator color={colorTexto} />
         ) : (
-          <Text style={[tipografia.cuerpoFuerte, { color: colorTexto }]}>{etiqueta}</Text>
+          <Text
+            numberOfLines={unaLinea ? 1 : undefined}
+            ellipsizeMode={unaLinea ? 'tail' : undefined}
+            style={[tipografia.cuerpoFuerte, { color: colorTexto }]}
+          >
+            {etiqueta}
+          </Text>
         )}
       </Pressable>
     </Animated.View>

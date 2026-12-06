@@ -539,6 +539,6 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio2,
     padding: espacios.espacio4,
   },
-  acciones: { flex: 1, gap: espacios.espacio2 },
+  acciones: { gap: espacios.espacio2 },
   hojaContenido: { gap: espacios.espacio4 },
 });
