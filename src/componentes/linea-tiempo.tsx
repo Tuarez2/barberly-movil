@@ -23,9 +23,10 @@ import {
   tramoBloqueo,
   ZONA_AGENDA,
 } from '@/agenda/agenda';
-import type { Bloqueo, CitaAgenda, JornadaAgenda } from '@/api/contrato';
+import type { Bloqueo, CitaAgenda, EstadoCita, JornadaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
 import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import type { ColoresTema } from '@/tema/colores';
 import { haptica } from '@/utilidades/haptica';
 
 import { Entrada } from './entrada';
@@ -44,8 +45,10 @@ const ALTO_MINIMO = 44;
 // Mínimo visible para pintar un hueco compacto (< 30 min) sin pisar tarjetas vecinas.
 const ALTO_MINIMO_COMPACTO = 16;
 const MINUTOS_HUECO_COMPACTO = 30;
-// Con menos alto, el bloque muestra solo el nombre.
+// Con menos alto (p. ej. citas de 30 min = 44 px), el bloque usa distribución compacta para mostrar
+// nombre + servicio y duración en una sola línea truncada sin desbordar.
 const ALTO_CON_SERVICIO = 60;
+const TAMANO_PUNTO_ESTADO = 8;
 const ALTO_TEXTO_HORA = 16;
 // Una hora a menos de 20 min de "ahora" se oculta para no chocar con su etiqueta.
 const DISTANCIA_AHORA = 20;
@@ -79,6 +82,22 @@ interface PropiedadesLineaTiempo {
 interface Rango {
   inicio: number;
   fin: number;
+}
+
+// Mismos tokens de color por estado que el panel web (web/src/pantallas/agenda-estado.tsx).
+export function colorPuntoEstadoCita(estado: EstadoCita, colores: ColoresTema): string {
+  switch (estado) {
+    case 'PENDIENTE':
+      return colores.colorAviso;
+    case 'CONFIRMADA':
+      return colores.colorExito;
+    case 'COMPLETADA':
+      return colores.colorTinta;
+    case 'CANCELADA':
+      return colores.colorError;
+    case 'AUSENTE':
+      return colores.colorAcento;
+  }
 }
 
 // De la apertura (o primera actividad) al cierre (o última actividad), en horas completas.
@@ -299,7 +318,7 @@ export function LineaTiempo({
               cita={tramo.cita}
               desde={horaDeMinutos(tramo.inicio)}
               hasta={horaDeMinutos(tramo.fin)}
-              conServicio={medidas.height >= ALTO_CON_SERVICIO}
+              compacta={medidas.height < ALTO_CON_SERVICIO}
               destacada={esDestacada ? destacada : null}
               pasada={pasada}
               alPresionar={alPresionarCita ? () => alPresionarCita(tramo.cita) : undefined}
@@ -319,19 +338,21 @@ interface PropiedadesBloqueCita {
   cita: CitaAgenda;
   desde: string;
   hasta: string;
-  conServicio: boolean;
+  compacta: boolean;
   destacada: CitaDestacada | null;
   pasada?: boolean;
   alPresionar?: () => void;
 }
 
-// Una cita (60:180 a 60:202). Completada: tachada con el check; ausente: tachada con su estado;
-// destacada (AGE-06): en rojo con "En curso" o "Próxima". Tocarla abre su detalle (T4.7).
+// Una cita (60:180 a 60:202). Muestra siempre servicio + duración y un punto de color por estado
+// (mismos colores que el panel); en citas bajas (30 min = 44 px) usa una línea truncada sin
+// desbordar. Completada: tachada con el check; ausente: tachada con su estado; destacada (AGE-06):
+// en rojo con "En curso" o "Próxima". Tocarla abre su detalle (T4.7).
 function BloqueCita({
   cita,
   desde,
   hasta,
-  conServicio,
+  compacta,
   destacada,
   pasada = false,
   alPresionar,
@@ -343,6 +364,8 @@ function BloqueCita({
   // Citas sin cuenta (D-67): nombreCliente y telefonoCliente llegan en `cliente`.
   const telefono = cita.cliente.telefono;
   const detalle = telefono ? `${servicio} · ${telefono}` : servicio;
+  const subtituloVisible = compacta ? servicio : detalle;
+  const colorPunto = colorPuntoEstadoCita(cita.estado, colores);
   const etiquetaEstado = destacada
     ? destacada.enCurso
       ? t.enCurso
@@ -377,6 +400,7 @@ function BloqueCita({
       style={({ pressed }) => [
         estilos.relleno,
         estilos.contenido,
+        compacta && estilos.contenidoCompacto,
         destacada
           ? {
               backgroundColor: pressed ? colores.colorPrimarioPresionado : colores.colorPrimario,
@@ -391,17 +415,36 @@ function BloqueCita({
       testID={destacada ? `cita-destacada-${cita.id}` : `cita-${cita.id}`}
     >
       <View style={estilos.datos}>
+        <View style={estilos.filaNombre}>
+          <View
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            style={[
+              estilos.puntoEstado,
+              { backgroundColor: colorPunto },
+              destacada && { borderColor: colores.colorSobrePrimario, borderWidth: 1 },
+            ]}
+            testID={`punto-estado-${cita.id}`}
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              estilos.nombre,
+              compacta && estilos.nombreCompacto,
+              { color: colorNombre },
+              cerrada && estilos.tachado,
+            ]}
+          >
+            {nombre}
+          </Text>
+        </View>
         <Text
           numberOfLines={1}
-          style={[estilos.nombre, { color: colorNombre }, cerrada && estilos.tachado]}
+          style={[tipografia.ayuda, compacta && estilos.servicioCompacto, { color: colorServicio }]}
+          testID={`servicio-cita-${cita.id}`}
         >
-          {nombre}
+          {subtituloVisible}
         </Text>
-        {conServicio ? (
-          <Text numberOfLines={1} style={[tipografia.ayuda, { color: colorServicio }]}>
-            {detalle}
-          </Text>
-        ) : null}
       </View>
       {cita.estado === 'COMPLETADA' ? (
         <Icono nombre="check" color={colores.colorExito} tamano={16} />
@@ -485,6 +528,10 @@ const estilos = StyleSheet.create({
     paddingRight: espacios.espacio3,
     paddingVertical: espacios.espacio2,
   },
+  // Citas de 30 min (44 px): padding de 4 px + línea 1 (16 px) + gap (1 px) + línea 2 (15 px) = 42 px <= 44 px.
+  contenidoCompacto: {
+    paddingVertical: espacios.espacio1,
+  },
   libre: {
     borderStyle: 'dashed',
     borderWidth: BORDE_LIBRE,
@@ -493,7 +540,16 @@ const estilos = StyleSheet.create({
   },
   libreCompacto: { borderRadius: radios.radioChico, paddingVertical: 0 },
   datos: { flex: 1, gap: 1 },
-  nombre: { ...tipografia.textoChicoFuerte, lineHeight: 18 },
+  filaNombre: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  puntoEstado: {
+    borderRadius: TAMANO_PUNTO_ESTADO / 2,
+    flexShrink: 0,
+    height: TAMANO_PUNTO_ESTADO,
+    width: TAMANO_PUNTO_ESTADO,
+  },
+  nombre: { ...tipografia.textoChicoFuerte, flexShrink: 1, lineHeight: 18 },
+  nombreCompacto: { lineHeight: 16 },
+  servicioCompacto: { lineHeight: 15 },
   tachado: { textDecorationLine: 'line-through' },
   estado: {
     borderRadius: radios.radioChico,

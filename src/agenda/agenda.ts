@@ -271,10 +271,11 @@ export interface ResumenSemana {
   citas: number;
   ocupacion: number | null;
   hechas: number;
+  porAtender: number;
   sinCerrar: number;
 }
 
-export function resumenSemana(dias: DiaAgenda[]): ResumenSemana {
+export function resumenSemana(dias: DiaAgenda[], ahora: Date = new Date()): ResumenSemana {
   const total = dias.reduce<OcupacionDia>(
     (suma, dia) => {
       const ocupacion = ocupacionDia(dia);
@@ -285,11 +286,14 @@ export function resumenSemana(dias: DiaAgenda[]): ResumenSemana {
     },
     { ocupados: 0, libres: 0 },
   );
+  const instante = ahora.getTime();
   const citas = dias.flatMap((dia) => dia.citas);
   return {
     citas: dias.reduce((suma, dia) => suma + dia.totalCitas, 0),
     ocupacion: fraccionOcupada(total),
     hechas: citas.filter((cita) => cita.estado === 'COMPLETADA').length,
+    porAtender: citas.filter((cita) => esActiva(cita) && Date.parse(cita.terminaEn) > instante)
+      .length,
     // AGE-11: citas que ya debían cerrarse (RN-20).
     sinCerrar: citas.filter((cita) => cita.pendienteDeCierre).length,
   };
