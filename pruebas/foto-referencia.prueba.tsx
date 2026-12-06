@@ -107,6 +107,12 @@ const DETALLE: DetalleBarberia = {
   horarios: [],
   cierres: [],
   zonaHoraria: 'America/Guayaquil',
+  reglas: {
+    minutosMinCancelacion: 120,
+    minutosMinAnticipacion: 30,
+    diasMaxAnticipacion: 30,
+    maxCitasActivas: 3,
+  },
 };
 
 function cita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {

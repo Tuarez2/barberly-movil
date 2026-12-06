@@ -78,6 +78,12 @@ const DETALLE: DetalleBarberia = {
   horarios: [],
   cierres: [],
   zonaHoraria: 'America/Guayaquil',
+  reglas: {
+    minutosMinCancelacion: 120,
+    minutosMinAnticipacion: 30,
+    diasMaxAnticipacion: 30,
+    maxCitasActivas: 3,
+  },
 };
 const CITA: Cita = {
   id: CITA_ID,
@@ -405,11 +411,7 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
 
     await fireEvent.press(await screen.findByTestId('boton-confirmar'));
 
-    expect(
-      await screen.findByText(
-        'Ya tienes el máximo de citas activas. Cancela una para reservar otra.',
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText('Ya tienes 3 citas activas en La Navaja.')).toBeTruthy();
   });
 
   it('RES-12: DATOS_INVALIDOS de las notas se marca en el campo', async () => {
