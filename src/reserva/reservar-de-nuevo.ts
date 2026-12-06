@@ -3,8 +3,8 @@
 // siga visible y que el servicio y el barbero de la cita sigan disponibles, con GET /barberias/:id,
 // /servicios y /barberos; si la caché de TanStack Query ya los tiene no se piden otra vez. Si algo
 // cambió, abre el paso que corresponde con un aviso. La fecha nunca se preselecciona.
-import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
+import { type Href, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import {
@@ -30,6 +30,40 @@ export interface CitaParaReservar {
   barbero: { id: string };
 }
 
+// Comprueba barbería, servicio y barbero con la caché de TanStack Query (D-59) y devuelve el paso
+// de reserva correspondiente. Reutilizado por el Historial, Detalle de cita y avisos TOCA_VOLVER.
+export async function resolverRutaReservaDeNuevo(
+  clienteConsultas: QueryClient,
+  datos: { barberiaId: string; servicioId: string; barberoId: string },
+): Promise<Href> {
+  const { barberiaId, servicioId, barberoId } = datos;
+  // ensureQueryData devuelve lo que ya está en la caché y solo pide lo que falta.
+  await clienteConsultas.ensureQueryData({
+    queryKey: claveBarberia(barberiaId),
+    queryFn: () => obtenerBarberia(barberiaId),
+  });
+  const [servicios, barberos] = await Promise.all([
+    clienteConsultas.ensureQueryData({
+      queryKey: claveServicios(barberiaId),
+      queryFn: () => listarServiciosBarberia(barberiaId),
+    }),
+    clienteConsultas.ensureQueryData({
+      queryKey: claveBarberos(barberiaId),
+      queryFn: () => listarBarberosBarberia(barberiaId),
+    }),
+  ]);
+  const base = { barberiaId, servicioId: null, barberoId: null };
+  if (!servicios.some((servicio) => servicio.id === servicioId)) {
+    return rutaPaso('servicio', base, 'servicio-no-disponible');
+  }
+  const conServicio = { ...base, servicioId };
+  const barbero = barberos.find((b) => b.id === barberoId);
+  if (!barbero?.servicios.includes(servicioId)) {
+    return rutaPaso('barbero', conServicio, 'barbero-no-disponible');
+  }
+  return rutaPaso('fecha-hora', { ...conServicio, barberoId: barbero.id });
+}
+
 export function useReservarDeNuevo() {
   const router = useRouter();
   const clienteConsultas = useQueryClient();
@@ -43,35 +77,13 @@ export function useReservarDeNuevo() {
     enCurso.current = true;
     setCargandoId(cita.id ?? cita.barberia.id);
     setMensaje(null);
-    const barberiaId = cita.barberia.id;
     try {
-      // ensureQueryData devuelve lo que ya está en la caché y solo pide lo que falta.
-      await clienteConsultas.ensureQueryData({
-        queryKey: claveBarberia(barberiaId),
-        queryFn: () => obtenerBarberia(barberiaId),
+      const ruta = await resolverRutaReservaDeNuevo(clienteConsultas, {
+        barberiaId: cita.barberia.id,
+        servicioId: cita.servicio.id,
+        barberoId: cita.barbero.id,
       });
-      const [servicios, barberos] = await Promise.all([
-        clienteConsultas.ensureQueryData({
-          queryKey: claveServicios(barberiaId),
-          queryFn: () => listarServiciosBarberia(barberiaId),
-        }),
-        clienteConsultas.ensureQueryData({
-          queryKey: claveBarberos(barberiaId),
-          queryFn: () => listarBarberosBarberia(barberiaId),
-        }),
-      ]);
-      const base = { barberiaId, servicioId: null, barberoId: null };
-      if (!servicios.some((servicio) => servicio.id === cita.servicio.id)) {
-        router.push(rutaPaso('servicio', base, 'servicio-no-disponible'));
-        return;
-      }
-      const conServicio = { ...base, servicioId: cita.servicio.id };
-      const barbero = barberos.find((b) => b.id === cita.barbero.id);
-      if (!barbero?.servicios.includes(cita.servicio.id)) {
-        router.push(rutaPaso('barbero', conServicio, 'barbero-no-disponible'));
-        return;
-      }
-      router.push(rutaPaso('fecha-hora', { ...conServicio, barberoId: barbero.id }));
+      router.push(ruta);
     } catch (error) {
       // La barbería ya no es visible (404): mensaje propio; lo demás, el aviso de siempre.
       setMensaje(
