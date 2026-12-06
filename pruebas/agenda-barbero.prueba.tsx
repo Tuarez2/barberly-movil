@@ -1,9 +1,10 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, type AppStateStatus, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
+import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { textos } from '@/textos';
 
 import Hoy from '../app/(barbero)/agenda/(pestanas)/hoy';
@@ -329,5 +330,87 @@ describe('T4.6: Semana del barbero', () => {
       pathname: '/agenda/hoy',
       params: { fecha: '2026-12-02' },
     });
+  });
+});
+
+describe('Vista Día: huecos libres sin solapamiento', () => {
+  const cajaPadre = (testID: string) => {
+    const nodo = screen.getByTestId(testID);
+    return StyleSheet.flatten(nodo.parent?.props.style) as { top: number; height: number };
+  };
+
+  it('nunca dibuja un hueco libre donde empieza o hay una cita en el mismo bloque', async () => {
+    // Cita 09:00-09:45 (UTC 14:00-14:45) y hueco que cubre 09:00-09:15 (mismo bloque inicial)
+    // más otro tramo que llega hasta 10:15: solo debe dibujarse el remanente 09:45-10:15.
+    const citaNueve = cita(1, 'COMPLETADA', '2026-11-30T14:00:00Z');
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[citaNueve]}
+        bloqueos={[]}
+        libres={[
+          { inicio: 9 * 60, fin: 9 * 60 + 15 },
+          { inicio: 9 * 60, fin: 10 * 60 + 15 },
+        ]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('libre-09:00')).toBeNull();
+    expect(screen.getByTestId('libre-09:45')).toBeTruthy();
+    const cajaCita = cajaPadre(`cita-${citaNueve.id}`);
+    const cajaLibre = cajaPadre('libre-09:45');
+    expect(cajaLibre.top).toBeGreaterThanOrEqual(cajaCita.top + cajaCita.height);
+  });
+
+  it('dibuja un hueco menor de 30 min compacto con hitSlop y nunca encima de la cita siguiente', async () => {
+    // Hueco 09:00-09:15 (15 min) pegado antes de una cita 09:15-10:00 (UTC 14:15-15:00).
+    const citaNueveQuince = cita(2, 'CONFIRMADA', '2026-11-30T14:15:00Z');
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[citaNueveQuince]}
+        bloqueos={[]}
+        libres={[{ inicio: 9 * 60, fin: 9 * 60 + 15 }]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={jest.fn()}
+      />,
+    );
+
+    const libre = screen.getByTestId('libre-09:00');
+    const cajaLibre = cajaPadre('libre-09:00');
+    const cajaCita = cajaPadre(`cita-${citaNueveQuince.id}`);
+    expect(cajaLibre.height).toBeLessThan(44);
+    expect(cajaLibre.top + cajaLibre.height).toBeLessThan(cajaCita.top);
+    expect(libre.props.hitSlop).toEqual({ top: 12, bottom: 12 });
+    expect(screen.getByText('Libre 09:00–09:15')).toBeTruthy();
+  });
+
+  it('une huecos libres consecutivos en un solo bloque', async () => {
+    const alPresionar = jest.fn();
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[cita(3, 'CONFIRMADA', '2026-11-30T14:00:00Z')]}
+        bloqueos={[]}
+        libres={[
+          { inicio: 9 * 60 + 45, fin: 10 * 60 + 30 },
+          { inicio: 10 * 60 + 30, fin: 12 * 60 },
+        ]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={alPresionar}
+      />,
+    );
+
+    expect(screen.getByTestId('libre-09:45')).toBeTruthy();
+    expect(screen.queryByTestId('libre-10:30')).toBeNull();
+    expect(screen.getByText(textos.agenda.libre('09:45', '12:00'))).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('libre-09:45'));
+    expect(alPresionar).toHaveBeenCalledWith({ inicio: 9 * 60 + 45, fin: 12 * 60 });
   });
 });

@@ -162,13 +162,55 @@ export interface Tramo {
   fin: number;
 }
 
+// Resta tramos ocupados de `base` y devuelve los tramos libres restantes, ordenados y disjuntos.
+export function restarTramos(base: Tramo, ocupados: readonly Tramo[]): Tramo[] {
+  const relevantes = ocupados
+    .filter((ocupado) => ocupado.fin > base.inicio && ocupado.inicio < base.fin)
+    .sort((a, b) => a.inicio - b.inicio);
+  const libres: Tramo[] = [];
+  let cursor = base.inicio;
+  for (const ocupado of relevantes) {
+    if (ocupado.inicio > cursor) libres.push({ inicio: cursor, fin: ocupado.inicio });
+    cursor = Math.max(cursor, ocupado.fin);
+    if (cursor >= base.fin) break;
+  }
+  if (cursor < base.fin) libres.push({ inicio: cursor, fin: base.fin });
+  return libres;
+}
+
+// Une tramos libres consecutivos o solapados en un solo bloque (p. ej. 09:30–10:30 y 10:30–12:00).
+export function unirTramosConsecutivos(tramos: readonly Tramo[]): Tramo[] {
+  if (tramos.length === 0) return [];
+  const ordenados = [...tramos].sort((a, b) => a.inicio - b.inicio);
+  const unidos: Tramo[] = [{ ...ordenados[0]! }];
+  for (let i = 1; i < ordenados.length; i += 1) {
+    const actual = ordenados[i]!;
+    const ultimo = unidos[unidos.length - 1]!;
+    if (actual.inicio <= ultimo.fin) {
+      ultimo.fin = Math.max(ultimo.fin, actual.fin);
+    } else {
+      unidos.push({ ...actual });
+    }
+  }
+  return unidos;
+}
+
+// Resta citas/bloqueos, une huecos consecutivos y descarta tramos menores de 15 minutos (RN-10).
+export function depurarHuecosLibres(libres: readonly Tramo[], ocupados: readonly Tramo[]): Tramo[] {
+  const sinCruces = libres.flatMap((tramo) => restarTramos(tramo, ocupados));
+  return unirTramosConsecutivos(sinCruces).filter(
+    (tramo) => tramo.fin - tramo.inicio >= BLOQUE_MINUTOS,
+  );
+}
+
 // Huecos que aún sirven para bloquear: los de un día pasado no; los de hoy, desde el próximo bloque
-// de 15 minutos.
+// de 15 minutos; nunca solapan citas ni bloqueos y los consecutivos se unen en un solo bloque.
 export function huecosLibres(
   huecos: HuecoAgenda[] | null,
   fecha: string,
   ahora: Date,
   zona = ZONA_AGENDA,
+  ocupados: readonly Tramo[] = [],
 ): Tramo[] {
   const hoy = hoyLocal(ahora, zona);
   if (!huecos || fecha < hoy) return [];
@@ -176,12 +218,13 @@ export function huecosLibres(
     fecha === hoy
       ? Math.ceil(minutosEnDia(ahora.toISOString(), fecha, zona) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS
       : 0;
-  return huecos
+  const recortados = huecos
     .map((hueco) => ({
       inicio: Math.max(minutosEnDia(hueco.iniciaEn, fecha, zona), desde),
       fin: minutosEnDia(hueco.terminaEn, fecha, zona),
     }))
-    .filter((tramo) => tramo.fin - tramo.inicio >= BLOQUE_MINUTOS);
+    .filter((tramo) => tramo.fin > tramo.inicio);
+  return depurarHuecosLibres(recortados, ocupados);
 }
 
 export function tramoBloqueo(bloqueo: Bloqueo, fecha: string, zona = ZONA_AGENDA): Tramo {
