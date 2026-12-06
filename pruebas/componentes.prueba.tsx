@@ -34,6 +34,15 @@ describe('D-26: componentes base', () => {
     expect(boton.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
   });
 
+  it('Boton con unaLinea trunca en una sola línea al final sin achicar la fuente', async () => {
+    await render(<Boton etiqueta="Cambiar hora" unaLinea alPresionar={jest.fn()} />);
+
+    const texto = screen.getByText('Cambiar hora');
+    expect(texto.props.numberOfLines).toBe(1);
+    expect(texto.props.ellipsizeMode).toBe('tail');
+    expect(texto.props.adjustsFontSizeToFit).toBeUndefined();
+  });
+
   it('CampoTexto muestra el error del campo', async () => {
     await render(<CampoTexto etiqueta="Correo" error="Escribe un correo válido" />);
 
