@@ -14,9 +14,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
-import type { DetalleBarberia, HorarioDisponible } from '@/api/contrato';
+import type { BarberoBarberia, DetalleBarberia, HorarioDisponible } from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
 import { useCrearListaEspera } from '@/api/lista-espera';
+import { resumenCalificacion } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -24,7 +25,10 @@ import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import { ALTO_DIA, ANCHO_DIA, DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
+import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
@@ -52,6 +56,7 @@ import { haptica } from '@/utilidades/haptica';
 
 const t = textos.reserva.fechaHora;
 const tBarbero = textos.reserva.barbero;
+const tReprogramar = textos.detalleCita.reprogramar;
 
 // Errores de la disponibilidad que reintentar no arregla: el servicio o el barbero ya no valen
 // (otra barbería, inactivo, sin ese servicio) o la consulta está mal formada (reservas.md, Contrato).
@@ -73,23 +78,48 @@ interface HoraElegida {
 
 export default function ReservaFechaHora() {
   const router = useRouter();
-  const { estado, servicios, barberos, servicio, barbero, problema } = useSeleccionReserva();
+  const { colores } = useTema();
+  const { estado, servicios, barberos, servicio, ofrecen, barbero, problema } =
+    useSeleccionReserva();
   const barberia = useBarberia(estado.barberiaId);
   const [hora, setHora] = useState<HoraElegida | null>(null);
+  const [hojaBarbero, setHojaBarbero] = useState(false);
+  const esReprogramar = Boolean(estado.reprogramarCitaId);
+  const barberoReprogramar =
+    esReprogramar && !barbero && ofrecen.length === 1 ? ofrecen[0] : barbero;
+  const barberoActivo = esReprogramar ? barberoReprogramar : barbero;
+  const problemaEfectivo =
+    esReprogramar && problema === 'barbero' && ofrecen.length > 0 ? null : problema;
   const subtitulo =
-    servicio && problema === null
+    servicio && problemaEfectivo === null
       ? t.subtitulo(
           servicio.nombre,
-          barbero?.nombreVisible ?? tBarbero.cualquiera,
+          barberoActivo?.nombreVisible ?? tBarbero.cualquiera,
           textos.detalleBarberia.duracion(servicio.duracionMinutos),
         )
       : undefined;
-  const listo = barberia.data !== undefined && servicio !== undefined && problema === null;
+  const listo =
+    barberia.data !== undefined &&
+    servicio !== undefined &&
+    problemaEfectivo === null &&
+    (!esReprogramar || barberoActivo !== undefined);
+
+  const elegirBarberoReprogramar = (nuevo: BarberoBarberia) => {
+    setHojaBarbero(false);
+    if (nuevo.id === barberoActivo?.id) return;
+    setHora(null);
+    router.setParams({ barberoId: nuevo.id, ocupado: undefined });
+  };
 
   return (
     <PantallaPaso
-      paso={3}
-      titulo={[t.titulo[0], { texto: t.titulo[1] }]}
+      paso={esReprogramar ? 1 : 3}
+      totalPasos={esReprogramar ? 2 : undefined}
+      titulo={
+        esReprogramar
+          ? [tReprogramar.tituloFechaHora[0], { texto: tReprogramar.tituloFechaHora[1] }]
+          : [t.titulo[0], { texto: t.titulo[1] }]
+      }
       subtitulo={subtitulo ? { icono: 'tijera', texto: subtitulo } : undefined}
       testID="reserva-fecha-hora"
       pie={
@@ -99,7 +129,19 @@ export default function ReservaFechaHora() {
               etiqueta={hora ? t.continuarCon(hora.texto) : t.eligeHora}
               deshabilitado={!hora}
               alPresionar={() => {
-                if (hora) router.push(rutaPaso('resumen', { ...estado, iniciaEn: hora.iniciaEn }));
+                if (!hora) return;
+                if (esReprogramar && estado.reprogramarCitaId) {
+                  router.push({
+                    pathname: '/(cliente)/citas/[id]/reprogramar',
+                    params: {
+                      id: estado.reprogramarCitaId,
+                      barberoId: barberoActivo?.id ?? estado.barberoId ?? '',
+                      iniciaEn: hora.iniciaEn,
+                    },
+                  });
+                  return;
+                }
+                router.push(rutaPaso('resumen', { ...estado, iniciaEn: hora.iniciaEn }));
               }}
               testID="boton-continuar"
             />
@@ -109,7 +151,7 @@ export default function ReservaFechaHora() {
     >
       <ContenidoConsultas consultas={[barberia, servicios, barberos]} cargando={t.cargando}>
         {() => {
-          if (problema === 'servicio' || !servicio) {
+          if (problemaEfectivo === 'servicio' || !servicio) {
             return (
               <VolverAElegir
                 paso="servicio"
@@ -118,7 +160,7 @@ export default function ReservaFechaHora() {
               />
             );
           }
-          if (problema === 'barbero') {
+          if (problemaEfectivo === 'barbero') {
             return (
               <VolverAElegir
                 paso="barbero"
@@ -129,13 +171,86 @@ export default function ReservaFechaHora() {
           }
           if (!barberia.data) return null;
           return (
-            <ElegirFechaHora
-              barberia={barberia.data}
-              servicioId={servicio.id}
-              barberoId={barbero?.id ?? null}
-              hora={hora}
-              alElegirHora={setHora}
-            />
+            <>
+              {esReprogramar && ofrecen.length > 1 ? (
+                <View
+                  style={[
+                    estilos.selectorBarbero,
+                    {
+                      backgroundColor: colores.colorSuperficie,
+                      borderColor: colores.colorBorde,
+                    },
+                  ]}
+                  testID="selector-barbero-reprogramar"
+                >
+                  <View style={estilos.selectorBarberoTexto}>
+                    <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                      {tReprogramar.barberoActual}
+                    </Text>
+                    <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                      {barberoActivo?.nombreVisible ?? tBarbero.cualquiera}
+                    </Text>
+                  </View>
+                  <Boton
+                    etiqueta={tReprogramar.cambiarBarbero}
+                    tipo="secundario"
+                    alPresionar={() => setHojaBarbero(true)}
+                    testID="boton-cambiar-barbero"
+                  />
+                </View>
+              ) : null}
+              {esReprogramar && !barberoActivo ? (
+                <View style={estilos.seccionChica} testID="barbero-inactivo-reprogramar">
+                  <Aviso tipo="informacion" mensaje={tReprogramar.barberoInactivo} />
+                  <Boton
+                    etiqueta={tReprogramar.cambiarBarbero}
+                    tipo="secundario"
+                    alPresionar={() => setHojaBarbero(true)}
+                    testID="boton-elegir-barbero-reprogramar"
+                  />
+                </View>
+              ) : (
+                <ElegirFechaHora
+                  barberia={barberia.data}
+                  servicioId={servicio.id}
+                  barberoId={barberoActivo?.id ?? null}
+                  reprogramarCitaId={estado.reprogramarCitaId ?? null}
+                  hora={hora}
+                  alElegirHora={setHora}
+                  alCambiarBarbero={
+                    esReprogramar && ofrecen.length > 1 ? () => setHojaBarbero(true) : undefined
+                  }
+                />
+              )}
+              <HojaInferior
+                visible={hojaBarbero}
+                alCerrar={() => setHojaBarbero(false)}
+                etiquetaCerrar={tReprogramar.elegirBarberoCerrar}
+                testID="hoja-cambiar-barbero"
+              >
+                <TituloDestacado
+                  tramos={[
+                    tReprogramar.elegirBarberoTitulo[0],
+                    { texto: tReprogramar.elegirBarberoTitulo[1] },
+                  ]}
+                  estilo={tipografia.tituloHoja}
+                />
+                <View style={estilos.listaBarberos}>
+                  {ofrecen.map((opcion) => (
+                    <OpcionTarjeta
+                      key={opcion.id}
+                      titulo={opcion.nombreVisible}
+                      detalle={
+                        resumenCalificacion(opcion.calificacionPromedio, opcion.totalResenas).texto
+                      }
+                      seleccionada={opcion.id === barberoActivo?.id}
+                      alPresionar={() => elegirBarberoReprogramar(opcion)}
+                      testID={`opcion-barbero-${opcion.id}`}
+                    />
+                  ))}
+                </View>
+              </HojaInferior>
+            </>
           );
         }}
       </ContenidoConsultas>
@@ -148,16 +263,20 @@ interface PropiedadesElegir {
   servicioId: string;
   // null = Cualquiera disponible: la consulta va sin barberoId.
   barberoId: string | null;
+  reprogramarCitaId: string | null;
   hora: HoraElegida | null;
   alElegirHora: (hora: HoraElegida | null) => void;
+  alCambiarBarbero?: () => void;
 }
 
 function ElegirFechaHora({
   barberia,
   servicioId,
   barberoId,
+  reprogramarCitaId,
   hora,
   alElegirHora,
+  alCambiarBarbero,
 }: PropiedadesElegir) {
   const { colores } = useTema();
   const router = useRouter();
@@ -194,7 +313,11 @@ function ElegirFechaHora({
   } | null>(null);
   const indiceTramo = tramoElegido?.inicial === fechaInicial ? tramoElegido.indice : tramoInicial;
   const tramo = rangoTramoCalendario(hoy, barberia.reglas.diasMaxAnticipacion, indiceTramo);
-  const base = barberoId ? { servicioId, barberoId } : { servicioId };
+  const base = {
+    servicioId,
+    ...(barberoId ? { barberoId } : {}),
+    ...(reprogramarCitaId ? { excluirCitaId: reprogramarCitaId } : {}),
+  };
   const dias = useDiasDisponibles(estado.barberiaId, {
     ...base,
     desde: tramo.desde,
@@ -257,7 +380,20 @@ function ElegirFechaHora({
     return (
       <>
         {aviso}
-        <VolverAElegir paso="barbero" texto={t.sinDias} testID="sin-dias" />
+        {reprogramarCitaId ? (
+          <View style={estilos.seccionChica} testID="sin-dias">
+            <MensajeVacio texto={t.sinDias} />
+            {alCambiarBarbero ? (
+              <Boton
+                etiqueta={tReprogramar.cambiarBarbero}
+                tipo="secundario"
+                alPresionar={alCambiarBarbero}
+              />
+            ) : null}
+          </View>
+        ) : (
+          <VolverAElegir paso="barbero" texto={t.sinDias} testID="sin-dias" />
+        )}
       </>
     );
   }
@@ -356,6 +492,7 @@ function ElegirFechaHora({
         consulta={horarios}
         zona={zona}
         barberoId={barberoId}
+        ocultarListaEspera={Boolean(reprogramarCitaId)}
         mensajesReglas={mensajesReglas}
         elegida={hora?.iniciaEn ?? null}
         enListaEspera={Boolean(inscritos[claveEspera])}
@@ -402,6 +539,7 @@ interface PropiedadesHorarios {
   consulta: ReturnType<typeof useDisponibilidad>;
   zona: string;
   barberoId: string | null;
+  ocultarListaEspera?: boolean;
   mensajesReglas: Record<string, string>;
   elegida: string | null;
   enListaEspera: boolean;
@@ -430,6 +568,7 @@ function Horarios({
   consulta,
   zona,
   barberoId,
+  ocultarListaEspera = false,
   mensajesReglas,
   elegida,
   enListaEspera,
@@ -481,27 +620,31 @@ function Horarios({
     contenido = (
       <View style={estilos.seccionChica}>
         <MensajeVacio texto={t.sinHorarios} testID="sin-horarios" />
-        {enListaEspera ? (
-          <Aviso
-            tipo="informacion"
-            mensaje={t.confirmacionListaEspera}
-            testID="aviso-lista-espera"
-          />
-        ) : null}
-        {crearEspera.isError ? (
-          <Aviso
-            mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
-            testID="error-lista-espera"
-          />
-        ) : null}
-        <Boton
-          etiqueta={enListaEspera ? t.yaEnListaEspera : t.avisameSiSeLibera}
-          tipo="secundario"
-          deshabilitado={enListaEspera}
-          cargando={crearEspera.isPending}
-          alPresionar={apuntarse}
-          testID="boton-lista-espera"
-        />
+        {ocultarListaEspera ? null : (
+          <>
+            {enListaEspera ? (
+              <Aviso
+                tipo="informacion"
+                mensaje={t.confirmacionListaEspera}
+                testID="aviso-lista-espera"
+              />
+            ) : null}
+            {crearEspera.isError ? (
+              <Aviso
+                mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
+                testID="error-lista-espera"
+              />
+            ) : null}
+            <Boton
+              etiqueta={enListaEspera ? t.yaEnListaEspera : t.avisameSiSeLibera}
+              tipo="secundario"
+              deshabilitado={enListaEspera}
+              cargando={crearEspera.isPending}
+              alPresionar={apuntarse}
+              testID="boton-lista-espera"
+            />
+          </>
+        )}
       </View>
     );
   } else {
@@ -676,4 +819,16 @@ const estilos = StyleSheet.create({
   leyenda: { flexDirection: 'row', gap: espacios.espacio4 },
   punto: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   circulo: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
+  selectorBarbero: {
+    alignItems: 'center',
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    justifyContent: 'space-between',
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio3,
+  },
+  selectorBarberoTexto: { flex: 1, gap: 2 },
+  listaBarberos: { gap: espacios.espacio2 },
 });

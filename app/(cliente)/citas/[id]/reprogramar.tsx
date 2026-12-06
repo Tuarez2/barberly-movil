@@ -1,0 +1,372 @@
+// Confirmación "antes → después" para reprogramar una cita (E4D.C, T10.10, RES-11, D-71).
+// Muestra la fecha/hora y barbero anteriores frente a los nuevos, conserva servicio/duración/precio
+// (y anticipo), advierte si la hora nueva ya cae dentro del plazo de cancelación, y al confirmar
+// hace PATCH /citas/:id/reprogramar con vibración y aviso breve.
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useBarberia, useBarberosBarberia } from '@/api/barberias';
+import { CODIGOS_RECHAZO, useCita, useReprogramarCita } from '@/api/citas';
+import { ErrorApi } from '@/api/cliente';
+import { esquemaReprogramarCita } from '@/api/contrato';
+import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
+import { BarraInferior } from '@/componentes/barra-inferior';
+import { Boton } from '@/componentes/boton';
+import { EncabezadoPaso } from '@/componentes/encabezado-paso';
+import { Entrada } from '@/componentes/entrada';
+import { Esqueleto } from '@/componentes/esqueleto';
+import { fechaCita, ZONA_CITAS } from '@/componentes/fila-cita';
+import { Icono } from '@/componentes/icono';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { rutaPaso } from '@/reserva/estado-reserva';
+import { espacios, radios, tipografia, useTema } from '@/tema';
+import { textos } from '@/textos';
+import { MENSAJES_CITA, mensajeDeError } from '@/textos/errores';
+import { fechaLocal, horaLocal, mayuscula, partesFecha } from '@/utilidades/fechas';
+import { haptica } from '@/utilidades/haptica';
+
+const t = textos.detalleCita.reprogramar;
+const tDetalle = textos.detalleCita;
+const MS_POR_MINUTO = 60_000;
+
+function unico(valor: string | string[] | undefined): string {
+  return (Array.isArray(valor) ? valor[0] : valor) ?? '';
+}
+
+function esInicioValido(valor: string): boolean {
+  return esquemaReprogramarCita.shape.iniciaEn.safeParse(valor).success;
+}
+
+function formatearCuando(iso: string, zona: string): string {
+  const fecha = fechaLocal(new Date(iso), zona);
+  const partes = partesFecha(fecha);
+  return `${mayuscula(partes.diaSemana)} ${partes.dia} ${partes.mesCorto} · ${horaLocal(iso, zona)}`;
+}
+
+function telefonoDe(error: ErrorApi): string | null {
+  const detalles = error.detalles as { telefono?: unknown } | undefined;
+  return typeof detalles?.telefono === 'string' && detalles.telefono ? detalles.telefono : null;
+}
+
+export default function PantallaReprogramarCita() {
+  const parametros = useLocalSearchParams<{
+    id: string;
+    barberoId?: string;
+    iniciaEn?: string;
+  }>();
+  const citaId = unico(parametros.id);
+  const barberoParam = unico(parametros.barberoId);
+  const iniciaEn = unico(parametros.iniciaEn);
+
+  const router = useRouter();
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  const avisoBreve = useAvisoBreve();
+  const consultaCita = useCita(citaId);
+  const cita = consultaCita.data;
+  const barberiaId = cita?.barberia.id ?? '';
+  const consultaBarberia = useBarberia(barberiaId);
+  const consultaBarberos = useBarberosBarberia(barberiaId);
+  const mutacion = useReprogramarCita();
+  const enviando = useRef(false);
+  const [ahoraMs] = useState(() => Date.now());
+  const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
+
+  const volverAlDetalle = () => router.replace(`/citas/${encodeURIComponent(citaId)}`);
+  const volver = () => (router.canGoBack() ? router.back() : volverAlDetalle());
+
+  const irAElegirOtraHora = (conOcupado = false) => {
+    if (!cita) {
+      volver();
+      return;
+    }
+    const destino = rutaPaso('fecha-hora', {
+      barberiaId: cita.barberia.id,
+      servicioId: cita.servicio.id,
+      barberoId: barberoParam || cita.barbero.id,
+      reprogramarCitaId: cita.id,
+    });
+    router.replace({
+      pathname: destino.pathname,
+      params: conOcupado ? { ...destino.params, ocupado: '1' } : destino.params,
+    });
+  };
+
+  if (consultaCita.isPending || !cita) {
+    return (
+      <View
+        style={[
+          estilos.pantalla,
+          { backgroundColor: colores.colorFondo, paddingTop: margenes.top + espacios.espacio5 },
+        ]}
+        testID="pantalla-reprogramar"
+      >
+        <View style={estilos.contenido}>
+          <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+          {consultaCita.isError ? (
+            <View style={estilos.bloqueEstado} testID="error-cargar-reprogramar">
+              <Aviso mensaje={mensajeDeError(consultaCita.error, MENSAJES_CITA)} />
+              <Boton
+                etiqueta={tDetalle.reintentar}
+                tipo="secundario"
+                cargando={consultaCita.isFetching}
+                alPresionar={() => void consultaCita.refetch()}
+              />
+            </View>
+          ) : (
+            <View
+              accessibilityLabel={t.cargando}
+              accessibilityRole="progressbar"
+              style={estilos.bloqueEstado}
+              testID="esqueleto-reprogramar"
+            >
+              <Esqueleto ancho="65%" alto={34} />
+              <Esqueleto alto={160} radio={radios.radioOpcion} />
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  if (!esInicioValido(iniciaEn)) {
+    return (
+      <View
+        style={[
+          estilos.pantalla,
+          { backgroundColor: colores.colorFondo, paddingTop: margenes.top + espacios.espacio5 },
+        ]}
+        testID="pantalla-reprogramar"
+      >
+        <View style={estilos.contenido}>
+          <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+          <Aviso mensaje={t.sinHora} />
+          <Boton etiqueta={t.otraHora} tipo="secundario" alPresionar={() => irAElegirOtraHora()} />
+        </View>
+      </View>
+    );
+  }
+
+  const zona = cita.barberia.zonaHoraria ?? consultaBarberia.data?.zonaHoraria ?? ZONA_CITAS;
+  const barberoDestinoId = barberoParam || cita.barbero.id;
+  const cambioBarbero = barberoDestinoId !== cita.barbero.id;
+  const barberoDestino = consultaBarberos.data?.find((b) => b.id === barberoDestinoId);
+  const nombreBarberoNuevo = barberoDestino?.nombreVisible ?? cita.barbero.nombreVisible;
+
+  const antesCuando = fechaCita(cita, zona).cuando;
+  const despuesCuando = formatearCuando(iniciaEn, zona);
+  const duracion = textos.detalleBarberia.duracion(cita.duracionReserva);
+  const precio = textos.detalleBarberia.precio(cita.precioReserva);
+
+  // Agregado D-71: si la hora nueva ya cae dentro del plazo de cancelación (iniciaEn nuevo -
+  // minutosMinCancelacion <= ahora), se permite reprogramar pero se advierte antes de confirmar.
+  const minutosCancelacion =
+    consultaBarberia.data?.reglas.minutosMinCancelacion ??
+    (cita.cancelableHastaEn
+      ? Math.round((Date.parse(cita.iniciaEn) - Date.parse(cita.cancelableHastaEn)) / MS_POR_MINUTO)
+      : undefined);
+  const nuevaHoraNoCancelable =
+    minutosCancelacion !== undefined &&
+    Date.parse(iniciaEn) - minutosCancelacion * MS_POR_MINUTO <= ahoraMs;
+
+  const confirmar = () => {
+    if (enviando.current || mutacion.isPending) return;
+    enviando.current = true;
+    const entrada = cambioBarbero ? { iniciaEn, barberoId: barberoDestinoId } : { iniciaEn };
+    mutacion.mutate(
+      { id: cita.id, barberiaId: cita.barberia.id, entrada },
+      {
+        onSuccess: () => {
+          enviando.current = false;
+          haptica.exito();
+          avisoBreve.mostrar(t.avisoExito);
+          volverAlDetalle();
+        },
+        onError: (error) => {
+          enviando.current = false;
+          haptica.error();
+          if (!(error instanceof ErrorApi)) return;
+          if (error.codigo === 'HORARIO_OCUPADO') {
+            irAElegirOtraHora(true);
+            return;
+          }
+          if (error.codigo === 'CANCELACION_TARDIA') {
+            setTelefonoTardio(telefonoDe(error) ?? cita.barberia.telefono);
+          }
+        },
+      },
+    );
+  };
+
+  const errorActual = mutacion.isError ? mutacion.error : null;
+  const esFueraDePlazo =
+    telefonoTardio !== null ||
+    (errorActual instanceof ErrorApi && errorActual.codigo === 'CANCELACION_TARDIA');
+  const esTransicionONoEncontrada =
+    errorActual instanceof ErrorApi &&
+    (errorActual.codigo === 'TRANSICION_INVALIDA' || errorActual.codigo === 'NO_ENCONTRADO');
+  const requiereOtraHora =
+    errorActual instanceof ErrorApi &&
+    errorActual.codigo !== 'HORARIO_OCUPADO' &&
+    !esFueraDePlazo &&
+    !esTransicionONoEncontrada &&
+    (CODIGOS_RECHAZO.has(errorActual.codigo) || errorActual.codigo === 'DATOS_INVALIDOS');
+
+  return (
+    <View
+      style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
+      testID="pantalla-reprogramar"
+    >
+      <ScrollView
+        contentContainerStyle={[
+          estilos.contenido,
+          { paddingTop: margenes.top + espacios.espacio5, paddingBottom: espacios.espacio5 },
+        ]}
+      >
+        <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+        <Entrada indice={0}>
+          <TituloDestacado tramos={[t.tituloConfirmar[0], { texto: t.tituloConfirmar[1] }]} />
+        </Entrada>
+
+        <Entrada indice={1}>
+          <View
+            style={[
+              estilos.tarjeta,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ]}
+          >
+            <View style={estilos.bloqueCambio} testID="reprogramar-antes">
+              <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
+                {t.antes}
+              </Text>
+              <Text
+                style={[
+                  tipografia.cuerpo,
+                  estilos.tachado,
+                  { color: colores.colorTextoSecundario },
+                ]}
+              >
+                {antesCuando}
+              </Text>
+              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                {cita.barbero.nombreVisible}
+              </Text>
+            </View>
+
+            <View style={estilos.separador}>
+              <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
+              <View
+                style={[
+                  estilos.circuloFlecha,
+                  { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde },
+                ]}
+              >
+                <Icono nombre="abajo" color={colores.colorPrimario} tamano={16} />
+              </View>
+              <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
+            </View>
+
+            <View style={estilos.bloqueCambio} testID="reprogramar-despues">
+              <Text style={[tipografia.bloque, { color: colores.colorPrimario }]}>{t.despues}</Text>
+              <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
+                {despuesCuando}
+              </Text>
+              <Text style={[tipografia.cuerpoMedio, { color: colores.colorTinta }]}>
+                {nombreBarberoNuevo}
+              </Text>
+            </View>
+
+            <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
+
+            <View style={estilos.resumenConservado}>
+              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                {t.servicioConservado(cita.servicio.nombre, duracion, precio)}
+              </Text>
+              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                {cita.barberia.nombre}
+              </Text>
+              {cita.anticipoPagado ? (
+                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                  {t.anticipoConservado(cita.anticipoPagado)}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </Entrada>
+
+        {nuevaHoraNoCancelable ? (
+          <Aviso
+            tipo="espera"
+            mensaje={t.avisoSinCancelacion}
+            testID="aviso-nueva-hora-no-cancelable"
+          />
+        ) : null}
+
+        {esFueraDePlazo ? (
+          <Aviso
+            tipo="espera"
+            mensaje={t.fueraDePlazo(telefonoTardio ?? cita.barberia.telefono)}
+            testID="aviso-fuera-de-plazo"
+          />
+        ) : errorActual ? (
+          <Aviso mensaje={mensajeDeError(errorActual, MENSAJES_CITA)} testID="error-reprogramar" />
+        ) : null}
+      </ScrollView>
+
+      <BarraInferior>
+        {esFueraDePlazo || esTransicionONoEncontrada ? (
+          <Boton
+            etiqueta={t.volverCita}
+            tipo="secundario"
+            alPresionar={volverAlDetalle}
+            testID="boton-volver-cita"
+          />
+        ) : requiereOtraHora ? (
+          <Boton
+            etiqueta={t.otraHora}
+            tipo="secundario"
+            alPresionar={() => irAElegirOtraHora()}
+            testID="boton-otra-hora"
+          />
+        ) : (
+          <Boton
+            etiqueta={t.confirmar}
+            cargando={mutacion.isPending}
+            alPresionar={confirmar}
+            testID="boton-confirmar-reprogramar"
+          />
+        )}
+      </BarraInferior>
+    </View>
+  );
+}
+
+const TAMANO_FLECHA = 28;
+
+const estilos = StyleSheet.create({
+  pantalla: { flex: 1 },
+  contenido: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
+  bloqueEstado: { gap: espacios.espacio4, paddingTop: espacios.espacio2 },
+  tarjeta: {
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    gap: espacios.espacio4,
+    padding: espacios.espacio4,
+  },
+  bloqueCambio: { gap: espacios.espacio1 },
+  tachado: { textDecorationLine: 'line-through' },
+  separador: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  linea: { flex: 1, height: 1 },
+  circuloFlecha: {
+    alignItems: 'center',
+    borderRadius: TAMANO_FLECHA / 2,
+    borderWidth: 1,
+    height: TAMANO_FLECHA,
+    justifyContent: 'center',
+    width: TAMANO_FLECHA,
+  },
+  resumenConservado: { gap: espacios.espacio1 },
+});

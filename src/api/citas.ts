@@ -23,6 +23,7 @@ import type {
   EntradaCambiarEstadoCita,
   EntradaCancelarCita,
   EntradaCrearCita,
+  EntradaReprogramarCita,
   EstadoCita,
   FichaEstilo,
   RespuestaMisCitas,
@@ -220,6 +221,61 @@ export function useCancelarCita() {
       if (error instanceof ErrorApi && CODIGOS_RECHAZO_CANCELAR.has(error.codigo)) {
         void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
         void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+      }
+    },
+  });
+}
+
+// Reprogramar cita (RES-11, E4D.C, D-71): solo el cliente dueño, dentro del plazo de cancelación.
+export async function reprogramarCita(id: string, entrada: EntradaReprogramarCita): Promise<Cita> {
+  const { datos } = await pedir<Cita>(`${rutaCita(id)}/reprogramar`, {
+    metodo: 'PATCH',
+    cuerpo: entrada,
+    autenticado: true,
+  });
+  return datos;
+}
+
+const CODIGOS_RECHAZO_REPROGRAMAR = new Set([
+  ...CODIGOS_RECHAZO,
+  'TRANSICION_INVALIDA',
+  'CANCELACION_TARDIA',
+]);
+
+export function useReprogramarCita() {
+  const clienteConsultas = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      entrada,
+    }: {
+      id: string;
+      barberiaId: string;
+      entrada: EntradaReprogramarCita;
+    }) => reprogramarCita(id, entrada),
+    onSuccess: (cita, { barberiaId }) => {
+      clienteConsultas.setQueryData<CitaEnCache>(claveCita(cita.id), (anterior) =>
+        anterior
+          ? {
+              ...anterior,
+              ...cita,
+              barberia: { ...anterior.barberia, ...cita.barberia },
+            }
+          : cita,
+      );
+      void clienteConsultas.invalidateQueries({ queryKey: claveCita(cita.id) });
+      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+      void clienteConsultas.invalidateQueries({
+        queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
+      });
+    },
+    onError: (error, { id, barberiaId }) => {
+      if (error instanceof ErrorApi && CODIGOS_RECHAZO_REPROGRAMAR.has(error.codigo)) {
+        void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
+        void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+        void clienteConsultas.invalidateQueries({
+          queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
+        });
       }
     },
   });
