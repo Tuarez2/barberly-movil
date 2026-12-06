@@ -432,19 +432,25 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
             ) : undefined
           }
         >
-          <View style={estilos.accionesBarra}>
-            <Boton
-              etiqueta={t.cambiarHora}
-              tipo="secundario"
-              alPresionar={abrirReprogramar}
-              testID="boton-cambiar-hora"
-            />
-            <Boton
-              etiqueta={t.cancelar}
-              tipo="peligro"
-              alPresionar={abrirHoja}
-              testID="boton-cancelar"
-            />
+          <View style={estilos.accionesBarra} testID="acciones-barra-cita">
+            <View style={estilos.accionBarra}>
+              <Boton
+                etiqueta={t.cambiarHora}
+                tipo="secundario"
+                unaLinea
+                alPresionar={abrirReprogramar}
+                testID="boton-cambiar-hora"
+              />
+            </View>
+            <View style={estilos.accionBarra}>
+              <Boton
+                etiqueta={t.cancelar}
+                tipo="peligro"
+                unaLinea
+                alPresionar={abrirHoja}
+                testID="boton-cancelar"
+              />
+            </View>
           </View>
         </BarraInferior>
       );
@@ -468,28 +474,37 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           ) : undefined
         }
       >
-        <View style={estilos.accionesBarra}>
+        <View style={estilos.accionesBarra} testID="acciones-barra-cita">
           {cita.puedeResenar ? (
-            <Boton
-              etiqueta={t.calificaTuVisita}
-              tipo="secundario"
-              alPresionar={abrirResenar}
-              testID="boton-calificar-cita"
-            />
+            <View style={estilos.accionBarra}>
+              <Boton
+                etiqueta={t.calificaTuVisita}
+                tipo="secundario"
+                unaLinea
+                alPresionar={abrirResenar}
+                testID="boton-calificar-cita"
+              />
+            </View>
           ) : cita.tieneResena || cita.resena ? (
-            <Boton
-              etiqueta={t.verTuResena}
-              tipo="secundario"
-              alPresionar={abrirResenar}
-              testID="boton-ver-resena"
-            />
+            <View style={estilos.accionBarra}>
+              <Boton
+                etiqueta={t.verTuResena}
+                tipo="secundario"
+                unaLinea
+                alPresionar={abrirResenar}
+                testID="boton-ver-resena"
+              />
+            </View>
           ) : null}
-          <Boton
-            etiqueta={t.reservarDeNuevo}
-            cargando={reserva.cargandoId === cita.id}
-            alPresionar={reservarDeNuevo}
-            testID="boton-reservar-de-nuevo"
-          />
+          <View style={estilos.accionBarra}>
+            <Boton
+              etiqueta={t.reservarDeNuevo}
+              unaLinea
+              cargando={reserva.cargandoId === cita.id}
+              alPresionar={reservarDeNuevo}
+              testID="boton-reservar-de-nuevo"
+            />
+          </View>
         </View>
       </BarraInferior>
     );
@@ -790,5 +805,6 @@ const estilos = StyleSheet.create({
   },
   textoPolitica: { flexShrink: 1 },
   cabeceraHoja: { gap: espacios.espacioIcono },
-  accionesBarra: { flex: 1, gap: espacios.espacio2 },
+  accionesBarra: { flexDirection: 'row', gap: espacios.espacio2 },
+  accionBarra: { flex: 1 },
 });

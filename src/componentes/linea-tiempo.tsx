@@ -311,7 +311,6 @@ export function LineaTiempo({
       {tramosCitas.map((tramo) => {
         const medidas = bloque(tramo);
         const esDestacada = destacada?.id === tramo.cita.id;
-        const pasada = minutoAhora !== null && tramo.fin <= minutoAhora && !esDestacada;
         return (
           <Entrada key={tramo.cita.id} indice={indice++} estilo={[estilos.bloque, medidas]}>
             <BloqueCita
@@ -320,7 +319,6 @@ export function LineaTiempo({
               hasta={horaDeMinutos(tramo.fin)}
               compacta={medidas.height < ALTO_CON_SERVICIO}
               destacada={esDestacada ? destacada : null}
-              pasada={pasada}
               alPresionar={alPresionarCita ? () => alPresionarCita(tramo.cita) : undefined}
             />
           </Entrada>
@@ -340,7 +338,6 @@ interface PropiedadesBloqueCita {
   hasta: string;
   compacta: boolean;
   destacada: CitaDestacada | null;
-  pasada?: boolean;
   alPresionar?: () => void;
 }
 
@@ -354,7 +351,6 @@ function BloqueCita({
   hasta,
   compacta,
   destacada,
-  pasada = false,
   alPresionar,
 }: PropiedadesBloqueCita) {
   const { colores } = useTema();
@@ -410,7 +406,6 @@ function BloqueCita({
               backgroundColor: pressed ? colores.colorBorde : colores.colorSuperficie,
               borderColor: colores.colorBorde,
             },
-        pasada && estilos.bloquePasado,
       ]}
       testID={destacada ? `cita-destacada-${cita.id}` : `cita-${cita.id}`}
     >

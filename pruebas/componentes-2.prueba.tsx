@@ -228,37 +228,66 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
 });
 
 describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
-  it('NavFlotante marca la pestaña activa con su nombre y cambia de sección', async () => {
+  it('NavFlotante tiene ancho fijo, muestra todas las etiquetas siempre y cambia de sección', async () => {
     const alElegir = jest.fn();
     await render(<NavFlotante seccion="explorar" alElegir={alElegir} />);
 
-    expect(screen.getByRole('tab', { name: 'Explorar' }).props.accessibilityState).toEqual({
-      selected: true,
-    });
-    expect(screen.getByText('Explorar')).toBeTruthy();
-    expect(screen.queryByText('Mis citas')).toBeNull();
+    expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({ width: '100%' });
 
-    await fireEvent.press(screen.getByRole('tab', { name: 'Mis citas' }));
+    const tabExplorar = screen.getByRole('tab', { name: 'Explorar' });
+    const tabCitas = screen.getByRole('tab', { name: 'Mis citas' });
+    expect(tabExplorar.props.accessibilityState).toEqual({ selected: true });
+    expect(tabCitas.props.accessibilityState).toEqual({ selected: false });
+    expect(estiloPlano(tabExplorar)).toMatchObject({ flex: 1, minHeight: 48 });
+    expect(estiloPlano(tabCitas)).toMatchObject({ flex: 1, minHeight: 48 });
+
+    // Todas las pestañas muestran su etiqueta corta siempre.
+    expect(screen.getByText('Explorar')).toBeTruthy();
+    expect(screen.getByText('Mis citas')).toBeTruthy();
+    expect(screen.getByText('Asesor')).toBeTruthy();
+    expect(screen.getByText('Perfil')).toBeTruthy();
+
+    // La píldora primaria resalta solo el ícono activo.
+    expect(estiloPlano(screen.getByTestId('pildora-explorar'))).toMatchObject({
+      backgroundColor: claro.colorPrimario,
+      opacity: 1,
+    });
+    expect(estiloPlano(screen.getByTestId('pildora-citas'))).toMatchObject({
+      opacity: 0,
+    });
+
+    await fireEvent.press(tabCitas);
     expect(alElegir).toHaveBeenCalledWith('citas');
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('NavFlotante no repite la sección activa', async () => {
+  it('NavFlotante no repite la sección activa y respeta reducir movimiento', async () => {
+    mockReducir = true;
     const alElegir = jest.fn();
     await render(<NavFlotante seccion="perfil" alElegir={alElegir} />);
 
+    expect(estiloPlano(screen.getByTestId('pildora-perfil'))).toMatchObject({ opacity: 1 });
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     expect(alElegir).not.toHaveBeenCalled();
+    mockReducir = false;
   });
 
-  it('NavBarbero trata Bloquear horario como acción', async () => {
+  it('NavBarbero tiene ancho fijo, muestra etiquetas cortas y trata Bloquear horario como acción', async () => {
     const alElegir = jest.fn();
     await render(<NavBarbero seccion="hoy" alElegir={alElegir} />);
 
+    expect(estiloPlano(screen.getByTestId('nav-barbero'))).toMatchObject({ width: '100%' });
     expect(screen.getByRole('tab', { name: 'Hoy' }).props.accessibilityState).toEqual({
       selected: true,
     });
-    await fireEvent.press(screen.getByRole('button', { name: 'Bloquear horario' }));
+    expect(screen.getByText('Hoy')).toBeTruthy();
+    expect(screen.getByText('Semana')).toBeTruthy();
+    expect(screen.getByText('Bloquear')).toBeTruthy();
+    expect(screen.getByText('Perfil')).toBeTruthy();
+
+    const botonBloquear = screen.getByRole('button', { name: 'Bloquear horario' });
+    expect(estiloPlano(botonBloquear)).toMatchObject({ flex: 1, minHeight: 48 });
+    await fireEvent.press(botonBloquear);
     expect(alElegir).toHaveBeenCalledWith('bloquear');
   });
 });

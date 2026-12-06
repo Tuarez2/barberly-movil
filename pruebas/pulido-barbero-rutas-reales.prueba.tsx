@@ -526,17 +526,30 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
     }
   });
 
-  it('Bloquear horario: chips cada 15 min hasta 21:00, horas con cita deshabilitadas y quitar bloqueo con HojaInferior', async () => {
+  it('Bloquear horario: selector Desde/Hasta en hoja, cierre 21:00 y quitar bloqueo con HojaInferior', async () => {
     await montarApp('/agenda/bloquear');
-    await screen.findByTestId('chips-desde');
+    await screen.findByTestId('selector-rango');
 
-    // Horas ocupadas por la cita de 11:00-11:30 deshabilitadas; Hasta incluye el cierre 21:00.
-    expect(screen.getByTestId('desde-11:00').props.accessibilityState).toMatchObject({
+    // Horas ocupadas por la cita de 11:00-11:30 deshabilitadas en la hoja; sin botón antiguo.
+    expect(screen.queryByTestId('boton-ver-bloqueos')).toBeNull();
+    await fireEvent.press(screen.getByTestId('campo-desde'));
+    await fireEvent.press(screen.getByTestId('hora-base-11'));
+    expect(screen.getByTestId('minuto-00').props.accessibilityState).toMatchObject({
       disabled: true,
     });
-    expect(screen.queryByTestId('hasta-09:00')).toBeNull();
-    expect(screen.getByTestId('hasta-21:00')).toBeTruthy();
-    expect(screen.queryByTestId('boton-ver-bloqueos')).toBeNull();
+    expect(screen.getByTestId('minuto-30').props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: false,
+    });
+
+    // Elegir Desde = 20:00 recalcula Hasta = 21:00 (cierre exacto).
+    await fireEvent.press(screen.getByTestId('hora-base-20'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+    expect(screen.getByTestId('valor-desde')).toHaveTextContent('20:00');
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('21:00');
+    expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityLabel).toBe(
+      'Bloquear 20:00 – 21:00',
+    );
 
     // Lista de próximos bloqueos debajo con confirmación en HojaInferior.
     expect(await screen.findByTestId(`bloqueo-${BLOQUEO_ID}`)).toBeTruthy();
@@ -548,8 +561,6 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
     expect(await screen.findByTestId('aviso-breve')).toHaveTextContent('Bloqueo quitado.');
 
     // Bloquear hasta el cierre exacto (20:00 a 21:00).
-    await fireEvent.press(screen.getByTestId('desde-20:00'));
-    await fireEvent.press(screen.getByTestId('hasta-21:00'));
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     await waitFor(() => expect(ultimoPostBloqueo).not.toBeNull());

@@ -208,6 +208,21 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
   });
 
+  it('en cita activa muestra Cambiar hora y Cancelar cita lado a lado sin flex: 1 en el contenedor', async () => {
+    await abrirDetalle();
+
+    const acciones = screen.getByTestId('acciones-barra-cita');
+    expect(acciones.props.style).toMatchObject({ flexDirection: 'row' });
+    expect(acciones.props.style.flex).toBeUndefined();
+
+    const textoCambiar = screen.getByText(textos.detalleCita.cambiarHora);
+    const textoCancelar = screen.getByText(textos.detalleCita.cancelar);
+    expect(textoCambiar.props.numberOfLines).toBe(1);
+    expect(textoCambiar.props.ellipsizeMode).toBe('tail');
+    expect(textoCancelar.props.numberOfLines).toBe(1);
+    expect(textoCancelar.props.ellipsizeMode).toBe('tail');
+  });
+
   it('RES-09: una cita cancelada muestra la nota y Reservar de nuevo consulta la barbería', async () => {
     citaServidor = cita('CANCELADA', {
       canceladaEn: CANCELADA_EN,

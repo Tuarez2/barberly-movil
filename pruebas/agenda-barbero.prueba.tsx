@@ -175,6 +175,8 @@ describe('T4.6: Hoy del barbero', () => {
     expect(pedido?.searchParams.has('barberoId')).toBe(false);
 
     expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Hoy, Andrés');
+    expect(screen.getByTestId('boton-notificaciones')).toBeTruthy();
+    expect(screen.queryByTestId('boton-perfil')).toBeNull();
     expect(screen.getByLabelText('3 citas')).toBeTruthy();
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
     expect(screen.getByLabelText('2 por atender')).toBeTruthy();
@@ -517,6 +519,50 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
     };
     expect(estiloPasada.opacity).toBeLessThan(1);
     expect(estiloFutura.opacity).toBeUndefined();
+  });
+
+  it('no atenúa la opacidad de citas pasadas (abiertas o cerradas), pero mantiene atenuados velo, horas y bloqueos pasados', async () => {
+    // Ahora = 15:00 (UTC 20:00), jornada = 09:00-21:00.
+    jest.setSystemTime(new Date('2026-11-30T20:00:00.000Z'));
+    const confirmadaPasada = cita(10, 'CONFIRMADA', '2026-11-30T15:00:00Z'); // 10:00-10:45
+    const completadaPasada = cita(11, 'COMPLETADA', '2026-11-30T16:00:00Z'); // 11:00-11:45
+    const bloqueoPasado = {
+      id: '00000000-0000-4000-8000-0000000000c9',
+      barberoId: null,
+      iniciaEn: '2026-11-30T17:00:00.000Z', // 12:00-13:00
+      terminaEn: '2026-11-30T18:00:00.000Z',
+      motivo: 'Almuerzo',
+    };
+    api([
+      dia('2026-11-30', {
+        totalCitas: 2,
+        citas: [confirmadaPasada, completadaPasada],
+        bloqueos: [bloqueoPasado],
+        jornada: { inicio: '09:00', fin: '21:00' },
+      }),
+    ]);
+
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+
+    const estiloConfirmada = StyleSheet.flatten(
+      screen.getByTestId(`cita-${confirmadaPasada.id}`).props.style,
+    ) as { opacity?: number };
+    const estiloCompletada = StyleSheet.flatten(
+      screen.getByTestId(`cita-${completadaPasada.id}`).props.style,
+    ) as { opacity?: number };
+    const estiloBloqueo = StyleSheet.flatten(
+      screen.getByTestId(`bloqueo-${bloqueoPasado.id}`).props.style,
+    ) as { opacity?: number };
+    const estiloHora = StyleSheet.flatten(screen.getByTestId('hora-09:00').props.style) as {
+      opacity?: number;
+    };
+
+    expect(estiloConfirmada.opacity).toBeUndefined();
+    expect(estiloCompletada.opacity).toBeUndefined();
+    expect(screen.getByTestId('velo-horas-pasadas')).toBeTruthy();
+    expect(estiloHora.opacity).toBeLessThan(1);
+    expect(estiloBloqueo.opacity).toBeLessThan(1);
   });
 
   it('se desplaza una sola vez a la hora actual al entrar y respeta useReducedMotion', async () => {
