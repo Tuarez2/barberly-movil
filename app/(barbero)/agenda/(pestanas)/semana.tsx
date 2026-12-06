@@ -31,7 +31,7 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { partesFecha } from '@/utilidades/fechas';
 
 const t = textos.agenda;
@@ -39,6 +39,8 @@ const tSemana = textos.agenda.semana;
 
 const DIAS_SEMANA = 7;
 const ALTO_ESQUELETO_FILA = 58;
+const ALFA_DESTACADO = 0.12;
+const ALFA_BORDE_DESTACADO = 0.45;
 
 export default function Semana() {
   const { activa } = useSesion();
@@ -66,12 +68,13 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const hoy = hoyLocal(useAhora(), zona);
+  const ahora = useAhora();
+  const hoy = hoyLocal(ahora, zona);
   const semana = semanaDe(hoy);
   const consulta = useAgenda(barberiaId, semana);
 
   const dias = consulta.data?.dias ?? [];
-  const resumen = resumenSemana(dias);
+  const resumen = resumenSemana(dias, ahora);
 
   const contenido = () => {
     if (consulta.isPending) {
@@ -181,31 +184,54 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
           </View>
         </Entrada>
         <Entrada indice={1}>
-          <ResumenCifras
-            testID="resumen-semana"
-            cifras={[
-              {
-                clave: 'citas',
-                valor: String(resumen.citas),
-                texto: t.resumen.citas(resumen.citas),
-              },
-              {
-                clave: 'ocupacion',
-                valor:
-                  resumen.ocupacion === null
-                    ? tSemana.sinDato
-                    : tSemana.porcentaje(resumen.ocupacion),
-                texto: t.resumen.ocupacion,
-                tono: 'exito',
-              },
-              {
-                clave: 'hechas',
-                valor: String(resumen.hechas),
-                texto: t.resumen.hechas,
-                tono: 'acento',
-              },
-            ]}
-          />
+          <View style={estilos.resumenBloque}>
+            <View
+              accessible
+              accessibilityLabel={t.etiquetaResumen(
+                String(resumen.porAtender),
+                t.resumen.porAtender,
+              )}
+              style={[
+                estilos.destacadoPorAtender,
+                {
+                  backgroundColor: conAlfa(colores.colorAcento, ALFA_DESTACADO),
+                  borderColor: conAlfa(colores.colorAcento, ALFA_BORDE_DESTACADO),
+                },
+              ]}
+              testID="resumen-semana-por-atender"
+            >
+              <Text style={[estilos.valorDestacado, { color: colores.colorAcentoTexto }]}>
+                {String(resumen.porAtender)}
+              </Text>
+              <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                {t.resumen.porAtender}
+              </Text>
+            </View>
+            <ResumenCifras
+              testID="resumen-semana"
+              cifras={[
+                {
+                  clave: 'citas',
+                  valor: String(resumen.citas),
+                  texto: t.resumen.citas(resumen.citas),
+                },
+                {
+                  clave: 'ocupacion',
+                  valor:
+                    resumen.ocupacion === null
+                      ? tSemana.sinDato
+                      : tSemana.porcentaje(resumen.ocupacion),
+                  texto: t.resumen.ocupacion,
+                  tono: 'exito',
+                },
+                {
+                  clave: 'hechas',
+                  valor: String(resumen.hechas),
+                  texto: t.resumen.hechas,
+                },
+              ]}
+            />
+          </View>
         </Entrada>
         {contenido()}
         {consulta.isRefetchError && consulta.data ? (
@@ -221,5 +247,16 @@ const estilos = StyleSheet.create({
   contenido: { flexGrow: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   cabecera: { gap: 2 },
   titulo: tipografia.tituloCita,
+  resumenBloque: { gap: espacios.espacio2 },
+  destacadoPorAtender: {
+    alignItems: 'baseline',
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio3,
+  },
+  valorDestacado: { ...tipografia.tituloPantalla, fontVariant: ['tabular-nums'] },
   lista: { gap: espacios.espacio2 },
 });
