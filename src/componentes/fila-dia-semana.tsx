@@ -22,6 +22,8 @@ const TAMANO_FLECHA = 16;
 interface PropiedadesFilaDiaSemana {
   diaSemana: string;
   dia: string;
+  // Horario efectivo del barbero ese día (p. ej. "09:00–21:00"); null si no trabaja.
+  horario?: string | null;
   // "6 citas", "Sin citas" o "Cerrado".
   texto: string;
   // 0 a 1; null si el día está cerrado.
@@ -34,11 +36,12 @@ interface PropiedadesFilaDiaSemana {
   testID?: string;
 }
 
-// Un día de Semana (App 2.0, 77:1135; AGE-02): fecha, barra de ocupación, citas y flecha. Hoy va
-// con borde y barra en rojo barbero. D-26: la barra crece desde cero en cascada.
+// Un día de Semana (App 2.0, 77:1135; AGE-02): fecha, horario y barra de ocupación, citas y flecha.
+// Hoy va con borde y barra en rojo barbero. D-26: la barra crece desde cero en cascada.
 export function FilaDiaSemana({
   diaSemana,
   dia,
+  horario = null,
   texto,
   ocupacion,
   esHoy,
@@ -101,14 +104,24 @@ export function FilaDiaSemana({
           {dia}
         </Text>
       </View>
-      <View style={[estilos.barra, { backgroundColor: colores.colorBorde }]}>
-        <Animated.View
-          style={[
-            estilos.relleno,
-            { backgroundColor: esHoy ? colores.colorPrimario : colores.colorAcento },
-            estiloBarra,
-          ]}
-        />
+      <View style={estilos.centro}>
+        {horario ? (
+          <Text
+            numberOfLines={1}
+            style={[tipografia.ayuda, estilos.horario, { color: colores.colorTextoSecundario }]}
+          >
+            {horario}
+          </Text>
+        ) : null}
+        <View style={[estilos.barra, { backgroundColor: colores.colorBorde }]}>
+          <Animated.View
+            style={[
+              estilos.relleno,
+              { backgroundColor: esHoy ? colores.colorPrimario : colores.colorAcento },
+              estiloBarra,
+            ]}
+          />
+        </View>
       </View>
       <Text
         style={[
@@ -135,6 +148,8 @@ const estilos = StyleSheet.create({
   },
   fecha: { alignItems: 'center', width: ANCHO_FECHA },
   numero: { ...tipografia.tituloSeccion, fontVariant: ['tabular-nums'] },
-  barra: { borderRadius: ALTO_BARRA / 2, flex: 1, height: ALTO_BARRA, overflow: 'hidden' },
+  centro: { flex: 1, gap: espacios.espacio1 },
+  horario: { fontVariant: ['tabular-nums'] },
+  barra: { borderRadius: ALTO_BARRA / 2, height: ALTO_BARRA, overflow: 'hidden' },
   relleno: { borderRadius: ALTO_BARRA / 2, height: ALTO_BARRA },
 });

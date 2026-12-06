@@ -66,6 +66,7 @@ function dia(fecha: string, cambios: Partial<DiaAgenda> = {}): DiaAgenda {
     citas: [],
     bloqueos: [],
     huecos: [{ iniciaEn: `${fecha}T14:00:00.000Z`, terminaEn: `${fecha}T22:00:00.000Z` }],
+    jornada: { inicio: '09:00', fin: '17:00' },
     ...cambios,
   };
 }
@@ -248,7 +249,7 @@ describe('T4.6: Semana del barbero', () => {
       huecos: [{ iniciaEn: '2026-11-30T17:00:00.000Z', terminaEn: '2026-11-30T23:00:00.000Z' }],
     }),
     ...['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((f) => dia(f)),
-    dia('2026-12-06', { huecos: [] }),
+    dia('2026-12-06', { huecos: [], jornada: null }),
   ];
 
   it('AGE-02, AGE-11: resumen, días con ocupación, cerrado y citas sin cerrar', async () => {
@@ -265,7 +266,7 @@ describe('T4.6: Semana del barbero', () => {
     expect(screen.getByLabelText('2 citas')).toBeTruthy();
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
     expect(screen.getByTestId('dia-2026-11-30').props.accessibilityLabel).toBe(
-      'lunes, 30 de noviembre, 2 citas, 20 % de ocupación',
+      'lunes, 30 de noviembre, 09:00–17:00, 2 citas, 20 % de ocupación',
     );
     expect(screen.getByTestId('dia-2026-12-01').props.accessibilityLabel).toContain('Sin citas');
     expect(screen.getByTestId('dia-2026-12-06').props.accessibilityLabel).toBe(
@@ -330,6 +331,37 @@ describe('T4.6: Semana del barbero', () => {
       pathname: '/agenda/hoy',
       params: { fecha: '2026-12-02' },
     });
+  });
+
+  it('domingo con jornada 09:00–21:00 muestra sus horas y nunca Cerrado aunque no queden huecos', async () => {
+    const domingo = dia('2026-12-06', {
+      totalCitas: 0,
+      citas: [],
+      huecos: [],
+      jornada: { inicio: '09:00', fin: '21:00' },
+    });
+    const sabadoConCitaSinJornada = dia('2026-12-05', {
+      totalCitas: 1,
+      citas: [cita(7, 'CONFIRMADA', '2026-12-05T15:00:00Z')],
+      huecos: [],
+      jornada: null,
+    });
+    const viernesCerrado = dia('2026-12-04', { totalCitas: 0, huecos: [], jornada: null });
+    api([...SEMANA.slice(0, 4), viernesCerrado, sabadoConCitaSinJornada, domingo]);
+
+    await renderConConsultas(<Semana />);
+    const filaDomingo = await screen.findByTestId('dia-2026-12-06');
+
+    expect(screen.getByText('09:00–21:00')).toBeTruthy();
+    expect(filaDomingo.props.accessibilityLabel).toContain('09:00–21:00');
+    expect(filaDomingo.props.accessibilityLabel).not.toContain('Cerrado');
+
+    const filaSabado = screen.getByTestId('dia-2026-12-05');
+    expect(filaSabado.props.accessibilityLabel).toContain('1 cita');
+    expect(filaSabado.props.accessibilityLabel).not.toContain('Cerrado');
+
+    const filaViernes = screen.getByTestId('dia-2026-12-04');
+    expect(filaViernes.props.accessibilityLabel).toContain('Cerrado');
   });
 });
 

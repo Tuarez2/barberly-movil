@@ -263,7 +263,7 @@ function configurarApi() {
       return respuesta(200, {
         datos: {
           zonaHoraria: 'America/Guayaquil',
-          dias: [{ fecha, totalCitas: 0, citas: [], bloqueos: [], huecos: [] }],
+          dias: [{ fecha, totalCitas: 0, citas: [], bloqueos: [], huecos: [], jornada: null }],
         },
       });
     }

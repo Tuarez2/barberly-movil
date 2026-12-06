@@ -56,7 +56,7 @@ const LUIS = cita(2, '2026-11-25T14:30:00Z', 15);
 const RECIENTE = cita(3, '2026-11-29T20:00:00Z', 30, { pendienteDeCierre: false });
 
 function dia(fecha: string, citas: CitaAgenda[]): DiaAgenda {
-  return { fecha, totalCitas: citas.length, citas, bloqueos: [], huecos: [] };
+  return { fecha, totalCitas: citas.length, citas, bloqueos: [], huecos: [], jornada: null };
 }
 
 // Dos toques que llegan antes de que se vuelva a pintar la pantalla (isPending aún en false):
