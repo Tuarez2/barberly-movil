@@ -3,24 +3,18 @@
 // lectura si !puedeEditarHorario, editable por día si puedeEditarHorario), el aviso de citas
 // afectadas tras guardar (RN-24) y sus bloqueos desde hoy (GET/DELETE /barberias/:id/bloqueos).
 import { useRouter } from 'expo-router';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { hoyLocal, useAhora, ZONA_AGENDA } from '@/agenda/agenda';
-import {
-  esDiaCompleto,
-  fechaCorta,
-  rutaBloquear,
-  useBloqueos,
-  useBorrarBloqueo,
-} from '@/agenda/bloqueos';
+import { fechaCorta, rutaBloquear } from '@/agenda/bloqueos';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { DIAS, horarioDeBarbero, resumenDia, rutaEditarDia } from '@/agenda/horarios';
-import type { Bloqueo, CitaAfectada } from '@/api/contrato';
+import { ListaBloqueos } from '@/agenda/lista-bloqueos';
+import type { CitaAfectada } from '@/api/contrato';
 import { useHorariosBarbero, useResultadoHorario } from '@/api/horarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaPresionable } from '@/componentes/fila-presionable';
 import { Icono } from '@/componentes/icono';
@@ -29,15 +23,13 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
-import { fechaLocal, horaLocal, rangoLocal } from '@/utilidades/fechas';
+import { fechaLocal, horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.disponibilidad;
 const TAMANO_NOTA = 14;
 const TAMANO_FLECHA = 16;
-const ALTO_ESQUELETO = 64;
 const ALTO_ESQUELETO_DIA = 52;
-const ESQUELETOS = [0, 1];
 const ESQUELETOS_HORARIO = [0, 1, 2];
 
 export default function Disponibilidad() {
@@ -51,22 +43,6 @@ export default function Disponibilidad() {
       puedeEditarHorario={puedeEditarHorario}
     />
   );
-}
-
-// "Vie 27 nov · 13:00 a 14:00"; un día completo o un rango de varios días se dicen distinto.
-function cuandoBloqueo(bloqueo: Bloqueo): string {
-  const fecha = fechaCorta(fechaLocal(new Date(bloqueo.iniciaEn), ZONA_AGENDA));
-  if (esDiaCompleto(bloqueo)) {
-    const ultimo = fechaLocal(new Date(Date.parse(bloqueo.terminaEn) - 1), ZONA_AGENDA);
-    const fechaFin = fechaCorta(ultimo);
-    return fechaFin === fecha ? t.diaCompleto(fecha) : `${fecha} a ${fechaFin}`;
-  }
-  const [desde, hasta] = rangoLocal(bloqueo.iniciaEn, bloqueo.terminaEn, ZONA_AGENDA);
-  // `rangoLocal` da solo la hora final ("14:00" o "24:00") cuando termina el mismo día.
-  const mismoDia = !hasta.includes(',');
-  return mismoDia
-    ? t.cuando(fecha, horaLocal(bloqueo.iniciaEn, ZONA_AGENDA), hasta)
-    : `${desde} a ${hasta}`;
 }
 
 function cuandoCitaAfectada(cita: CitaAfectada): string {
@@ -93,23 +69,6 @@ function ContenidoDisponibilidad({
   const hoy = hoyLocal(useAhora());
   const consultaHorarios = useHorariosBarbero(barberiaId);
   const resultadoHorario = useResultadoHorario(barberiaId).data;
-  const consulta = useBloqueos(barberiaId, hoy);
-  const borrar = useBorrarBloqueo(barberiaId);
-
-  const quitar = (bloqueo: Bloqueo, cuando: string) => {
-    Alert.alert(t.confirmarTitulo, t.confirmarTexto(cuando), [
-      { text: t.cancelar, style: 'cancel' },
-      {
-        text: t.confirmar,
-        style: 'destructive',
-        onPress: () =>
-          borrar.mutate(bloqueo.id, {
-            onSuccess: () => haptica.exito(),
-            onError: () => haptica.error(),
-          }),
-      },
-    ]);
-  };
 
   const seccionHorario = () => {
     if (consultaHorarios.isPending) {
@@ -208,96 +167,6 @@ function ContenidoDisponibilidad({
     );
   };
 
-  const lista = () => {
-    if (consulta.isPending) {
-      return (
-        <View
-          accessibilityLabel={t.cargando}
-          accessibilityRole="progressbar"
-          style={estilos.lista}
-          testID="esqueleto-bloqueos"
-        >
-          {ESQUELETOS.map((indice) => (
-            <Esqueleto key={indice} alto={ALTO_ESQUELETO} radio={radios.radioTarjeta} />
-          ))}
-        </View>
-      );
-    }
-    if (consulta.isError) {
-      return (
-        <View style={estilos.lista} testID="error-bloqueos">
-          <Aviso mensaje={mensajeDeError(consulta.error)} />
-          <Boton
-            etiqueta={t.reintentar}
-            tipo="secundario"
-            cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
-            testID="boton-reintentar"
-          />
-        </View>
-      );
-    }
-    if (consulta.data.length === 0) {
-      return (
-        <Text
-          style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
-          testID="sin-bloqueos"
-        >
-          {t.vacio}
-        </Text>
-      );
-    }
-    return (
-      <View style={estilos.lista}>
-        {consulta.data.map((bloqueo, indice) => {
-          const cuando = cuandoBloqueo(bloqueo);
-          // D-41: el barbero solo quita los suyos; los cierres de toda la barbería son del dueño.
-          const propio = barberoId !== null && bloqueo.barberoId === barberoId;
-          const detalle = [bloqueo.barberoId === null ? t.todaLaBarberia : null, bloqueo.motivo]
-            .filter(Boolean)
-            .join(' · ');
-          return (
-            <Entrada key={bloqueo.id} indice={indice + 2}>
-              <View
-                style={[estilos.bloqueo, { borderColor: colores.colorBorde }]}
-                testID={`bloqueo-${bloqueo.id}`}
-              >
-                <View style={estilos.textoBloqueo}>
-                  <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
-                    {cuando}
-                  </Text>
-                  {detalle ? (
-                    <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                      {detalle}
-                    </Text>
-                  ) : null}
-                </View>
-                {propio ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t.etiquetaQuitar(cuando)}
-                    disabled={borrar.isPending}
-                    hitSlop={espacios.espacio2}
-                    onPress={() => {
-                      haptica.toque();
-                      quitar(bloqueo, cuando);
-                    }}
-                    style={estilos.quitar}
-                    testID={`quitar-${bloqueo.id}`}
-                  >
-                    <Text style={[tipografia.detalleFuerte, { color: colores.colorError }]}>
-                      {t.quitar}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            </Entrada>
-          );
-        })}
-      </View>
-    );
-  };
-
   return (
     <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
       <ScrollView
@@ -386,10 +255,7 @@ function ContenidoDisponibilidad({
         >
           {t.bloqueos}
         </Text>
-        {lista()}
-        {borrar.isError ? (
-          <Aviso mensaje={mensajeDeError(borrar.error)} testID="error-quitar" />
-        ) : null}
+        <ListaBloqueos barberiaId={barberiaId} barberoId={barberoId} desde={hoy} />
       </ScrollView>
       <View style={[estilos.pie, { paddingBottom: margenes.bottom + espacios.espacio4 }]}>
         <Boton
@@ -434,17 +300,5 @@ const estilos = StyleSheet.create({
     minHeight: 44,
     paddingTop: espacios.espacio2,
   },
-  bloqueo: {
-    alignItems: 'center',
-    borderRadius: radios.radioTarjeta,
-    borderStyle: 'dashed',
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacio3,
-  },
-  textoBloqueo: { flex: 1, gap: 2 },
-  quitar: { justifyContent: 'center', minHeight: 44 },
   pie: { paddingHorizontal: espacios.espacio4, paddingTop: espacios.espacio3 },
 });
