@@ -725,7 +725,11 @@ export const textos = {
     sinTelefono: 'Sin teléfono',
     llamar: 'Llamar',
     llamarA: (cliente: string, telefono: string) => `Llamar a ${cliente}, ${telefono}`,
+    whatsapp: 'WhatsApp',
+    whatsappA: (cliente: string, telefono: string) =>
+      `Escribir por WhatsApp a ${cliente}, ${telefono}`,
     sinApp: 'No pudimos abrir el marcador en tu teléfono.',
+    sinWhatsapp: 'No pudimos abrir WhatsApp en tu teléfono.',
     servicio: 'Servicio',
     duracion: 'Duración',
     precio: 'Precio',

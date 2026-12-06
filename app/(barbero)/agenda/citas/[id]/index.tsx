@@ -22,6 +22,7 @@ import {
 import { ErrorApi } from '@/api/cliente';
 import type { CitaPersonal } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
@@ -57,6 +58,11 @@ function unico(valor: string | string[] | undefined): string {
 
 function primerNombreCliente(nombre: string | null): string | null {
   return (nombre ?? '').trim().split(/\s+/)[0] || null;
+}
+
+export function urlWhatsapp(telefono: string): string | null {
+  const digitos = telefono.replace(/\D/g, '');
+  return digitos.length > 0 ? `https://wa.me/${digitos}` : null;
 }
 
 // "Vie 27 nov · 10:30 a 11:15"
@@ -182,6 +188,7 @@ interface PropiedadesContenido {
 function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
   const { colores } = useTema();
+  const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const ahora = useAhora().getTime();
   const ausente = useCambiarEstadoCita();
@@ -191,11 +198,12 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [avisoAccion, setAvisoAccion] = useState<string | null>(null);
-  const [sinApp, setSinApp] = useState(false);
+  const [avisoApp, setAvisoApp] = useState<string | null>(null);
 
   const variables = { id: cita.id, barberiaId: cita.barberia.id };
   const nombre = cita.cliente.nombre?.trim() || t.cliente;
   const telefono = cita.cliente.telefono;
+  const enlaceWhatsapp = telefono ? urlWhatsapp(telefono) : null;
   const activa = cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA';
   const iniciada = Date.parse(cita.iniciaEn) <= ahora;
   const restante = Math.ceil((Date.parse(cita.terminaEn) - ahora) / MILISEGUNDOS_MINUTO);
@@ -206,8 +214,14 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
 
   const llamar = () => {
     if (!telefono) return;
-    setSinApp(false);
-    Linking.openURL(`tel:${telefono.replace(/[^\d+]/g, '')}`).catch(() => setSinApp(true));
+    setAvisoApp(null);
+    Linking.openURL(`tel:${telefono.replace(/[^\d+]/g, '')}`).catch(() => setAvisoApp(t.sinApp));
+  };
+
+  const abrirWhatsapp = () => {
+    if (!enlaceWhatsapp) return;
+    setAvisoApp(null);
+    Linking.openURL(enlaceWhatsapp).catch(() => setAvisoApp(t.sinWhatsapp));
   };
 
   const completar = () =>
@@ -223,6 +237,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
         onSuccess: () => {
           enviando.current = false;
           haptica.exito();
+          avisoBreve.mostrar(textos.agenda.avisosBreves.citaAusente);
         },
         onError: (error) => {
           enviando.current = false;
@@ -251,6 +266,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
         onSuccess: () => {
           enviando.current = false;
           haptica.exito();
+          avisoBreve.mostrar(textos.agenda.avisosBreves.citaCancelada);
           setHojaAbierta(false);
         },
         onError: (error) => {
@@ -277,36 +293,16 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
 
   const barra = () => {
     if (!activa) return null;
-    if (iniciada) {
-      // PENDIENTE iniciada: falta el anticipo; la API solo cierra una CONFIRMADA (RN-16).
-      if (cita.estado !== 'CONFIRMADA') return null;
-      return (
-        <BarraInferior testID="barra-cerrar">
-          <View style={estilos.botones}>
-            <Boton
-              etiqueta={t.completar}
-              deshabilitado={ocupada}
-              alPresionar={completar}
-              testID="boton-completar"
-            />
-            <Boton
-              etiqueta={t.marcarAusente}
-              tipo="secundario"
-              cargando={ausente.isPending}
-              deshabilitado={ocupada}
-              alPresionar={marcarAusente}
-              testID="boton-ausente"
-            />
-          </View>
-        </BarraInferior>
-      );
-    }
-    if (!cita.puedeCancelar) return null;
+    const mostrarCompletar = cita.estado === 'CONFIRMADA';
+    const mostrarAusente = iniciada && cita.estado === 'CONFIRMADA';
+    const mostrarCancelar = !iniciada && cita.puedeCancelar;
+    if (!mostrarCompletar && !mostrarAusente && !mostrarCancelar) return null;
+
     return (
       <BarraInferior
-        testID="barra-futura"
+        testID={iniciada ? 'barra-cerrar' : 'barra-futura'}
         nota={
-          cita.estado === 'CONFIRMADA' ? (
+          mostrarCompletar && !iniciada ? (
             <View style={estilos.politica}>
               <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
               <Text
@@ -322,13 +318,39 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           ) : undefined
         }
       >
-        <Boton
-          etiqueta={t.cancelar}
-          tipo="peligro"
-          deshabilitado={ocupada}
-          alPresionar={abrirHoja}
-          testID="boton-cancelar"
-        />
+        <View style={estilos.botones}>
+          {mostrarCompletar ? (
+            <Boton
+              etiqueta={t.completar}
+              deshabilitado={ocupada || !iniciada}
+              alPresionar={completar}
+              testID="boton-completar"
+            />
+          ) : null}
+          {mostrarAusente || mostrarCancelar ? (
+            <View style={estilos.accionesSecundarias}>
+              {mostrarAusente ? (
+                <Boton
+                  etiqueta={t.marcarAusente}
+                  tipo="texto"
+                  cargando={ausente.isPending}
+                  deshabilitado={ocupada}
+                  alPresionar={marcarAusente}
+                  testID="boton-ausente"
+                />
+              ) : null}
+              {mostrarCancelar ? (
+                <Boton
+                  etiqueta={t.cancelar}
+                  tipo="texto"
+                  deshabilitado={ocupada}
+                  alPresionar={abrirHoja}
+                  testID="boton-cancelar"
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </View>
       </BarraInferior>
     );
   };
@@ -401,25 +423,44 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
               {telefono ?? t.sinTelefono}
             </Text>
             {telefono ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.llamarA(nombre, telefono)}
-                onPress={() => {
-                  haptica.toque();
-                  llamar();
-                }}
-                style={[estilos.llamar, { backgroundColor: colores.colorFondo }]}
-                testID="boton-llamar"
-              >
-                <Icono nombre="telefono" color={colores.colorTinta} tamano={16} />
-                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
-                  {t.llamar}
-                </Text>
-              </Pressable>
+              <View style={estilos.accionesContacto}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.llamarA(nombre, telefono)}
+                  onPress={() => {
+                    haptica.toque();
+                    llamar();
+                  }}
+                  style={[estilos.accionContacto, { backgroundColor: colores.colorFondo }]}
+                  testID="boton-llamar"
+                >
+                  <Icono nombre="telefono" color={colores.colorTinta} tamano={16} />
+                  <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                    {t.llamar}
+                  </Text>
+                </Pressable>
+                {enlaceWhatsapp ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.whatsappA(nombre, telefono)}
+                    onPress={() => {
+                      haptica.toque();
+                      abrirWhatsapp();
+                    }}
+                    style={[estilos.accionContacto, { backgroundColor: colores.colorFondo }]}
+                    testID="boton-whatsapp"
+                  >
+                    <Icono nombre="mensaje" color={colores.colorExito} tamano={16} />
+                    <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                      {t.whatsapp}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
           </View>
         </Entrada>
-        {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
+        {avisoApp ? <Aviso tipo="informacion" mensaje={avisoApp} testID="aviso-sin-app" /> : null}
 
         <Entrada indice={2}>
           <View style={[estilos.datos, { backgroundColor: colores.colorSuperficie }]}>
@@ -509,23 +550,20 @@ const estilos = StyleSheet.create({
   },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   contacto: {
-    alignItems: 'center',
     borderRadius: radios.radioCita,
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    paddingLeft: espacios.espacio4,
-    paddingRight: espacios.espacio3,
-    paddingVertical: espacios.espacioCompacto,
+    gap: espacios.espacioCompacto,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio3,
   },
-  telefono: { flex: 1, fontVariant: ['tabular-nums'] },
-  llamar: {
+  telefono: { fontVariant: ['tabular-nums'] },
+  accionesContacto: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
+  accionContacto: {
     alignItems: 'center',
     borderRadius: radios.radioTarjeta,
     flexDirection: 'row',
     gap: espacios.espacioIcono,
     minHeight: TAMANO_ATRAS,
-    paddingLeft: espacios.espacio3,
-    paddingRight: espacios.espacioOpcion,
+    paddingHorizontal: espacios.espacio3,
   },
   datos: {
     borderRadius: radios.radioCita,
@@ -533,7 +571,14 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacioCompacto,
   },
-  botones: { gap: espacios.espacioCompacto },
+  botones: { gap: espacios.espacio1 },
+  accionesSecundarias: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio3,
+    justifyContent: 'center',
+  },
   politica: {
     alignItems: 'center',
     alignSelf: 'center',
