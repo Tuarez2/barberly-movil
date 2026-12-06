@@ -680,6 +680,15 @@ export const textos = {
     sinCerrar: (total: number) =>
       total === 1 ? 'Tienes 1 cita sin cerrar.' : `Tienes ${total} citas sin cerrar.`,
     pistaSinCerrar: 'Abre las citas sin cerrar',
+    // Avisos breves tras confirmar acciones del barbero (D-26).
+    avisosBreves: {
+      citaGuardada: 'Cita guardada.',
+      citaCompletada: 'Cita completada.',
+      citaAusente: 'Cita marcada como ausente.',
+      citaCancelada: 'Cita cancelada.',
+      horarioBloqueado: 'Horario bloqueado.',
+      bloqueoQuitado: 'Bloqueo quitado.',
+    },
   },
   // Citas sin cerrar (App 2.0: 79:1421; AGE-11, RN-20).
   citasSinCerrar: {
@@ -716,7 +725,11 @@ export const textos = {
     sinTelefono: 'Sin teléfono',
     llamar: 'Llamar',
     llamarA: (cliente: string, telefono: string) => `Llamar a ${cliente}, ${telefono}`,
+    whatsapp: 'WhatsApp',
+    whatsappA: (cliente: string, telefono: string) =>
+      `Escribir por WhatsApp a ${cliente}, ${telefono}`,
     sinApp: 'No pudimos abrir el marcador en tu teléfono.',
+    sinWhatsapp: 'No pudimos abrir WhatsApp en tu teléfono.',
     servicio: 'Servicio',
     duracion: 'Duración',
     precio: 'Precio',
@@ -774,7 +787,8 @@ export const textos = {
     fecha: 'Fecha',
     hora: 'Hora',
     cargandoHorarios: 'Cargando horarios',
-    sinHorarios: 'No hay horarios libres este día. Elige otra fecha.',
+    sinHorarios: 'Sin horario ese día',
+    sinDiasDisponibles: 'No hay horarios disponibles en los próximos días.',
     reintentar: 'Reintentar',
     zona: (zona: string) => `Horas de la barbería (${zona}).`,
     cliente: 'Cliente',
@@ -844,6 +858,10 @@ export const textos = {
     desde: 'Desde',
     hasta: 'Hasta',
     placeholderHora: 'HH:MM',
+    cargandoHoras: 'Cargando horarios del día',
+    sinJornada: 'Sin horario ese día',
+    eligeDesdePrimero: 'Elige primero la hora de inicio.',
+    proximosBloqueos: 'Próximos bloqueos',
     motivo: 'Motivo (opcional)',
     placeholderMotivo: 'Por ejemplo: cita médica',
     placeholderMotivoDia: 'Por ejemplo: vacaciones',
@@ -917,6 +935,12 @@ export const textos = {
     todaLaBarberia: 'Toda la barbería',
     quitar: 'Quitar',
     etiquetaQuitar: (cuando: string) => `Quitar el bloqueo del ${cuando}`,
+    hojaQuitar: {
+      // "Quitar *bloqueo.*"
+      titulo: ['Quitar ', 'bloqueo.'] as const,
+      confirmar: 'Sí, quitar bloqueo',
+      cancelar: 'Mantener bloqueo',
+    },
     confirmarTitulo: 'Quitar bloqueo',
     confirmarTexto: (cuando: string) => `Los clientes podrán volver a reservar el ${cuando}.`,
     cancelar: 'No',

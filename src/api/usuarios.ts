@@ -1,8 +1,7 @@
 // Perfil del usuario autenticado (DERCAS §10.2, AUT-05, D-40, D-53, D-56, T8.14).
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
-import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
-
+import { CLAVE_PERFIL } from './claves-sesion';
 import { asegurarTokenVigente, pedir } from './cliente';
 import type {
   DatosTerminosAceptados,

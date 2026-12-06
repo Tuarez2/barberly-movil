@@ -12,6 +12,7 @@ import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
 import type { CitaAgenda } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -45,6 +46,7 @@ export default function CitasSinCerrar() {
 function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
   const router = useRouter();
   const { colores } = useTema();
+  const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const hoy = hoyLocal(useAhora());
   const { consulta, citas } = useCitasSinCerrar(barberiaId, hoy);
@@ -63,7 +65,10 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
         onSettled: () => {
           enviando.current = false;
         },
-        onSuccess: () => haptica.exito(),
+        onSuccess: () => {
+          haptica.exito();
+          avisoBreve.mostrar(textos.agenda.avisosBreves.citaAusente);
+        },
         onError: () => haptica.error(),
       },
     );

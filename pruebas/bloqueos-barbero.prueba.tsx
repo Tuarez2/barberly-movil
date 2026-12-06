@@ -1,10 +1,11 @@
 // T4.8: Bloquear horario y Mi disponibilidad del barbero (AGE-08, AGE-09, RN-26, HU-AGE-03, D-41,
 // D-42). Se simula fetch para usar las llamadas reales a /barberias/:id/bloqueos y a la agenda.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { Alert, type AlertButton } from 'react-native';
+import { AccessibilityInfo } from 'react-native';
 
-import type { Bloqueo, CitaAgenda } from '@/api/contrato';
+import type { Bloqueo, CitaAgenda, DiaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
+import { haptica } from '@/utilidades/haptica';
 
 import Bloquear from '../app/(barbero)/agenda/bloquear';
 import Disponibilidad from '../app/(barbero)/agenda/disponibilidad';
@@ -46,13 +47,45 @@ const AHORA = new Date('2026-11-30T15:00:00.000Z');
 type Respuesta = { status: number; cuerpo?: unknown };
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 
-function api(responder: (url: URL, metodo: string) => Respuesta) {
+function diaConJornada(fecha: string, cambios: Partial<DiaAgenda> = {}): DiaAgenda {
+  return {
+    fecha,
+    totalCitas: 0,
+    citas: [],
+    bloqueos: [],
+    huecos: [],
+    jornada: { inicio: '09:00', fin: '21:00' },
+    ...cambios,
+  };
+}
+
+function api(responder: (url: URL, metodo: string) => Respuesta | null) {
   fetchSimulado.mockImplementation(async (url, init) => {
-    const { status, cuerpo } = responder(new URL(url), init.method ?? 'GET');
+    const analizada = new URL(url);
+    const metodo = init.method ?? 'GET';
+    const propia = responder(analizada, metodo);
+    const resultado: Respuesta =
+      propia ??
+      (analizada.pathname.endsWith(`/barberias/${BARBERIA_ID}`)
+        ? { status: 200, cuerpo: { datos: { id: BARBERIA_ID, zonaHoraria: 'America/Guayaquil' } } }
+        : analizada.pathname.endsWith('/agenda')
+          ? {
+              status: 200,
+              cuerpo: {
+                datos: {
+                  desde: analizada.searchParams.get('fecha') ?? '2026-11-30',
+                  hasta: analizada.searchParams.get('fecha') ?? '2026-11-30',
+                  dias: [diaConJornada(analizada.searchParams.get('fecha') ?? '2026-11-30')],
+                },
+              },
+            }
+          : analizada.pathname.endsWith('/bloqueos') && metodo === 'GET'
+            ? { status: 200, cuerpo: { datos: [], meta: { pagina: 1, limite: 50, total: 0 } } }
+            : { status: 404, cuerpo: { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } } });
     return {
-      ok: status < 400,
-      status,
-      json: () => Promise.resolve(cuerpo),
+      ok: resultado.status < 400,
+      status: resultado.status,
+      json: () => Promise.resolve(resultado.cuerpo),
     } as unknown as Response;
   });
 }
@@ -113,53 +146,138 @@ afterEach(() => {
 });
 
 describe('Bloquear horario (78:1200)', () => {
-  it('AGE-08: bloquea un rango del día, vuelve e invalida la agenda', async () => {
+  it('AGE-08: bloquea un rango con chips cada 15 min, vuelve, anuncia aviso e invalida la agenda', async () => {
     mockParametros = { fecha: '2026-11-30', desde: '16:00', hasta: '17:00' };
-    api(() => ({ status: 201, cuerpo: { datos: BLOQUEO_CREADO } }));
-    const cliente = crearClienteConsultas();
-    const invalidar = jest.spyOn(cliente, 'invalidateQueries');
-    await renderConConsultas(<Bloquear />, cliente);
+    api((_url, metodo) =>
+      metodo === 'POST' ? { status: 201, cuerpo: { datos: BLOQUEO_CREADO } } : null,
+    );
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      const cliente = crearClienteConsultas();
+      const invalidar = jest.spyOn(cliente, 'invalidateQueries');
+      await renderConConsultas(<Bloquear />, cliente);
 
-    // La sesión no trae `puedeEditarHorario`: el día completo se ofrece siempre (AGE-09).
-    expect(screen.getByTestId('pestana-dia')).toBeTruthy();
-    await fireEvent.changeText(screen.getByTestId('campo-motivo'), '  Cita médica ');
+      // La sesión no trae `puedeEditarHorario`: el día completo se ofrece siempre (AGE-09).
+      expect(await screen.findByTestId('pestana-dia')).toBeTruthy();
+      expect(screen.queryByTestId('boton-ver-bloqueos')).toBeNull();
+      await screen.findByTestId('chips-desde');
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), '  Cita médica ');
+      await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
+
+      await waitFor(() => expect(mockAtras).toHaveBeenCalled());
+      expect(haptica.exito).toHaveBeenCalled();
+      expect(anunciar).toHaveBeenCalledWith('Horario bloqueado.');
+      const [[url]] = llamadas('POST') as [[string, RequestInit]];
+      expect(new URL(url).pathname).toBe(`/api/v1/barberias/${BARBERIA_ID}/bloqueos`);
+      // 16:00 a 17:00 en Guayaquil (UTC-5); sin barberoId: la API toma el del barbero.
+      expect(cuerpoPost()).toEqual({
+        iniciaEn: '2026-11-30T21:00:00.000Z',
+        terminaEn: '2026-11-30T22:00:00.000Z',
+        motivo: 'Cita médica',
+      });
+      expect(invalidar).toHaveBeenCalledWith({
+        queryKey: expect.arrayContaining([BARBERIA_ID, 'agenda']),
+      });
+    } finally {
+      anunciar.mockRestore();
+    }
+  });
+
+  it('chips Desde/Hasta: deshabilita horas con citas, excluye apertura en Hasta y permite bloquear hasta el cierre exacto (21:00)', async () => {
+    const citaManana: CitaAgenda = {
+      id: '00000000-0000-4000-8000-000000000001',
+      estado: 'CONFIRMADA',
+      // 11:00 a 11:30 en Guayaquil (UTC 16:00 a 16:30).
+      iniciaEn: '2026-11-30T16:00:00.000Z',
+      terminaEn: '2026-11-30T16:30:00.000Z',
+      pendienteDeCierre: false,
+      cliente: { nombre: 'Mateo Andrade', telefono: null },
+      servicio: { id: '00000000-0000-4000-8000-000000000051', nombre: 'Corte clásico' },
+      barbero: { id: BARBERO_ID, nombreVisible: 'Andrés' },
+    };
+    api((url, metodo) => {
+      if (metodo === 'POST') return { status: 201, cuerpo: { datos: BLOQUEO_CREADO } };
+      if (url.pathname.endsWith('/agenda')) {
+        const fecha = url.searchParams.get('fecha') ?? '2026-11-30';
+        return {
+          status: 200,
+          cuerpo: {
+            datos: {
+              desde: fecha,
+              hasta: fecha,
+              dias: [
+                diaConJornada(fecha, {
+                  totalCitas: 1,
+                  citas: [citaManana],
+                  jornada: { inicio: '09:00', fin: '21:00' },
+                }),
+              ],
+            },
+          },
+        };
+      }
+      return null;
+    });
+
+    await renderConConsultas(<Bloquear />);
+    await screen.findByTestId('chips-desde');
+
+    // Desde incluye apertura (09:00) y excluye cierre (21:00).
+    expect(screen.getByTestId('desde-09:00')).toBeTruthy();
+    expect(screen.getByTestId('desde-20:45')).toBeTruthy();
+    expect(screen.queryByTestId('desde-21:00')).toBeNull();
+
+    // Hasta excluye apertura (09:00) e incluye el cierre exacto (21:00).
+    expect(screen.queryByTestId('hasta-09:00')).toBeNull();
+    expect(screen.getByTestId('hasta-09:15')).toBeTruthy();
+    expect(screen.getByTestId('hasta-21:00')).toBeTruthy();
+
+    // Horas con cita activa (11:00 y 11:15) deshabilitadas en Desde; 10:45 y 11:30 habilitadas.
+    expect(screen.getByTestId('desde-11:00').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    expect(screen.getByTestId('desde-11:15').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    expect(screen.getByTestId('desde-10:45').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+    expect(screen.getByTestId('desde-11:30').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+
+    // Al elegir Desde = 10:30, Hasta = 11:00 (inicio exacto de la cita) queda libre y 11:15 queda deshabilitada.
+    await fireEvent.press(screen.getByTestId('desde-10:30'));
+    expect(screen.getByTestId('hasta-11:00').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+    expect(screen.getByTestId('hasta-11:15').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+
+    // Se puede bloquear hasta el cierre exacto (20:00 a 21:00).
+    await fireEvent.press(screen.getByTestId('desde-20:00'));
+    await fireEvent.press(screen.getByTestId('hasta-21:00'));
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
-    const [[url]] = llamadas('POST') as [[string, RequestInit]];
-    expect(new URL(url).pathname).toBe(`/api/v1/barberias/${BARBERIA_ID}/bloqueos`);
-    // 16:00 a 17:00 en Guayaquil (UTC-5); sin barberoId: la API toma el del barbero.
+    // 20:00 a 21:00 en Guayaquil (UTC-5) = 2026-12-01T01:00:00Z a 02:00:00Z.
     expect(cuerpoPost()).toEqual({
-      iniciaEn: '2026-11-30T21:00:00.000Z',
-      terminaEn: '2026-11-30T22:00:00.000Z',
-      motivo: 'Cita médica',
+      iniciaEn: '2026-12-01T01:00:00.000Z',
+      terminaEn: '2026-12-01T02:00:00.000Z',
     });
-    expect(invalidar).toHaveBeenCalledWith({
-      queryKey: expect.arrayContaining([BARBERIA_ID, 'agenda']),
-    });
-  });
-
-  it('RN-10: valida horas en bloques de 15 minutos y el orden antes de enviar', async () => {
-    api(() => ({ status: 201, cuerpo: { datos: BLOQUEO_CREADO } }));
-    await renderConConsultas(<Bloquear />);
-
-    await fireEvent.changeText(screen.getByTestId('campo-desde'), '16:10');
-    await fireEvent.changeText(screen.getByTestId('campo-hasta'), '15:00');
-    await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
-
-    expect(await screen.findByText(textos.bloqueos.errores.bloque)).toBeTruthy();
-    await fireEvent.changeText(screen.getByTestId('campo-desde'), '16:00');
-    await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
-    expect(await screen.findByText(textos.bloqueos.errores.orden)).toBeTruthy();
-    expect(llamadas('POST')).toHaveLength(0);
   });
 
   it('AGE-09, D-42: con permiso bloquea el día completo de medianoche a medianoche', async () => {
-    api(() => ({ status: 201, cuerpo: { datos: BLOQUEO_CREADO } }));
+    api((_url, metodo) =>
+      metodo === 'POST' ? { status: 201, cuerpo: { datos: BLOQUEO_CREADO } } : null,
+    );
     await renderConConsultas(<Bloquear />);
 
-    await fireEvent.press(screen.getByTestId('pestana-dia'));
-    expect(screen.queryByTestId('campo-desde')).toBeNull();
+    await fireEvent.press(await screen.findByTestId('pestana-dia'));
+    expect(screen.queryByTestId('chips-desde')).toBeNull();
     await fireEvent.press(screen.getByTestId('dia-2026-12-01'));
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
@@ -171,22 +289,57 @@ describe('Bloquear horario (78:1200)', () => {
   });
 
   it('CU-14 A2: sin permiso para el día completo avisa y conserva el formulario', async () => {
-    api(() => ({
-      status: 403,
-      cuerpo: { error: { codigo: 'ACCESO_DENEGADO', mensaje: 'denegado' } },
-    }));
+    api((_url, metodo) =>
+      metodo === 'POST'
+        ? {
+            status: 403,
+            cuerpo: { error: { codigo: 'ACCESO_DENEGADO', mensaje: 'denegado' } },
+          }
+        : null,
+    );
     await renderConConsultas(<Bloquear />);
 
-    await fireEvent.press(screen.getByTestId('pestana-dia'));
+    await fireEvent.press(await screen.findByTestId('pestana-dia'));
     await fireEvent.press(screen.getByTestId('dia-2026-12-01'));
     await fireEvent.changeText(screen.getByTestId('campo-motivo'), 'Viaje');
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     expect(await screen.findByText(textos.bloqueos.mensajes.ACCESO_DENEGADO)).toBeTruthy();
     expect(mockAtras).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('campo-desde')).toBeNull();
+    expect(screen.queryByTestId('chips-desde')).toBeNull();
     expect(screen.getByTestId('campo-motivo').props.value).toBe('Viaje');
     expect(screen.getByTestId('boton-guardar-bloqueo')).toBeTruthy();
+  });
+
+  it('muestra debajo la lista de próximos bloqueos y permite quitar uno con HojaInferior', async () => {
+    const PROPIO: Bloqueo = {
+      id: '00000000-0000-4000-8000-0000000000c1',
+      barberoId: BARBERO_ID,
+      iniciaEn: '2026-12-04T18:00:00.000Z',
+      terminaEn: '2026-12-04T19:00:00.000Z',
+      motivo: 'Almuerzo',
+    };
+    api((url, metodo) => {
+      if (metodo === 'DELETE') return { status: 204 };
+      if (url.pathname.endsWith('/bloqueos') && metodo === 'GET') {
+        return {
+          status: 200,
+          cuerpo: { datos: [PROPIO], meta: { pagina: 1, limite: 50, total: 1 } },
+        };
+      }
+      return null;
+    });
+
+    await renderConConsultas(<Bloquear />);
+    expect(await screen.findByText('Vie 4 dic · 13:00 a 14:00')).toBeTruthy();
+    expect(screen.queryByTestId('boton-ver-bloqueos')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId(`quitar-${PROPIO.id}`));
+    expect(await screen.findByTestId('hoja-quitar-bloqueo')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-quitar-bloqueo'));
+
+    await waitFor(() => expect(llamadas('DELETE')).toHaveLength(1));
+    expect(haptica.exito).toHaveBeenCalled();
   });
 
   it('HU-AGE-03, D-42: con citas en el rango las lista y pide resolverlas antes', async () => {
@@ -213,28 +366,23 @@ describe('Bloquear horario (78:1200)', () => {
           },
         };
       }
-      const fecha = url.searchParams.get('fecha') ?? '';
-      return {
-        status: 200,
-        cuerpo: {
-          datos: {
-            desde: fecha,
-            hasta: fecha,
-            dias: [
-              {
-                fecha,
-                totalCitas: 1,
-                citas: [citaAgenda],
-                bloqueos: [],
-                huecos: [],
-                jornada: null,
-              },
-            ],
+      if (url.pathname.endsWith('/agenda')) {
+        const fecha = url.searchParams.get('fecha') ?? '2026-11-30';
+        return {
+          status: 200,
+          cuerpo: {
+            datos: {
+              desde: fecha,
+              hasta: fecha,
+              dias: [diaConJornada(fecha, { totalCitas: 1, citas: [citaAgenda] })],
+            },
           },
-        },
-      };
+        };
+      }
+      return null;
     });
     await renderConConsultas(<Bloquear />);
+    await screen.findByTestId('chips-desde');
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     expect(await screen.findByText(textos.bloqueos.conflicto(1))).toBeTruthy();
@@ -247,7 +395,9 @@ describe('Bloquear horario (78:1200)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-elegir-otro'));
     expect(screen.queryByTestId('conflicto-bloqueo')).toBeNull();
-    expect(screen.getByTestId('campo-desde').props.value).toBe('10:00');
+    expect(screen.getByTestId('desde-10:00').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
   });
 
   describe('cancelar las citas en conflicto (78:1316; RN-14, RN-17, D-42)', () => {
@@ -268,7 +418,7 @@ describe('Bloquear horario (78:1200)', () => {
     function apiConflicto() {
       respuestasPatch = [];
       let posts = 0;
-      api((url, metodo) => {
+      api((_url, metodo) => {
         if (metodo === 'POST') {
           posts += 1;
           return posts === 1
@@ -286,11 +436,7 @@ describe('Bloquear horario (78:1200)', () => {
         }
         if (metodo === 'PATCH')
           return respuestasPatch.shift() ?? { status: 200, cuerpo: { datos: {} } };
-        const fecha = url.searchParams.get('fecha') ?? '';
-        return {
-          status: 200,
-          cuerpo: { datos: { desde: fecha, hasta: fecha, dias: [] } },
-        };
+        return null;
       });
     }
 
@@ -305,6 +451,7 @@ describe('Bloquear horario (78:1200)', () => {
       mockParametros = { fecha: '2026-11-30', desde: '10:00', hasta: '12:00' };
       apiConflicto();
       await renderConConsultas(<Bloquear />);
+      await screen.findByTestId('chips-desde');
       await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
       await fireEvent.press(await screen.findByTestId('boton-cancelar-conflicto'));
     }
@@ -385,11 +532,16 @@ describe('Bloquear horario (78:1200)', () => {
 
   it('HORARIO_PASADO: muestra su texto y no sale de la pantalla', async () => {
     mockParametros = { fecha: '2026-11-30', desde: '08:00', hasta: '09:00' };
-    api(() => ({
-      status: 422,
-      cuerpo: { error: { codigo: 'HORARIO_PASADO', mensaje: 'pasado' } },
-    }));
+    api((_url, metodo) =>
+      metodo === 'POST'
+        ? {
+            status: 422,
+            cuerpo: { error: { codigo: 'HORARIO_PASADO', mensaje: 'pasado' } },
+          }
+        : null,
+    );
     await renderConConsultas(<Bloquear />);
+    await screen.findByTestId('chips-desde');
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     expect(await screen.findByText(textos.bloqueos.mensajes.HORARIO_PASADO)).toBeTruthy();
@@ -413,18 +565,20 @@ describe('Mi disponibilidad (79:1206)', () => {
     motivo: 'Navidad',
   };
 
-  it('AGE-08, D-41: lista los propios y los de toda la barbería; solo quita los propios', async () => {
+  it('AGE-08, D-41: lista los propios y los de toda la barbería; solo quita los propios con HojaInferior', async () => {
     api((url, metodo) => {
       if (metodo === 'DELETE') return { status: 204 };
       if (url.pathname.endsWith('/horarios')) return { status: 200, cuerpo: { datos: [] } };
-      return {
-        status: 200,
-        cuerpo: { datos: [PROPIO, CIERRE], meta: { pagina: 1, limite: 50, total: 2 } },
-      };
+      if (url.pathname.endsWith('/bloqueos')) {
+        return {
+          status: 200,
+          cuerpo: { datos: [PROPIO, CIERRE], meta: { pagina: 1, limite: 50, total: 2 } },
+        };
+      }
+      return null;
     });
     const cliente = crearClienteConsultas();
     const invalidar = jest.spyOn(cliente, 'invalidateQueries');
-    const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     await renderConConsultas(<Disponibilidad />, cliente);
 
     expect(await screen.findByText('Vie 4 dic · 13:00 a 14:00')).toBeTruthy();
@@ -437,8 +591,8 @@ describe('Mi disponibilidad (79:1206)', () => {
     expect(screen.queryByTestId(`quitar-${CIERRE.id}`)).toBeNull();
 
     await fireEvent.press(screen.getByTestId(`quitar-${PROPIO.id}`));
-    const botones = alerta.mock.calls[0]?.[2] as AlertButton[];
-    await botones.find((boton) => boton.style === 'destructive')?.onPress?.();
+    expect(await screen.findByTestId('hoja-quitar-bloqueo')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-quitar-bloqueo'));
 
     await waitFor(() => expect(llamadas('DELETE')).toHaveLength(1));
     const [[urlBorrar]] = llamadas('DELETE') as [[string, RequestInit]];
@@ -454,9 +608,7 @@ describe('Mi disponibilidad (79:1206)', () => {
 
   it('sin bloqueos muestra el vacío y lleva a Bloquear horario', async () => {
     api((url) =>
-      url.pathname.endsWith('/horarios')
-        ? { status: 200, cuerpo: { datos: [] } }
-        : { status: 200, cuerpo: { datos: [], meta: { pagina: 1, limite: 50, total: 0 } } },
+      url.pathname.endsWith('/horarios') ? { status: 200, cuerpo: { datos: [] } } : null,
     );
     await renderConConsultas(<Disponibilidad />);
 

@@ -7,8 +7,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
-import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
-
+import { CLAVE_PERFIL } from './claves-sesion';
 import { pedir } from './cliente';
 import {
   type EntradaActualizarPreferenciasNotificaciones,

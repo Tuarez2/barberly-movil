@@ -22,8 +22,8 @@ import {
   fotoAsesor,
   guardarFotoAsesor,
 } from '@/asesor/foto-asesor';
-import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 
+import { CLAVE_PERFIL } from './claves-sesion';
 import { asegurarTokenVigente, ErrorApi, pedir } from './cliente';
 import { crearFormularioImagen } from './subida-archivo';
 import type {

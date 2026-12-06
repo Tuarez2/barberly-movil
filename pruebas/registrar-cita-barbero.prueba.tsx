@@ -2,10 +2,12 @@
 // RN-PNL-C). Se simula fetch para usar las consultas y la mutación reales contra
 // GET /disponibilidad, GET /clientes y POST /barberias/:id/citas.
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 
 import type { CitaPersonal } from '@/api/contrato';
 import { textos } from '@/textos';
 import { fechaLocal, horaLocal } from '@/utilidades/fechas';
+import { haptica } from '@/utilidades/haptica';
 
 import DetalleCitaBarbero from '../app/(barbero)/agenda/citas/[id]';
 import RegistrarCita from '../app/(barbero)/agenda/citas/nueva';
@@ -401,5 +403,106 @@ describe('T9.9: cita reasignada (ADM-09, RN-PNL-B)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-ir-hoy'));
     expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy');
+  });
+});
+
+describe('Pulido Registrar cita: próximo día disponible, leyenda sin horario y aviso breve', () => {
+  it('al abrir selecciona el próximo día disponible dentro de diasMaxAnticipacion aunque la fecha inicial esté cerrada', async () => {
+    mockParametros = { fecha: '2026-12-09' };
+    const base = fetchSimulado.getMockImplementation() as (
+      url: string,
+      opciones: RequestInit,
+    ) => Promise<Response>;
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const analizada = new URL(url);
+      if (analizada.pathname.endsWith(`/barberias/${BARBERIA_ID}`)) {
+        return respuesta(200, {
+          datos: {
+            id: BARBERIA_ID,
+            nombre: 'Urdesa',
+            zonaHoraria: ZONA,
+            reglas: { diasMaxAnticipacion: 14 },
+          },
+        });
+      }
+      if (analizada.pathname.endsWith('/disponibilidad/dias')) {
+        return respuesta(200, {
+          datos: [
+            { fecha: '2026-12-09', disponible: false },
+            { fecha: '2026-12-10', disponible: true },
+            { fecha: '2026-12-11', disponible: false },
+          ],
+        });
+      }
+      return base(url, opciones);
+    });
+
+    await renderConConsultas(<RegistrarCita />);
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_ID}`));
+
+    // Seleccionó 2026-12-10 automáticamente (no 2026-12-09 que estaba sin horario).
+    await screen.findByTestId(`hora-${INICIO}`);
+    expect(screen.getByTestId('dia-2026-12-10').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
+    // Tocar un día sin horario muestra la leyenda corta "Sin horario ese día".
+    await fireEvent.press(screen.getByTestId('dia-2026-12-11'));
+    expect(await screen.findByTestId('sin-horarios')).toHaveTextContent('Sin horario ese día');
+  });
+
+  it('si no hay ningún día disponible dentro de diasMaxAnticipacion muestra estado vacío sin bucles', async () => {
+    let peticionesDias = 0;
+    const base = fetchSimulado.getMockImplementation() as (
+      url: string,
+      opciones: RequestInit,
+    ) => Promise<Response>;
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const analizada = new URL(url);
+      if (analizada.pathname.endsWith(`/barberias/${BARBERIA_ID}`)) {
+        return respuesta(200, {
+          datos: {
+            id: BARBERIA_ID,
+            nombre: 'Urdesa',
+            zonaHoraria: ZONA,
+            reglas: { diasMaxAnticipacion: 10 },
+          },
+        });
+      }
+      if (analizada.pathname.endsWith('/disponibilidad/dias')) {
+        peticionesDias += 1;
+        return respuesta(200, {
+          datos: [
+            { fecha: '2026-12-09', disponible: false },
+            { fecha: '2026-12-10', disponible: false },
+          ],
+        });
+      }
+      return base(url, opciones);
+    });
+
+    await renderConConsultas(<RegistrarCita />);
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_ID}`));
+
+    expect(await screen.findByTestId('sin-dias-disponibles')).toBeTruthy();
+    expect(screen.getByText(t.sinDiasDisponibles)).toBeTruthy();
+    expect(peticionesDias).toBe(1);
+  });
+
+  it('al guardar la cita dispara háptica de éxito y anuncia el aviso breve', async () => {
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      await elegirServicioYHora();
+      await escribirTelefono('0991234567');
+      await escribirNombre('Ana Pérez');
+      await fireEvent.press(screen.getByTestId('boton-guardar-cita'));
+
+      await waitFor(() => expect(anunciar).toHaveBeenCalledWith('Cita guardada.'));
+      expect(haptica.exito).toHaveBeenCalled();
+    } finally {
+      anunciar.mockRestore();
+    }
   });
 });

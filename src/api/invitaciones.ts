@@ -2,8 +2,7 @@
 // GET /invitaciones/mias y PATCH /invitaciones/:id ({ respuesta: "ACEPTAR" | "RECHAZAR" }).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
-
+import { CLAVE_PERFIL } from './claves-sesion';
 import { ErrorApi, pedir } from './cliente';
 import type { Invitacion, InvitacionRespondida, RespuestaInvitacion } from './contrato';
 

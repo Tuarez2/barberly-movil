@@ -4,7 +4,8 @@ import { act, fireEvent, screen } from '@testing-library/react-native';
 import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
-import { LineaTiempo } from '@/componentes/linea-tiempo';
+import { colorPuntoEstadoCita, LineaTiempo } from '@/componentes/linea-tiempo';
+import { colores } from '@/tema';
 import { textos } from '@/textos';
 
 import Hoy from '../app/(barbero)/agenda/(pestanas)/hoy';
@@ -521,5 +522,98 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
     } finally {
       scrollTo.mockRestore();
     }
+  });
+});
+
+describe('Pulido Hoy/Día y Tu semana', () => {
+  it('en una cita de 30 min (44 px) muestra servicio y duración en una línea truncada y punto de estado sin desbordar', async () => {
+    const citaCorta = cita(1, 'CONFIRMADA', '2026-11-30T14:00:00Z', {
+      terminaEn: '2026-11-30T14:30:00.000Z',
+      servicio: { id: '00000000-0000-4000-8000-000000000051', nombre: 'Corte clásico' },
+      cliente: { nombre: 'Mateo Díaz', telefono: '+593991234567' },
+    });
+    const alPresionarCita = jest.fn();
+
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[citaCorta]}
+        bloqueos={[]}
+        libres={[]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={jest.fn()}
+        alPresionarCita={alPresionarCita}
+      />,
+    );
+
+    const tarjeta = screen.getByTestId(`cita-${citaCorta.id}`);
+    const caja = StyleSheet.flatten(tarjeta.parent?.props.style) as { height: number };
+    expect(caja.height).toBe(44);
+
+    const servicio = screen.getByTestId(`servicio-cita-${citaCorta.id}`);
+    expect(servicio.props.numberOfLines).toBe(1);
+    expect(servicio.props.children).toBe('Corte clásico · 30 min');
+
+    // Comprobación de que padding + borde + dos líneas caben dentro de 44 px sin desbordar.
+    const estiloTarjeta = StyleSheet.flatten(tarjeta.props.style) as {
+      paddingVertical?: number;
+      borderWidth?: number;
+      overflow?: string;
+    };
+    const estiloServicio = StyleSheet.flatten(servicio.props.style) as { lineHeight?: number };
+    const altoInterior =
+      (estiloTarjeta.paddingVertical ?? 0) * 2 +
+      (estiloTarjeta.borderWidth ?? 0) * 2 +
+      16 +
+      1 +
+      (estiloServicio.lineHeight ?? 0);
+    expect(estiloTarjeta.overflow).toBe('hidden');
+    expect(altoInterior).toBeLessThanOrEqual(caja.height);
+
+    // Punto de estado con el mismo token de color del panel web (CONFIRMADA -> colorExito).
+    const punto = screen.getByTestId(`punto-estado-${citaCorta.id}`, {
+      includeHiddenElements: true,
+    });
+    expect(StyleSheet.flatten(punto.props.style)).toMatchObject({
+      backgroundColor: colores.claro.colorExito,
+    });
+
+    // Texto completo en accessibilityLabel y toque abre detalle.
+    expect(tarjeta.props.accessibilityLabel).toContain('Mateo D.');
+    expect(tarjeta.props.accessibilityLabel).toContain('Corte clásico · 30 min');
+    expect(tarjeta.props.accessibilityLabel).toContain('+593991234567');
+
+    await fireEvent.press(tarjeta);
+    expect(alPresionarCita).toHaveBeenCalledWith(citaCorta);
+  });
+
+  it('asigna a cada estado de cita el mismo token de color que el panel web', () => {
+    expect(colorPuntoEstadoCita('PENDIENTE', colores.claro)).toBe(colores.claro.colorAviso);
+    expect(colorPuntoEstadoCita('CONFIRMADA', colores.claro)).toBe(colores.claro.colorExito);
+    expect(colorPuntoEstadoCita('COMPLETADA', colores.claro)).toBe(colores.claro.colorTinta);
+    expect(colorPuntoEstadoCita('CANCELADA', colores.claro)).toBe(colores.claro.colorError);
+    expect(colorPuntoEstadoCita('AUSENTE', colores.claro)).toBe(colores.claro.colorAcento);
+  });
+
+  it('Tu semana destaca "Por atender" sobre las otras métricas y no agrega ingresos', async () => {
+    api([
+      dia('2026-11-30', { totalCitas: 3, citas: [HECHA, EN_CURSO, PENDIENTE, CANCELADA] }),
+      dia('2026-12-01'),
+      dia('2026-12-02'),
+      dia('2026-12-03'),
+      dia('2026-12-04'),
+      dia('2026-12-05'),
+      dia('2026-12-06'),
+    ]);
+    await renderConConsultas(<Semana />);
+
+    const porAtender = await screen.findByTestId('resumen-semana-por-atender');
+    // EN_CURSO (termina 15:30 > 15:00) y PENDIENTE (termina 16:45 > 15:00) => 2 por atender.
+    expect(porAtender.props.accessibilityLabel).toBe('2 por atender');
+    expect(screen.getByTestId('resumen-semana-citas')).toBeTruthy();
+    expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
+    expect(screen.getByTestId('resumen-semana-hechas')).toBeTruthy();
+    expect(screen.queryByText(/ingresos/i)).toBeNull();
   });
 });

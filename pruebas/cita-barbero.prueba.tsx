@@ -3,9 +3,11 @@
 // fetch para usar las consultas y las mutaciones reales contra GET /citas/:id,
 // PATCH /citas/:id/cancelar y PATCH /citas/:id/estado.
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
 import type { CitaPersonal, EstadoCita, FichaEstilo } from '@/api/contrato';
 import { textos } from '@/textos';
+import { haptica } from '@/utilidades/haptica';
 
 import DetalleCitaBarbero from '../app/(barbero)/agenda/citas/[id]';
 import RegistrarPago from '../app/(barbero)/agenda/citas/[id]/pago';
@@ -183,7 +185,9 @@ describe('T4.7: detalle de la cita del barbero', () => {
       'Degradado bajo, sin tocar la barba.',
     );
     expect(screen.getByTestId('boton-cancelar')).toBeTruthy();
-    expect(screen.queryByTestId('boton-completar')).toBeNull();
+    expect(screen.getByTestId('boton-completar').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
     expect(screen.queryByTestId('boton-ausente')).toBeNull();
   });
 
@@ -474,5 +478,69 @@ describe('T4.7: completar con Registrar pago (AGE-13, PAG-01, RN-32, RN-33, D-46
 
     expect(screen.getByTestId('aviso-no-disponible')).toBeTruthy();
     expect(screen.queryByTestId('boton-completar-cita')).toBeNull();
+  });
+});
+
+describe('Pulido detalle de cita: Llamar, WhatsApp y avisos breves', () => {
+  it('abre tel: y wa.me sin "+" tanto en cliente con cuenta como sin cuenta', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    try {
+      await abrirDetalle();
+
+      await fireEvent.press(screen.getByTestId('boton-llamar'));
+      expect(abrirUrl).toHaveBeenCalledWith('tel:+593998887766');
+
+      await fireEvent.press(screen.getByTestId('boton-whatsapp'));
+      expect(abrirUrl).toHaveBeenCalledWith('https://wa.me/593998887766');
+
+      // Cliente sin cuenta (cita manual con nombre y teléfono en `cliente`, sin ficha previa).
+      abrirUrl.mockClear();
+      citaServidor = cita('CONFIRMADA', {
+        cliente: { nombre: 'Cliente Sin Cuenta', telefono: '+593 98-765-4321' },
+      });
+      await abrirDetalle();
+
+      await fireEvent.press(screen.getByTestId('boton-llamar'));
+      expect(abrirUrl).toHaveBeenCalledWith('tel:+593987654321');
+      await fireEvent.press(screen.getByTestId('boton-whatsapp'));
+      expect(abrirUrl).toHaveBeenCalledWith('https://wa.me/593987654321');
+    } finally {
+      abrirUrl.mockRestore();
+    }
+  });
+
+  it('dispara háptica de éxito y anuncia el aviso breve al completar, marcar ausente y cancelar', async () => {
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      // Completar desde Registrar pago.
+      citaServidor = iniciada();
+      aceptar('COMPLETADA');
+      await abrirPago();
+      await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+      await waitFor(() => expect(anunciar).toHaveBeenCalledWith('Cita completada.'));
+      expect(haptica.exito).toHaveBeenCalled();
+
+      // Marcar ausente desde detalle.
+      anunciar.mockClear();
+      citaServidor = iniciada();
+      aceptar('AUSENTE');
+      await abrirDetalle();
+      await fireEvent.press(screen.getByTestId('boton-ausente'));
+      await waitFor(() => expect(anunciar).toHaveBeenCalledWith('Cita marcada como ausente.'));
+
+      // Cancelar cita futura desde detalle.
+      anunciar.mockClear();
+      citaServidor = cita('CONFIRMADA');
+      aceptar('CANCELADA', { motivoCancelacion: 'Lluvia fuerte' });
+      await abrirDetalle();
+      await fireEvent.press(screen.getByTestId('boton-cancelar'));
+      await fireEvent.changeText(screen.getByTestId('campo-motivo'), 'Lluvia fuerte');
+      await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+      await waitFor(() => expect(anunciar).toHaveBeenCalledWith('Cita cancelada.'));
+    } finally {
+      anunciar.mockRestore();
+    }
   });
 });
