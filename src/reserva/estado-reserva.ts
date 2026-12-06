@@ -15,6 +15,8 @@ export interface EstadoReserva {
   // Consulta del asesor que llevó a esta reserva (RES-13, IA-05). Solo vale con su servicio: si se
   // cambia el servicio se descarta. El resumen la envía en POST /citas (T5.8, D-37).
   consultaEstiloId?: string | null;
+  // Modo reprogramar (E4D.C, RES-11, D-71): cita que el cliente está cambiando de hora/barbero.
+  reprogramarCitaId?: string | null;
 }
 
 // Aviso que un paso muestra al llegar desde "Reservar de nuevo" (D-59): lo elegido ya no está.
@@ -49,6 +51,7 @@ export function useEstadoReserva(): EstadoReserva {
     barberoId?: string;
     iniciaEn?: string;
     consultaEstiloId?: string;
+    reprogramarCitaId?: string;
   }>();
   return {
     barberiaId: unico(parametros.id) ?? '',
@@ -56,6 +59,7 @@ export function useEstadoReserva(): EstadoReserva {
     barberoId: unico(parametros.barberoId),
     iniciaEn: unico(parametros.iniciaEn),
     consultaEstiloId: unico(parametros.consultaEstiloId),
+    reprogramarCitaId: unico(parametros.reprogramarCitaId),
   };
 }
 
@@ -68,6 +72,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
     barberoId?: string;
     iniciaEn?: string;
     consultaEstiloId?: string;
+    reprogramarCitaId?: string;
     aviso?: AvisoReserva;
   } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
@@ -76,6 +81,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
   }
   if (estado.barberoId) params.barberoId = estado.barberoId;
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;
+  if (estado.reprogramarCitaId) params.reprogramarCitaId = estado.reprogramarCitaId;
   if (aviso) params.aviso = aviso;
   return { pathname: RUTAS[paso], params };
 }

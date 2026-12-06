@@ -22,6 +22,7 @@ import { espacios, radios, tipografia, useTema } from '@/tema';
 
 interface PropiedadesPantallaPaso {
   paso: number;
+  totalPasos?: number;
   // Título con la palabra destacada en cursiva (App 2.0): "Elige tu *servicio.*".
   titulo: readonly TramoTitulo[];
   // Lo elegido hasta aquí, con su icono (tijera, ubicación).
@@ -36,6 +37,7 @@ interface PropiedadesPantallaPaso {
 // desplazable y, si hay, la barra de abajo.
 export function PantallaPaso({
   paso,
+  totalPasos = TOTAL_PASOS,
   titulo,
   subtitulo,
   pie,
@@ -59,7 +61,7 @@ export function PantallaPaso({
           },
         ]}
       >
-        <EncabezadoPaso paso={paso} total={TOTAL_PASOS} alVolver={volver} />
+        <EncabezadoPaso paso={paso} total={totalPasos} alVolver={volver} />
         <Entrada>
           <View style={estilos.cabecera}>
             <TituloDestacado tramos={titulo} />

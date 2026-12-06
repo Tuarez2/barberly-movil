@@ -580,7 +580,33 @@ export const textos = {
     comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     llamarA: (barberia: string) => `Llamar a ${barberia}`,
     notas: 'Notas para tu barbero',
+    cambiarHora: 'Cambiar hora',
     cancelar: 'Cancelar cita',
+    reprogramar: {
+      tituloFechaHora: ['Elige nueva\n', 'hora.'] as const,
+      cambiarBarbero: 'Cambiar barbero',
+      barberoActual: 'Barbero',
+      elegirBarberoTitulo: ['¿Con quién te\n', 'atiendes?'] as const,
+      elegirBarberoCerrar: 'Cerrar selección de barbero',
+      barberoInactivo: 'Tu barbero anterior ya no está disponible para este servicio. Elige otro.',
+      tituloConfirmar: ['Confirma el\n', 'cambio.'] as const,
+      antes: 'Antes',
+      despues: 'Después',
+      servicioConservado: (servicio: string, duracion: string, precio: string) =>
+        `${servicio} · ${duracion} · ${precio}`,
+      anticipoConservado: (monto: string) => `Tu anticipo de $${monto} se conserva.`,
+      avisoSinCancelacion: 'Con esta hora ya no podrás cancelar ni cambiarla desde la app',
+      confirmar: 'Confirmar cambio',
+      otraHora: 'Elegir otra hora',
+      volverCita: 'Volver a la cita',
+      avisoExito: 'Cita reprogramada',
+      fueraDePlazo: (telefono: string) =>
+        telefono
+          ? `Ya pasó el límite para cambiar esta cita en línea. Llama a la barbería: ${telefono}.`
+          : 'Ya pasó el límite para cambiar esta cita en línea. Llama a la barbería.',
+      cargando: 'Cargando el cambio de cita',
+      sinHora: 'Falta elegir la nueva fecha y hora.',
+    },
     fueraDePlazo: (telefono: string) =>
       telefono
         ? `Ya pasó el límite para cancelar. Llama a la barbería: ${telefono}.`

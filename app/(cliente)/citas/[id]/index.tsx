@@ -45,6 +45,7 @@ import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { rutaPaso } from '@/reserva/estado-reserva';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
 import { textos } from '@/textos';
 import { erroresPorCampo, MENSAJES_CITA, mensajeDeError } from '@/textos/errores';
@@ -323,6 +324,15 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
     }
   };
   const abrirResenar = () => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`);
+  const abrirReprogramar = () =>
+    router.push(
+      rutaPaso('fecha-hora', {
+        barberiaId: cita.barberia.id,
+        servicioId: cita.servicio.id,
+        barberoId: cita.barbero.id,
+        reprogramarCitaId: cita.id,
+      }),
+    );
 
   const abrirHoja = () => {
     mutacion.reset();
@@ -422,12 +432,20 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
             ) : undefined
           }
         >
-          <Boton
-            etiqueta={t.cancelar}
-            tipo="peligro"
-            alPresionar={abrirHoja}
-            testID="boton-cancelar"
-          />
+          <View style={estilos.accionesBarra}>
+            <Boton
+              etiqueta={t.cambiarHora}
+              tipo="secundario"
+              alPresionar={abrirReprogramar}
+              testID="boton-cambiar-hora"
+            />
+            <Boton
+              etiqueta={t.cancelar}
+              tipo="peligro"
+              alPresionar={abrirHoja}
+              testID="boton-cancelar"
+            />
+          </View>
         </BarraInferior>
       );
     }
