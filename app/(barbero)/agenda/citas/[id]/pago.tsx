@@ -23,6 +23,7 @@ import {
   METODOS_PAGO_FINAL,
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
@@ -134,6 +135,7 @@ export default function RegistrarPago() {
 function Formulario({ cita }: { cita: CitaPersonal }) {
   const router = useRouter();
   const { colores } = useTema();
+  const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const ahora = useAhora().getTime();
   const mutacion = useCambiarEstadoCita();
@@ -170,6 +172,7 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
         onSuccess: () => {
           enviando.current = false;
           haptica.exito();
+          avisoBreve.mostrar(textos.agenda.avisosBreves.citaCompletada);
           volverAlDetalle();
         },
         onError: (error) => {
