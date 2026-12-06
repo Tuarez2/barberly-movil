@@ -302,6 +302,9 @@ describe('E4B.D (T8.10): rutas reales de bandeja en modo cliente y modo barbero'
       const { pathname: ruta, searchParams } = new URL(url);
       if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });
       if (ruta === '/api/v1/usuarios/yo/token-push') return respuesta(204);
+      if (ruta === `/api/v1/barberias/${BARBERIA_ID}`) {
+        return respuesta(200, { datos: { zonaHoraria: 'America/Guayaquil' } });
+      }
       if (ruta === `/api/v1/barberias/${BARBERIA_ID}/agenda`) {
         const fecha = searchParams.get('fecha') ?? '2026-12-04';
         return respuesta(200, {

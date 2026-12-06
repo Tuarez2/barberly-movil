@@ -20,6 +20,7 @@ import {
   useAhora,
 } from '@/agenda/agenda';
 import { rutaBloquear } from '@/agenda/bloqueos';
+import { ConZona } from '@/agenda/con-zona';
 import { useCitasSinCerrar } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -51,17 +52,31 @@ export default function Hoy() {
   const { perfil, activa } = useSesion();
   // El layout ya exige una membresía BARBERO elegida (AUT-09).
   if (!perfil || !activa) return <PantallaCarga />;
-  return <AgendaDia nombre={primerNombre(perfil)} barberiaId={activa.barberia.id} />;
+  return (
+    <ConZona barberiaId={activa.barberia.id}>
+      {(zona) => (
+        <AgendaDia nombre={primerNombre(perfil)} barberiaId={activa.barberia.id} zona={zona} />
+      )}
+    </ConZona>
+  );
 }
 
-function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string }) {
+function AgendaDia({
+  nombre,
+  barberiaId,
+  zona,
+}: {
+  nombre: string;
+  barberiaId: string;
+  zona: string;
+}) {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const parametros = useLocalSearchParams<{ fecha?: string }>();
   const ahora = useAhora();
-  const hoy = hoyLocal(ahora);
+  const hoy = hoyLocal(ahora, zona);
   const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
   const esHoy = fecha === hoy;
   const consulta = useAgenda(barberiaId, { fecha });
@@ -139,9 +154,10 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
     return (
       <LineaTiempo
         fecha={fecha}
+        zona={zona}
         citas={citas}
         bloqueos={dia?.bloqueos ?? []}
-        libres={huecosLibres(dia?.huecos ?? null, fecha, ahora)}
+        libres={huecosLibres(dia?.huecos ?? null, fecha, ahora, zona)}
         destacada={esHoy ? proximaCita(citas, ahora) : null}
         ahora={esHoy ? ahora : null}
         alPresionarCita={(cita) =>
@@ -261,6 +277,16 @@ function AgendaDia({ nombre, barberiaId }: { nombre: string; barberiaId: string 
           >
             <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />
           </Pressable>
+        ) : null}
+        {fecha >= hoy ? (
+          <Boton
+            etiqueta={t.registrarCita}
+            tipo="secundario"
+            alPresionar={() =>
+              router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
+            }
+            testID="boton-registrar-cita"
+          />
         ) : null}
         {contenido()}
         {consulta.isRefetchError && dia ? (

@@ -206,7 +206,8 @@ describe('T4.7: detalle de la cita del barbero', () => {
     await renderConConsultas(<DetalleCitaBarbero />);
 
     expect(await screen.findByTestId('cita-no-encontrada')).toBeTruthy();
-    expect(screen.getByText(t.mensajes.NO_ENCONTRADO)).toBeTruthy();
+    expect(screen.getByText(t.noEncontradaTitulo)).toBeTruthy();
+    expect(screen.getByText(t.noEncontradaTexto)).toBeTruthy();
     expect(screen.queryByText('mensaje crudo')).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import { type ComponentRef, useRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ConZona } from '@/agenda/con-zona';
 import {
   fraccionOcupada,
   hoyLocal,
@@ -43,7 +44,11 @@ export default function Semana() {
   const { activa } = useSesion();
   // El layout ya exige una membresía BARBERO elegida (AUT-09).
   if (!activa) return <PantallaCarga />;
-  return <AgendaSemana barberiaId={activa.barberia.id} />;
+  return (
+    <ConZona barberiaId={activa.barberia.id}>
+      {(zona) => <AgendaSemana barberiaId={activa.barberia.id} zona={zona} />}
+    </ConZona>
+  );
 }
 
 // "martes, 1 de diciembre" → "1 de diciembre".
@@ -55,12 +60,13 @@ function rangoSemana(desde: string, hasta: string): string {
   return tSemana.rango(mismoMes ? partesFecha(desde).dia : diaYMes(desde), diaYMes(hasta));
 }
 
-function AgendaSemana({ barberiaId }: { barberiaId: string }) {
+// `zona`: la de la barbería; el "hoy" y la semana se calculan en ella, nunca en la del teléfono.
+function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }) {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const hoy = hoyLocal(useAhora());
+  const hoy = hoyLocal(useAhora(), zona);
   const semana = semanaDe(hoy);
   const consulta = useAgenda(barberiaId, semana);
 

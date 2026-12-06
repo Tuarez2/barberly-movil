@@ -90,6 +90,13 @@ const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 // Responde con los días pedidos (`fecha` o `desde`/`hasta`) tomados de `dias`.
 function api(dias: DiaAgenda[]) {
   fetchSimulado.mockImplementation(async (url) => {
+    if (new URL(url).pathname.endsWith(`/barberias/${BARBERIA_ID}`)) {
+      return {
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ datos: { zonaHoraria: 'America/Guayaquil' } }),
+      } as unknown as Response;
+    }
     const parametros = new URL(url).searchParams;
     const desde = parametros.get('fecha') ?? parametros.get('desde') ?? '';
     const hasta = parametros.get('fecha') ?? parametros.get('hasta') ?? '';
@@ -103,7 +110,10 @@ function api(dias: DiaAgenda[]) {
 }
 
 function pedidos(): URL[] {
-  return fetchSimulado.mock.calls.map(([url]) => new URL(url));
+  // Solo la agenda: Hoy también pide la barbería para conocer su zona horaria.
+  return fetchSimulado.mock.calls
+    .map(([url]) => new URL(url))
+    .filter((url) => url.pathname.endsWith('/agenda'));
 }
 
 beforeEach(() => {
@@ -261,6 +271,54 @@ describe('T4.6: Semana del barbero', () => {
       'domingo, 6 de diciembre, Cerrado',
     );
     expect(screen.getByText(textos.agenda.semana.sinCerrar(1))).toBeTruthy();
+  });
+
+  it('Panel, zona horaria: con el teléfono en Asia/Tokyo, la cita de las 23:50 de la barbería cae en su día de la semana', async () => {
+    // Domingo 6 dic, 23:50 en Guayaquil: en Tokio ya es lunes 7, otra semana.
+    jest.setSystemTime(new Date('2026-12-07T04:50:00.000Z'));
+    const original = Intl.DateTimeFormat;
+    const espia = jest
+      .spyOn(Intl, 'DateTimeFormat')
+      .mockImplementation(
+        ((lugar?: string | string[], opciones?: Intl.DateTimeFormatOptions) =>
+          new original(lugar, { timeZone: 'Asia/Tokyo', ...opciones })) as never,
+      );
+    try {
+      const tarde = cita(5, 'CONFIRMADA', '2026-12-07T04:50:00Z');
+      api([
+        ...SEMANA.slice(0, 6),
+        dia('2026-12-06', { totalCitas: 1, citas: [tarde], huecos: [] }),
+      ]);
+      await renderConConsultas(<Semana />);
+      await screen.findByTestId('dia-2026-12-06');
+
+      expect(pedidos()[0]?.searchParams.get('desde')).toBe('2026-11-30');
+      expect(pedidos()[0]?.searchParams.get('hasta')).toBe('2026-12-06');
+      expect(screen.getByTestId('dia-2026-12-06').props.accessibilityLabel).toContain('1 cita');
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it('sin la zona de la barbería no dibuja la semana: error con reintento', async () => {
+    api(SEMANA);
+    const base = fetchSimulado.getMockImplementation() as (
+      url: string,
+      opciones: RequestInit,
+    ) => Promise<Response>;
+    fetchSimulado.mockImplementation(async (url, opciones) =>
+      new URL(url).pathname.endsWith(`/barberias/${BARBERIA_ID}`)
+        ? ({
+            ok: false,
+            status: 500,
+            json: () => Promise.resolve({ error: { codigo: 'INTERNO', mensaje: '' } }),
+          } as unknown as Response)
+        : base(url, opciones),
+    );
+    await renderConConsultas(<Semana />);
+    expect(await screen.findByTestId('error-zona')).toBeTruthy();
+    expect(screen.queryByTestId('agenda-semana')).toBeNull();
+    expect(pedidos()).toHaveLength(0);
   });
 
   it('tocar un día abre su agenda', async () => {

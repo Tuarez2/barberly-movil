@@ -244,6 +244,9 @@ function BloqueCita({
   const cerrada = cita.estado === 'COMPLETADA' || cita.estado === 'AUSENTE';
   const nombre = nombreCorto(cita.cliente.nombre, t.cliente);
   const servicio = t.servicio(cita.servicio.nombre, duracionMinutos(cita));
+  // Citas sin cuenta (D-67): nombreCliente y telefonoCliente llegan en `cliente`.
+  const telefono = cita.cliente.telefono;
+  const detalle = telefono ? `${servicio} · ${telefono}` : servicio;
   const etiquetaEstado = destacada
     ? destacada.enCurso
       ? t.enCurso
@@ -266,7 +269,7 @@ function BloqueCita({
         desde,
         hasta,
         nombre,
-        servicio,
+        detalle,
         etiquetaEstado ?? tEstados[cita.estado],
       )}
       accessibilityHint={alPresionar ? t.pistaCita : undefined}
@@ -299,7 +302,7 @@ function BloqueCita({
         </Text>
         {conServicio ? (
           <Text numberOfLines={1} style={[tipografia.ayuda, { color: colorServicio }]}>
-            {servicio}
+            {detalle}
           </Text>
         ) : null}
       </View>
