@@ -175,6 +175,8 @@ describe('T4.6: Hoy del barbero', () => {
     expect(pedido?.searchParams.has('barberoId')).toBe(false);
 
     expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Hoy, Andrés');
+    expect(screen.getByTestId('boton-notificaciones')).toBeTruthy();
+    expect(screen.queryByTestId('boton-perfil')).toBeNull();
     expect(screen.getByLabelText('3 citas')).toBeTruthy();
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
     expect(screen.getByLabelText('2 por atender')).toBeTruthy();
