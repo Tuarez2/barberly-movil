@@ -56,8 +56,8 @@ const LUIS: BarberoBarberia = {
   nombreVisible: 'Luis',
   urlFoto: null,
   servicios: [CORTE.id, BARBA.id],
-  calificacionPromedio: '0.00',
-  totalResenas: 0,
+  calificacionPromedio: '4.80',
+  totalResenas: 12,
 };
 const MARIO: BarberoBarberia = {
   id: '44444444-4444-4444-8444-444444444444',
@@ -203,13 +203,20 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     expect(screen.getByTestId('fila-cualquiera')).toBeTruthy();
   });
 
-  it('RN-23: con Corte aparecen los dos barberos que lo ofrecen', async () => {
+  it('RN-23 y T10.5: con Corte aparecen los dos barberos con su promedio o Nuevo', async () => {
     mockParametros = { id: ID, servicioId: CORTE.id };
     api();
     await renderConConsultas(<ReservaBarbero />);
 
-    expect(await screen.findByText('Luis')).toBeTruthy();
-    expect(screen.getByText('Mario')).toBeTruthy();
+    const filaLuis = await screen.findByTestId(`fila-barbero-${LUIS.id}`);
+    expect(within(filaLuis).getByText('Luis')).toBeTruthy();
+    expect(within(filaLuis).getByTestId('calificacion-barbero')).toHaveTextContent('★ 4.8 (12)');
+    expect(filaLuis.props.accessibilityLabel).toBe('Luis, ★ 4.8 (12), Corte · Barba');
+
+    const filaMario = screen.getByTestId(`fila-barbero-${MARIO.id}`);
+    expect(within(filaMario).getByText('Mario')).toBeTruthy();
+    expect(within(filaMario).getByTestId('calificacion-barbero')).toHaveTextContent('Nuevo');
+    expect(filaMario.props.accessibilityLabel).toBe('Mario, Nuevo, Corte');
   });
 
   it('RES-02: se elige un barbero y Continuar abre el paso 3 con servicio y barbero', async () => {

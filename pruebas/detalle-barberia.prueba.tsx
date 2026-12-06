@@ -82,8 +82,8 @@ const BARBEROS: BarberoBarberia[] = [
     nombreVisible: 'Luis',
     urlFoto: null,
     servicios: [CORTE.id, BARBA.id],
-    calificacionPromedio: '0.00',
-    totalResenas: 0,
+    calificacionPromedio: '4.80',
+    totalResenas: 12,
   },
   {
     id: '44444444-4444-4444-8444-444444444444',
@@ -199,15 +199,21 @@ describe('T2.13: Detalle de barbería', () => {
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
 
-    const luis = within(screen.getByTestId(`fila-barbero-${BARBEROS[0]?.id}`));
+    const filaLuis = screen.getByTestId(`fila-barbero-${BARBEROS[0]?.id}`);
+    const luis = within(filaLuis);
     expect(luis.getByText('Luis')).toBeTruthy();
+    expect(luis.getByTestId('calificacion-barbero')).toHaveTextContent('★ 4.8 (12)');
     expect(luis.getByText('Corte · Barba')).toBeTruthy();
     expect(luis.getByTestId('inicial-barbero')).toBeTruthy();
     expect(luis.getByText('L')).toBeTruthy();
+    expect(filaLuis.props.accessibilityLabel).toBe('Luis, ★ 4.8 (12), Corte · Barba');
 
-    const mario = within(screen.getByTestId(`fila-barbero-${BARBEROS[1]?.id}`));
+    const filaMario = screen.getByTestId(`fila-barbero-${BARBEROS[1]?.id}`);
+    const mario = within(filaMario);
     expect(mario.getByTestId('foto-barbero')).toBeTruthy();
+    expect(mario.getByTestId('calificacion-barbero')).toHaveTextContent('Nuevo');
     expect(mario.getByText('Corte')).toBeTruthy();
+    expect(filaMario.props.accessibilityLabel).toBe('Mario, Nuevo, Corte');
   });
 
   it('NO_ENCONTRADO muestra que la barbería no está disponible y Volver regresa', async () => {

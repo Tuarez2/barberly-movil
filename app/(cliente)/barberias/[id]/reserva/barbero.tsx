@@ -9,6 +9,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia } from '@/api/contrato';
+import { resumenCalificacion } from '@/api/resenas';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -139,7 +140,7 @@ interface PropiedadesOpcionBarbero {
   alPresionar: () => void;
 }
 
-// Barbero con su foto o, si no tiene, su inicial (BUS-07).
+// Barbero con su foto o, si no tiene, su inicial y calificación (BUS-07, D-57).
 function OpcionBarbero({
   barbero,
   servicios,
@@ -148,9 +149,17 @@ function OpcionBarbero({
 }: PropiedadesOpcionBarbero) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const calificacion = resumenCalificacion(
+    barbero.calificacionPromedio,
+    barbero.totalResenas,
+    textos.detalleBarberia.barberoNuevo,
+  );
   return (
     <OpcionTarjeta
       titulo={barbero.nombreVisible}
+      meta={calificacion.texto}
+      metaAtenuada={calificacion.esNueva}
+      metaTestID="calificacion-barbero"
       detalle={servicios.join(' · ') || undefined}
       inicial={barbero.urlFoto ? undefined : barbero.nombreVisible.trim().charAt(0).toUpperCase()}
       avatar={
