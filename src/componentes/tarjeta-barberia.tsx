@@ -104,7 +104,7 @@ export function TarjetaBarberia({
               testID="portada-barberia"
             />
           ) : (
-            <PortadaVacia alto={ALTO_FOTO} />
+            <PortadaVacia alto={ALTO_FOTO} nombre={barberia.nombre} />
           )}
           <View style={[estilos.corte, { backgroundColor: colores.colorSuperficie }]} />
           <View style={[estilos.insignia, { backgroundColor: colores.colorTinta }]}>

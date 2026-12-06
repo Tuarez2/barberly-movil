@@ -154,7 +154,10 @@ describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
     expect(screen.getByText('En 2 días')).toBeTruthy();
     expect(screen.getByText('Mar 1 dic · 10:30')).toHaveStyle({ color: oscuro.colorTinta });
     expect(screen.getByText('Confirmada')).toHaveStyle({ color: oscuro.colorExito });
-    expect(screen.getByTestId('portada-vacia')).toBeTruthy();
+    expect(estiloPlano(screen.getByTestId('portada-vacia'))).toMatchObject({
+      backgroundColor: oscuro.colorPrimario,
+    });
+    expect(screen.getByTestId('inicial-portada')).toHaveTextContent('L');
   });
 
   it('"Ver cita" abre el detalle con un toque', async () => {
