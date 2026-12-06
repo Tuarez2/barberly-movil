@@ -628,6 +628,10 @@ export const textos = {
       ocupacion: 'ocupación',
     },
     etiquetaResumen: (valor: string, texto: string) => `${valor} ${texto}`,
+    gananciasHoy: (cortes: number, ingresos: string) =>
+      `Hoy: ${cortes === 1 ? '1 corte' : `${cortes} cortes`} · $${ingresos}`,
+    gananciasDia: (cortes: number, ingresos: string) =>
+      `${cortes === 1 ? '1 corte' : `${cortes} cortes`} · $${ingresos}`,
     enCurso: 'En curso',
     proxima: 'Próxima',
     estados: { PENDIENTE: 'Pendiente', AUSENTE: 'Ausente' },
@@ -664,6 +668,9 @@ export const textos = {
       horario: (inicio: string, fin: string) => `${inicio}–${fin}`,
       porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)} %`,
       sinDato: '—',
+      ingresosEtiqueta: 'ganado',
+      ingresosValor: (ingresos: string) => `$${ingresos}`,
+      etiquetaIngresos: (ingresos: string) => `$${ingresos} ganados esta semana`,
       etiquetaDia: (fecha: string, texto: string, ocupacion: string, horario?: string | null) => {
         const partes = [fecha, ...(horario ? [horario] : []), texto];
         if (ocupacion) partes.push(`${ocupacion} de ocupación`);

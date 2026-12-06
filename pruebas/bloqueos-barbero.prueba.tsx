@@ -51,6 +51,8 @@ function diaConJornada(fecha: string, cambios: Partial<DiaAgenda> = {}): DiaAgen
   return {
     fecha,
     totalCitas: 0,
+    completadas: 0,
+    ingresos: '0.00',
     citas: [],
     bloqueos: [],
     huecos: [],

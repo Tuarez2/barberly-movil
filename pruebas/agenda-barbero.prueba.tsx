@@ -71,6 +71,8 @@ function dia(fecha: string, cambios: Partial<DiaAgenda> = {}): DiaAgenda {
   return {
     fecha,
     totalCitas: 0,
+    completadas: 0,
+    ingresos: '0.00',
     citas: [],
     bloqueos: [],
     huecos: [{ iniciaEn: `${fecha}T14:00:00.000Z`, terminaEn: `${fecha}T22:00:00.000Z` }],
@@ -110,10 +112,18 @@ function api(dias: DiaAgenda[]) {
     const parametros = new URL(url).searchParams;
     const desde = parametros.get('fecha') ?? parametros.get('desde') ?? '';
     const hasta = parametros.get('fecha') ?? parametros.get('hasta') ?? '';
+    const filtrados = dias.filter((d) => d.fecha >= desde && d.fecha <= hasta);
+    const completadas = filtrados.reduce((total, d) => total + (d.completadas ?? 0), 0);
+    const centavos = filtrados.reduce(
+      (total, d) => total + Math.round(Number(d.ingresos ?? '0') * 100),
+      0,
+    );
     const datos = {
       desde,
       hasta,
-      dias: dias.filter((d) => d.fecha >= desde && d.fecha <= hasta),
+      completadas,
+      ingresos: (centavos / 100).toFixed(2),
+      dias: filtrados,
     };
     return { ok: true, status: 200, json: () => Promise.resolve({ datos }) } as unknown as Response;
   });
@@ -247,6 +257,18 @@ describe('T4.6: Hoy del barbero', () => {
     await fireEvent.press(screen.getByTestId('boton-volver-hoy'));
     expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy');
   });
+
+  it('E4D.A, T10.3: muestra ganancias del día en plural ("Hoy: 6 cortes · $30.00")', async () => {
+    api([dia('2026-11-30', { totalCitas: 6, completadas: 6, ingresos: '30.00', citas: [HECHA] })]);
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByText('Hoy: 6 cortes · $30.00')).toBeTruthy();
+  });
+
+  it('E4D.A, T10.3: muestra ganancias del día en singular ("Hoy: 1 corte · $10.00")', async () => {
+    api([dia('2026-11-30', { totalCitas: 1, completadas: 1, ingresos: '10.00', citas: [HECHA] })]);
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByText('Hoy: 1 corte · $10.00')).toBeTruthy();
+  });
 });
 
 describe('T4.6: Semana del barbero', () => {
@@ -254,10 +276,13 @@ describe('T4.6: Semana del barbero', () => {
   const SEMANA = [
     dia('2026-11-30', {
       totalCitas: 2,
+      completadas: 1,
+      ingresos: '12.50',
       citas: [HECHA, PENDIENTE],
       huecos: [{ iniciaEn: '2026-11-30T17:00:00.000Z', terminaEn: '2026-11-30T23:00:00.000Z' }],
     }),
-    ...['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((f) => dia(f)),
+    dia('2026-12-01', { completadas: 2, ingresos: '17.50' }),
+    ...['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((f) => dia(f)),
     dia('2026-12-06', { huecos: [], jornada: null }),
   ];
 
@@ -274,6 +299,11 @@ describe('T4.6: Semana del barbero', () => {
     expect(screen.getByTestId('titulo-semana').props.accessibilityLabel).toBe('Tu semana.');
     expect(screen.getByLabelText('2 citas')).toBeTruthy();
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
+    expect(screen.getByTestId('resumen-semana-por-atender')).toBeTruthy();
+    expect(screen.getByTestId('resumen-semana-ingresos').props.accessibilityLabel).toBe(
+      '$30.00 ganados esta semana',
+    );
+    expect(screen.getByText('$30.00')).toBeTruthy();
     expect(screen.getByTestId('dia-2026-11-30').props.accessibilityLabel).toBe(
       'lunes, 30 de noviembre, 09:00–17:00, 2 citas, 20 % de ocupación',
     );

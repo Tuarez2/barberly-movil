@@ -75,6 +75,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
 
   const dias = consulta.data?.dias ?? [];
   const resumen = resumenSemana(dias, ahora);
+  const ingresosSemana = consulta.data?.ingresos ?? '0.00';
 
   const contenido = () => {
     if (consulta.isPending) {
@@ -185,27 +186,52 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
         </Entrada>
         <Entrada indice={1}>
           <View style={estilos.resumenBloque}>
-            <View
-              accessible
-              accessibilityLabel={t.etiquetaResumen(
-                String(resumen.porAtender),
-                t.resumen.porAtender,
-              )}
-              style={[
-                estilos.destacadoPorAtender,
-                {
-                  backgroundColor: conAlfa(colores.colorAcento, ALFA_DESTACADO),
-                  borderColor: conAlfa(colores.colorAcento, ALFA_BORDE_DESTACADO),
-                },
-              ]}
-              testID="resumen-semana-por-atender"
-            >
-              <Text style={[estilos.valorDestacado, { color: colores.colorAcentoTexto }]}>
-                {String(resumen.porAtender)}
-              </Text>
-              <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-                {t.resumen.porAtender}
-              </Text>
+            <View style={estilos.filaDestacada}>
+              <View
+                accessible
+                accessibilityLabel={t.etiquetaResumen(
+                  String(resumen.porAtender),
+                  t.resumen.porAtender,
+                )}
+                style={[
+                  estilos.destacadoPorAtender,
+                  {
+                    backgroundColor: conAlfa(colores.colorAcento, ALFA_DESTACADO),
+                    borderColor: conAlfa(colores.colorAcento, ALFA_BORDE_DESTACADO),
+                  },
+                ]}
+                testID="resumen-semana-por-atender"
+              >
+                <Text style={[estilos.valorDestacado, { color: colores.colorAcentoTexto }]}>
+                  {String(resumen.porAtender)}
+                </Text>
+                <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                  {t.resumen.porAtender}
+                </Text>
+              </View>
+              <View
+                accessible
+                accessibilityLabel={tSemana.etiquetaIngresos(ingresosSemana)}
+                style={[
+                  estilos.destacadoPorAtender,
+                  {
+                    backgroundColor: conAlfa(colores.colorExito, ALFA_DESTACADO),
+                    borderColor: conAlfa(colores.colorExito, ALFA_BORDE_DESTACADO),
+                  },
+                ]}
+                testID="resumen-semana-ingresos"
+              >
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  style={[estilos.valorDestacado, { color: colores.colorExito }]}
+                >
+                  {tSemana.ingresosValor(ingresosSemana)}
+                </Text>
+                <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                  {tSemana.ingresosEtiqueta}
+                </Text>
+              </View>
             </View>
             <ResumenCifras
               testID="resumen-semana"
@@ -248,13 +274,16 @@ const estilos = StyleSheet.create({
   cabecera: { gap: 2 },
   titulo: tipografia.tituloCita,
   resumenBloque: { gap: espacios.espacio2 },
+  filaDestacada: { flexDirection: 'row', gap: espacios.espacio2 },
   destacadoPorAtender: {
     alignItems: 'baseline',
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
+    flex: 1,
     flexDirection: 'row',
-    gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio3,
     paddingVertical: espacios.espacio3,
   },
   valorDestacado: { ...tipografia.tituloPantalla, fontVariant: ['tabular-nums'] },

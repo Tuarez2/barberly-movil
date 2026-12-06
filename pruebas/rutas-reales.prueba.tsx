@@ -166,6 +166,8 @@ const BARBERO: BarberoBarberia = {
   nombreVisible: 'Luis',
   urlFoto: null,
   servicios: [SERVICIO_ID],
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 
 const CITA_RESUMIDA: CitaResumida = {
