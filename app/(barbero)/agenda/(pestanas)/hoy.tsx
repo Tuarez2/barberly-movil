@@ -22,6 +22,7 @@ import {
 } from '@/agenda/agenda';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
+import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
 import { useCitasSinCerrar } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -80,6 +81,7 @@ function AgendaDia({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [lineaY, setLineaY] = useState<number | null>(null);
   const [posicionAhora, setPosicionAhora] = useState<number | null>(null);
+  const [pausaAbierta, setPausaAbierta] = useState(false);
   // Se desplaza automáticamente a la hora actual una sola vez al entrar a Hoy (nunca en los refrescos).
   const desplazadaFecha = useRef<string | null>(null);
   const parametros = useLocalSearchParams<{ fecha?: string }>();
@@ -328,20 +330,46 @@ function AgendaDia({
           </Pressable>
         ) : null}
         {fecha >= hoy ? (
-          <Boton
-            etiqueta={t.registrarCita}
-            tipo="secundario"
-            alPresionar={() =>
-              router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
-            }
-            testID="boton-registrar-cita"
-          />
+          <View style={estilos.accionesDia}>
+            <View style={estilos.accionDia}>
+              <Boton
+                etiqueta={t.registrarCita}
+                tipo="secundario"
+                alPresionar={() =>
+                  router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
+                }
+                testID="boton-registrar-cita"
+              />
+            </View>
+            {esHoy ? (
+              <View style={estilos.accionPausa}>
+                <Boton
+                  etiqueta={t.pausa}
+                  tipo="secundario"
+                  alPresionar={() => setPausaAbierta(true)}
+                  testID="boton-pausa-rapida"
+                />
+              </View>
+            ) : null}
+          </View>
         ) : null}
         {contenido()}
         {consulta.isRefetchError && dia ? (
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
         ) : null}
       </ScrollView>
+      {esHoy ? (
+        <HojaPausaRapida
+          visible={pausaAbierta}
+          alCerrar={() => setPausaAbierta(false)}
+          barberiaId={barberiaId}
+          fecha={fecha}
+          zona={zona}
+          ahora={ahora}
+          jornada={dia?.jornada ?? null}
+          citas={dia?.citas ?? []}
+        />
+      ) : null}
     </View>
   );
 }
@@ -368,6 +396,9 @@ const estilos = StyleSheet.create({
   },
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
   resumenBloque: { gap: espacios.espacio2 },
+  accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
+  accionDia: { flex: 1 },
+  accionPausa: { minWidth: 108 },
   ganancias: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,

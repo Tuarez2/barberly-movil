@@ -656,6 +656,7 @@ export const textos = {
     vacioDia: 'No hay citas este día',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
     bloquearHorario: 'Bloquear horario',
+    pausa: 'Pausa',
     registrarCita: 'Registrar cita',
     pistaRegistrarCita: 'Registra una cita para un cliente',
     semana: {
@@ -915,6 +916,25 @@ export const textos = {
           : 'Obligatorio. Los clientes verán este motivo.',
       confirmar: (total: number) => (total === 1 ? 'Sí, cancelar cita' : 'Sí, cancelar citas'),
       mantener: (total: number) => (total === 1 ? 'Mantener cita' : 'Mantener citas'),
+    },
+    // Pausa rápida desde Hoy (E4D.A, T10.4, RN-10, D-42).
+    pausaRapida: {
+      // "Tomar una *pausa.*"
+      titulo: ['Tomar una ', 'pausa.'] as const,
+      subtitulo: 'Bloquea este tiempo en tu agenda para que nadie reserve.',
+      duracion: (minutos: number) => `${minutos} min`,
+      rango: (desde: string, hasta: string) => `De ${desde} a ${hasta}`,
+      motivo: 'Pausa',
+      sinJornada: 'Hoy no tienes jornada activa para tomar una pausa.',
+      fueraDeJornada: (inicio: string, fin: string) =>
+        `Esta pausa queda fuera de tu jornada de hoy (${inicio}–${fin}). Prueba una duración más corta.`,
+      conflicto: (total: number) =>
+        total === 1
+          ? 'No puedes pausar en este horario porque choca con esta cita:'
+          : 'No puedes pausar en este horario porque choca con estas citas:',
+      confirmar: 'Confirmar pausa',
+      cerrar: 'Cancelar',
+      creada: (desde: string, hasta: string) => `Pausa creada de ${desde} a ${hasta}.`,
     },
   },
   disponibilidad: {
