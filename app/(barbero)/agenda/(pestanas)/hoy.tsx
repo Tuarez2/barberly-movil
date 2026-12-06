@@ -45,7 +45,6 @@ import { mayuscula, partesFecha } from '@/utilidades/fechas';
 
 const t = textos.agenda;
 
-const TAMANO_FOTO = 48;
 const TAMANO_ILUSTRACION = 120;
 const TAMANO_TIJERA = 48;
 const ALTOS_ESQUELETO = [42, 66, 66, 42];
@@ -247,24 +246,7 @@ function AgendaDia({
                 testID="titulo-agenda"
               />
             </View>
-            <View style={estilos.accionesCabecera}>
-              <CampanaNotificaciones destino="/(barbero)/agenda/notificaciones" />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.miPerfil}
-                hitSlop={espacios.espacio1}
-                onPress={() => router.push('/agenda/perfil')}
-                style={[
-                  estilos.foto,
-                  { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAcento },
-                ]}
-                testID="boton-perfil"
-              >
-                <Text style={[tipografia.inicial, { color: colores.colorTinta }]}>
-                  {nombre.charAt(0).toUpperCase()}
-                </Text>
-              </Pressable>
-            </View>
+            <CampanaNotificaciones destino="/(barbero)/agenda/notificaciones" />
           </View>
         </Entrada>
         {esHoy ? null : (
@@ -384,16 +366,7 @@ const estilos = StyleSheet.create({
     justifyContent: 'space-between',
   },
   saludo: { flex: 1, gap: 2 },
-  accionesCabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
   titulo: tipografia.tituloCita,
-  foto: {
-    alignItems: 'center',
-    borderRadius: TAMANO_FOTO / 2,
-    borderWidth: 1.5,
-    height: TAMANO_FOTO,
-    justifyContent: 'center',
-    width: TAMANO_FOTO,
-  },
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
   resumenBloque: { gap: espacios.espacio2 },
   accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
