@@ -77,6 +77,12 @@ function detalle(zonaHoraria: string): DetalleBarberia {
     horarios: [],
     cierres: [],
     zonaHoraria,
+    reglas: {
+      minutosMinCancelacion: 120,
+      minutosMinAnticipacion: 30,
+      diasMaxAnticipacion: 30,
+      maxCitasActivas: 3,
+    },
   };
 }
 

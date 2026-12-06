@@ -66,6 +66,12 @@ const BARBERIA: DetalleBarberia = {
     { diaSemana: 6, horaApertura: '10:00', horaCierre: '14:00', inicioPausa: null, finPausa: null },
   ],
   zonaHoraria: 'America/Guayaquil',
+  reglas: {
+    minutosMinCancelacion: 120,
+    minutosMinAnticipacion: 30,
+    diasMaxAnticipacion: 30,
+    maxCitasActivas: 3,
+  },
   // 08:00 a 18:00 en America/Guayaquil (UTC-5).
   cierres: [{ iniciaEn: '2026-12-24T13:00:00.000Z', terminaEn: '2026-12-24T23:00:00.000Z' }],
 };
