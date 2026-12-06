@@ -661,10 +661,14 @@ export const textos = {
       citas: (total: number) =>
         total === 0 ? 'Sin citas' : total === 1 ? '1 cita' : `${total} citas`,
       cerrado: 'Cerrado',
+      horario: (inicio: string, fin: string) => `${inicio}–${fin}`,
       porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)} %`,
       sinDato: '—',
-      etiquetaDia: (fecha: string, texto: string, ocupacion: string) =>
-        ocupacion ? `${fecha}, ${texto}, ${ocupacion} de ocupación` : `${fecha}, ${texto}`,
+      etiquetaDia: (fecha: string, texto: string, ocupacion: string, horario?: string | null) => {
+        const partes = [fecha, ...(horario ? [horario] : []), texto];
+        if (ocupacion) partes.push(`${ocupacion} de ocupación`);
+        return partes.join(', ');
+      },
       pistaDia: 'Abre la agenda de ese día',
       sinCerrar: (total: number) =>
         total === 1
