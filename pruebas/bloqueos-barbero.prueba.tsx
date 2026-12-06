@@ -148,7 +148,7 @@ afterEach(() => {
 });
 
 describe('Bloquear horario (78:1200)', () => {
-  it('AGE-08: bloquea un rango con chips cada 15 min, vuelve, anuncia aviso e invalida la agenda', async () => {
+  it('AGE-08: bloquea un rango, muestra el rango en el botón, vuelve, anuncia aviso e invalida la agenda', async () => {
     mockParametros = { fecha: '2026-11-30', desde: '16:00', hasta: '17:00' };
     api((_url, metodo) =>
       metodo === 'POST' ? { status: 201, cuerpo: { datos: BLOQUEO_CREADO } } : null,
@@ -164,7 +164,10 @@ describe('Bloquear horario (78:1200)', () => {
       // La sesión no trae `puedeEditarHorario`: el día completo se ofrece siempre (AGE-09).
       expect(await screen.findByTestId('pestana-dia')).toBeTruthy();
       expect(screen.queryByTestId('boton-ver-bloqueos')).toBeNull();
-      await screen.findByTestId('chips-desde');
+      await screen.findByTestId('selector-rango');
+      expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityLabel).toBe(
+        'Bloquear 16:00 – 17:00',
+      );
       await fireEvent.changeText(screen.getByTestId('campo-motivo'), '  Cita médica ');
       await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
@@ -187,7 +190,7 @@ describe('Bloquear horario (78:1200)', () => {
     }
   });
 
-  it('chips Desde/Hasta: deshabilita horas con citas, excluye apertura en Hasta y permite bloquear hasta el cierre exacto (21:00)', async () => {
+  it('selector Desde/Hasta, hoja de horas, chips rápidos, barra del día y cierre exacto (21:00)', async () => {
     const citaManana: CitaAgenda = {
       id: '00000000-0000-4000-8000-000000000001',
       estado: 'CONFIRMADA',
@@ -224,51 +227,161 @@ describe('Bloquear horario (78:1200)', () => {
     });
 
     await renderConConsultas(<Bloquear />);
-    await screen.findByTestId('chips-desde');
+    await screen.findByTestId('selector-rango');
 
-    // Desde incluye apertura (09:00) y excluye cierre (21:00).
-    expect(screen.getByTestId('desde-09:00')).toBeTruthy();
-    expect(screen.getByTestId('desde-20:45')).toBeTruthy();
-    expect(screen.queryByTestId('desde-21:00')).toBeNull();
+    // Hoy a las 10:00 Guayaquil: preselecciona 10:00 -> 11:00 (Desde + 1 h cabe justo antes de la cita).
+    await waitFor(() => expect(screen.getByTestId('valor-desde')).toHaveTextContent('10:00'));
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('11:00');
+    expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityLabel).toBe(
+      'Bloquear 10:00 – 11:00',
+    );
 
-    // Hasta excluye apertura (09:00) e incluye el cierre exacto (21:00).
-    expect(screen.queryByTestId('hasta-09:00')).toBeNull();
-    expect(screen.getByTestId('hasta-09:15')).toBeTruthy();
-    expect(screen.getByTestId('hasta-21:00')).toBeTruthy();
+    // Barra del día no interactiva con resumen accesible, cita y bloqueo.
+    expect(screen.getByTestId('barra-dia-bloqueo').props.accessibilityLabel).toBe(
+      'Jornada 09:00 a 21:00, 1 cita, bloqueo de 10:00 a 11:00',
+    );
+    expect(screen.getByTestId('barra-cita-0')).toBeTruthy();
+    expect(screen.getByTestId('barra-bloqueo-elegido')).toBeTruthy();
 
-    // Horas con cita activa (11:00 y 11:15) deshabilitadas en Desde; 10:45 y 11:30 habilitadas.
-    expect(screen.getByTestId('desde-11:00').props.accessibilityState).toMatchObject({
+    // Desde 10:00 con cita a las 11:00: 30 min y 1 h habilitados; 2 h y Hasta el cierre deshabilitados.
+    expect(screen.getByTestId('duracion-30').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+    expect(screen.getByTestId('duracion-60').props.accessibilityState).toMatchObject({
+      disabled: false,
+      selected: true,
+    });
+    expect(screen.getByTestId('duracion-120').props.accessibilityState).toMatchObject({
       disabled: true,
     });
-    expect(screen.getByTestId('desde-11:15').props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
-    expect(screen.getByTestId('desde-10:45').props.accessibilityState).toMatchObject({
-      disabled: false,
-    });
-    expect(screen.getByTestId('desde-11:30').props.accessibilityState).toMatchObject({
-      disabled: false,
-    });
-
-    // Al elegir Desde = 10:30, Hasta = 11:00 (inicio exacto de la cita) queda libre y 11:15 queda deshabilitada.
-    await fireEvent.press(screen.getByTestId('desde-10:30'));
-    expect(screen.getByTestId('hasta-11:00').props.accessibilityState).toMatchObject({
-      disabled: false,
-    });
-    expect(screen.getByTestId('hasta-11:15').props.accessibilityState).toMatchObject({
+    expect(screen.getByTestId('duracion-cierre').props.accessibilityState).toMatchObject({
       disabled: true,
     });
 
-    // Se puede bloquear hasta el cierre exacto (20:00 a 21:00).
-    await fireEvent.press(screen.getByTestId('desde-20:00'));
-    await fireEvent.press(screen.getByTestId('hasta-21:00'));
+    // Tocar 30 min actualiza Hasta a 10:30 y el botón refleja el nuevo rango.
+    await fireEvent.press(screen.getByTestId('duracion-30'));
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('10:30');
+    expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityLabel).toBe(
+      'Bloquear 10:00 – 10:30',
+    );
+
+    // Abrir hoja de Desde: 21 h no existe en Desde; en las 11 h (:00 y :15 ocupadas por cita) se marca solo :30.
+    await fireEvent.press(screen.getByTestId('campo-desde'));
+    expect(screen.queryByTestId('hora-base-21')).toBeNull();
+    await fireEvent.press(screen.getByTestId('hora-base-11'));
+    expect(screen.getByTestId('minuto-00').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    expect(screen.getByTestId('minuto-15').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    expect(screen.getByTestId('minuto-30').props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: false,
+    });
+    // El barbero puede cambiar el minuto a :45 y confirmar.
+    await fireEvent.press(screen.getByTestId('minuto-45'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+
+    // Al cambiar Desde a 11:45 (Hasta anterior 10:30 quedó inválido), Hasta se recalcula a 12:45 (+1 h).
+    expect(screen.getByTestId('valor-desde')).toHaveTextContent('11:45');
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('12:45');
+
+    // Al cambiar Desde a 10:30 (cita a las 11:00 -> +1 h no cabe), Hasta queda vacío y botón deshabilitado.
+    await fireEvent.press(screen.getByTestId('campo-desde'));
+    await fireEvent.press(screen.getByTestId('hora-base-10'));
+    await fireEvent.press(screen.getByTestId('minuto-30'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+    expect(screen.getByTestId('valor-desde')).toHaveTextContent('10:30');
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('--:--');
+    expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+
+    // Desde 20:00 -> Hasta el cierre (21:00) y guardar.
+    await fireEvent.press(screen.getByTestId('campo-desde'));
+    await fireEvent.press(screen.getByTestId('hora-base-20'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+    expect(screen.getByTestId('valor-desde')).toHaveTextContent('20:00');
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('21:00');
+
+    // Hoja de Hasta desde 20:00: no muestra horas previas ni sin minutos válidos; 21 h solo habilita :00.
+    await fireEvent.press(screen.getByTestId('campo-hasta'));
+    expect(screen.queryByTestId('hora-base-09')).toBeNull();
+    expect(screen.queryByTestId('hora-base-19')).toBeNull();
+    await fireEvent.press(screen.getByTestId('hora-base-21'));
+    expect(screen.getByTestId('minuto-00').props.accessibilityState).toMatchObject({
+      selected: true,
+      disabled: false,
+    });
+    expect(screen.getByTestId('minuto-15').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
-
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
     // 20:00 a 21:00 en Guayaquil (UTC-5) = 2026-12-01T01:00:00Z a 02:00:00Z.
     expect(cuerpoPost()).toEqual({
       iniciaEn: '2026-12-01T01:00:00.000Z',
       terminaEn: '2026-12-01T02:00:00.000Z',
+    });
+  });
+
+  it('preselección por zona horaria de la barbería, otro día al inicio de jornada y casos límite', async () => {
+    // 15:05 UTC = 09:05 en America/Mexico_City (UTC-6) -> próximo cuarto de hora libre = 09:15.
+    jest.setSystemTime(new Date('2026-11-30T15:05:00.000Z'));
+    api((url) => {
+      if (url.pathname.endsWith(`/barberias/${BARBERIA_ID}`)) {
+        return {
+          status: 200,
+          cuerpo: { datos: { id: BARBERIA_ID, zonaHoraria: 'America/Mexico_City' } },
+        };
+      }
+      if (url.pathname.endsWith('/agenda')) {
+        const fecha = url.searchParams.get('fecha') ?? '2026-11-30';
+        const jornada = fecha === '2026-12-02' ? null : { inicio: '09:00', fin: '18:00' };
+        return {
+          status: 200,
+          cuerpo: {
+            datos: { desde: fecha, hasta: fecha, dias: [diaConJornada(fecha, { jornada })] },
+          },
+        };
+      }
+      return null;
+    });
+
+    await renderConConsultas(<Bloquear />);
+    await screen.findByTestId('selector-rango');
+    await waitFor(() => expect(screen.getByTestId('valor-desde')).toHaveTextContent('09:15'));
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('10:15');
+
+    // Al pasar a otro día (2026-12-01), arranca al inicio de la jornada (09:00 -> 10:00).
+    await fireEvent.press(screen.getByTestId('dia-2026-12-01'));
+    await waitFor(() => expect(screen.getByTestId('valor-desde')).toHaveTextContent('09:00'));
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('10:00');
+
+    // Día sin jornada (2026-12-02): muestra sinJornada y botón deshabilitado.
+    await fireEvent.press(screen.getByTestId('dia-2026-12-02'));
+    expect(await screen.findByTestId('sin-jornada-bloquear')).toHaveTextContent(
+      textos.bloqueos.sinJornada,
+    );
+    expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+  });
+
+  it('hoy con la jornada ya terminada muestra "Ya terminó la jornada" y deshabilita guardar', async () => {
+    // 2026-12-01T02:10:00Z = 21:10 en Guayaquil del 30 nov (jornada termina 21:00).
+    jest.setSystemTime(new Date('2026-12-01T02:10:00.000Z'));
+    api(() => null);
+
+    await renderConConsultas(<Bloquear />);
+    expect(await screen.findByTestId('jornada-terminada-bloquear')).toHaveTextContent(
+      textos.bloqueos.jornadaTerminada,
+    );
+    expect(screen.getByTestId('boton-guardar-bloqueo').props.accessibilityState).toMatchObject({
+      disabled: true,
     });
   });
 
@@ -279,7 +392,7 @@ describe('Bloquear horario (78:1200)', () => {
     await renderConConsultas(<Bloquear />);
 
     await fireEvent.press(await screen.findByTestId('pestana-dia'));
-    expect(screen.queryByTestId('chips-desde')).toBeNull();
+    expect(screen.queryByTestId('selector-rango')).toBeNull();
     await fireEvent.press(screen.getByTestId('dia-2026-12-01'));
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
@@ -308,7 +421,7 @@ describe('Bloquear horario (78:1200)', () => {
 
     expect(await screen.findByText(textos.bloqueos.mensajes.ACCESO_DENEGADO)).toBeTruthy();
     expect(mockAtras).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('chips-desde')).toBeNull();
+    expect(screen.queryByTestId('selector-rango')).toBeNull();
     expect(screen.getByTestId('campo-motivo').props.value).toBe('Viaje');
     expect(screen.getByTestId('boton-guardar-bloqueo')).toBeTruthy();
   });
@@ -384,7 +497,7 @@ describe('Bloquear horario (78:1200)', () => {
       return null;
     });
     await renderConConsultas(<Bloquear />);
-    await screen.findByTestId('chips-desde');
+    await screen.findByTestId('selector-rango');
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     expect(await screen.findByText(textos.bloqueos.conflicto(1))).toBeTruthy();
@@ -397,9 +510,8 @@ describe('Bloquear horario (78:1200)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-elegir-otro'));
     expect(screen.queryByTestId('conflicto-bloqueo')).toBeNull();
-    expect(screen.getByTestId('desde-10:00').props.accessibilityState).toMatchObject({
-      selected: true,
-    });
+    expect(screen.getByTestId('valor-desde')).toHaveTextContent('10:00');
+    expect(screen.getByTestId('valor-hasta')).toHaveTextContent('12:00');
   });
 
   describe('cancelar las citas en conflicto (78:1316; RN-14, RN-17, D-42)', () => {
@@ -453,7 +565,7 @@ describe('Bloquear horario (78:1200)', () => {
       mockParametros = { fecha: '2026-11-30', desde: '10:00', hasta: '12:00' };
       apiConflicto();
       await renderConConsultas(<Bloquear />);
-      await screen.findByTestId('chips-desde');
+      await screen.findByTestId('selector-rango');
       await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
       await fireEvent.press(await screen.findByTestId('boton-cancelar-conflicto'));
     }
@@ -543,7 +655,7 @@ describe('Bloquear horario (78:1200)', () => {
         : null,
     );
     await renderConConsultas(<Bloquear />);
-    await screen.findByTestId('chips-desde');
+    await screen.findByTestId('selector-rango');
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
 
     expect(await screen.findByText(textos.bloqueos.mensajes.HORARIO_PASADO)).toBeTruthy();

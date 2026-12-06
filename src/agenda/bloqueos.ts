@@ -132,7 +132,24 @@ export function horasHastaJornada(jornada: JornadaAgenda): string[] {
   return horas;
 }
 
-function tramosCitasActivas(citas: readonly CitaAgenda[], fecha: string, zona: string) {
+export const MINUTOS_BLOQUE = ['00', '15', '30', '45'] as const;
+export type MinutoBloque = (typeof MINUTOS_BLOQUE)[number];
+
+export interface GrupoHoraValida {
+  hora: string;
+  minutos: MinutoBloque[];
+}
+
+export interface TramoDia {
+  inicio: number;
+  fin: number;
+}
+
+export function tramosCitasActivas(
+  citas: readonly CitaAgenda[],
+  fecha: string,
+  zona = ZONA_AGENDA,
+): TramoDia[] {
   return citas
     .filter(esActiva)
     .map((cita) => ({
@@ -140,6 +157,99 @@ function tramosCitasActivas(citas: readonly CitaAgenda[], fecha: string, zona: s
       fin: minutosEnDia(cita.terminaEn, fecha, zona),
     }))
     .filter((tramo) => tramo.fin > tramo.inicio);
+}
+
+// Agrupa horas válidas ("HH:MM") por su hora base ("HH"); las horas sin minutos válidos se omiten.
+export function agruparHorasValidas(horasValidas: readonly string[]): GrupoHoraValida[] {
+  const mapa = new Map<string, MinutoBloque[]>();
+  for (const valor of horasValidas) {
+    const [hora, minuto] = valor.split(':') as [string, MinutoBloque];
+    if (!MINUTOS_BLOQUE.includes(minuto)) continue;
+    const lista = mapa.get(hora);
+    if (lista) lista.push(minuto);
+    else mapa.set(hora, [minuto]);
+  }
+  return Array.from(mapa, ([hora, minutos]) => ({ hora, minutos }));
+}
+
+// Hora de fin sugerida (Desde + 1 h) si cabe en la jornada y no cruza citas; si no, cadena vacía.
+export function horaHastaSugerida(
+  desde: string,
+  jornada: JornadaAgenda,
+  citas: readonly CitaAgenda[],
+  fecha: string,
+  zona = ZONA_AGENDA,
+): string {
+  return hastaParaDuracion(desde, 60, jornada, citas, fecha, zona) ?? '';
+}
+
+// Calcula la hora "Hasta" para una duración rápida (30/60/120 min o 'cierre') usando las reglas
+// de horasHastaJornada y horaHastaDeshabilitada. Devuelve null si no cabe o cruza alguna cita.
+export function hastaParaDuracion(
+  desde: string,
+  duracion: number | 'cierre',
+  jornada: JornadaAgenda,
+  citas: readonly CitaAgenda[],
+  fecha: string,
+  zona = ZONA_AGENDA,
+): string | null {
+  if (!desde || !esHoraValida(desde)) return null;
+  const disponiblesHasta = horasHastaJornada(jornada);
+  const candidata =
+    duracion === 'cierre'
+      ? disponiblesHasta.at(-1)
+      : horaDeMinutos(minutosDeHora(desde) + duracion);
+  if (!candidata || !disponiblesHasta.includes(candidata)) return null;
+  return horaHastaDeshabilitada(candidata, desde, citas, fecha, zona) ? null : candidata;
+}
+
+export interface RangoInicialBloqueo {
+  desde: string;
+  hasta: string;
+  jornadaTerminada: boolean;
+}
+
+// Preselección de rango para la fecha elegida en la zona horaria de la barbería (nunca la del
+// teléfono): hoy arranca en el próximo cuarto de hora libre; otros días, al inicio de la jornada.
+// Hasta arranca en Desde + 1 h si cabe.
+export function rangoInicialBloqueo({
+  fecha,
+  hoy,
+  ahora,
+  jornada,
+  citas,
+  zona = ZONA_AGENDA,
+}: {
+  fecha: string;
+  hoy: string;
+  ahora: Date;
+  jornada: JornadaAgenda | null;
+  citas: readonly CitaAgenda[];
+  zona?: string;
+}): RangoInicialBloqueo {
+  if (!jornada) return { desde: '', hasta: '', jornadaTerminada: false };
+  const disponiblesDesde = horasDesdeJornada(jornada);
+  if (disponiblesDesde.length === 0) return { desde: '', hasta: '', jornadaTerminada: false };
+
+  let candidatos = disponiblesDesde;
+  if (fecha === hoy) {
+    const proximoMs = Math.ceil(ahora.getTime() / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+    const fechaProximo = fechaLocal(new Date(proximoMs), zona);
+    if (fechaProximo > hoy) {
+      return { desde: '', hasta: '', jornadaTerminada: true };
+    }
+    const minProximo =
+      fechaProximo < hoy ? 0 : minutosDeHora(horaLocal(new Date(proximoMs).toISOString(), zona));
+    candidatos = disponiblesDesde.filter((hora) => minutosDeHora(hora) >= minProximo);
+    if (candidatos.length === 0) {
+      return { desde: '', hasta: '', jornadaTerminada: true };
+    }
+  }
+
+  const desde = candidatos.find((hora) => !horaDesdeOcupadaPorCitas(hora, citas, fecha, zona));
+  if (!desde) return { desde: '', hasta: '', jornadaTerminada: false };
+  const hasta = horaHastaSugerida(desde, jornada, citas, fecha, zona);
+  return { desde, hasta, jornadaTerminada: false };
 }
 
 // Verdadero si el bloque [hora, hora + 15 min) solapa alguna cita activa del día.

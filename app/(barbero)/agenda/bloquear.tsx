@@ -1,18 +1,28 @@
 // Bloquear horario del barbero (App 2.0: 78:1200, día completo 78:1246 y conflicto 78:1277; T4.8;
 // AGE-08, AGE-09, RN-26, HU-AGE-03, D-42). POST /barberias/:id/bloqueos con un rango del día
-// elegido con chips cada 15 min dentro de `jornada` (horas con citas deshabilitadas) o el día
-// completo. Debajo lista los próximos bloqueos con Quitar (confirmación en HojaInferior). Si hay
+// elegido mediante tarjeta Desde -> Hasta + HojaInferior de horas/minutos, chips de duración rápida
+// y barra visual del día, o el día completo. Debajo lista los próximos bloqueos con Quitar. Si hay
 // citas en el rango (HORARIO_OCUPADO), se listan las de `detalles` y se pide resolverlas antes.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import { duracionMinutos, esFechaValida, hoyLocal, useAgenda, useAhora } from '@/agenda/agenda';
+import { BarraDiaBloqueo } from '@/agenda/barra-dia-bloqueo';
 import {
+  agruparHorasValidas,
   type CitaConflicto,
   citasEnConflicto,
   cuerpoBloqueo,
@@ -21,15 +31,19 @@ import {
   esHoraValida,
   fechaCorta,
   type FormularioBloqueo,
+  hastaParaDuracion,
   horaDesdeOcupadaPorCitas,
   horaHastaDeshabilitada,
+  horaHastaSugerida,
   horasDesdeJornada,
   horasHastaJornada,
   type ModoBloqueo,
+  rangoInicialBloqueo,
   useCrearBloqueo,
 } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
+import { HojaSelectorHora } from '@/agenda/hoja-selector-hora';
 import { ListaBloqueos } from '@/agenda/lista-bloqueos';
 import { useCancelarCitasPersonal } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
@@ -38,7 +52,6 @@ import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
-import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import { DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -57,12 +70,20 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.bloqueos;
 const TAMANO_NOTA = 14;
 const ANCHO_HORA = 64;
-const COLUMNAS_HORAS = 4;
+const ALTO_ESQUELETO_TARJETA = 84;
+const ALTO_CHIP_DURACION = 44;
 // Un hueco de Hoy puede abrir una fecha más lejana que la lista por defecto; tope de un mes.
 const DIAS_MAXIMOS = 31;
 // Rechazos de cancelar que dicen que la cita ya cambió (cancelada, empezada o inexistente): el
 // reintento del bloqueo dirá si todavía choca.
 const CODIGOS_CITA_CAMBIO = new Set(['NO_ENCONTRADO', 'TRANSICION_INVALIDA']);
+
+const DURACIONES_RAPIDAS = [
+  { clave: '30', valor: 30 as const, etiqueta: t.duraciones.min30 },
+  { clave: '60', valor: 60 as const, etiqueta: t.duraciones.h1 },
+  { clave: '120', valor: 120 as const, etiqueta: t.duraciones.h2 },
+  { clave: 'cierre', valor: 'cierre' as const, etiqueta: t.duraciones.cierre },
+] as const;
 
 const esquemaFormulario = z
   .object({
@@ -130,7 +151,8 @@ function FormularioBloquear({
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const parametros = useLocalSearchParams<{ fecha?: string; desde?: string; hasta?: string }>();
-  const hoy = hoyLocal(useAhora(), zona);
+  const ahora = useAhora();
+  const hoy = hoyLocal(ahora, zona);
   const fechaInicial =
     esFechaValida(parametros.fecha) && parametros.fecha >= hoy ? parametros.fecha : hoy;
   const crear = useCrearBloqueo(barberiaId);
@@ -140,6 +162,11 @@ function FormularioBloquear({
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [errorHoja, setErrorHoja] = useState<{ motivo?: string; aviso?: string } | null>(null);
+  const [selectorAbierto, setSelectorAbierto] = useState<'desde' | 'hasta' | null>(null);
+  // Evita pisar los valores pasados por ruta (ej. desde un hueco de Hoy) o editados por el barbero.
+  const fechaPreseleccionadaRef = useRef<string | null>(
+    parametros.desde || parametros.hasta ? fechaInicial : null,
+  );
 
   const dias = useMemo(() => {
     const lista: string[] = [];
@@ -174,10 +201,46 @@ function FormularioBloquear({
 
   const agendaDia = useAgenda(barberiaId, { fecha: fechaSeleccionada });
   const dia = agendaDia.data?.dias.find((elemento) => elemento.fecha === fechaSeleccionada);
-  const citasDia = dia?.citas ?? [];
+  const citasDia = useMemo(() => dia?.citas ?? [], [dia?.citas]);
   const jornada = dia?.jornada ?? null;
-  const horasDesde = jornada ? horasDesdeJornada(jornada) : [];
-  const horasHasta = jornada ? horasHastaJornada(jornada) : [];
+
+  const sugerenciaInicial = useMemo(
+    () =>
+      rangoInicialBloqueo({
+        fecha: fechaSeleccionada,
+        hoy,
+        ahora,
+        jornada,
+        citas: citasDia,
+        zona,
+      }),
+    [fechaSeleccionada, hoy, ahora, jornada, citasDia, zona],
+  );
+
+  // Al cargar la agenda de una fecha (inicial o tras cambiar de día), preselecciona Desde y Hasta.
+  useEffect(() => {
+    if (!dia) return;
+    if (fechaPreseleccionadaRef.current === fechaSeleccionada) return;
+    fechaPreseleccionadaRef.current = fechaSeleccionada;
+    setValue('desde', sugerenciaInicial.desde);
+    setValue('hasta', sugerenciaInicial.hasta);
+  }, [dia, fechaSeleccionada, setValue, sugerenciaInicial]);
+
+  const gruposDesde = useMemo(() => {
+    if (!jornada) return [];
+    const validas = horasDesdeJornada(jornada).filter(
+      (hora) => !horaDesdeOcupadaPorCitas(hora, citasDia, fechaSeleccionada, zona),
+    );
+    return agruparHorasValidas(validas);
+  }, [jornada, citasDia, fechaSeleccionada, zona]);
+
+  const gruposHasta = useMemo(() => {
+    if (!jornada || !desde) return [];
+    const validas = horasHastaJornada(jornada).filter(
+      (hora) => !horaHastaDeshabilitada(hora, desde, citasDia, fechaSeleccionada, zona),
+    );
+    return agruparHorasValidas(validas);
+  }, [jornada, desde, citasDia, fechaSeleccionada, zona]);
 
   const bloquear = (formulario: FormularioBloqueo) => {
     crear.mutate(cuerpoBloqueo(formulario, zona), {
@@ -245,6 +308,8 @@ function FormularioBloquear({
 
   const seleccionarFecha = (fecha: string) => {
     if (fecha === fechaSeleccionada) return;
+    fechaPreseleccionadaRef.current = null;
+    setSelectorAbierto(null);
     setValue('fecha', fecha);
     setValue('desde', '');
     setValue('hasta', '');
@@ -252,8 +317,11 @@ function FormularioBloquear({
 
   const seleccionarDesde = (hora: string) => {
     setValue('desde', hora, { shouldValidate: true });
-    if (hasta && horaHastaDeshabilitada(hasta, hora, citasDia, fechaSeleccionada, zona)) {
-      setValue('hasta', '');
+    if (!hasta || horaHastaDeshabilitada(hasta, hora, citasDia, fechaSeleccionada, zona)) {
+      const nuevaHasta = jornada
+        ? horaHastaSugerida(hora, jornada, citasDia, fechaSeleccionada, zona)
+        : '';
+      setValue('hasta', nuevaHasta, { shouldValidate: false });
     }
   };
 
@@ -261,17 +329,20 @@ function FormularioBloquear({
     setValue('hasta', hora, { shouldValidate: true });
   };
 
+  const jornadaTerminadaSinRango =
+    dia !== undefined && jornada !== null && sugerenciaInicial.jornadaTerminada && !desde && !hasta;
+
   const renderHorasRango = () => {
     if (agendaDia.isPending) {
       return (
         <View
           accessibilityLabel={t.cargandoHoras}
           accessibilityRole="progressbar"
-          style={estilos.campo}
+          style={estilos.bloqueHoras}
           testID="esqueleto-horas-bloqueo"
         >
-          <Esqueleto alto={ALTO_CHIP_HORA} radio={radios.radioHora} />
-          <Esqueleto alto={ALTO_CHIP_HORA} radio={radios.radioHora} />
+          <Esqueleto alto={ALTO_ESQUELETO_TARJETA} radio={radios.radioTarjeta} />
+          <Esqueleto alto={ALTO_CHIP_DURACION} radio={radios.radioHora} />
         </View>
       );
     }
@@ -299,74 +370,169 @@ function FormularioBloquear({
         </Text>
       );
     }
+    if (jornadaTerminadaSinRango) {
+      return (
+        <Text
+          style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
+          testID="jornada-terminada-bloquear"
+        >
+          {t.jornadaTerminada}
+        </Text>
+      );
+    }
+
     return (
-      <View style={estilos.bloqueHoras}>
-        <View style={estilos.campo}>
-          <Text style={[tipografia.etiqueta, { color: colores.colorTinta }]}>{t.desde}</Text>
-          <View style={estilos.grillaHoras} testID="chips-desde">
-            {horasDesde.map((hora) => {
-              const ocupada = horaDesdeOcupadaPorCitas(hora, citasDia, fechaSeleccionada, zona);
-              const estado = ocupada ? 'ocupada' : desde === hora ? 'seleccionada' : 'libre';
-              return (
-                <View key={hora} style={estilos.celdaHora}>
-                  <ChipHora
-                    hora={hora}
-                    estado={estado}
-                    alPresionar={() => seleccionarDesde(hora)}
-                    testID={`desde-${hora}`}
-                  />
-                </View>
-              );
-            })}
-          </View>
-          {errors.desde?.message ? (
-            <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
-              {errors.desde.message}
+      <View style={estilos.bloqueHoras} testID="selector-rango">
+        <View
+          style={[
+            estilos.tarjetaRango,
+            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+          ]}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.etiquetaDesde(desde || t.sinElegir)}
+            onPress={() => {
+              haptica.toque();
+              setSelectorAbierto('desde');
+            }}
+            style={estilos.campoHora}
+            testID="campo-desde"
+          >
+            <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
+              {t.desde}
             </Text>
-          ) : null}
+            <Text
+              style={[
+                tipografia.cifra,
+                { color: desde ? colores.colorTinta : colores.colorTextoSecundario },
+              ]}
+              testID="valor-desde"
+            >
+              {desde || t.sinHora}
+            </Text>
+          </Pressable>
+
+          <View style={estilos.flechaRango}>
+            <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={20} />
+          </View>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.etiquetaHasta(hasta || t.sinElegir)}
+            accessibilityState={{ disabled: !desde }}
+            disabled={!desde}
+            onPress={() => {
+              haptica.toque();
+              setSelectorAbierto('hasta');
+            }}
+            style={[estilos.campoHora, !desde && estilos.deshabilitado]}
+            testID="campo-hasta"
+          >
+            <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
+              {t.hasta}
+            </Text>
+            <Text
+              style={[
+                tipografia.cifra,
+                { color: hasta ? colores.colorTinta : colores.colorTextoSecundario },
+              ]}
+              testID="valor-hasta"
+            >
+              {hasta || t.sinHora}
+            </Text>
+          </Pressable>
         </View>
 
-        <View style={estilos.campo}>
-          <Text style={[tipografia.etiqueta, { color: colores.colorTinta }]}>{t.hasta}</Text>
-          {!desde ? (
-            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-              {t.eligeDesdePrimero}
-            </Text>
-          ) : null}
-          <View style={estilos.grillaHoras} testID="chips-hasta">
-            {horasHasta.map((hora) => {
-              const deshabilitada = horaHastaDeshabilitada(
-                hora,
-                desde,
-                citasDia,
-                fechaSeleccionada,
-                zona,
-              );
-              const estado = deshabilitada ? 'ocupada' : hasta === hora ? 'seleccionada' : 'libre';
-              return (
-                <View key={hora} style={estilos.celdaHora}>
-                  <ChipHora
-                    hora={hora}
-                    estado={estado}
-                    alPresionar={() => seleccionarHasta(hora)}
-                    testID={`hasta-${hora}`}
-                  />
-                </View>
-              );
-            })}
-          </View>
-          {errors.hasta?.message ? (
-            <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
-              {errors.hasta.message}
-            </Text>
-          ) : null}
+        {errors.desde?.message ? (
+          <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
+            {errors.desde.message}
+          </Text>
+        ) : null}
+        {errors.hasta?.message ? (
+          <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
+            {errors.hasta.message}
+          </Text>
+        ) : null}
+
+        <View style={estilos.chipsDuracion} testID="chips-duracion">
+          {DURACIONES_RAPIDAS.map((opcion) => {
+            const destino = hastaParaDuracion(
+              desde,
+              opcion.valor,
+              jornada,
+              citasDia,
+              fechaSeleccionada,
+              zona,
+            );
+            const deshabilitado = destino === null;
+            const seleccionado = !deshabilitado && hasta === destino;
+            return (
+              <Pressable
+                key={opcion.clave}
+                accessibilityRole="button"
+                accessibilityLabel={opcion.etiqueta}
+                accessibilityState={{ selected: seleccionado, disabled: deshabilitado }}
+                disabled={deshabilitado}
+                onPress={() => {
+                  if (!destino) return;
+                  haptica.toque();
+                  seleccionarHasta(destino);
+                }}
+                style={[
+                  estilos.chipDuracion,
+                  {
+                    backgroundColor: seleccionado ? colores.colorPrimario : colores.colorSuperficie,
+                    borderColor: seleccionado ? colores.colorPrimario : colores.colorBorde,
+                  },
+                  deshabilitado && estilos.deshabilitado,
+                ]}
+                testID={`duracion-${opcion.clave}`}
+              >
+                <Text
+                  style={[
+                    tipografia.textoChicoFuerte,
+                    {
+                      color: seleccionado
+                        ? colores.colorSobrePrimario
+                        : deshabilitado
+                          ? colores.colorTextoSecundario
+                          : colores.colorTinta,
+                    },
+                  ]}
+                >
+                  {opcion.etiqueta}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
+
+        <BarraDiaBloqueo
+          jornada={jornada}
+          citas={citasDia}
+          fecha={fechaSeleccionada}
+          zona={zona}
+          desde={desde}
+          hasta={hasta}
+        />
       </View>
     );
   };
 
   const totalConflicto = conflicto?.citas.length ?? 0;
   const sinJornadaEnRango = modo === 'rango' && dia !== undefined && jornada === null;
+  const rangoCompleto =
+    esHoraValida(desde) &&
+    esHoraValida(hasta) &&
+    enBloque(desde) &&
+    enBloque(hasta) &&
+    hasta > desde;
+  const etiquetaGuardar =
+    modo === 'rango' && rangoCompleto ? t.guardarRango(desde, hasta) : t.guardar;
+  const guardarDeshabilitado =
+    modo === 'rango' && (sinJornadaEnRango || jornadaTerminadaSinRango || !rangoCompleto);
+
   const pie = conflicto ? (
     <>
       <Boton
@@ -390,9 +556,9 @@ function FormularioBloquear({
     </>
   ) : (
     <Boton
-      etiqueta={t.guardar}
+      etiqueta={etiquetaGuardar}
       cargando={crear.isPending}
-      deshabilitado={sinJornadaEnRango}
+      deshabilitado={guardarDeshabilitado}
       alPresionar={() => void enviar()}
       testID="boton-guardar-bloqueo"
     />
@@ -517,6 +683,19 @@ function FormularioBloquear({
       >
         {pie}
       </View>
+
+      <HojaSelectorHora
+        visible={selectorAbierto !== null}
+        titulo={selectorAbierto === 'hasta' ? t.elegirHasta : t.elegirDesde}
+        grupos={selectorAbierto === 'hasta' ? gruposHasta : gruposDesde}
+        valorActual={selectorAbierto === 'hasta' ? hasta : desde}
+        alElegir={(hora) => {
+          if (selectorAbierto === 'hasta') seleccionarHasta(hora);
+          else seleccionarDesde(hora);
+        }}
+        alCerrar={() => setSelectorAbierto(null)}
+      />
+
       <HojaCancelarCitas
         visible={hojaAbierta}
         titulo={t.hojaConflicto.titulo(totalConflicto)}
@@ -605,9 +784,44 @@ const estilos = StyleSheet.create({
   },
   formulario: { gap: espacios.espacio4 },
   campo: { gap: espacios.espacioIcono },
-  bloqueHoras: { gap: espacios.espacio4 },
-  grillaHoras: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
-  celdaHora: { width: `${100 / COLUMNAS_HORAS - 2}%` },
+  bloqueHoras: { gap: espacios.espacio3 },
+  tarjetaRango: {
+    alignItems: 'center',
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    flexDirection: 'row',
+    paddingHorizontal: espacios.espacio2,
+    paddingVertical: espacios.espacio2,
+  },
+  campoHora: {
+    alignItems: 'center',
+    borderRadius: radios.radioBoton,
+    flex: 1,
+    gap: espacios.espacio1,
+    justifyContent: 'center',
+    minHeight: 68,
+    paddingHorizontal: espacios.espacio3,
+    paddingVertical: espacios.espacio2,
+  },
+  flechaRango: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: espacios.espacio1,
+  },
+  chipsDuracion: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+  },
+  chipDuracion: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: ALTO_CHIP_DURACION,
+    paddingHorizontal: espacios.espacio4,
+  },
+  deshabilitado: { opacity: 0.45 },
   dias: { gap: espacios.espacio2 },
   nota: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   seccionBloqueos: { gap: espacios.espacio3, paddingTop: espacios.espacio2 },
