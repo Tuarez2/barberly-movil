@@ -27,6 +27,7 @@ import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
@@ -34,7 +35,7 @@ import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
 import { agruparNotificaciones, formatearHoraNotificacion } from './agrupar';
-import { destinoDeAviso } from './push';
+import { datosTocaVolver, destinoDeAviso } from './push';
 
 const t = textos.notificaciones;
 const TAMANO_ATRAS = 44;
@@ -51,6 +52,7 @@ function iconoDeNotificacion(tipo: string): NombreIcono {
   if (tipo === 'CITA_CANCELADA') return 'alerta';
   if (tipo === 'HORARIO_LIBERADO') return 'reloj';
   if (tipo === 'RESENA_SOLICITADA') return 'estrella';
+  if (tipo === 'TOCA_VOLVER') return 'tijera';
   if (tipo === 'CITA_CREADA' || tipo === 'RECORDATORIO_CITA') return 'calendario';
   return 'campana';
 }
@@ -65,6 +67,7 @@ export function PantallaNotificaciones() {
   const consulta = useNotificaciones();
   const marcarLeida = useMarcarNotificacionLeida();
   const marcarTodas = useMarcarTodasLeidas();
+  const reservaDeNuevo = useReservarDeNuevo();
 
   const notificaciones = useMemo(() => {
     const vistas = new Set<string>();
@@ -97,6 +100,18 @@ export function PantallaNotificaciones() {
     haptica.toque();
     if (item.leidaEn === null) {
       marcarLeida.mutate(item.id);
+    }
+    if (!esBarbero) {
+      const tocaVolver = datosTocaVolver(item.datos);
+      if (tocaVolver) {
+        void reservaDeNuevo.reservar({
+          id: item.id,
+          barberia: { id: tocaVolver.barberiaId },
+          servicio: { id: tocaVolver.servicioId },
+          barbero: { id: tocaVolver.barberoId },
+        });
+        return;
+      }
     }
     const destino = destinoDeAviso(item.datos, esBarbero);
     if (destino) router.navigate(destino);
@@ -185,6 +200,9 @@ export function PantallaNotificaciones() {
       <View style={estilos.grupos}>
         {marcarTodas.isError ? (
           <Aviso mensaje={mensajeDeError(marcarTodas.error)} testID="error-marcar-todas" />
+        ) : null}
+        {reservaDeNuevo.mensaje ? (
+          <Aviso mensaje={reservaDeNuevo.mensaje} testID="error-reservar-de-nuevo" />
         ) : null}
         {grupos.map((grupo) => (
           <View key={grupo.clave} style={estilos.grupo} testID={`grupo-${grupo.clave}`}>

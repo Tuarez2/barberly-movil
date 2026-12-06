@@ -7,9 +7,10 @@ import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
 import { CLAVE_NOTIFICACIONES } from '@/api/notificaciones';
+import { resolverRutaReservaDeNuevo } from '@/reserva/reservar-de-nuevo';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 
-import { destinoDeAviso, mostrarAvisosConAppAbierta } from './push';
+import { datosTocaVolver, destinoDeAviso, mostrarAvisosConAppAbierta } from './push';
 
 export function useAperturaAvisos(): void {
   const respuesta = Notifications.useLastNotificationResponse();
@@ -50,7 +51,22 @@ export function useAperturaAvisos(): void {
     if (atendido.current === id) return;
     atendido.current = id;
     Notifications.clearLastNotificationResponse();
-    const destino = destinoDeAviso(respuesta.notification.request.content.data, activa !== null);
+    const datos = respuesta.notification.request.content.data;
+    const comoBarbero = activa !== null;
+    if (!comoBarbero) {
+      const tocaVolver = datosTocaVolver(datos);
+      if (tocaVolver) {
+        void resolverRutaReservaDeNuevo(clienteConsultas, tocaVolver)
+          .then((ruta) => {
+            router.navigate(ruta);
+          })
+          .catch(() => {
+            router.navigate('/explorar');
+          });
+        return;
+      }
+    }
+    const destino = destinoDeAviso(datos, comoBarbero);
     if (destino) router.navigate(destino);
-  }, [respuesta, estado, activa, dentro, router]);
+  }, [respuesta, estado, activa, dentro, router, clienteConsultas]);
 }

@@ -1,0 +1,127 @@
+// Hoja de consentimiento LOPDP para recordatorios "Ya te toca cortarte" (E4D.B, T10.7, D-68).
+// Se muestra al cliente tras completar su primera cita si `volver === null`:
+// - "Sí, avísame" guarda `volver: true`.
+// - "Ahora no" guarda `volver: false`.
+// - Cerrar sin responder (velo / atrás / escape) NO rechaza la 1.ª vez: envía `omitirVolverCitaId`
+//   (en API queda `volver: null`, `volverPreguntadoVeces: 1`) y solo vuelve a mostrarse tras otra
+//   cita completada distinta; si tampoco responde en esa 2.ª ocasión, la API guarda `volver: false`.
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { CLAVE_MIS_CITAS, listarMisCitas } from '@/api/citas';
+import type { PreferenciasNotificaciones } from '@/api/contrato';
+import {
+  useActualizarPreferenciasNotificaciones,
+  usePreferenciasNotificaciones,
+} from '@/api/notificaciones';
+import { Boton } from '@/componentes/boton';
+import { HojaInferior } from '@/componentes/hoja-inferior';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { textos } from '@/textos';
+import { espacios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+const t = textos.notificaciones.hojaVolver;
+
+export function debePreguntarVolver(
+  preferencias: PreferenciasNotificaciones | undefined,
+  ultimaCitaCompletadaId: string | null,
+): boolean {
+  if (!preferencias || !ultimaCitaCompletadaId) return false;
+  if (preferencias.volver !== null) return false;
+  if (preferencias.volverPreguntadoVeces >= 2) return false;
+  if (
+    preferencias.volverPreguntadoVeces === 1 &&
+    preferencias.volverPreguntadoCitaId === ultimaCitaCompletadaId
+  ) {
+    return false;
+  }
+  return true;
+}
+
+export function ConsentimientoVolver() {
+  const { colores } = useTema();
+  const preferencias = usePreferenciasNotificaciones();
+  const actualizar = useActualizarPreferenciasNotificaciones();
+  const [ocultaParaCitaId, setOcultaParaCitaId] = useState<string | null>(null);
+
+  const necesitaConsultarCompletadas =
+    preferencias.data !== undefined &&
+    preferencias.data.volver === null &&
+    preferencias.data.volverPreguntadoVeces < 2;
+
+  const completadas = useQuery({
+    queryKey: [...CLAVE_MIS_CITAS, 'ultima-completada-volver'],
+    queryFn: () => listarMisCitas({ estados: ['COMPLETADA'] }, 1, 1),
+    enabled: necesitaConsultarCompletadas,
+  });
+
+  const ultimaCitaId = completadas.data?.datos[0]?.id ?? null;
+  const visible =
+    debePreguntarVolver(preferencias.data, ultimaCitaId) && ocultaParaCitaId !== ultimaCitaId;
+
+  const responder = (aceptar: boolean) => {
+    if (!ultimaCitaId || actualizar.isPending) return;
+    setOcultaParaCitaId(ultimaCitaId);
+    actualizar.mutate(
+      { volver: aceptar },
+      {
+        onSuccess: () => {
+          if (aceptar) haptica.exito();
+        },
+        onError: () => {
+          setOcultaParaCitaId(null);
+          haptica.error();
+        },
+      },
+    );
+  };
+
+  const cerrarSinResponder = () => {
+    if (!ultimaCitaId || actualizar.isPending) return;
+    setOcultaParaCitaId(ultimaCitaId);
+    actualizar.mutate({ omitirVolverCitaId: ultimaCitaId });
+  };
+
+  if (!visible) return null;
+
+  return (
+    <HojaInferior
+      visible={visible}
+      alCerrar={cerrarSinResponder}
+      etiquetaCerrar={t.cerrar}
+      testID="hoja-consentimiento-volver"
+    >
+      <View style={estilos.textos}>
+        <TituloDestacado
+          tramos={[t.titulo[0], { texto: t.titulo[1] }]}
+          estilo={tipografia.titulo}
+        />
+        <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+          {t.texto}
+        </Text>
+      </View>
+      <View style={estilos.acciones}>
+        <Boton
+          etiqueta={t.aceptar}
+          cargando={actualizar.isPending}
+          alPresionar={() => responder(true)}
+          testID="boton-aceptar-volver"
+        />
+        <Boton
+          etiqueta={t.rechazar}
+          tipo="texto"
+          deshabilitado={actualizar.isPending}
+          alPresionar={() => responder(false)}
+          testID="boton-rechazar-volver"
+        />
+      </View>
+    </HojaInferior>
+  );
+}
+
+const estilos = StyleSheet.create({
+  textos: { gap: espacios.espacio2 },
+  acciones: { gap: espacios.espacio2 },
+});

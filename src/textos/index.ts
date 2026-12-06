@@ -1076,6 +1076,15 @@ export const textos = {
       estaSemana: 'Esta semana',
       anteriores: 'Anteriores',
     },
+    hojaVolver: {
+      // "¿Te avisamos cuando *te toque volver?*" (E4D.B, D-68)
+      titulo: ['¿Te avisamos cuando ', 'te toque volver?'] as const,
+      texto:
+        'Calculamos cada cuánto te cortas y te enviamos un recordatorio para reservar en un toque. Puedes cambiarlo cuando quieras en Notificaciones.',
+      aceptar: 'Sí, avísame',
+      rechazar: 'Ahora no',
+      cerrar: 'Cerrar sin responder',
+    },
   },
   // Lista de espera del cliente (NOT-04, D-52, T4.13).
   listaEspera: {
@@ -1182,6 +1191,8 @@ export const textos = {
     listaEsperaTexto: 'Te avisamos si se libera un horario en los días que guardaste.',
     resenasTitulo: 'Reseñas después de tu visita',
     resenasTexto: 'Te invitamos a calificar tu corte cuando tu cita termine.',
+    volverTitulo: 'Recordatorios para volver',
+    volverTexto: 'Te avisamos cuando se acerque tu próximo corte según tu frecuencia.',
     notaObligatorias:
       'Las confirmaciones y cancelaciones de citas siempre se envían para que no pierdas cambios importantes.',
   },

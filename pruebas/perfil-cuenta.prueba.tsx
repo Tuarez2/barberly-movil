@@ -309,6 +309,9 @@ describe('T8.14 (E4B.E, NOT-07): Preferencias de notificaciones', () => {
       recordatorios: true,
       listaEspera: true,
       resenas: true,
+      volver: null,
+      volverPreguntadoVeces: 0,
+      volverPreguntadoCitaId: null,
     };
     jest.mocked(consultarPreferenciasNotificaciones).mockResolvedValue(iniciales);
     jest.mocked(actualizarPreferenciasNotificaciones).mockResolvedValueOnce({

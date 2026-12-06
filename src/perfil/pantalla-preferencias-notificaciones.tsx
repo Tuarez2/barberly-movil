@@ -7,7 +7,6 @@ import {
   useActualizarPreferenciasNotificaciones,
   usePreferenciasNotificaciones,
 } from '@/api/notificaciones';
-import type { PreferenciasNotificaciones } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
@@ -18,7 +17,7 @@ import { haptica } from '@/utilidades/haptica';
 
 const t = textos.preferenciasNotificaciones;
 
-type ClavePreferencia = keyof PreferenciasNotificaciones;
+type ClavePreferencia = 'recordatorios' | 'listaEspera' | 'resenas' | 'volver';
 
 const OPCIONES: { clave: ClavePreferencia; titulo: string; descripcion: string; testID: string }[] =
   [
@@ -39,6 +38,12 @@ const OPCIONES: { clave: ClavePreferencia; titulo: string; descripcion: string; 
       titulo: t.resenasTitulo,
       descripcion: t.resenasTexto,
       testID: 'switch-resenas',
+    },
+    {
+      clave: 'volver',
+      titulo: t.volverTitulo,
+      descripcion: t.volverTexto,
+      testID: 'switch-volver',
     },
   ];
 
@@ -100,7 +105,7 @@ export default function PantallaPreferenciasNotificaciones() {
             ]}
           >
             {OPCIONES.map((opcion, indice) => {
-              const activo = consulta.data[opcion.clave];
+              const activo = consulta.data[opcion.clave] === true;
               return (
                 <View
                   key={opcion.clave}
