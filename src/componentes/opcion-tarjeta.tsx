@@ -12,6 +12,10 @@ import { haptica } from '@/utilidades/haptica';
 
 interface PropiedadesOpcionTarjeta {
   titulo: string;
+  // Dato breve bajo el título (p. ej. "★ 4.8 (12)" o "Nuevo" en Elegir barbero).
+  meta?: string;
+  metaAtenuada?: boolean;
+  metaTestID?: string;
   detalle?: string;
   valor?: string;
   // Inicial del avatar (barberos); sin ella no hay avatar.
@@ -33,6 +37,9 @@ const PUNTO_RADIO = 8;
 // con resorte y da un toque háptico al elegir.
 export function OpcionTarjeta({
   titulo,
+  meta,
+  metaAtenuada = false,
+  metaTestID,
   detalle,
   valor,
   inicial,
@@ -58,7 +65,7 @@ export function OpcionTarjeta({
     if (!reducir) escala.set(withSpring(valorEscala, movimiento.resorteFirme));
   };
 
-  const etiqueta = [titulo, detalle, valor].filter(Boolean).join(', ');
+  const etiqueta = [titulo, meta, detalle, valor].filter(Boolean).join(', ');
 
   return (
     <Animated.View style={estiloTarjeta}>
@@ -105,6 +112,18 @@ export function OpcionTarjeta({
         ) : null}
         <View style={estilos.textos}>
           <Text style={[tipografia.opcion, { color: colores.colorTinta }]}>{titulo}</Text>
+          {meta ? (
+            <Text
+              testID={metaTestID}
+              style={[
+                tipografia.ayudaFuerte,
+                estilos.valor,
+                { color: metaAtenuada ? colores.colorTextoSecundario : colores.colorTinta },
+              ]}
+            >
+              {meta}
+            </Text>
+          ) : null}
           {detalle ? (
             <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
               {detalle}

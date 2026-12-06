@@ -237,8 +237,9 @@ export const textos = {
     etiquetaCalificacion: (promedio: string, total: number) =>
       `${promedio} de 5 estrellas, ${total === 1 ? '1 reseña' : `${total} reseñas`}`,
     nueva: 'Nueva',
-    etiquetaBarbero: (nombre: string, servicios: string) =>
-      servicios ? `${nombre}, ${servicios}` : nombre,
+    barberoNuevo: 'Nuevo',
+    etiquetaBarbero: (nombre: string, servicios: string, calificacion?: string) =>
+      [nombre, calificacion, servicios].filter(Boolean).join(', '),
     reservar: 'Reservar',
     pistaServicio: 'Reserva una cita con este servicio',
     noDisponibleTitulo: 'Esta barbería no está disponible',
