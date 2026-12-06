@@ -103,6 +103,7 @@ export const textos = {
     hoy: 'Hoy',
     semana: 'Semana',
     bloquear: 'Bloquear horario',
+    bloquearCorto: 'Bloquear',
   },
   horaOcupada: 'ocupada',
   carga: 'Preparando tu agenda',
