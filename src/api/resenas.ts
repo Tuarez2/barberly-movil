@@ -26,9 +26,10 @@ export function formatearPromedioCorto(promedio: string): string {
 export function resumenCalificacion(
   promedio: string,
   totalResenas: number,
+  etiquetaSinResenas = 'Nueva',
 ): { esNueva: boolean; texto: string; promedioCorto: string | null } {
   if (totalResenas <= 0) {
-    return { esNueva: true, texto: 'Nueva', promedioCorto: null };
+    return { esNueva: true, texto: etiquetaSinResenas, promedioCorto: null };
   }
   const promedioCorto = formatearPromedioCorto(promedio);
   return { esNueva: false, texto: `★ ${promedioCorto} (${totalResenas})`, promedioCorto };

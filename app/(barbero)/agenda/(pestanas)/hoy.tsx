@@ -22,6 +22,7 @@ import {
 } from '@/agenda/agenda';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
+import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
 import { useCitasSinCerrar } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -80,6 +81,7 @@ function AgendaDia({
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [lineaY, setLineaY] = useState<number | null>(null);
   const [posicionAhora, setPosicionAhora] = useState<number | null>(null);
+  const [pausaAbierta, setPausaAbierta] = useState(false);
   // Se desplaza automáticamente a la hora actual una sola vez al entrar a Hoy (nunca en los refrescos).
   const desplazadaFecha = useRef<string | null>(null);
   const parametros = useLocalSearchParams<{ fecha?: string }>();
@@ -108,6 +110,11 @@ function AgendaDia({
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
   const resumen = resumenDia(dia, ahora);
+  const cortesHechos = dia?.completadas ?? resumen.hechas;
+  const ingresosDia = dia?.ingresos ?? '0.00';
+  const textoGanancias = esHoy
+    ? t.gananciasHoy(cortesHechos, ingresosDia)
+    : t.gananciasDia(cortesHechos, ingresosDia);
   const partes = partesFecha(fecha);
   const [diaSemana = ''] = partes.completa.split(',');
   const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
@@ -273,28 +280,43 @@ function AgendaDia({
           </Entrada>
         )}
         <Entrada indice={1}>
-          <ResumenCifras
-            testID="resumen-dia"
-            cifras={[
-              {
-                clave: 'citas',
-                valor: String(resumen.citas),
-                texto: t.resumen.citas(resumen.citas),
-              },
-              {
-                clave: 'hechas',
-                valor: String(resumen.hechas),
-                texto: t.resumen.hechas,
-                tono: 'exito',
-              },
-              {
-                clave: 'por-atender',
-                valor: String(resumen.porAtender),
-                texto: t.resumen.porAtender,
-                tono: 'acento',
-              },
-            ]}
-          />
+          <View style={estilos.resumenBloque}>
+            <ResumenCifras
+              testID="resumen-dia"
+              cifras={[
+                {
+                  clave: 'citas',
+                  valor: String(resumen.citas),
+                  texto: t.resumen.citas(resumen.citas),
+                },
+                {
+                  clave: 'hechas',
+                  valor: String(resumen.hechas),
+                  texto: t.resumen.hechas,
+                  tono: 'exito',
+                },
+                {
+                  clave: 'por-atender',
+                  valor: String(resumen.porAtender),
+                  texto: t.resumen.porAtender,
+                  tono: 'acento',
+                },
+              ]}
+            />
+            <View
+              accessible
+              accessibilityLabel={textoGanancias}
+              style={[
+                estilos.ganancias,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+              testID="ganancias-dia"
+            >
+              <Text style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTinta }]}>
+                {textoGanancias}
+              </Text>
+            </View>
+          </View>
         </Entrada>
         {sinCerrar > 0 ? (
           <Pressable
@@ -308,20 +330,46 @@ function AgendaDia({
           </Pressable>
         ) : null}
         {fecha >= hoy ? (
-          <Boton
-            etiqueta={t.registrarCita}
-            tipo="secundario"
-            alPresionar={() =>
-              router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
-            }
-            testID="boton-registrar-cita"
-          />
+          <View style={estilos.accionesDia}>
+            <View style={estilos.accionDia}>
+              <Boton
+                etiqueta={t.registrarCita}
+                tipo="secundario"
+                alPresionar={() =>
+                  router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
+                }
+                testID="boton-registrar-cita"
+              />
+            </View>
+            {esHoy ? (
+              <View style={estilos.accionPausa}>
+                <Boton
+                  etiqueta={t.pausa}
+                  tipo="secundario"
+                  alPresionar={() => setPausaAbierta(true)}
+                  testID="boton-pausa-rapida"
+                />
+              </View>
+            ) : null}
+          </View>
         ) : null}
         {contenido()}
         {consulta.isRefetchError && dia ? (
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
         ) : null}
       </ScrollView>
+      {esHoy ? (
+        <HojaPausaRapida
+          visible={pausaAbierta}
+          alCerrar={() => setPausaAbierta(false)}
+          barberiaId={barberiaId}
+          fecha={fecha}
+          zona={zona}
+          ahora={ahora}
+          jornada={dia?.jornada ?? null}
+          citas={dia?.citas ?? []}
+        />
+      ) : null}
     </View>
   );
 }
@@ -347,6 +395,17 @@ const estilos = StyleSheet.create({
     width: TAMANO_FOTO,
   },
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
+  resumenBloque: { gap: espacios.espacio2 },
+  accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
+  accionDia: { flex: 1 },
+  accionPausa: { minWidth: 108 },
+  ganancias: {
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio2,
+  },
+  cifra: { fontVariant: ['tabular-nums'] },
   esqueletos: { gap: espacios.espacio3, paddingLeft: 56 },
   estado: { gap: espacios.espacio4 },
   vacio: { alignItems: 'center', gap: espacios.espacioCompacto, paddingTop: espacios.espacio6 },

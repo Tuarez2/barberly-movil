@@ -175,11 +175,15 @@ export const textos = {
       etiqueta: 'Próxima cita',
       hoy: 'Hoy',
       manana: 'Mañana',
+      ahora: 'Ahora',
+      minutos: 'min',
       cuando: (dia: string, hora: string) => `${dia}, ${hora}`,
       horas: (n: number) => (n === 1 ? 'hora' : 'horas'),
       dias: (n: number) => (n === 1 ? 'día' : 'días'),
       accesible: (cuando: string, detalle: string, falta: string) =>
         `Próxima cita: ${cuando}, ${detalle}. Falta ${falta}. Abrir la cita`,
+      accesibleAhora: (cuando: string, detalle: string) =>
+        `Próxima cita: ${cuando}, ${detalle}. Es ahora. Abrir la cita`,
     },
   },
   favoritas: {
@@ -237,8 +241,9 @@ export const textos = {
     etiquetaCalificacion: (promedio: string, total: number) =>
       `${promedio} de 5 estrellas, ${total === 1 ? '1 reseña' : `${total} reseñas`}`,
     nueva: 'Nueva',
-    etiquetaBarbero: (nombre: string, servicios: string) =>
-      servicios ? `${nombre}, ${servicios}` : nombre,
+    barberoNuevo: 'Nuevo',
+    etiquetaBarbero: (nombre: string, servicios: string, calificacion?: string) =>
+      [nombre, calificacion, servicios].filter(Boolean).join(', '),
     reservar: 'Reservar',
     pistaServicio: 'Reserva una cita con este servicio',
     noDisponibleTitulo: 'Esta barbería no está disponible',
@@ -628,6 +633,10 @@ export const textos = {
       ocupacion: 'ocupación',
     },
     etiquetaResumen: (valor: string, texto: string) => `${valor} ${texto}`,
+    gananciasHoy: (cortes: number, ingresos: string) =>
+      `Hoy: ${cortes === 1 ? '1 corte' : `${cortes} cortes`} · $${ingresos}`,
+    gananciasDia: (cortes: number, ingresos: string) =>
+      `${cortes === 1 ? '1 corte' : `${cortes} cortes`} · $${ingresos}`,
     enCurso: 'En curso',
     proxima: 'Próxima',
     estados: { PENDIENTE: 'Pendiente', AUSENTE: 'Ausente' },
@@ -652,6 +661,7 @@ export const textos = {
     vacioDia: 'No hay citas este día',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
     bloquearHorario: 'Bloquear horario',
+    pausa: 'Pausa',
     registrarCita: 'Registrar cita',
     pistaRegistrarCita: 'Registra una cita para un cliente',
     semana: {
@@ -664,6 +674,9 @@ export const textos = {
       horario: (inicio: string, fin: string) => `${inicio}–${fin}`,
       porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)} %`,
       sinDato: '—',
+      ingresosEtiqueta: 'ganado',
+      ingresosValor: (ingresos: string) => `$${ingresos}`,
+      etiquetaIngresos: (ingresos: string) => `$${ingresos} ganados esta semana`,
       etiquetaDia: (fecha: string, texto: string, ocupacion: string, horario?: string | null) => {
         const partes = [fecha, ...(horario ? [horario] : []), texto];
         if (ocupacion) partes.push(`${ocupacion} de ocupación`);
@@ -908,6 +921,25 @@ export const textos = {
           : 'Obligatorio. Los clientes verán este motivo.',
       confirmar: (total: number) => (total === 1 ? 'Sí, cancelar cita' : 'Sí, cancelar citas'),
       mantener: (total: number) => (total === 1 ? 'Mantener cita' : 'Mantener citas'),
+    },
+    // Pausa rápida desde Hoy (E4D.A, T10.4, RN-10, D-42).
+    pausaRapida: {
+      // "Tomar una *pausa.*"
+      titulo: ['Tomar una ', 'pausa.'] as const,
+      subtitulo: 'Bloquea este tiempo en tu agenda para que nadie reserve.',
+      duracion: (minutos: number) => `${minutos} min`,
+      rango: (desde: string, hasta: string) => `De ${desde} a ${hasta}`,
+      motivo: 'Pausa',
+      sinJornada: 'Hoy no tienes jornada activa para tomar una pausa.',
+      fueraDeJornada: (inicio: string, fin: string) =>
+        `Esta pausa queda fuera de tu jornada de hoy (${inicio}–${fin}). Prueba una duración más corta.`,
+      conflicto: (total: number) =>
+        total === 1
+          ? 'No puedes pausar en este horario porque choca con esta cita:'
+          : 'No puedes pausar en este horario porque choca con estas citas:',
+      confirmar: 'Confirmar pausa',
+      cerrar: 'Cancelar',
+      creada: (desde: string, hasta: string) => `Pausa creada de ${desde} a ${hasta}.`,
     },
   },
   disponibilidad: {

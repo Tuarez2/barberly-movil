@@ -59,6 +59,8 @@ const LUIS: BarberoBarberia = {
   nombreVisible: 'Luis',
   urlFoto: null,
   servicios: [CORTE.id],
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 const DETALLE: DetalleBarberia = {
   id: ID,

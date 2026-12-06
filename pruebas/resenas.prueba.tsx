@@ -141,7 +141,14 @@ const SERVICIOS: ServicioBarberia[] = [
 ];
 
 const BARBEROS: BarberoBarberia[] = [
-  { id: 'p1', nombreVisible: 'Carlos', urlFoto: null, servicios: ['s1'] },
+  {
+    id: 'p1',
+    nombreVisible: 'Carlos',
+    urlFoto: null,
+    servicios: ['s1'],
+    calificacionPromedio: '0.00',
+    totalResenas: 0,
+  },
 ];
 
 beforeEach(() => {

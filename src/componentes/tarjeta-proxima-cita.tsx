@@ -7,6 +7,7 @@ import type { CitaResumida } from '@/api/contrato';
 import { textos } from '@/textos';
 import { espacios, ForzarModo, movimiento, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal } from '@/utilidades/fechas';
+import { INTERVALO_MINUTO_MS, useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 
 import { Boton } from './boton';
 import { EtiquetaEstado } from './etiqueta-estado';
@@ -58,6 +59,7 @@ function ContenidoProximaCita({
 }: PropiedadesTarjetaProximaCita) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const instante = useAhoraVisible(INTERVALO_MINUTO_MS, ahora);
   const fecha = fechaCita(cita, zona);
   const estado = tReserva.estados[cita.estado];
   const detalle = t.enBarberia(
@@ -89,7 +91,7 @@ function ContenidoProximaCita({
         <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
         <View style={[estilos.faltan, { backgroundColor: colores.colorPrimario }]}>
           <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
-            {t.faltan(diasHastaCita(fecha.fecha, zona, ahora))}
+            {t.faltan(diasHastaCita(fecha.fecha, zona, instante))}
           </Text>
         </View>
       </View>
