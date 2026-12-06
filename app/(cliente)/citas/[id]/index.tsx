@@ -23,7 +23,7 @@ import type { z } from 'zod';
 
 import { claveBarberia } from '@/api/barberias';
 import { useCancelarCita, useCita } from '@/api/citas';
-import { ErrorApi } from '@/api/cliente';
+import { ErrorApi, urlArchivo } from '@/api/cliente';
 import {
   type Cita,
   type CitaConFoto,
@@ -484,7 +484,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           {urlPortada ? (
             <Image
               accessible={false}
-              source={{ uri: urlPortada }}
+              source={{ uri: urlArchivo(urlPortada) }}
               contentFit="cover"
               transition={reducir ? 0 : movimiento.duracionBase}
               style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
@@ -695,7 +695,7 @@ function FotoBarbero({ cita }: { cita: Cita }) {
     return (
       <Image
         accessible={false}
-        source={{ uri: cita.barbero.urlFoto }}
+        source={{ uri: urlArchivo(cita.barbero.urlFoto) }}
         contentFit="cover"
         transition={reducir ? 0 : movimiento.duracionBase}
         style={[estilos.fotoBarbero, { backgroundColor: colores.colorFondo }]}

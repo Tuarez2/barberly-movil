@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import { textos } from '@/textos';
 import { colores, fuentes, movimiento, useTema } from '@/tema';
 
@@ -36,7 +37,7 @@ export function AvatarPerfil({
     return (
       <Image
         accessibilityLabel={textos.perfil.etiquetaAvatar(nombre)}
-        source={{ uri: urlFoto }}
+        source={{ uri: urlArchivo(urlFoto) }}
         contentFit="cover"
         cachePolicy="memory"
         transition={reducir ? 0 : movimiento.duracionBase}

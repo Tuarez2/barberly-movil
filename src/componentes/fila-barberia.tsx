@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
@@ -80,7 +81,7 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
         {barberia.urlPortada ? (
           <Image
             accessible={false}
-            source={{ uri: barberia.urlPortada }}
+            source={{ uri: urlArchivo(barberia.urlPortada) }}
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[estilos.portada, { backgroundColor: colores.colorFondo }]}

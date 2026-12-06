@@ -18,7 +18,7 @@ import type { z } from 'zod';
 
 import { useBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, useCrearCita, useSubirFotoReferencia } from '@/api/citas';
-import { ErrorApi } from '@/api/cliente';
+import { ErrorApi, urlArchivo } from '@/api/cliente';
 import {
   esquemaCrearCita,
   MAXIMO_NOTAS_CITA,
@@ -408,7 +408,7 @@ function CabeceraTicket({ barberia, detalle }: { barberia: DetalleBarberia; deta
       {barberia.urlPortada ? (
         <Image
           accessible={false}
-          source={{ uri: barberia.urlPortada }}
+          source={{ uri: urlArchivo(barberia.urlPortada) }}
           contentFit="cover"
           transition={reducir ? 0 : movimiento.duracionBase}
           style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
