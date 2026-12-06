@@ -153,7 +153,14 @@ beforeEach(() => {
     const { pathname: ruta } = new URL(url);
     if (ruta === '/api/v1/usuarios/yo/preferencias-notificaciones') {
       return respuesta(200, {
-        datos: { recordatorios: true, listaEspera: true, resenas: true },
+        datos: {
+          recordatorios: true,
+          listaEspera: true,
+          resenas: true,
+          volver: null,
+          volverPreguntadoVeces: 0,
+          volverPreguntadoCitaId: null,
+        },
       });
     }
     if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });

@@ -4,6 +4,7 @@ import { Tabs } from 'expo-router';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { BarraNavCliente } from '@/componentes/marco-nav-cliente';
+import { ConsentimientoVolver } from '@/notificaciones/consentimiento-volver';
 import { movimiento, useTema } from '@/tema';
 
 export const unstable_settings = {
@@ -15,25 +16,28 @@ export default function LayoutPestanasCliente() {
   const reducir = useReducedMotion();
 
   return (
-    <Tabs
-      backBehavior="initialRoute"
-      tabBar={(props) => <BarraNavCliente {...props} />}
-      screenOptions={{
-        headerShown: false,
-        animation: reducir ? 'none' : 'fade',
-        transitionSpec: reducir
-          ? undefined
-          : {
-              animation: 'timing',
-              config: { duration: movimiento.duracionRapida },
-            },
-        sceneStyle: { backgroundColor: colores.colorFondo },
-      }}
-    >
-      <Tabs.Screen name="explorar" />
-      <Tabs.Screen name="citas" />
-      <Tabs.Screen name="asesor" />
-      <Tabs.Screen name="perfil" />
-    </Tabs>
+    <>
+      <Tabs
+        backBehavior="initialRoute"
+        tabBar={(props) => <BarraNavCliente {...props} />}
+        screenOptions={{
+          headerShown: false,
+          animation: reducir ? 'none' : 'fade',
+          transitionSpec: reducir
+            ? undefined
+            : {
+                animation: 'timing',
+                config: { duration: movimiento.duracionRapida },
+              },
+          sceneStyle: { backgroundColor: colores.colorFondo },
+        }}
+      >
+        <Tabs.Screen name="explorar" />
+        <Tabs.Screen name="citas" />
+        <Tabs.Screen name="asesor" />
+        <Tabs.Screen name="perfil" />
+      </Tabs>
+      <ConsentimientoVolver />
+    </>
   );
 }
