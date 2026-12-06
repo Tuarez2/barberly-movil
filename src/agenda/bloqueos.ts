@@ -18,6 +18,71 @@ export const DIAS_PARA_BLOQUEAR = 14;
 // "24:00" solo sirve como fin: un hueco libre que llega a la medianoche.
 const FORMATO_HORA = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const BLOQUE_MINUTOS = 15;
+const MILISEGUNDOS_MINUTO = 60_000;
+const MILISEGUNDOS_BLOQUE = BLOQUE_MINUTOS * MILISEGUNDOS_MINUTO;
+
+export const DURACIONES_PAUSA_RAPIDA = [15, 30, 60] as const;
+export type DuracionPausaRapida = (typeof DURACIONES_PAUSA_RAPIDA)[number];
+
+export interface CalculoPausaRapida {
+  iniciaEn: string;
+  terminaEn: string;
+  desde: string;
+  hasta: string;
+  redondeado: boolean;
+  fueraDeJornada: boolean;
+  motivoFuera: 'sinJornada' | 'fueraDeRango' | null;
+}
+
+// Calcula el rango de una pausa rápida (T10.4, RN-10): redondea el inicio hacia arriba al bloque
+// de 15 min más cercano y verifica que quede completamente dentro de la jornada local del día.
+export function calcularPausaRapida(
+  ahora: Date,
+  duracionMinutos: number,
+  jornada: JornadaAgenda | null,
+  fecha: string,
+  zona = ZONA_AGENDA,
+): CalculoPausaRapida {
+  const inicioMs = Math.ceil(ahora.getTime() / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+  const finMs = inicioMs + duracionMinutos * MILISEGUNDOS_MINUTO;
+  const iniciaEn = new Date(inicioMs).toISOString();
+  const terminaEn = new Date(finMs).toISOString();
+  const fechaInicio = fechaLocal(new Date(inicioMs), zona);
+  const desde = horaLocal(iniciaEn, zona);
+  const fechaFin = fechaLocal(new Date(finMs), zona);
+  const horaFinCruda = horaLocal(terminaEn, zona);
+  const cierraEnMedianoche = fechaFin === sumarDias(fecha, 1) && horaFinCruda === '00:00';
+  const hasta = cierraEnMedianoche ? '24:00' : horaFinCruda;
+  const redondeado = inicioMs !== ahora.getTime();
+
+  if (!jornada) {
+    return {
+      iniciaEn,
+      terminaEn,
+      desde,
+      hasta,
+      redondeado,
+      fueraDeJornada: true,
+      motivoFuera: 'sinJornada',
+    };
+  }
+
+  const mismoDia = fechaInicio === fecha && (fechaFin === fecha || cierraEnMedianoche);
+  const minInicio = minutosDeHora(desde);
+  const minFin = cierraEnMedianoche ? 1440 : minutosDeHora(hasta);
+  const dentro =
+    mismoDia && minInicio >= minutosDeHora(jornada.inicio) && minFin <= minutosDeHora(jornada.fin);
+
+  return {
+    iniciaEn,
+    terminaEn,
+    desde,
+    hasta,
+    redondeado,
+    fueraDeJornada: !dentro,
+    motivoFuera: dentro ? null : 'fueraDeRango',
+  };
+}
 
 export interface ParametrosBloquear {
   fecha?: string;
