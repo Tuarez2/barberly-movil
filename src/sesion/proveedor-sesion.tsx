@@ -13,6 +13,7 @@ import {
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import { CLAVE_PERFIL } from '@/api/claves-sesion';
 import {
   ErrorApi,
   escucharSesionInvalida,
@@ -45,7 +46,7 @@ interface Sesion {
   reintentar: () => void;
 }
 
-export const CLAVE_PERFIL = ['perfil'] as const;
+export { CLAVE_PERFIL };
 
 // D-04: texto informativo que identifica la sesion en el servidor.
 export const nombreDispositivo = (Device.modelName ?? 'Teléfono').slice(0, 100);
