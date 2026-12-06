@@ -113,7 +113,8 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
         ) : null}
         {dias.map((dia, indice) => {
           const ocupacion = fraccionOcupada(ocupacionDia(dia));
-          const cerrado = ocupacion === null && dia.totalCitas === 0;
+          const cerrado = dia.jornada === null && dia.totalCitas === 0;
+          const horario = dia.jornada ? tSemana.horario(dia.jornada.inicio, dia.jornada.fin) : null;
           const texto = cerrado ? tSemana.cerrado : tSemana.citas(dia.totalCitas);
           const partes = partesFecha(dia.fecha);
           return (
@@ -121,13 +122,15 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
               key={dia.fecha}
               diaSemana={partes.diaSemana}
               dia={partes.dia}
+              horario={horario}
               texto={texto}
               ocupacion={cerrado ? null : (ocupacion ?? 0)}
               esHoy={dia.fecha === hoy}
               etiqueta={tSemana.etiquetaDia(
                 partes.completa,
                 texto,
-                ocupacion === null ? '' : tSemana.porcentaje(ocupacion),
+                cerrado || ocupacion === null ? '' : tSemana.porcentaje(ocupacion),
+                horario,
               )}
               pista={tSemana.pistaDia}
               indice={indice}

@@ -1,9 +1,10 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
+import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { textos } from '@/textos';
 
 import Hoy from '../app/(barbero)/agenda/(pestanas)/hoy';
@@ -14,6 +15,13 @@ const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 let mockParametros: Record<string, string> = {};
+let mockReducir = false;
+
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
+}));
 
 jest.mock('expo-router', () => ({
   useFocusEffect: jest.fn(),
@@ -65,6 +73,7 @@ function dia(fecha: string, cambios: Partial<DiaAgenda> = {}): DiaAgenda {
     citas: [],
     bloqueos: [],
     huecos: [{ iniciaEn: `${fecha}T14:00:00.000Z`, terminaEn: `${fecha}T22:00:00.000Z` }],
+    jornada: { inicio: '09:00', fin: '17:00' },
     ...cambios,
   };
 }
@@ -120,6 +129,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   fetchSimulado.mockReset();
   mockParametros = {};
+  mockReducir = false;
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   jest.useFakeTimers({
     now: AHORA,
@@ -247,7 +257,7 @@ describe('T4.6: Semana del barbero', () => {
       huecos: [{ iniciaEn: '2026-11-30T17:00:00.000Z', terminaEn: '2026-11-30T23:00:00.000Z' }],
     }),
     ...['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map((f) => dia(f)),
-    dia('2026-12-06', { huecos: [] }),
+    dia('2026-12-06', { huecos: [], jornada: null }),
   ];
 
   it('AGE-02, AGE-11: resumen, días con ocupación, cerrado y citas sin cerrar', async () => {
@@ -264,7 +274,7 @@ describe('T4.6: Semana del barbero', () => {
     expect(screen.getByLabelText('2 citas')).toBeTruthy();
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
     expect(screen.getByTestId('dia-2026-11-30').props.accessibilityLabel).toBe(
-      'lunes, 30 de noviembre, 2 citas, 20 % de ocupación',
+      'lunes, 30 de noviembre, 09:00–17:00, 2 citas, 20 % de ocupación',
     );
     expect(screen.getByTestId('dia-2026-12-01').props.accessibilityLabel).toContain('Sin citas');
     expect(screen.getByTestId('dia-2026-12-06').props.accessibilityLabel).toBe(
@@ -329,5 +339,187 @@ describe('T4.6: Semana del barbero', () => {
       pathname: '/agenda/hoy',
       params: { fecha: '2026-12-02' },
     });
+  });
+
+  it('domingo con jornada 09:00–21:00 muestra sus horas y nunca Cerrado aunque no queden huecos', async () => {
+    const domingo = dia('2026-12-06', {
+      totalCitas: 0,
+      citas: [],
+      huecos: [],
+      jornada: { inicio: '09:00', fin: '21:00' },
+    });
+    const sabadoConCitaSinJornada = dia('2026-12-05', {
+      totalCitas: 1,
+      citas: [cita(7, 'CONFIRMADA', '2026-12-05T15:00:00Z')],
+      huecos: [],
+      jornada: null,
+    });
+    const viernesCerrado = dia('2026-12-04', { totalCitas: 0, huecos: [], jornada: null });
+    api([...SEMANA.slice(0, 4), viernesCerrado, sabadoConCitaSinJornada, domingo]);
+
+    await renderConConsultas(<Semana />);
+    const filaDomingo = await screen.findByTestId('dia-2026-12-06');
+
+    expect(screen.getByText('09:00–21:00')).toBeTruthy();
+    expect(filaDomingo.props.accessibilityLabel).toContain('09:00–21:00');
+    expect(filaDomingo.props.accessibilityLabel).not.toContain('Cerrado');
+
+    const filaSabado = screen.getByTestId('dia-2026-12-05');
+    expect(filaSabado.props.accessibilityLabel).toContain('1 cita');
+    expect(filaSabado.props.accessibilityLabel).not.toContain('Cerrado');
+
+    const filaViernes = screen.getByTestId('dia-2026-12-04');
+    expect(filaViernes.props.accessibilityLabel).toContain('Cerrado');
+  });
+});
+
+describe('Vista Día: huecos libres sin solapamiento', () => {
+  const cajaPadre = (testID: string) => {
+    const nodo = screen.getByTestId(testID);
+    return StyleSheet.flatten(nodo.parent?.props.style) as { top: number; height: number };
+  };
+
+  it('nunca dibuja un hueco libre donde empieza o hay una cita en el mismo bloque', async () => {
+    // Cita 09:00-09:45 (UTC 14:00-14:45) y hueco que cubre 09:00-09:15 (mismo bloque inicial)
+    // más otro tramo que llega hasta 10:15: solo debe dibujarse el remanente 09:45-10:15.
+    const citaNueve = cita(1, 'COMPLETADA', '2026-11-30T14:00:00Z');
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[citaNueve]}
+        bloqueos={[]}
+        libres={[
+          { inicio: 9 * 60, fin: 9 * 60 + 15 },
+          { inicio: 9 * 60, fin: 10 * 60 + 15 },
+        ]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId('libre-09:00')).toBeNull();
+    expect(screen.getByTestId('libre-09:45')).toBeTruthy();
+    const cajaCita = cajaPadre(`cita-${citaNueve.id}`);
+    const cajaLibre = cajaPadre('libre-09:45');
+    expect(cajaLibre.top).toBeGreaterThanOrEqual(cajaCita.top + cajaCita.height);
+  });
+
+  it('dibuja un hueco menor de 30 min compacto con hitSlop y nunca encima de la cita siguiente', async () => {
+    // Hueco 09:00-09:15 (15 min) pegado antes de una cita 09:15-10:00 (UTC 14:15-15:00).
+    const citaNueveQuince = cita(2, 'CONFIRMADA', '2026-11-30T14:15:00Z');
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[citaNueveQuince]}
+        bloqueos={[]}
+        libres={[{ inicio: 9 * 60, fin: 9 * 60 + 15 }]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={jest.fn()}
+      />,
+    );
+
+    const libre = screen.getByTestId('libre-09:00');
+    const cajaLibre = cajaPadre('libre-09:00');
+    const cajaCita = cajaPadre(`cita-${citaNueveQuince.id}`);
+    expect(cajaLibre.height).toBeLessThan(44);
+    expect(cajaLibre.top + cajaLibre.height).toBeLessThan(cajaCita.top);
+    expect(libre.props.hitSlop).toEqual({ top: 12, bottom: 12 });
+    expect(screen.getByText('Libre 09:00–09:15')).toBeTruthy();
+  });
+
+  it('une huecos libres consecutivos en un solo bloque', async () => {
+    const alPresionar = jest.fn();
+    await renderConConsultas(
+      <LineaTiempo
+        fecha="2026-11-30"
+        citas={[cita(3, 'CONFIRMADA', '2026-11-30T14:00:00Z')]}
+        bloqueos={[]}
+        libres={[
+          { inicio: 9 * 60 + 45, fin: 10 * 60 + 30 },
+          { inicio: 10 * 60 + 30, fin: 12 * 60 },
+        ]}
+        destacada={null}
+        ahora={null}
+        alPresionarLibre={alPresionar}
+      />,
+    );
+
+    expect(screen.getByTestId('libre-09:45')).toBeTruthy();
+    expect(screen.queryByTestId('libre-10:30')).toBeNull();
+    expect(screen.getByText(textos.agenda.libre('09:45', '12:00'))).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('libre-09:45'));
+    expect(alPresionar).toHaveBeenCalledWith({ inicio: 9 * 60 + 45, fin: 12 * 60 });
+  });
+});
+
+describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas pasadas atenuadas', () => {
+  it('empieza en la hora de apertura de la jornada y llega hasta el cierre aunque la primera cita sea tarde', async () => {
+    // Ahora = 11:00 (UTC 16:00), jornada = 09:00-21:00, primera cita a las 14:00 (UTC 19:00).
+    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z'));
+    api([
+      dia('2026-11-30', {
+        totalCitas: 1,
+        citas: [cita(8, 'CONFIRMADA', '2026-11-30T19:00:00Z')],
+        huecos: [{ iniciaEn: '2026-11-30T19:45:00.000Z', terminaEn: '2026-12-01T02:00:00.000Z' }],
+        jornada: { inicio: '09:00', fin: '21:00' },
+      }),
+    ]);
+
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+
+    // Empieza en 09:00 y llega hasta 21:00.
+    expect(screen.getByTestId('hora-09:00')).toBeTruthy();
+    expect(screen.getByTestId('hora-10:00')).toBeTruthy();
+    expect(screen.getByTestId('hora-21:00')).toBeTruthy();
+
+    // Horas pasadas atenuadas (velo presente y menor opacidad en 09:00 vs 14:00 futura).
+    expect(screen.getByTestId('velo-horas-pasadas')).toBeTruthy();
+    const estiloPasada = StyleSheet.flatten(screen.getByTestId('hora-09:00').props.style) as {
+      opacity?: number;
+    };
+    const estiloFutura = StyleSheet.flatten(screen.getByTestId('hora-14:00').props.style) as {
+      opacity?: number;
+    };
+    expect(estiloPasada.opacity).toBeLessThan(1);
+    expect(estiloFutura.opacity).toBeUndefined();
+  });
+
+  it('se desplaza una sola vez a la hora actual al entrar y respeta useReducedMotion', async () => {
+    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z')); // 11:00 en Guayaquil
+    mockReducir = true;
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      api([
+        dia('2026-11-30', {
+          totalCitas: 1,
+          citas: [cita(9, 'CONFIRMADA', '2026-11-30T19:00:00Z')],
+          huecos: [],
+          jornada: { inicio: '09:00', fin: '21:00' },
+        }),
+      ]);
+
+      await renderConConsultas(<Hoy />);
+      const contenedor = await screen.findByTestId('contenedor-linea-tiempo');
+
+      await act(async () => {
+        fireEvent(contenedor, 'layout', { nativeEvent: { layout: { y: 200 } } });
+      });
+
+      // 11:00 está 2 h (192 px) después de 09:00 + 12 px margen = 204 px; 200 + 204 - 96 = 308.
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ y: 308, animated: false });
+
+      // Un nuevo evento de layout o actualización no vuelve a mover el scroll del usuario.
+      await act(async () => {
+        fireEvent(contenedor, 'layout', { nativeEvent: { layout: { y: 200 } } });
+      });
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 });

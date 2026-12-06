@@ -641,6 +641,7 @@ export const textos = {
       estado: string,
     ) => `De ${desde} a ${hasta}, ${cliente}, ${servicio}, ${estado}`,
     libre: (desde: string, hasta: string) => `Libre ${desde} – ${hasta}  ·  Bloquear`,
+    libreCorto: (desde: string, hasta: string) => `Libre ${desde}–${hasta}`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
     pistaLibre: 'Bloquea este horario',
     bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
@@ -660,10 +661,14 @@ export const textos = {
       citas: (total: number) =>
         total === 0 ? 'Sin citas' : total === 1 ? '1 cita' : `${total} citas`,
       cerrado: 'Cerrado',
+      horario: (inicio: string, fin: string) => `${inicio}–${fin}`,
       porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)} %`,
       sinDato: '—',
-      etiquetaDia: (fecha: string, texto: string, ocupacion: string) =>
-        ocupacion ? `${fecha}, ${texto}, ${ocupacion} de ocupación` : `${fecha}, ${texto}`,
+      etiquetaDia: (fecha: string, texto: string, ocupacion: string, horario?: string | null) => {
+        const partes = [fecha, ...(horario ? [horario] : []), texto];
+        if (ocupacion) partes.push(`${ocupacion} de ocupación`);
+        return partes.join(', ');
+      },
       pistaDia: 'Abre la agenda de ese día',
       sinCerrar: (total: number) =>
         total === 1

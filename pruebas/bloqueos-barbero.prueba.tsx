@@ -220,7 +220,16 @@ describe('Bloquear horario (78:1200)', () => {
           datos: {
             desde: fecha,
             hasta: fecha,
-            dias: [{ fecha, totalCitas: 1, citas: [citaAgenda], bloqueos: [], huecos: [] }],
+            dias: [
+              {
+                fecha,
+                totalCitas: 1,
+                citas: [citaAgenda],
+                bloqueos: [],
+                huecos: [],
+                jornada: null,
+              },
+            ],
           },
         },
       };

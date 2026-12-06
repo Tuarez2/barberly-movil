@@ -310,7 +310,7 @@ describe('E4B.D (T8.10): rutas reales de bandeja en modo cliente y modo barbero'
         return respuesta(200, {
           datos: {
             zonaHoraria: 'America/Guayaquil',
-            dias: [{ fecha, totalCitas: 0, citas: [], bloqueos: [], huecos: [] }],
+            dias: [{ fecha, totalCitas: 0, citas: [], bloqueos: [], huecos: [], jornada: null }],
           },
         });
       }
