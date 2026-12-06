@@ -339,8 +339,10 @@ describe('T9.9: zona horaria de la barbería (Panel, zona horaria)', () => {
     // Los formatos sin zona explícita usarían la del teléfono: aquí, Tokio.
     const espia = jest
       .spyOn(Intl, 'DateTimeFormat')
-      .mockImplementation(((lugar?: string | string[], opciones?: Intl.DateTimeFormatOptions) =>
-        new original(lugar, { timeZone: 'Asia/Tokyo', ...opciones })) as never);
+      .mockImplementation(
+        ((lugar?: string | string[], opciones?: Intl.DateTimeFormatOptions) =>
+          new original(lugar, { timeZone: 'Asia/Tokyo', ...opciones })) as never,
+      );
     try {
       await elegirServicioYHora();
       expect(screen.getByText('23:45')).toBeTruthy();

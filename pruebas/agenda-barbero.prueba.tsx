@@ -279,8 +279,10 @@ describe('T4.6: Semana del barbero', () => {
     const original = Intl.DateTimeFormat;
     const espia = jest
       .spyOn(Intl, 'DateTimeFormat')
-      .mockImplementation(((lugar?: string | string[], opciones?: Intl.DateTimeFormatOptions) =>
-        new original(lugar, { timeZone: 'Asia/Tokyo', ...opciones })) as never);
+      .mockImplementation(
+        ((lugar?: string | string[], opciones?: Intl.DateTimeFormatOptions) =>
+          new original(lugar, { timeZone: 'Asia/Tokyo', ...opciones })) as never,
+      );
     try {
       const tarde = cita(5, 'CONFIRMADA', '2026-12-07T04:50:00Z');
       api([

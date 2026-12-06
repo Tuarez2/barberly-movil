@@ -121,7 +121,8 @@ function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: 
       const nombreLimpio = nombre.trim();
       if (telefonoNormalizado === null) nuevos.telefono = t.telefonoInvalido;
       else if (!cliente.isSuccess) nuevos.telefono = t.esperaCliente;
-      else if (nombreLimpio.length < 2 || nombreLimpio.length > 80) nuevos.nombre = t.nombreInvalido;
+      else if (nombreLimpio.length < 2 || nombreLimpio.length > 80)
+        nuevos.nombre = t.nombreInvalido;
     }
     if (notas.trim().length > MAXIMO_NOTAS_CITA) nuevos.notas = t.notasLargas;
     if (Object.keys(nuevos).length > 0) {
