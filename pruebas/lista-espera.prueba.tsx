@@ -70,6 +70,12 @@ const DETALLE_BARBERIA: DetalleBarberia = {
   horarios: [],
   cierres: [],
   zonaHoraria: 'America/Guayaquil',
+  reglas: {
+    minutosMinCancelacion: 120,
+    minutosMinAnticipacion: 30,
+    diasMaxAnticipacion: 30,
+    maxCitasActivas: 3,
+  },
 };
 
 // Hoy fijo: martes 1 de diciembre de 2026, 10:00 en Guayaquil (UTC-5).
