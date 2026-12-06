@@ -491,7 +491,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
               testID="portada-cita"
             />
           ) : (
-            <PortadaVacia alto={ALTO_PORTADA} />
+            <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
           )}
           <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
           <BotonAtras alPresionar={alVolver} flotante />

@@ -292,7 +292,7 @@ function Contenido({
             testID="portada-barberia"
           />
         ) : (
-          <PortadaVacia alto={ALTO_PORTADA} />
+          <PortadaVacia alto={ALTO_PORTADA} nombre={barberia.nombre} />
         )}
         <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
         <View style={estilos.filo}>

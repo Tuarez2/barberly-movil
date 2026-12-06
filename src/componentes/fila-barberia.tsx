@@ -11,7 +11,7 @@ import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, fuentes, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
@@ -24,20 +24,35 @@ interface PropiedadesFilaBarberia {
 
 const ALTO_PORTADA = 136;
 
-// Sin portada: el fondo con una diagonal fina de 9° en color de borde. No es uno de los tres usos
-// del corte rojo (identidad visual §6), que en Explorar va bajo el saludo. También en el detalle.
-export function PortadaVacia({ alto = ALTO_PORTADA }: { alto?: number }) {
+function inicialBarberia(nombre?: string): string {
+  const primera = nombre?.trim().charAt(0);
+  return primera ? primera.toLocaleUpperCase('es') : 'B';
+}
+
+// Sin portada: fondo con el color de marca y la inicial de la barbería en Fraunces.
+export function PortadaVacia({ alto = ALTO_PORTADA, nombre }: { alto?: number; nombre?: string }) {
   const { colores } = useTema();
+  const tamanoLetra = Math.max(36, Math.round(alto * 0.36));
   return (
     <View
       testID="portada-vacia"
       style={[
         estilos.portada,
         estilos.portadaVacia,
-        { backgroundColor: colores.colorFondo, height: alto },
+        { backgroundColor: colores.colorPrimario, height: alto },
       ]}
     >
-      <View style={[estilos.diagonal, { backgroundColor: colores.colorBorde }]} />
+      <Text
+        accessible={false}
+        maxFontSizeMultiplier={1.2}
+        style={[
+          estilos.inicialPortada,
+          { color: colores.colorSobrePrimario, fontSize: tamanoLetra },
+        ]}
+        testID="inicial-portada"
+      >
+        {inicialBarberia(nombre)}
+      </Text>
     </View>
   );
 }
@@ -88,7 +103,7 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
             testID="portada-barberia"
           />
         ) : (
-          <PortadaVacia />
+          <PortadaVacia nombre={barberia.nombre} />
         )}
         <View style={estilos.datos}>
           <View style={estilos.cabecera}>
@@ -147,7 +162,7 @@ const estilos = StyleSheet.create({
   tarjeta: { borderRadius: radios.radioTarjeta, borderWidth: 1, overflow: 'hidden' },
   portada: { height: ALTO_PORTADA, width: '100%' },
   portadaVacia: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  diagonal: { height: 1, transform: [{ rotate: '-9deg' }], width: '130%' },
+  inicialPortada: { fontFamily: fuentes.fraunces600 },
   datos: { gap: espacios.espacio2, padding: espacios.espacio4 },
   cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
   nombre: { flex: 1 },

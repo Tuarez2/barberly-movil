@@ -84,7 +84,7 @@ function ContenidoProximaCita({
             testID="portada-cita"
           />
         ) : (
-          <PortadaVacia alto={ALTO_PORTADA} />
+          <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
         )}
         <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
         <View style={[estilos.faltan, { backgroundColor: colores.colorPrimario }]}>
