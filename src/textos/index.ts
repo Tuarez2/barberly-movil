@@ -379,6 +379,11 @@ export const textos = {
     pruebateloNoDisponible: 'Pruébatelo no está disponible ahora. No se descontó tu prueba.',
     // DATOS_INVALIDOS en Pruébatelo: la foto no sirve; se vuelve a tomar en el asesor.
     pruebateloFotoInvalida: 'No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.',
+    // D-72: guardar la simulación de Pruébatelo en la galería del cliente por decisión explícita.
+    guardarEnGaleria: 'Guardar en mi galería',
+    guardadaEnGaleria: 'Imagen guardada en tu galería.',
+    sinPermisoGaleria: 'Sin permiso para guardar en tu galería. Puedes activarlo en ajustes.',
+    errorGuardarGaleria: 'No pudimos guardar la imagen en tu galería. Intenta de nuevo.',
     cargando: 'Cargando el asesor',
     reintentar: 'Reintentar',
     // Pestaña Asesor de NavFlotante: "Elige la barbería" (sin nodo, lista de Explorar).

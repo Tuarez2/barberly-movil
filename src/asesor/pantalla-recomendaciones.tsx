@@ -30,6 +30,7 @@ import {
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { descartarFotoAsesor, useFotoAsesor } from '@/asesor/foto-asesor';
+import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
 import {
   type FalloPrueba,
   falloPruebateloDe,
@@ -38,6 +39,7 @@ import {
   textoAgotadas,
 } from '@/asesor/pruebatelo';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { DeslizadorAntesDespues } from '@/componentes/deslizador-antes-despues';
 import { Entrada } from '@/componentes/entrada';
@@ -50,6 +52,12 @@ const t = textos.asesor;
 const TAMANO_TACTIL = 48;
 const TAMANO_PUNTO = 6;
 const ANCHO_PUNTO_ACTIVO = 18;
+
+export interface SimulacionPruebatelo {
+  dataUri: string;
+  base64: string;
+  tipoMime: string;
+}
 
 export interface ElementoRecomendacion {
   clave: string;
@@ -97,6 +105,7 @@ function ContenidoRecomendaciones({
   testIDAccionPrincipal,
 }: PropiedadesPantallaRecomendaciones) {
   const { colores } = useTema();
+  const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const { width: anchoVentana } = useWindowDimensions();
   const reducirMovimiento = useReducedMotion();
@@ -105,10 +114,17 @@ function ContenidoRecomendaciones({
   const [indiceActivo, setIndiceActivo] = useState(0);
   const [analisisAbierto, setAnalisisAbierto] = useState(false);
   const [descripcionesAbiertas, setDescripcionesAbiertas] = useState<Record<string, boolean>>({});
-  const [simuladas, setSimuladas] = useState<Record<string, string>>({});
+  const [simuladas, setSimuladas] = useState<Record<string, SimulacionPruebatelo>>({});
   const [restantes, setRestantes] = useState<PruebasRestantes | null>(null);
   const [fallo, setFallo] = useState<FalloPrueba | null>(null);
   const [apagado, setApagado] = useState(false);
+  const [guardandoGaleria, setGuardandoGaleria] = useState(false);
+  const [avisoGaleria, setAvisoGaleria] = useState<{
+    clave: string;
+    tipo: 'exito' | 'aviso';
+    mensaje: string;
+  } | null>(null);
+  const guardandoRef = useRef(false);
 
   const foto = useFotoAsesor(ambitoFoto);
   const pruebatelo = useGenerarPruebatelo(ambitoFoto);
@@ -120,6 +136,7 @@ function ContenidoRecomendaciones({
         descartarFotoAsesor();
         setSimuladas({});
         setFallo(null);
+        setAvisoGaleria(null);
       },
       [],
     ),
@@ -211,8 +228,13 @@ function ContenidoRecomendaciones({
           haptica.exito();
           setSimuladas((actuales) => ({
             ...actuales,
-            [elemento.clave]: `data:${datos.tipoMime};base64,${datos.imagen}`,
+            [elemento.clave]: {
+              dataUri: `data:${datos.tipoMime};base64,${datos.imagen}`,
+              base64: datos.imagen,
+              tipoMime: datos.tipoMime,
+            },
           }));
+          setAvisoGaleria((previo) => (previo?.clave === elemento.clave ? null : previo));
           setRestantes({
             clave: elemento.clave,
             cantidad: datos.pruebasRestantes,
@@ -237,16 +259,41 @@ function ContenidoRecomendaciones({
     );
   };
 
+  const guardarEnGaleria = async (clave: string, simulada: SimulacionPruebatelo) => {
+    if (guardandoRef.current) return;
+    guardandoRef.current = true;
+    setGuardandoGaleria(true);
+    setAvisoGaleria(null);
+    try {
+      const resultado = await guardarSimulacionEnGaleria(simulada.base64, simulada.tipoMime);
+      if (resultado === 'sin-permiso') {
+        haptica.error();
+        setAvisoGaleria({ clave, tipo: 'aviso', mensaje: t.sinPermisoGaleria });
+        return;
+      }
+      haptica.exito();
+      avisoBreve.mostrar(t.guardadaEnGaleria);
+      setAvisoGaleria({ clave, tipo: 'exito', mensaje: t.guardadaEnGaleria });
+    } catch {
+      haptica.error();
+      setAvisoGaleria({ clave, tipo: 'aviso', mensaje: t.errorGuardarGaleria });
+    } finally {
+      guardandoRef.current = false;
+      setGuardandoGaleria(false);
+    }
+  };
+
   const renderPruebatelo = () => {
     if (!pruebateloDisponible || !actual.estiloPruebatelo || !foto) return null;
 
     const simulada = simuladas[actual.clave];
     if (simulada) {
+      const avisoEste = avisoGaleria?.clave === actual.clave ? avisoGaleria : null;
       return (
         <View style={estilos.bloquePruebatelo} testID={`pruebatelo-resultado-${actual.clave}`}>
           <DeslizadorAntesDespues
             antes={foto}
-            despues={simulada}
+            despues={simulada.dataUri}
             testID={`deslizador-${actual.clave}`}
           />
           {restantes?.clave === actual.clave ? (
@@ -258,6 +305,31 @@ function ContenidoRecomendaciones({
               {restantes.cantidad > 0
                 ? t.pruebasRestantes(restantes.cantidad)
                 : textoAgotadas(restantes.renuevaEn)}
+            </Text>
+          ) : null}
+          <Boton
+            etiqueta={t.guardarEnGaleria}
+            tipo="secundario"
+            cargando={guardandoGaleria}
+            deshabilitado={guardandoGaleria}
+            alPresionar={() => void guardarEnGaleria(actual.clave, simulada)}
+            testID="boton-guardar-galeria"
+          />
+          {avisoEste ? (
+            <Text
+              accessibilityRole={avisoEste.tipo === 'aviso' ? 'alert' : 'text'}
+              accessibilityLiveRegion="polite"
+              style={[
+                tipografia.ayuda,
+                {
+                  color: avisoEste.tipo === 'exito' ? colores.colorExito : colores.colorAcentoTexto,
+                },
+              ]}
+              testID={
+                avisoEste.tipo === 'exito' ? 'aviso-guardada-galeria' : 'aviso-guardar-galeria'
+              }
+            >
+              {avisoEste.mensaje}
             </Text>
           ) : null}
         </View>
