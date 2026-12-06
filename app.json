@@ -14,7 +14,8 @@
       "package": "com.cristhiantuarez.barberly",
       "adaptiveIcon": {
         "backgroundColor": "#9E2A2B",
-        "foregroundImage": "./assets/marca/icono-adaptativo.png"
+        "foregroundImage": "./assets/marca/icono-adaptativo.png",
+        "monochromeImage": "./assets/marca/icono-monocromo.png"
       },
       "predictiveBackGestureEnabled": false,
       "permissions": ["android.permission.CAMERA"],
@@ -32,7 +33,13 @@
     },
     "plugins": [
       "expo-router",
-      "expo-notifications",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/marca/notificacion.png",
+          "color": "#9E2A2B"
+        }
+      ],
       [
         "expo-camera",
         {
