@@ -7,10 +7,10 @@ import { z } from 'zod';
 
 import { claveBarberia } from '@/api/barberias';
 import { ErrorApi, pedir } from '@/api/cliente';
-import type { Bloqueo, CrearBloqueo } from '@/api/contrato';
-import { fechaLocal, horaLocal, partesFecha, sumarDias } from '@/utilidades/fechas';
+import type { Bloqueo, CitaAgenda, CrearBloqueo, JornadaAgenda } from '@/api/contrato';
+import { fechaLocal, horaLocal, partesFecha, rangoLocal, sumarDias } from '@/utilidades/fechas';
 
-import { ZONA_AGENDA } from './agenda';
+import { esActiva, horaDeMinutos, minutosDeHora, minutosEnDia, ZONA_AGENDA } from './agenda';
 
 // GET /bloqueos admite hasta 50 por página (como las demás listas).
 export const LIMITE_BLOQUEOS = 50;
@@ -42,6 +42,93 @@ export function esHoraValida(hora: string): boolean {
 
 export function enBloque(hora: string): boolean {
   return Number(hora.slice(3, 5)) % BLOQUE_MINUTOS === 0;
+}
+
+// Horas de inicio de bloqueo dentro de la jornada (cada 15 min): incluye apertura, excluye cierre.
+export function horasDesdeJornada(jornada: JornadaAgenda): string[] {
+  const inicio = Math.ceil(minutosDeHora(jornada.inicio) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
+  const fin = Math.floor(minutosDeHora(jornada.fin) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
+  const horas: string[] = [];
+  for (let minuto = inicio; minuto < fin; minuto += BLOQUE_MINUTOS) {
+    horas.push(horaDeMinutos(minuto));
+  }
+  return horas;
+}
+
+// Horas de fin de bloqueo dentro de la jornada (cada 15 min): excluye apertura e incluye el cierre
+// exacto (por ejemplo, 21:00).
+export function horasHastaJornada(jornada: JornadaAgenda): string[] {
+  const inicio = Math.ceil(minutosDeHora(jornada.inicio) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
+  const fin = Math.floor(minutosDeHora(jornada.fin) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
+  const horas: string[] = [];
+  for (let minuto = inicio + BLOQUE_MINUTOS; minuto <= fin; minuto += BLOQUE_MINUTOS) {
+    horas.push(horaDeMinutos(minuto));
+  }
+  return horas;
+}
+
+function tramosCitasActivas(citas: readonly CitaAgenda[], fecha: string, zona: string) {
+  return citas
+    .filter(esActiva)
+    .map((cita) => ({
+      inicio: minutosEnDia(cita.iniciaEn, fecha, zona),
+      fin: minutosEnDia(cita.terminaEn, fecha, zona),
+    }))
+    .filter((tramo) => tramo.fin > tramo.inicio);
+}
+
+// Verdadero si el bloque [hora, hora + 15 min) solapa alguna cita activa del día.
+export function horaDesdeOcupadaPorCitas(
+  hora: string,
+  citas: readonly CitaAgenda[],
+  fecha: string,
+  zona = ZONA_AGENDA,
+): boolean {
+  const inicio = minutosDeHora(hora);
+  const fin = inicio + BLOQUE_MINUTOS;
+  return tramosCitasActivas(citas, fecha, zona).some(
+    (cita) => cita.inicio < fin && cita.fin > inicio,
+  );
+}
+
+// Verdadero si elegir `hora` como fin desde `desde` es inválido (sin `desde`, anterior/igual a
+// `desde`, o cruza alguna cita activa). El límite exacto donde empieza una cita SÍ es válido.
+export function horaHastaDeshabilitada(
+  hora: string,
+  desde: string,
+  citas: readonly CitaAgenda[],
+  fecha: string,
+  zona = ZONA_AGENDA,
+): boolean {
+  if (!desde || !esHoraValida(desde)) return true;
+  const inicio = minutosDeHora(desde);
+  const fin = minutosDeHora(hora);
+  if (fin <= inicio) return true;
+  return tramosCitasActivas(citas, fecha, zona).some(
+    (cita) => cita.inicio < fin && cita.fin > inicio,
+  );
+}
+
+// "Vie 27 nov · 13:00 a 14:00"; un día completo o un rango de varios días se dicen distinto.
+export function descripcionBloqueo(
+  bloqueo: Bloqueo,
+  textosBloqueo: {
+    diaCompleto: (fecha: string) => string;
+    cuando: (fecha: string, desde: string, hasta: string) => string;
+  },
+  zona = ZONA_AGENDA,
+): string {
+  const fecha = fechaCorta(fechaLocal(new Date(bloqueo.iniciaEn), zona));
+  if (esDiaCompleto(bloqueo, zona)) {
+    const ultimo = fechaLocal(new Date(Date.parse(bloqueo.terminaEn) - 1), zona);
+    const fechaFin = fechaCorta(ultimo);
+    return fechaFin === fecha ? textosBloqueo.diaCompleto(fecha) : `${fecha} a ${fechaFin}`;
+  }
+  const [desde, hasta] = rangoLocal(bloqueo.iniciaEn, bloqueo.terminaEn, zona);
+  const mismoDia = !hasta.includes(',');
+  return mismoDia
+    ? textosBloqueo.cuando(fecha, horaLocal(bloqueo.iniciaEn, zona), hasta)
+    : `${desde} a ${hasta}`;
 }
 
 // Instante UTC (ISO) de una fecha y hora locales de `zona`. Se corrige el desfase de la zona en
