@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import type { FichaEstilo as DatosFichaEstilo } from '@/api/contrato';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -74,7 +75,7 @@ export function FichaEstilo({
             <Image
               accessibilityLabel={t.fotoReferencia}
               accessible
-              source={{ uri: ficha.urlFotoReferencia }}
+              source={{ uri: urlArchivo(ficha.urlFotoReferencia) }}
               // Solo en memoria: la URL vence en 10 minutos y no se guarda en disco (RES-14).
               cachePolicy="memory"
               contentFit="cover"

@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia } from '@/api/contrato';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
@@ -156,7 +157,7 @@ function OpcionBarbero({
         barbero.urlFoto ? (
           <Image
             accessible={false}
-            source={{ uri: barbero.urlFoto }}
+            source={{ uri: urlArchivo(barbero.urlFoto) }}
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorFondo }]}

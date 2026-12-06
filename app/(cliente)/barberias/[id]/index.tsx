@@ -24,7 +24,7 @@ import {
   useBarberosBarberia,
   useServiciosBarberia,
 } from '@/api/barberias';
-import { ErrorApi } from '@/api/cliente';
+import { ErrorApi, urlArchivo } from '@/api/cliente';
 import type {
   BarberoBarberia,
   DetalleBarberia as Detalle,
@@ -285,14 +285,14 @@ function Contenido({
         {barberia.urlPortada ? (
           <Image
             accessible={false}
-            source={{ uri: barberia.urlPortada }}
+            source={{ uri: urlArchivo(barberia.urlPortada) }}
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
             testID="portada-barberia"
           />
         ) : (
-          <PortadaVacia alto={ALTO_PORTADA} />
+          <PortadaVacia alto={ALTO_PORTADA} nombre={barberia.nombre} />
         )}
         <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
         <View style={estilos.filo}>

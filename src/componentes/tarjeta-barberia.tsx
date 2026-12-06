@@ -7,6 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
@@ -96,14 +97,14 @@ export function TarjetaBarberia({
           {barberia.urlPortada ? (
             <Image
               accessible={false}
-              source={{ uri: barberia.urlPortada }}
+              source={{ uri: urlArchivo(barberia.urlPortada) }}
               contentFit="cover"
               transition={reducir ? 0 : movimiento.duracionBase}
               style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorFondo }]}
               testID="portada-barberia"
             />
           ) : (
-            <PortadaVacia alto={ALTO_FOTO} />
+            <PortadaVacia alto={ALTO_FOTO} nombre={barberia.nombre} />
           )}
           <View style={[estilos.corte, { backgroundColor: colores.colorSuperficie }]} />
           <View style={[estilos.insignia, { backgroundColor: colores.colorTinta }]}>
