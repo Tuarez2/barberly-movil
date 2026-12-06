@@ -175,11 +175,15 @@ export const textos = {
       etiqueta: 'Próxima cita',
       hoy: 'Hoy',
       manana: 'Mañana',
+      ahora: 'Ahora',
+      minutos: 'min',
       cuando: (dia: string, hora: string) => `${dia}, ${hora}`,
       horas: (n: number) => (n === 1 ? 'hora' : 'horas'),
       dias: (n: number) => (n === 1 ? 'día' : 'días'),
       accesible: (cuando: string, detalle: string, falta: string) =>
         `Próxima cita: ${cuando}, ${detalle}. Falta ${falta}. Abrir la cita`,
+      accesibleAhora: (cuando: string, detalle: string) =>
+        `Próxima cita: ${cuando}, ${detalle}. Es ahora. Abrir la cita`,
     },
   },
   favoritas: {
