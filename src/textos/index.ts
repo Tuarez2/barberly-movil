@@ -680,6 +680,15 @@ export const textos = {
     sinCerrar: (total: number) =>
       total === 1 ? 'Tienes 1 cita sin cerrar.' : `Tienes ${total} citas sin cerrar.`,
     pistaSinCerrar: 'Abre las citas sin cerrar',
+    // Avisos breves tras confirmar acciones del barbero (D-26).
+    avisosBreves: {
+      citaGuardada: 'Cita guardada.',
+      citaCompletada: 'Cita completada.',
+      citaAusente: 'Cita marcada como ausente.',
+      citaCancelada: 'Cita cancelada.',
+      horarioBloqueado: 'Horario bloqueado.',
+      bloqueoQuitado: 'Bloqueo quitado.',
+    },
   },
   // Citas sin cerrar (App 2.0: 79:1421; AGE-11, RN-20).
   citasSinCerrar: {

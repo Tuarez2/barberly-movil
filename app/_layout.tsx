@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
+import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
 import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
 import { ProveedorSesion } from '@/sesion/proveedor-sesion';
 import { useTema } from '@/tema';
@@ -42,15 +43,17 @@ export default function LayoutRaiz() {
   return (
     <QueryClientProvider client={clienteConsultas}>
       <ProveedorSesion>
-        <AperturaAvisos />
-        <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
-        <Stack
-          screenOptions={{
-            headerShown: false,
-            animation: 'fade_from_bottom',
-            contentStyle: { backgroundColor: colores.colorFondo },
-          }}
-        />
+        <ProveedorAvisoBreve>
+          <AperturaAvisos />
+          <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
+          <Stack
+            screenOptions={{
+              headerShown: false,
+              animation: 'fade_from_bottom',
+              contentStyle: { backgroundColor: colores.colorFondo },
+            }}
+          />
+        </ProveedorAvisoBreve>
       </ProveedorSesion>
     </QueryClientProvider>
   );
