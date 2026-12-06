@@ -77,7 +77,10 @@ interface PropiedadesPantallaRecomendaciones {
   pruebateloDisponible: boolean;
   alVolver: () => void;
   etiquetaAccionPrincipal: (elemento: ElementoRecomendacion) => string;
-  alAccionPrincipal: (elemento: ElementoRecomendacion) => void;
+  alAccionPrincipal: (
+    elemento: ElementoRecomendacion,
+    simulacion: SimulacionPruebatelo | null,
+  ) => void;
   testIDPantalla: string;
   testIDSinResultado: string;
   testIDAccionPrincipal: string;
@@ -209,11 +212,13 @@ function ContenidoRecomendaciones({
   };
 
   const ejecutarAccionPrincipal = () => {
+    const simulacionActual = simuladas[actual.clave] ?? null;
     haptica.toque();
     descartarFotoAsesor();
     setSimuladas({});
     setFallo(null);
-    alAccionPrincipal(actual);
+    setAvisoGaleria(null);
+    alAccionPrincipal(actual, simulacionActual);
   };
 
   const agotadas = restantes?.cantidad === 0;
