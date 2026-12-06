@@ -9,10 +9,9 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { espacios, useTema } from '@/tema';
 
-import { NavBarbero, type SeccionBarbero } from './nav-barbero';
+import { ALTO_NAV_BARBERO, NavBarbero, type SeccionBarbero } from './nav-barbero';
 
-const ALTO_VELO = 110;
-const ALTO_NAV_BARBERO = 64;
+const ALTO_VELO = 120;
 // Espacio que el contenido deja libre abajo para no quedar tapado por la navegación.
 export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 * 2;
 

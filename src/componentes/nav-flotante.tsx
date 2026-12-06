@@ -1,7 +1,7 @@
 import { StyleSheet } from 'react-native';
 
 import { textos } from '@/textos';
-import { espacios, radios, sombras, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, sombras, useTema } from '@/tema';
 
 import { NavPestanas, type Pestana } from './nav-pestanas';
 
@@ -14,7 +14,8 @@ const PESTANAS: readonly Pestana<SeccionCliente>[] = [
   { seccion: 'perfil', etiqueta: textos.navegacion.perfil, icono: 'usuario' },
 ];
 
-export const ALTO_NAV_FLOTANTE = 64;
+export const ALTO_NAV_FLOTANTE = 68;
+const ALFA_INACTIVO = 0.72;
 
 interface PropiedadesNavFlotante {
   seccion: SeccionCliente;
@@ -22,8 +23,8 @@ interface PropiedadesNavFlotante {
   alReelegir?: (seccion: SeccionCliente) => void;
 }
 
-// Navegación inferior flotante del cliente (App 2.0, Figma 70:842): barra de tinta y la pestaña
-// activa en rojo barbero con su nombre.
+// Navegación inferior flotante del cliente (App 2.0, Figma 70:842): ancho fijo en tinta con ícono
+// y etiqueta siempre visibles; la pestaña activa resalta el ícono con píldora primaria.
 export function NavFlotante({ seccion, alElegir, alReelegir }: PropiedadesNavFlotante) {
   const { colores } = useTema();
   return (
@@ -38,12 +39,10 @@ export function NavFlotante({ seccion, alElegir, alReelegir }: PropiedadesNavFlo
         backgroundColor: colores.colorTinta,
         shadowColor: colores.colorTinta,
       }}
-      estiloPestana={estilos.pestana}
-      estiloPestanaActiva={estilos.pestanaActiva}
-      estiloTexto={tipografia.pestana}
-      colorActivo={colores.colorSobrePrimario}
+      colorIconoActivo={colores.colorSobrePrimario}
+      colorTextoActivo={colores.colorFondo}
       colorFondoActivo={colores.colorPrimario}
-      colorInactivo={colores.colorFondo}
+      colorInactivo={conAlfa(colores.colorFondo, ALFA_INACTIVO)}
       testID="nav-flotante"
     />
   );
@@ -51,14 +50,9 @@ export function NavFlotante({ seccion, alElegir, alReelegir }: PropiedadesNavFlo
 
 const estilos = StyleSheet.create({
   barra: {
-    alignItems: 'center',
-    borderRadius: radios.radioTotal,
-    flexDirection: 'row',
+    borderRadius: radios.radioNav,
     height: ALTO_NAV_FLOTANTE,
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
+    paddingHorizontal: espacios.espacio2,
     ...sombras.sombraNav,
   },
-  pestana: { borderRadius: radios.radioTotal, paddingHorizontal: 14, paddingVertical: 12 },
-  pestanaActiva: { gap: espacios.espacioIcono },
 });
