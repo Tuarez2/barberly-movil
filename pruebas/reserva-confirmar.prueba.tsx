@@ -411,11 +411,7 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
 
     await fireEvent.press(await screen.findByTestId('boton-confirmar'));
 
-    expect(
-      await screen.findByText(
-        'Ya tienes el máximo de citas activas. Cancela una para reservar otra.',
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByText('Ya tienes 3 citas activas en La Navaja.')).toBeTruthy();
   });
 
   it('RES-12: DATOS_INVALIDOS de las notas se marca en el campo', async () => {

@@ -423,6 +423,8 @@ export const textos = {
       cargandoDias: 'Cargando los días disponibles',
       cargandoHorarios: 'Cargando los horarios',
       calendario: 'Días',
+      diasAnteriores: 'Días anteriores',
+      masDias: 'Más días',
       etiquetaDia: (fecha: string, disponible: boolean) =>
         disponible ? fecha : `${fecha}, sin horarios libres`,
       pistaDia: 'Muestra los horarios libres de este día',
@@ -469,6 +471,10 @@ export const textos = {
       confirmar: 'Confirmar cita',
       otraHora: 'Elegir otra hora',
       sinHora: 'Falta elegir la fecha y la hora.',
+      // Plazo de cancelación (RN-13, T9.13): nunca menciona "gratis".
+      puedesCancelarHora: (hora: string) => `Puedes cancelar hasta las ${hora}.`,
+      puedesCancelarDiaHora: (dia: string, hora: string) =>
+        `Puedes cancelar hasta el ${dia} a las ${hora}.`,
     },
     exito: {
       // App 2.0 (70:566): "¡*Cita* lista!".

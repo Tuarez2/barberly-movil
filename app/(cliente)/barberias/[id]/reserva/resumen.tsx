@@ -37,14 +37,22 @@ import {
   FotoReferenciaCita,
   useFotoPendiente,
 } from '@/componentes/foto-referencia-cita';
+import { Icono } from '@/componentes/icono';
 import { Perforado } from '@/componentes/perforado';
 import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
+import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
-import { fechaLocal, horaLocal, mayuscula, partesFecha } from '@/utilidades/fechas';
+import {
+  fechaLocal,
+  horaLocal,
+  limiteCancelacion,
+  mayuscula,
+  partesFecha,
+} from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { generarUuid } from '@/utilidades/uuid';
 
@@ -53,6 +61,7 @@ const tBarbero = textos.reserva.barbero;
 const tDetalle = textos.detalleBarberia;
 const TITULO = [t.titulo[0], { texto: t.titulo[1] }] as const;
 const TAMANO_PORTADA = 48;
+const TAMANO_RELOJ = 14;
 const MS_POR_MINUTO = 60_000;
 
 const esquemaNotas = esquemaCrearCita.pick({ notas: true });
@@ -267,6 +276,11 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   } as const;
 
   const zona = barberia.zonaHoraria;
+  const mensajesReglas = mensajesReglasBarberia(barberia);
+  const limite = limiteCancelacion(iniciaEn, barberia.reglas.minutosMinCancelacion, zona);
+  const textoCancelacion = limite.mismoDia
+    ? t.puedesCancelarHora(limite.hora)
+    : t.puedesCancelarDiaHora(limite.dia, limite.hora);
   const termina = new Date(
     Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
   ).toISOString();
@@ -278,7 +292,22 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       titulo={TITULO}
       testID="reserva-resumen"
       pie={
-        <BarraInferior>
+        <BarraInferior
+          nota={
+            <View style={estilos.politica} testID="nota-cancelacion">
+              <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
+              <Text
+                style={[
+                  tipografia.ayuda,
+                  estilos.textoPolitica,
+                  { color: colores.colorTextoSecundario },
+                ]}
+              >
+                {textoCancelacion}
+              </Text>
+            </View>
+          }
+        >
           <Boton
             etiqueta={t.confirmar}
             cargando={mutacion.isPending || subirFoto.isPending}
@@ -351,7 +380,9 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         error={foto.error}
       />
 
-      {mostrarAviso ? <Aviso mensaje={mensajeDeError(error)} testID="aviso-resumen" /> : null}
+      {mostrarAviso ? (
+        <Aviso mensaje={mensajeDeError(error, mensajesReglas)} testID="aviso-resumen" />
+      ) : null}
       {salida ? (
         <Boton
           etiqueta={salidas[salida].etiqueta}
@@ -408,4 +439,6 @@ const estilos = StyleSheet.create({
   },
   notas: { gap: espacios.espacioIcono },
   contador: { fontVariant: ['tabular-nums'] },
+  politica: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  textoPolitica: { flexShrink: 1 },
 });

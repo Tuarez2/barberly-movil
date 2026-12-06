@@ -10,11 +10,11 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
-import { MAXIMO_DIAS_DISPONIBILIDAD, type HorarioDisponible } from '@/api/contrato';
+import type { DetalleBarberia, HorarioDisponible } from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
 import { useCrearListaEspera } from '@/api/lista-espera';
 import { Aviso } from '@/componentes/aviso';
@@ -24,6 +24,7 @@ import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import { ALTO_DIA, ANCHO_DIA, DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { Icono } from '@/componentes/icono';
 import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
@@ -31,6 +32,11 @@ import {
   PantallaPaso,
   VolverAElegir,
 } from '@/reserva/pantalla-paso';
+import {
+  mensajesReglasBarberia,
+  rangoTramoCalendario,
+  tramoDeFecha,
+} from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -121,9 +127,10 @@ export default function ReservaFechaHora() {
               />
             );
           }
+          if (!barberia.data) return null;
           return (
             <ElegirFechaHora
-              zona={barberia.data?.zonaHoraria ?? ''}
+              barberia={barberia.data}
               servicioId={servicio.id}
               barberoId={barbero?.id ?? null}
               hora={hora}
@@ -137,7 +144,7 @@ export default function ReservaFechaHora() {
 }
 
 interface PropiedadesElegir {
-  zona: string;
+  barberia: DetalleBarberia;
   servicioId: string;
   // null = Cualquiera disponible: la consulta va sin barberoId.
   barberoId: string | null;
@@ -145,14 +152,22 @@ interface PropiedadesElegir {
   alElegirHora: (hora: HoraElegida | null) => void;
 }
 
-function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: PropiedadesElegir) {
+function ElegirFechaHora({
+  barberia,
+  servicioId,
+  barberoId,
+  hora,
+  alElegirHora,
+}: PropiedadesElegir) {
   const { colores } = useTema();
   const router = useRouter();
   const estado = useEstadoReserva();
+  const zona = barberia.zonaHoraria;
+  const mensajesReglas = mensajesReglasBarberia(barberia);
   // Variante "horario ocupado" (69:432): el resumen vuelve con ocupado=1 tras HORARIO_OCUPADO y la
   // disponibilidad ya se invalidó (useCrearCita), así que se recarga sola. Elegir otra cosa lo quita.
   // El parámetro opcional `fecha` (desde el aviso HORARIO_LIBERADO, NOT-04) preselecciona ese día
-  // solo si es AAAA-MM-DD válido y no es anterior a hoy en la zona de la barbería.
+  // solo si es AAAA-MM-DD válido y cae dentro de [hoy, hoy + diasMaxAnticipacion] en la zona local.
   const { ocupado, fecha: fechaParametro } = useLocalSearchParams<{
     ocupado?: string;
     fecha?: string | string[];
@@ -161,26 +176,53 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
     if (ocupado) router.setParams({ ocupado: undefined });
   };
   const aviso = ocupado ? <Aviso mensaje={t.ocupado} testID="aviso-ocupado" /> : null;
-  // "Hoy" en la zona de la barbería, fijado al abrir el paso; el rango es el máximo de la API.
-  const [desde] = useState(() => fechaLocal(new Date(), zona));
-  const hasta = sumarDias(desde, MAXIMO_DIAS_DISPONIBILIDAD - 1);
+  // "Hoy" en la zona de la barbería, fijado al abrir el paso; los días se piden por tramos de hasta
+  // 31 días (MAXIMO_DIAS_DISPONIBILIDAD) solo cuando el usuario avanza, sin pasar de diasMaxAnticipacion.
+  const [hoy] = useState(() => fechaLocal(new Date(), zona));
+  const maxFecha = sumarDias(hoy, barberia.reglas.diasMaxAnticipacion);
   const textoFechaParametro = Array.isArray(fechaParametro) ? fechaParametro[0] : fechaParametro;
   const fechaInicial =
-    esFechaLocalValida(textoFechaParametro) && textoFechaParametro >= desde
+    esFechaLocalValida(textoFechaParametro) &&
+    textoFechaParametro >= hoy &&
+    textoFechaParametro <= maxFecha
       ? textoFechaParametro
       : null;
+  const tramoInicial = fechaInicial ? tramoDeFecha(hoy, fechaInicial) : 0;
+  const [tramoElegido, setTramoElegido] = useState<{
+    inicial: string | null;
+    indice: number;
+  } | null>(null);
+  const indiceTramo = tramoElegido?.inicial === fechaInicial ? tramoElegido.indice : tramoInicial;
+  const tramo = rangoTramoCalendario(hoy, barberia.reglas.diasMaxAnticipacion, indiceTramo);
   const base = barberoId ? { servicioId, barberoId } : { servicioId };
-  const dias = useDiasDisponibles(estado.barberiaId, { ...base, desde, hasta });
+  const dias = useDiasDisponibles(estado.barberiaId, {
+    ...base,
+    desde: tramo.desde,
+    hasta: tramo.hasta,
+  });
   // Guarda qué fecha eligió la persona para el `fechaInicial` actual; si llega otra por push, cede.
   const [seleccion, setSeleccion] = useState<{ inicial: string | null; fecha: string } | null>(
     null,
   );
   // Inscripciones en lista de espera confirmadas en esta pantalla: clave `fecha|servicioId|barberoId`.
   const [inscritos, setInscritos] = useState<Record<string, true>>({});
-  const elegida = seleccion?.inicial === fechaInicial ? seleccion.fecha : fechaInicial;
-  // Mientras no elija, se muestra el primer día con horario libre.
-  const fecha = elegida ?? dias.data?.find((dia) => dia.disponible)?.fecha ?? null;
+  const candidata = seleccion?.inicial === fechaInicial ? seleccion.fecha : fechaInicial;
+  const elegida =
+    candidata && candidata >= tramo.desde && candidata <= tramo.hasta ? candidata : null;
+  // Mientras no elija, se muestra el primer día con horario libre del tramo actual. Con varios tramos
+  // se mantiene visible el calendario aunque un tramo esté lleno para permitir avanzar o retroceder.
+  const fecha =
+    elegida ??
+    dias.data?.find((dia) => dia.disponible)?.fecha ??
+    (tramo.totalTramos > 1 ? (dias.data?.[0]?.fecha ?? null) : null);
   const horarios = useDisponibilidad(estado.barberiaId, fecha ? { ...base, fecha } : null);
+
+  const irATramo = (nuevoIndice: number) => {
+    limpiarOcupado();
+    alElegirHora(null);
+    setSeleccion(null);
+    setTramoElegido({ inicial: fechaInicial, indice: nuevoIndice });
+  };
 
   // Una hora elegida que ya no vale se suelta: volvió del resumen ocupada (69:432) o la
   // disponibilidad recargada ya no la trae.
@@ -194,7 +236,14 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
 
   if (dias.data === undefined) {
     if (dias.isError) {
-      return <ErrorDisponibilidad consulta={dias} barberoId={barberoId} testID="error-dias" />;
+      return (
+        <ErrorDisponibilidad
+          consulta={dias}
+          barberoId={barberoId}
+          mensajesPropios={mensajesReglas}
+          testID="error-dias"
+        />
+      );
     }
     return (
       <>
@@ -219,9 +268,54 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
     <View style={estilos.seccion}>
       {aviso}
       <View style={estilos.seccionChica}>
-        <Text accessibilityRole="header" style={[tipografia.enlace, { color: colores.colorTinta }]}>
-          {partes.mesAnio}
-        </Text>
+        <View style={estilos.cabeceraCalendario}>
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.enlace, { color: colores.colorTinta }]}
+          >
+            {partes.mesAnio}
+          </Text>
+          {tramo.totalTramos > 1 ? (
+            <View style={estilos.navegacionTramo}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.diasAnteriores}
+                accessibilityState={{ disabled: !tramo.hayAnterior }}
+                disabled={!tramo.hayAnterior}
+                onPress={() => irATramo(tramo.tramo - 1)}
+                testID="boton-dias-anteriores"
+                style={[
+                  estilos.botonTramo,
+                  {
+                    borderColor: colores.colorBorde,
+                    backgroundColor: colores.colorSuperficie,
+                    opacity: tramo.hayAnterior ? 1 : 0.4,
+                  },
+                ]}
+              >
+                <Icono nombre="atras" color={colores.colorTinta} tamano={18} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.masDias}
+                accessibilityState={{ disabled: !tramo.haySiguiente }}
+                disabled={!tramo.haySiguiente}
+                onPress={() => irATramo(tramo.tramo + 1)}
+                testID="boton-mas-dias"
+                style={[
+                  estilos.botonTramo,
+                  {
+                    borderColor: colores.colorBorde,
+                    backgroundColor: colores.colorSuperficie,
+                    opacity: tramo.haySiguiente ? 1 : 0.4,
+                  },
+                ]}
+              >
+                <Icono nombre="siguiente" color={colores.colorTinta} tamano={18} />
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -262,6 +356,7 @@ function ElegirFechaHora({ zona, servicioId, barberoId, hora, alElegirHora }: Pr
         consulta={horarios}
         zona={zona}
         barberoId={barberoId}
+        mensajesReglas={mensajesReglas}
         elegida={hora?.iniciaEn ?? null}
         enListaEspera={Boolean(inscritos[claveEspera])}
         alInscribirse={() => setInscritos((actual) => ({ ...actual, [claveEspera]: true }))}
@@ -307,6 +402,7 @@ interface PropiedadesHorarios {
   consulta: ReturnType<typeof useDisponibilidad>;
   zona: string;
   barberoId: string | null;
+  mensajesReglas: Record<string, string>;
   elegida: string | null;
   enListaEspera: boolean;
   alInscribirse: () => void;
@@ -334,6 +430,7 @@ function Horarios({
   consulta,
   zona,
   barberoId,
+  mensajesReglas,
   elegida,
   enListaEspera,
   alInscribirse,
@@ -365,11 +462,22 @@ function Horarios({
   let contenido;
   if (consulta.data === undefined) {
     contenido = consulta.isError ? (
-      <ErrorDisponibilidad consulta={consulta} barberoId={barberoId} testID="error-horarios" />
+      <ErrorDisponibilidad
+        consulta={consulta}
+        barberoId={barberoId}
+        mensajesPropios={mensajesReglas}
+        testID="error-horarios"
+      />
     ) : (
       <EsqueletoHorarios />
     );
   } else if (consulta.data.horarios.length === 0) {
+    const erroresEspera = {
+      ...t.erroresEspera,
+      ...(mensajesReglas.FECHA_DEMASIADO_LEJANA
+        ? { FECHA_DEMASIADO_LEJANA: mensajesReglas.FECHA_DEMASIADO_LEJANA }
+        : {}),
+    };
     contenido = (
       <View style={estilos.seccionChica}>
         <MensajeVacio texto={t.sinHorarios} testID="sin-horarios" />
@@ -382,7 +490,7 @@ function Horarios({
         ) : null}
         {crearEspera.isError ? (
           <Aviso
-            mensaje={mensajeDeError(crearEspera.error, t.erroresEspera)}
+            mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
             testID="error-lista-espera"
           />
         ) : null}
@@ -461,10 +569,11 @@ function Punto({ color, texto }: { color: string; texto: string }) {
 interface PropiedadesError {
   consulta: UseQueryResult<unknown>;
   barberoId: string | null;
+  mensajesPropios?: Record<string, string>;
   testID: string;
 }
 
-function ErrorDisponibilidad({ consulta, barberoId, testID }: PropiedadesError) {
+function ErrorDisponibilidad({ consulta, barberoId, mensajesPropios, testID }: PropiedadesError) {
   const error = consulta.error;
   if (error instanceof ErrorApi && CODIGOS_SELECCION.has(error.codigo)) {
     return barberoId ? (
@@ -483,7 +592,7 @@ function ErrorDisponibilidad({ consulta, barberoId, testID }: PropiedadesError) 
   }
   return (
     <View style={estilos.seccionChica} testID={testID}>
-      <Aviso mensaje={mensajeDeError(error)} />
+      <Aviso mensaje={mensajeDeError(error, mensajesPropios)} />
       <Boton
         etiqueta={textos.reserva.reintentar}
         tipo="secundario"
@@ -538,10 +647,26 @@ function EsqueletoHorarios() {
 }
 
 const TAMANO_PUNTO = 6;
+const TAMANO_BOTON_TRAMO = 44;
 
 const estilos = StyleSheet.create({
   seccion: { gap: espacios.espacio4 },
   seccionChica: { gap: espacios.espacio3 },
+  cabeceraCalendario: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: espacios.espacio2,
+  },
+  navegacionTramo: { flexDirection: 'row', gap: espacios.espacioIcono },
+  botonTramo: {
+    alignItems: 'center',
+    borderRadius: radios.radioBoton,
+    borderWidth: 1,
+    height: TAMANO_BOTON_TRAMO,
+    justifyContent: 'center',
+    width: TAMANO_BOTON_TRAMO,
+  },
   calendario: { flexDirection: 'row', gap: espacios.espacioIcono },
   bloque: { gap: espacios.espacioCompacto },
   cabeceraBloque: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },

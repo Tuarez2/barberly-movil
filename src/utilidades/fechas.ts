@@ -106,6 +106,14 @@ export function sumarDias(fecha: string, dias: number): string {
   return resultado.toISOString().slice(0, 10);
 }
 
+const MS_POR_DIA = 86_400_000;
+const MS_POR_MINUTO = 60_000;
+
+// Días calendario entre dos fechas locales AAAA-MM-DD (positivo si `hasta` es posterior).
+export function diferenciaDias(desde: string, hasta: string): number {
+  return Math.round((mediodiaUtc(hasta).getTime() - mediodiaUtc(desde).getTime()) / MS_POR_DIA);
+}
+
 const formatosFecha = {
   diaSemana: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', weekday: 'short' }),
   completa: new Intl.DateTimeFormat(IDIOMA, {
@@ -143,6 +151,19 @@ export function cuandoLocal(iso: string, zona: string): { dia: string; hora: str
     dia: `${partes.diaSemana.toLowerCase()} ${partes.dia} ${partes.mesCorto}`,
     hora: horaLocal(iso, zona),
   };
+}
+
+// Plazo límite de cancelación en Confirmar reserva (T9.13, RN-13): resta `minutosMinCancelacion` a
+// `iniciaEn` y lo expresa en la zona de la barbería, indicando si cae el mismo día local o antes.
+export function limiteCancelacion(
+  iniciaEn: string,
+  minutosMinCancelacion: number,
+  zona: string,
+): { mismoDia: boolean; dia: string; hora: string } {
+  const inicio = new Date(iniciaEn);
+  const limite = new Date(inicio.getTime() - minutosMinCancelacion * MS_POR_MINUTO);
+  const mismoDia = fechaLocal(inicio, zona) === fechaLocal(limite, zona);
+  return { mismoDia, ...cuandoLocal(limite.toISOString(), zona) };
 }
 
 export function partesFecha(fecha: string): PartesFecha {
