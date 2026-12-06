@@ -111,6 +111,11 @@ export function horaDeMinutos(minutos: number): string {
   return `${String(horas).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`;
 }
 
+export function minutosDeHora(hora: string): number {
+  const [horas, minutos] = hora.split(':').map(Number) as [number, number];
+  return horas * 60 + minutos;
+}
+
 export function duracionMinutos(tramo: { iniciaEn: string; terminaEn: string }): number {
   return Math.round(
     (Date.parse(tramo.terminaEn) - Date.parse(tramo.iniciaEn)) / MILISEGUNDOS_MINUTO,

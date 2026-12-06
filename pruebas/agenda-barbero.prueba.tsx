@@ -1,7 +1,7 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { AppState, type AppStateStatus, StyleSheet } from 'react-native';
+import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
@@ -15,6 +15,13 @@ const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 let mockParametros: Record<string, string> = {};
+let mockReducir = false;
+
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
+}));
 
 jest.mock('expo-router', () => ({
   useFocusEffect: jest.fn(),
@@ -122,6 +129,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   fetchSimulado.mockReset();
   mockParametros = {};
+  mockReducir = false;
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   jest.useFakeTimers({
     now: AHORA,
@@ -444,5 +452,74 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
 
     await fireEvent.press(screen.getByTestId('libre-09:45'));
     expect(alPresionar).toHaveBeenCalledWith({ inicio: 9 * 60 + 45, fin: 12 * 60 });
+  });
+});
+
+describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas pasadas atenuadas', () => {
+  it('empieza en la hora de apertura de la jornada y llega hasta el cierre aunque la primera cita sea tarde', async () => {
+    // Ahora = 11:00 (UTC 16:00), jornada = 09:00-21:00, primera cita a las 14:00 (UTC 19:00).
+    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z'));
+    api([
+      dia('2026-11-30', {
+        totalCitas: 1,
+        citas: [cita(8, 'CONFIRMADA', '2026-11-30T19:00:00Z')],
+        huecos: [{ iniciaEn: '2026-11-30T19:45:00.000Z', terminaEn: '2026-12-01T02:00:00.000Z' }],
+        jornada: { inicio: '09:00', fin: '21:00' },
+      }),
+    ]);
+
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+
+    // Empieza en 09:00 y llega hasta 21:00.
+    expect(screen.getByTestId('hora-09:00')).toBeTruthy();
+    expect(screen.getByTestId('hora-10:00')).toBeTruthy();
+    expect(screen.getByTestId('hora-21:00')).toBeTruthy();
+
+    // Horas pasadas atenuadas (velo presente y menor opacidad en 09:00 vs 14:00 futura).
+    expect(screen.getByTestId('velo-horas-pasadas')).toBeTruthy();
+    const estiloPasada = StyleSheet.flatten(screen.getByTestId('hora-09:00').props.style) as {
+      opacity?: number;
+    };
+    const estiloFutura = StyleSheet.flatten(screen.getByTestId('hora-14:00').props.style) as {
+      opacity?: number;
+    };
+    expect(estiloPasada.opacity).toBeLessThan(1);
+    expect(estiloFutura.opacity).toBeUndefined();
+  });
+
+  it('se desplaza una sola vez a la hora actual al entrar y respeta useReducedMotion', async () => {
+    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z')); // 11:00 en Guayaquil
+    mockReducir = true;
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      api([
+        dia('2026-11-30', {
+          totalCitas: 1,
+          citas: [cita(9, 'CONFIRMADA', '2026-11-30T19:00:00Z')],
+          huecos: [],
+          jornada: { inicio: '09:00', fin: '21:00' },
+        }),
+      ]);
+
+      await renderConConsultas(<Hoy />);
+      const contenedor = await screen.findByTestId('contenedor-linea-tiempo');
+
+      await act(async () => {
+        fireEvent(contenedor, 'layout', { nativeEvent: { layout: { y: 200 } } });
+      });
+
+      // 11:00 está 2 h (192 px) después de 09:00 + 12 px margen = 204 px; 200 + 204 - 96 = 308.
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ y: 308, animated: false });
+
+      // Un nuevo evento de layout o actualización no vuelve a mover el scroll del usuario.
+      await act(async () => {
+        fireEvent(contenedor, 'layout', { nativeEvent: { layout: { y: 200 } } });
+      });
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 });

@@ -4,8 +4,9 @@
 // app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar
 // una cita abre su detalle (T4.7).
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useRef } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -47,6 +48,8 @@ const TAMANO_FOTO = 48;
 const TAMANO_ILUSTRACION = 120;
 const TAMANO_TIJERA = 48;
 const ALTOS_ESQUELETO = [42, 66, 66, 42];
+// Margen superior al desplazar Hoy hasta la hora actual para dejar contexto arriba.
+const MARGEN_SCROLL_AHORA = 96;
 
 export default function Hoy() {
   const { perfil, activa } = useSesion();
@@ -72,8 +75,13 @@ function AgendaDia({
 }) {
   const router = useRouter();
   const { colores } = useTema();
+  const reducir = useReducedMotion();
   const margenes = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const [lineaY, setLineaY] = useState<number | null>(null);
+  const [posicionAhora, setPosicionAhora] = useState<number | null>(null);
+  // Se desplaza automáticamente a la hora actual una sola vez al entrar a Hoy (nunca en los refrescos).
+  const desplazadaFecha = useRef<string | null>(null);
   const parametros = useLocalSearchParams<{ fecha?: string }>();
   const ahora = useAhora();
   const hoy = hoyLocal(ahora, zona);
@@ -82,6 +90,20 @@ function AgendaDia({
   const consulta = useAgenda(barberiaId, { fecha });
   // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna.
   const sinCerrar = useCitasSinCerrar(barberiaId, hoy).citas.length;
+
+  useEffect(() => {
+    if (!esHoy) {
+      desplazadaFecha.current = null;
+      return;
+    }
+    if (lineaY === null || posicionAhora === null) return;
+    if (desplazadaFecha.current === fecha) return;
+    desplazadaFecha.current = fecha;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, lineaY + posicionAhora - MARGEN_SCROLL_AHORA),
+      animated: !reducir,
+    });
+  }, [esHoy, fecha, lineaY, posicionAhora, reducir]);
 
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
@@ -152,27 +174,34 @@ function AgendaDia({
       );
     }
     return (
-      <LineaTiempo
-        fecha={fecha}
-        zona={zona}
-        citas={citas}
-        bloqueos={dia?.bloqueos ?? []}
-        libres={huecosLibres(dia?.huecos ?? null, fecha, ahora, zona)}
-        destacada={esHoy ? proximaCita(citas, ahora) : null}
-        ahora={esHoy ? ahora : null}
-        alPresionarCita={(cita) =>
-          router.push({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } })
-        }
-        alPresionarLibre={(tramo) =>
-          router.push(
-            rutaBloquear({
-              fecha,
-              desde: horaDeMinutos(tramo.inicio),
-              hasta: horaDeMinutos(tramo.fin),
-            }),
-          )
-        }
-      />
+      <View
+        onLayout={(evento) => setLineaY(evento.nativeEvent.layout.y)}
+        testID="contenedor-linea-tiempo"
+      >
+        <LineaTiempo
+          fecha={fecha}
+          zona={zona}
+          citas={citas}
+          bloqueos={dia?.bloqueos ?? []}
+          libres={huecosLibres(dia?.huecos ?? null, fecha, ahora, zona)}
+          destacada={esHoy ? proximaCita(citas, ahora) : null}
+          ahora={esHoy ? ahora : null}
+          jornada={dia?.jornada ?? null}
+          alPosicionAhora={esHoy ? setPosicionAhora : undefined}
+          alPresionarCita={(cita) =>
+            router.push({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } })
+          }
+          alPresionarLibre={(tramo) =>
+            router.push(
+              rutaBloquear({
+                fecha,
+                desde: horaDeMinutos(tramo.inicio),
+                hasta: horaDeMinutos(tramo.fin),
+              }),
+            )
+          }
+        />
+      </View>
     );
   };
 
