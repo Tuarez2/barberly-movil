@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import type { CitaResumida } from '@/api/contrato';
 import { textos } from '@/textos';
 import { espacios, ForzarModo, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -76,7 +77,7 @@ function ContenidoProximaCita({
         {urlPortada ? (
           <Image
             accessible={false}
-            source={{ uri: urlPortada }}
+            source={{ uri: urlArchivo(urlPortada) }}
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}

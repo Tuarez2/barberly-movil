@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia } from '@/api/contrato';
 import { FilaPresionable } from '@/componentes/fila-presionable';
 import { textos } from '@/textos';
@@ -35,7 +36,7 @@ export function FilaBarbero({ barbero, servicios, alPresionar, pista }: Propieda
       {barbero.urlFoto ? (
         <Image
           accessible={false}
-          source={{ uri: barbero.urlFoto }}
+          source={{ uri: urlArchivo(barbero.urlFoto) }}
           contentFit="cover"
           transition={reducir ? 0 : movimiento.duracionBase}
           style={[estilos.foto, { backgroundColor: colores.colorFondo }]}

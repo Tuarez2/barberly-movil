@@ -7,6 +7,7 @@ import {
   escucharTerminosPendientes,
   pedir,
   urlApi,
+  urlArchivo,
 } from '@/api/cliente';
 
 const mockAlmacen = new Map<string, string>();
@@ -285,6 +286,36 @@ describe('T1.10: cliente HTTP con sesión', () => {
 
       expect(fetchSimulado).toHaveBeenCalledTimes(1);
       expect(almacenSesion.tokenAcceso()).toBe(jwtNuevo);
+    });
+  });
+
+  describe('urlArchivo', () => {
+    const apiOriginal = process.env.EXPO_PUBLIC_URL_API;
+
+    afterEach(() => {
+      process.env.EXPO_PUBLIC_URL_API = apiOriginal;
+    });
+
+    it('completa rutas relativas usando el origen de EXPO_PUBLIC_URL_API sin duplicar /api/v1', () => {
+      process.env.EXPO_PUBLIC_URL_API = 'http://192.168.1.10:3000/api/v1';
+      expect(urlArchivo('/api/v1/almacen/barberias/b1/portada.jpg')).toBe(
+        'http://192.168.1.10:3000/api/v1/almacen/barberias/b1/portada.jpg',
+      );
+      expect(urlArchivo('/api/v1/almacen/usuarios/u1/foto.jpg?vence=1&firma=abc')).toBe(
+        'http://192.168.1.10:3000/api/v1/almacen/usuarios/u1/foto.jpg?vence=1&firma=abc',
+      );
+    });
+
+    it('deja pasar URLs absolutas y locales (http/https/file/data) y devuelve null para nulos', () => {
+      process.env.EXPO_PUBLIC_URL_API = 'http://192.168.1.10:3000/api/v1';
+      expect(urlArchivo('https://cdn.barberly.app/portada.jpg')).toBe(
+        'https://cdn.barberly.app/portada.jpg',
+      );
+      expect(urlArchivo('http://api.prueba/foto.jpg')).toBe('http://api.prueba/foto.jpg');
+      expect(urlArchivo('file:///tmp/cache/foto.jpg')).toBe('file:///tmp/cache/foto.jpg');
+      expect(urlArchivo('//cdn.externo/foto.jpg')).toBe('//cdn.externo/foto.jpg');
+      expect(urlArchivo(null)).toBeNull();
+      expect(urlArchivo(undefined)).toBeNull();
     });
   });
 });

@@ -11,6 +11,7 @@ import {
   LIMITE_BARBERIAS_ESTILO,
   useBarberiasPorEstilo,
 } from '@/api/asesor';
+import { urlArchivo } from '@/api/cliente';
 import { esCodigoEstiloCorte, ESTILOS_CORTE } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -261,7 +262,11 @@ function TarjetaBarberiaEstilo({
       testID={`barberia-estilo-${barberia.id}`}
     >
       {barberia.urlPortada ? (
-        <Image source={{ uri: barberia.urlPortada }} style={estilos.portada} resizeMode="cover" />
+        <Image
+          source={{ uri: urlArchivo(barberia.urlPortada) }}
+          style={estilos.portada}
+          resizeMode="cover"
+        />
       ) : null}
       <View style={estilos.cuerpoTarjeta}>
         <View style={estilos.filaSuperior}>

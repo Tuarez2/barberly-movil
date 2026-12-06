@@ -8,6 +8,22 @@ export function urlApi(): string | undefined {
   return process.env.EXPO_PUBLIC_URL_API;
 }
 
+// Completa rutas relativas de la API (/api/v1/almacen/...) con el origen de EXPO_PUBLIC_URL_API y
+// deja pasar URLs absolutas (http/https, file://, content://, data:, como S3 o R2).
+export function urlArchivo(url: string): string;
+export function urlArchivo(url: string | null | undefined): string | null;
+export function urlArchivo(url: string | null | undefined): string | null {
+  if (url === null || url === undefined) return null;
+  if (!url.startsWith('/') || url.startsWith('//')) return url;
+  const base = urlApi();
+  if (!base) return url;
+  try {
+    return `${new URL(base).origin}${url}`;
+  } catch {
+    return url;
+  }
+}
+
 export class ErrorApi extends Error {
   constructor(
     public codigo: string,

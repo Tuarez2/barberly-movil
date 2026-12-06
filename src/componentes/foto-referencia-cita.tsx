@@ -12,6 +12,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { useQuitarFotoReferencia, useSubirFotoReferencia } from '@/api/citas';
+import { urlArchivo } from '@/api/cliente';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -143,7 +144,7 @@ export function FotoReferenciaCita({
         >
           <Image
             accessibilityLabel={t.etiquetaFoto}
-            source={{ uri }}
+            source={{ uri: urlArchivo(uri) }}
             contentFit="cover"
             // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
             cachePolicy="memory"
