@@ -82,12 +82,16 @@ const BARBEROS: BarberoBarberia[] = [
     nombreVisible: 'Luis',
     urlFoto: null,
     servicios: [CORTE.id, BARBA.id],
+    calificacionPromedio: '0.00',
+    totalResenas: 0,
   },
   {
     id: '44444444-4444-4444-8444-444444444444',
     nombreVisible: 'Mario',
     urlFoto: 'https://archivos.prueba/mario.jpg',
     servicios: [CORTE.id],
+    calificacionPromedio: '0.00',
+    totalResenas: 0,
   },
 ];
 

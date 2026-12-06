@@ -108,6 +108,11 @@ function AgendaDia({
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
   const resumen = resumenDia(dia, ahora);
+  const cortesHechos = dia?.completadas ?? resumen.hechas;
+  const ingresosDia = dia?.ingresos ?? '0.00';
+  const textoGanancias = esHoy
+    ? t.gananciasHoy(cortesHechos, ingresosDia)
+    : t.gananciasDia(cortesHechos, ingresosDia);
   const partes = partesFecha(fecha);
   const [diaSemana = ''] = partes.completa.split(',');
   const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
@@ -273,28 +278,43 @@ function AgendaDia({
           </Entrada>
         )}
         <Entrada indice={1}>
-          <ResumenCifras
-            testID="resumen-dia"
-            cifras={[
-              {
-                clave: 'citas',
-                valor: String(resumen.citas),
-                texto: t.resumen.citas(resumen.citas),
-              },
-              {
-                clave: 'hechas',
-                valor: String(resumen.hechas),
-                texto: t.resumen.hechas,
-                tono: 'exito',
-              },
-              {
-                clave: 'por-atender',
-                valor: String(resumen.porAtender),
-                texto: t.resumen.porAtender,
-                tono: 'acento',
-              },
-            ]}
-          />
+          <View style={estilos.resumenBloque}>
+            <ResumenCifras
+              testID="resumen-dia"
+              cifras={[
+                {
+                  clave: 'citas',
+                  valor: String(resumen.citas),
+                  texto: t.resumen.citas(resumen.citas),
+                },
+                {
+                  clave: 'hechas',
+                  valor: String(resumen.hechas),
+                  texto: t.resumen.hechas,
+                  tono: 'exito',
+                },
+                {
+                  clave: 'por-atender',
+                  valor: String(resumen.porAtender),
+                  texto: t.resumen.porAtender,
+                  tono: 'acento',
+                },
+              ]}
+            />
+            <View
+              accessible
+              accessibilityLabel={textoGanancias}
+              style={[
+                estilos.ganancias,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+              testID="ganancias-dia"
+            >
+              <Text style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTinta }]}>
+                {textoGanancias}
+              </Text>
+            </View>
+          </View>
         </Entrada>
         {sinCerrar > 0 ? (
           <Pressable
@@ -347,6 +367,14 @@ const estilos = StyleSheet.create({
     width: TAMANO_FOTO,
   },
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
+  resumenBloque: { gap: espacios.espacio2 },
+  ganancias: {
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio2,
+  },
+  cifra: { fontVariant: ['tabular-nums'] },
   esqueletos: { gap: espacios.espacio3, paddingLeft: 56 },
   estado: { gap: espacios.espacio4 },
   vacio: { alignItems: 'center', gap: espacios.espacioCompacto, paddingTop: espacios.espacio6 },

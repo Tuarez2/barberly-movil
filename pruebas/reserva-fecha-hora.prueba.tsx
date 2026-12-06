@@ -50,12 +50,16 @@ const LUIS: BarberoBarberia = {
   nombreVisible: 'Luis',
   urlFoto: null,
   servicios: [CORTE.id, BARBA.id],
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 const MARIO: BarberoBarberia = {
   id: '44444444-4444-4444-8444-444444444444',
   nombreVisible: 'Mario',
   urlFoto: null,
   servicios: [CORTE.id],
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 
 function detalle(zonaHoraria: string): DetalleBarberia {

@@ -157,6 +157,8 @@ const BARBERO: BarberoBarberia = {
   nombreVisible: 'Andrés',
   urlFoto: null,
   servicios: [SERVICIO_ID],
+  calificacionPromedio: '0.00',
+  totalResenas: 0,
 };
 
 // Cita de 30 min en curso (09:45 a 10:15 en Guayaquil = 14:45 a 15:15 UTC).
@@ -267,61 +269,48 @@ function configurarApi() {
       const diaLunes: DiaAgenda = {
         fecha: fecha ?? '2026-11-30',
         totalCitas: 2,
+        completadas: 0,
+        ingresos: '0.00',
         citas: [CITA_CORTA, CITA_FUTURA],
         bloqueos: [],
         huecos: [],
         jornada: { inicio: '09:00', fin: '21:00' },
       };
       if (fecha) {
-        return respuestaJson(200, { datos: { desde: fecha, hasta: fecha, dias: [diaLunes] } });
+        return respuestaJson(200, {
+          datos: { desde: fecha, hasta: fecha, completadas: 0, ingresos: '0.00', dias: [diaLunes] },
+        });
       }
       const desde = analizada.searchParams.get('desde') ?? '2026-11-30';
       const hasta = analizada.searchParams.get('hasta') ?? '2026-12-06';
       const diasSemana: DiaAgenda[] = [
         diaLunes,
+        ...['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'].map(
+          (fechaDia): DiaAgenda => ({
+            fecha: fechaDia,
+            totalCitas: 0,
+            completadas: 0,
+            ingresos: '0.00',
+            citas: [],
+            bloqueos: [],
+            huecos: [],
+            jornada: { inicio: '09:00', fin: '21:00' },
+          }),
+        ),
         {
-          fecha: '2026-12-01',
+          fecha: '2026-12-06',
           totalCitas: 0,
+          completadas: 0,
+          ingresos: '0.00',
           citas: [],
           bloqueos: [],
           huecos: [],
-          jornada: { inicio: '09:00', fin: '21:00' },
+          jornada: null,
         },
-        {
-          fecha: '2026-12-02',
-          totalCitas: 0,
-          citas: [],
-          bloqueos: [],
-          huecos: [],
-          jornada: { inicio: '09:00', fin: '21:00' },
-        },
-        {
-          fecha: '2026-12-03',
-          totalCitas: 0,
-          citas: [],
-          bloqueos: [],
-          huecos: [],
-          jornada: { inicio: '09:00', fin: '21:00' },
-        },
-        {
-          fecha: '2026-12-04',
-          totalCitas: 0,
-          citas: [],
-          bloqueos: [],
-          huecos: [],
-          jornada: { inicio: '09:00', fin: '21:00' },
-        },
-        {
-          fecha: '2026-12-05',
-          totalCitas: 0,
-          citas: [],
-          bloqueos: [],
-          huecos: [],
-          jornada: { inicio: '09:00', fin: '21:00' },
-        },
-        { fecha: '2026-12-06', totalCitas: 0, citas: [], bloqueos: [], huecos: [], jornada: null },
       ];
-      return respuestaJson(200, { datos: { desde, hasta, dias: diasSemana } });
+      return respuestaJson(200, {
+        datos: { desde, hasta, completadas: 0, ingresos: '0.00', dias: diasSemana },
+      });
     }
     if (pathname.endsWith(`/barberias/${BARBERIA_ID}/bloqueos`) && metodo === 'GET') {
       return respuestaJson(200, {
