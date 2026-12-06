@@ -15,6 +15,7 @@ import { esFechaLocalValida } from '@/utilidades/fechas';
 // - Citas (NOT-01, NOT-02, D-51): solo `tipo` y `citaId`.
 // - Lista de espera (NOT-04, D-52): `tipo`, `barberiaId`, `servicioId`, `fecha` y `barberoId?`.
 // - Reseñas (E4B.F, D-57): `tipo`, `citaId` y `barberiaId`.
+// - Retención (E4D.B, D-70): `tipo`, `barberiaId`, `barberoId` y `servicioId`.
 export type DatosAviso =
   | {
       tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'RECORDATORIO_CITA';
@@ -31,7 +32,19 @@ export type DatosAviso =
       tipo: 'RESENA_SOLICITADA';
       citaId: string;
       barberiaId: string;
+    }
+  | {
+      tipo: 'TOCA_VOLVER';
+      barberiaId: string;
+      barberoId: string;
+      servicioId: string;
     };
+
+export interface DatosTocaVolver {
+  barberiaId: string;
+  barberoId: string;
+  servicioId: string;
+}
 
 const FORMATO_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -156,11 +169,24 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
       registro.barberiaId.length > 0
     );
   }
+  if (tipo === 'TOCA_VOLVER') {
+    return esUuid(registro.barberiaId) && esUuid(registro.barberoId) && esUuid(registro.servicioId);
+  }
   return false;
 }
 
+export function datosTocaVolver(datos: unknown): DatosTocaVolver | null {
+  if (!esDatosAviso(datos) || datos.tipo !== 'TOCA_VOLVER') return null;
+  return {
+    barberiaId: datos.barberiaId,
+    barberoId: datos.barberoId,
+    servicioId: datos.servicioId,
+  };
+}
+
 // Al tocar el aviso: el barbero abre su agenda; el cliente abre el detalle de la cita, Fecha y hora
-// con la fecha liberada (NOT-04, D-52) o la pantalla de reseñar (E4B.F, D-57).
+// con la fecha liberada (NOT-04, D-52), la pantalla de reseñar (E4B.F, D-57) o "Reservar de nuevo"
+// (E4D.B, D-70).
 export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | null {
   if (!esDatosAviso(datos)) return null;
   if (comoBarbero) return '/agenda/hoy';
@@ -183,6 +209,16 @@ export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | nul
   }
   if (datos.tipo === 'RESENA_SOLICITADA') {
     return `/citas/${encodeURIComponent(datos.citaId)}/resenar`;
+  }
+  if (datos.tipo === 'TOCA_VOLVER') {
+    return {
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: {
+        id: datos.barberiaId,
+        servicioId: datos.servicioId,
+        barberoId: datos.barberoId,
+      },
+    };
   }
   return `/citas/${encodeURIComponent(datos.citaId)}`;
 }
