@@ -4,11 +4,12 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
-import type { BarberoBarberia } from '@/api/contrato';
+import type { BarberoBarberia, CodigoEstiloCorte } from '@/api/contrato';
+import { nombreEstiloCorte } from '@/api/portafolio';
 import { resumenCalificacion } from '@/api/resenas';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
@@ -24,7 +25,7 @@ import {
 } from '@/reserva/pantalla-paso';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
-import { movimiento, useTema } from '@/tema';
+import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 
 const t = textos.reserva.barbero;
 // Lo elegido: el id del barbero, CUALQUIERA o nada todavía.
@@ -116,6 +117,7 @@ export default function ReservaBarbero() {
                     <OpcionBarbero
                       key={barbero.id}
                       barbero={barbero}
+                      estiloAsesor={estado.estilo ?? undefined}
                       servicios={barbero.servicios
                         .map((id) => nombres.get(id))
                         .filter((nombre): nombre is string => nombre !== undefined)}
@@ -135,14 +137,17 @@ export default function ReservaBarbero() {
 
 interface PropiedadesOpcionBarbero {
   barbero: BarberoBarberia;
+  estiloAsesor?: CodigoEstiloCorte;
   servicios: string[];
   seleccionada: boolean;
   alPresionar: () => void;
 }
 
-// Barbero con su foto o, si no tiene, su inicial y calificación (BUS-07, D-57).
+// Barbero con su foto o inicial, calificación, miniaturas del portafolio y etiqueta de estilo
+// cuando llega desde el asesor (BUS-07, D-57, D-74).
 function OpcionBarbero({
   barbero,
+  estiloAsesor,
   servicios,
   seleccionada,
   alPresionar,
@@ -154,6 +159,16 @@ function OpcionBarbero({
     barbero.totalResenas,
     textos.detalleBarberia.barberoNuevo,
   );
+  const etiquetaEstilo =
+    estiloAsesor !== undefined && barbero.cantidadTrabajosEstilo !== undefined
+      ? textos.portafolio.trabajosDeEstilo(
+          barbero.cantidadTrabajosEstilo,
+          nombreEstiloCorte(estiloAsesor),
+        )
+      : null;
+  const miniaturas = (barbero.miniaturasPortafolio ?? []).slice(0, 3);
+  const tienePie = etiquetaEstilo !== null || miniaturas.length > 0;
+
   return (
     <OpcionTarjeta
       titulo={barbero.nombreVisible}
@@ -173,6 +188,61 @@ function OpcionBarbero({
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorFondo }]}
             testID="foto-barbero"
           />
+        ) : undefined
+      }
+      pie={
+        tienePie ? (
+          <>
+            {etiquetaEstilo ? (
+              <View
+                style={[
+                  estilos.etiquetaEstilo,
+                  {
+                    backgroundColor:
+                      (barbero.cantidadTrabajosEstilo ?? 0) > 0
+                        ? conAlfa(colores.colorAcento, 0.16)
+                        : colores.colorFondo,
+                  },
+                ]}
+                testID={`trabajos-estilo-${barbero.id}`}
+              >
+                <Text
+                  style={[
+                    tipografia.ayudaFuerte,
+                    {
+                      color:
+                        (barbero.cantidadTrabajosEstilo ?? 0) > 0
+                          ? colores.colorAcentoTexto
+                          : colores.colorTextoSecundario,
+                    },
+                  ]}
+                >
+                  {etiquetaEstilo}
+                </Text>
+              </View>
+            ) : null}
+            {miniaturas.length > 0 ? (
+              <View style={estilos.filaMiniaturas} testID={`miniaturas-barbero-${barbero.id}`}>
+                {miniaturas.map((foto) => (
+                  <Image
+                    key={foto.id}
+                    accessible={false}
+                    source={{ uri: urlArchivo(foto.url) }}
+                    cachePolicy="disk"
+                    contentFit="cover"
+                    style={[
+                      estilos.miniatura,
+                      {
+                        backgroundColor: colores.colorFondo,
+                        borderColor: colores.colorBorde,
+                      },
+                    ]}
+                    testID={`miniatura-barbero-${foto.id}`}
+                  />
+                ))}
+              </View>
+            ) : null}
+          </>
         ) : undefined
       }
       seleccionada={seleccionada}
@@ -196,4 +266,20 @@ function AvatarCualquiera() {
 
 const estilos = StyleSheet.create({
   centro: { alignItems: 'center', justifyContent: 'center' },
+  etiquetaEstilo: {
+    alignSelf: 'flex-start',
+    borderRadius: radios.radioHora,
+    paddingHorizontal: espacios.espacio2,
+    paddingVertical: 3,
+  },
+  filaMiniaturas: {
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+  },
+  miniatura: {
+    borderRadius: radios.radioHora,
+    borderWidth: 1,
+    height: 56,
+    width: 56,
+  },
 });

@@ -5,6 +5,7 @@ import { pedir } from './cliente';
 import type {
   BarberiaListada,
   BarberoBarberia,
+  CodigoEstiloCorte,
   DetalleBarberia,
   MetaPaginacion,
   RespuestaListadoBarberias,
@@ -97,8 +98,12 @@ export function claveServicios(id: string) {
   return [...claveBarberia(id), 'servicios'] as const;
 }
 
-export function claveBarberos(id: string) {
-  return [...claveBarberia(id), 'barberos'] as const;
+// Sin estilo: forma exacta ['barberias', id, 'barberos'] (D-73).
+// Con estilo: forma ['barberias', id, 'barberos', { estilo }] (4 segmentos -> fuera de D-73, D-74).
+export function claveBarberos(id: string, estilo?: CodigoEstiloCorte) {
+  return estilo
+    ? ([...claveBarberia(id), 'barberos', { estilo }] as const)
+    : ([...claveBarberia(id), 'barberos'] as const);
 }
 
 export async function obtenerBarberia(id: string): Promise<DetalleBarberia> {
@@ -113,8 +118,12 @@ export async function listarServiciosBarberia(id: string): Promise<ServicioBarbe
   return datos;
 }
 
-export async function listarBarberosBarberia(id: string): Promise<BarberoBarberia[]> {
-  const { datos } = await pedir<BarberoBarberia[]>(`${rutaBarberia(id)}/barberos`, {
+export async function listarBarberosBarberia(
+  id: string,
+  estilo?: CodigoEstiloCorte,
+): Promise<BarberoBarberia[]> {
+  const sufijo = estilo ? `?estilo=${encodeURIComponent(estilo)}` : '';
+  const { datos } = await pedir<BarberoBarberia[]>(`${rutaBarberia(id)}/barberos${sufijo}`, {
     autenticado: true,
   });
   return datos;
@@ -131,10 +140,10 @@ export function useServiciosBarberia(id: string) {
   });
 }
 
-export function useBarberosBarberia(id: string) {
+export function useBarberosBarberia(id: string, estilo?: CodigoEstiloCorte) {
   return useQuery({
-    queryKey: claveBarberos(id),
-    queryFn: () => listarBarberosBarberia(id),
+    queryKey: claveBarberos(id, estilo),
+    queryFn: () => listarBarberosBarberia(id, estilo),
   });
 }
 

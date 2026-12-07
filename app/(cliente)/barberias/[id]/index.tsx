@@ -203,6 +203,12 @@ export default function DetalleBarberia() {
           alVolver={volver}
           alReservarServicio={reservarServicio}
           alAbrirAsesor={abrirAsesor}
+          alVerTrabajos={(barbero) =>
+            router.push({
+              pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
+              params: { id, perfilId: barbero.id, nombre: barbero.nombreVisible },
+            })
+          }
         />
       </ScrollView>
       <BarraInferior
@@ -266,6 +272,7 @@ interface PropiedadesContenido {
   alVolver: () => void;
   alReservarServicio: (servicioId: string) => void;
   alAbrirAsesor: () => void;
+  alVerTrabajos: (barbero: BarberoBarberia) => void;
 }
 
 function Contenido({
@@ -276,6 +283,7 @@ function Contenido({
   alVolver,
   alReservarServicio,
   alAbrirAsesor,
+  alVerTrabajos,
 }: PropiedadesContenido) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -466,6 +474,7 @@ function Contenido({
                       servicios={barbero.servicios
                         .map((servicioId) => nombresServicios.get(servicioId))
                         .filter((nombre): nombre is string => nombre !== undefined)}
+                      alVerTrabajos={() => alVerTrabajos(barbero)}
                     />
                   </Separada>
                 ))
