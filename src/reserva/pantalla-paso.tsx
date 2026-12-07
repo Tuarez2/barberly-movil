@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErrorApi } from '@/api/cliente';
+import { reintentarConRed } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
@@ -133,7 +134,9 @@ export function ContenidoConsultas({ consultas, cargando, children }: Propiedade
           tipo="secundario"
           cargando={consultas.some((c) => c.isFetching)}
           alPresionar={() => {
-            for (const c of consultas) if (c.isError) void c.refetch();
+            void reintentarConRed(() =>
+              Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
+            );
           }}
           testID="boton-reintentar"
         />

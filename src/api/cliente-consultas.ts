@@ -14,7 +14,9 @@ export function crearClienteConsultas(): QueryClient {
         retry: (fallos, error) =>
           !(error instanceof ErrorApi && error.http >= 400 && error.http < 500) && fallos < 2,
       },
-      mutations: { retry: false, networkMode: 'online' },
+      // D-73: ninguna acción que cambie datos se encola sin red (networkMode 'always' evita que
+      // TanStack pause y encolé mutaciones para cuando vuelva la red).
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
   aplicarDefaultsPersistencia(cliente);

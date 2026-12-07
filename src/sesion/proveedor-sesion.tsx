@@ -1,5 +1,5 @@
-// Estado de la sesion de la app (AUT-02 a AUT-04, AUT-08, AUT-09, HU-AUT-02).
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+// Estado de la sesion de la app (AUT-02 a AUT-04, AUT-08, AUT-09, HU-AUT-02, D-73).
+import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as Device from 'expo-device';
 import {
   createContext,
@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -20,6 +21,13 @@ import {
   escucharTerminosPendientes,
   renovarSesion,
 } from '@/api/cliente';
+import {
+  fijarRenovacionPendiente,
+  marcarEnLinea,
+  registrarAntesDeReconectar,
+  reportarSinConexion,
+  useEnLinea,
+} from '@/api/conexion';
 import type { DatosSesion, PerfilUsuario } from '@/api/contrato';
 import {
   borrarCacheUsuario,
@@ -60,30 +68,101 @@ const ContextoSesion = createContext<Sesion | null>(null);
 
 export function ProveedorSesion({ children }: { children: ReactNode }) {
   const clienteConsultas = useQueryClient();
+  const estaRestaurando = useIsRestoring();
+  const enLinea = useEnLinea();
   const [estado, setEstado] = useState<EstadoSesion>('cargando');
   const [intento, setIntento] = useState(0);
   // Elección guardada en expo-secure-store; undefined mientras se lee.
   const [guardada, setGuardada] = useState<string | null | undefined>(undefined);
+  // D-73: verdadero si se arrancó sin red con el perfil guardado y falta renovar el token.
+  const renovacionPendienteRef = useRef(false);
 
-  // HU-AUT-02: con una sesion vigente, al reabrir la app sigue dentro.
+  // HU-AUT-02, D-73: con una sesion vigente, al reabrir la app sigue dentro. Si renovarSesion
+  // falla con SIN_CONEXION pero hay token y perfil guardado de ese usuario, entra en modo sin
+  // conexión con ese perfil y su membresía guardada, sin pantalla de error.
   useEffect(() => {
+    if (estaRestaurando) return;
     let activo = true;
     (async () => {
       try {
         const hayToken = Boolean(await almacenSesion.tokenRenovacion());
         // AUT-09: sin sesion, una eleccion que quedo guardada no es de nadie.
-        if (!hayToken) await almacenSesion.olvidarMembresiaActiva().catch(() => undefined);
-        const renovada = hayToken && (await renovarSesion());
-        if (activo) setEstado(renovada ? 'con-sesion' : 'sin-sesion');
+        if (!hayToken) {
+          await almacenSesion.olvidarMembresiaActiva().catch(() => undefined);
+          if (activo) setEstado('sin-sesion');
+          return;
+        }
+        const renovada = await renovarSesion();
+        if (!activo) return;
+        if (renovada) {
+          renovacionPendienteRef.current = false;
+          fijarRenovacionPendiente(false);
+          marcarEnLinea();
+          setEstado('con-sesion');
+        } else {
+          setEstado('sin-sesion');
+        }
       } catch (error) {
+        if (!activo) return;
         const sinConexion = error instanceof ErrorApi && error.codigo === 'SIN_CONEXION';
-        if (activo) setEstado(sinConexion ? 'sin-conexion' : 'sin-sesion');
+        if (sinConexion) {
+          reportarSinConexion();
+          const usuarioGuardado = await almacenSesion.usuarioId().catch(() => null);
+          const perfilGuardado = clienteConsultas.getQueryData<PerfilUsuario>(CLAVE_PERFIL);
+          if (usuarioGuardado && perfilGuardado && perfilGuardado.id === usuarioGuardado) {
+            renovacionPendienteRef.current = true;
+            fijarRenovacionPendiente(true);
+            setEstado('con-sesion');
+            return;
+          }
+          setEstado('sin-conexion');
+          return;
+        }
+        setEstado('sin-sesion');
       }
     })();
     return () => {
       activo = false;
     };
-  }, [intento]);
+  }, [intento, estaRestaurando, clienteConsultas]);
+
+  // D-73: al volver la red, renueva la sesión ANTES de pasar onlineManager a true y refrescar
+  // consultas, para no lanzar peticiones con un token vencido. Si la sesión ya no es válida,
+  // renovarSesion dispara alSesionInvalida (borra caché, archivo y vuelve a sin-sesion).
+  useEffect(() => {
+    registrarAntesDeReconectar(async () => {
+      const hayToken = Boolean(await almacenSesion.tokenRenovacion().catch(() => null));
+      if (!hayToken) {
+        return { continuar: true, refrescar: false };
+      }
+      if (!renovacionPendienteRef.current && almacenSesion.tokenAcceso()) {
+        return { continuar: true, refrescar: true };
+      }
+      try {
+        const renovada = await renovarSesion();
+        if (renovada) {
+          renovacionPendienteRef.current = false;
+          fijarRenovacionPendiente(false);
+          setEstado('con-sesion');
+          return { continuar: true, refrescar: true };
+        }
+        // Sesión inválida: renovarSesion ya limpió tokens y disparó alSesionInvalida.
+        renovacionPendienteRef.current = false;
+        fijarRenovacionPendiente(false);
+        return { continuar: true, refrescar: false };
+      } catch (error) {
+        if (error instanceof ErrorApi && error.codigo === 'SIN_CONEXION') {
+          return { continuar: false, refrescar: false };
+        }
+        renovacionPendienteRef.current = false;
+        fijarRenovacionPendiente(false);
+        return { continuar: true, refrescar: false };
+      }
+    });
+    return () => {
+      registrarAntesDeReconectar(undefined);
+    };
+  }, []);
 
   // D-02: si la renovacion falla en cualquier momento, se vuelve a pedir el inicio de sesion.
   // D-53: ante TERMINOS_PENDIENTES (403), marca terminosVigentes=false e invalida el perfil para
@@ -91,6 +170,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   useEffect(() => {
     escucharSesionInvalida(() => {
       const idActual = obtenerUsuarioCache();
+      renovacionPendienteRef.current = false;
+      fijarRenovacionPendiente(false);
       fijarUsuarioCache(null);
       clienteConsultas.clear();
       void borrarCacheUsuario(idActual);
@@ -109,10 +190,12 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     };
   }, [clienteConsultas]);
 
-  // NOT-03: con la sesión abierta (al entrar o al reabrir la app) registra el token push.
+  // NOT-03: con la sesión abierta y con conexión (tras renovar) registra el token push.
   useEffect(() => {
-    if (estado === 'con-sesion') void registrarDispositivo();
-  }, [estado]);
+    if (estado === 'con-sesion' && enLinea && !renovacionPendienteRef.current) {
+      void registrarDispositivo();
+    }
+  }, [estado, enLinea]);
 
   const consultaPerfil = useQuery({
     queryKey: CLAVE_PERFIL,
@@ -218,6 +301,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       setGuardada(undefined);
       await almacenSesion.guardar(datos);
       fijarUsuarioCache(datos.usuario.id);
+      renovacionPendienteRef.current = false;
+      fijarRenovacionPendiente(false);
+      marcarEnLinea();
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
       setEstado('con-sesion');
     },
@@ -232,6 +318,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     const tokenRenovacion = await almacenSesion.tokenRenovacion();
     if (tokenRenovacion) await cerrarSesion(tokenRenovacion).catch(() => undefined);
     fijarUsuarioCache(null);
+    renovacionPendienteRef.current = false;
+    fijarRenovacionPendiente(false);
     await almacenSesion.limpiar();
     clienteConsultas.clear();
     await borrarCacheUsuario(idActual);

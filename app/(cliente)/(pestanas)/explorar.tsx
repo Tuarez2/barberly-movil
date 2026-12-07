@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
+import { reintentarConRed } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
@@ -161,7 +162,7 @@ export default function Explorar() {
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
         </View>
@@ -214,7 +215,7 @@ export default function Explorar() {
           <Boton
             etiqueta={t.reintentar}
             tipo="secundario"
-            alPresionar={() => void consulta.fetchNextPage()}
+            alPresionar={() => void reintentarConRed(() => consulta.fetchNextPage())}
             testID="boton-reintentar-mas"
           />
         </View>

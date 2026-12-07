@@ -6,8 +6,8 @@ import type { ReactElement } from 'react';
 export function crearClienteConsultas() {
   return new QueryClient({
     defaultOptions: {
-      queries: { retry: false, gcTime: Infinity },
-      mutations: { retry: false, gcTime: Infinity },
+      queries: { retry: false, gcTime: Infinity, refetchOnReconnect: false },
+      mutations: { retry: false, gcTime: Infinity, networkMode: 'always' },
     },
   });
 }

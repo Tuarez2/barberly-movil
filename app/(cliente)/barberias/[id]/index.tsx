@@ -25,6 +25,7 @@ import {
   useServiciosBarberia,
 } from '@/api/barberias';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
+import { reintentarConRed } from '@/api/conexion';
 import type {
   BarberoBarberia,
   DetalleBarberia as Detalle,
@@ -90,10 +91,12 @@ export default function DetalleBarberia() {
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/explorar'));
   const reintentar = () => {
-    for (const c of consultas) if (c.isError) void c.refetch();
+    void reintentarConRed(() =>
+      Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
+    );
   };
   const refrescar = () => {
-    for (const c of consultas) void c.refetch();
+    void reintentarConRed(() => Promise.all(consultas.map((c) => c.refetch())));
   };
 
   // BUS-10 (T3.7): Reservar abre el paso 1; un servicio abre directo el paso 2 con él elegido.
