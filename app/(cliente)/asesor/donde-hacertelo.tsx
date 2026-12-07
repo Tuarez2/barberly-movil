@@ -3,7 +3,6 @@
 // ordenadas por precioDesde y nombre. Tocar una barbería abre el paso 2 de reserva con el servicio
 // sugerido y consultaEstiloId ya cargados.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef } from 'react';
 import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,7 +13,6 @@ import {
 } from '@/api/asesor';
 import { urlArchivo } from '@/api/cliente';
 import { esCodigoEstiloCorte, ESTILOS_CORTE } from '@/api/contrato';
-import { descartarFotoPruebateloReserva } from '@/asesor/foto-pruebatelo-reserva';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
@@ -49,27 +47,16 @@ export default function DondeHacertelo() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const yendoAReserva = useRef(false);
   const consulta = useBarberiasPorEstilo(codigo);
   const opciones = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
 
-  // D-72: si sale de "Dónde hacértelo" sin entrar a reservar, limpia la simulación en memoria.
-  useEffect(
-    () => () => {
-      if (!yendoAReserva.current) descartarFotoPruebateloReserva();
-    },
-    [],
-  );
-
   const volver = () => {
     haptica.toque();
-    descartarFotoPruebateloReserva();
     if (router.canGoBack()) router.back();
     else router.replace('/(cliente)/(pestanas)/asesor');
   };
 
   const abrirReserva = (opcion: BarberiaPorEstilo) => {
-    yendoAReserva.current = true;
     haptica.toque();
     router.push(
       rutaPaso('barbero', {

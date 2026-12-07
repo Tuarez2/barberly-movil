@@ -8,7 +8,7 @@
 // - Aviso orientativo al final en texto pequeño y botón fijo inferior dinámico según el estilo visible.
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { type ComponentRef, useCallback, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   type NativeScrollEvent,
@@ -30,6 +30,7 @@ import {
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { descartarFotoAsesor, useFotoAsesor } from '@/asesor/foto-asesor';
+import { descartarFotoPruebateloReserva } from '@/asesor/foto-pruebatelo-reserva';
 import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
 import {
   type FalloPrueba,
@@ -132,7 +133,7 @@ function ContenidoRecomendaciones({
   const foto = useFotoAsesor(ambitoFoto);
   const pruebatelo = useGenerarPruebatelo(ambitoFoto);
 
-  // RN-27, RN-IA-B: al perder el foco o desmontarse se descartan la foto y las simulaciones.
+  // RN-27, RN-IA-B: al perder el foco o desmontarse se descartan la foto del rostro y el estado local.
   useFocusEffect(
     useCallback(
       () => () => {
@@ -144,6 +145,10 @@ function ContenidoRecomendaciones({
       [],
     ),
   );
+
+  // D-72: la simulación preseleccionada para reservar vive mientras Recomendaciones siga montada
+  // debajo (Dónde hacértelo, pasos de reserva y volver entre ellos) y se descarta al salir del flujo.
+  useEffect(() => () => descartarFotoPruebateloReserva(), []);
 
   const total = elementos.length;
   const indiceSeguro = total > 0 ? Math.min(indiceActivo, total - 1) : 0;
