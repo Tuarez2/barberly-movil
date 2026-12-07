@@ -10,7 +10,7 @@ import { textos } from '@/textos';
 
 import Hoy from '../app/(barbero)/agenda/(pestanas)/hoy';
 import Semana from '../app/(barbero)/agenda/(pestanas)/semana';
-import { renderConConsultas } from './utilidades';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
@@ -209,7 +209,8 @@ describe('T4.6: Hoy del barbero', () => {
     api([HOY_CON_CITAS]);
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('linea-tiempo');
-    const delDia = () => pedidos().filter((pedido) => pedido.searchParams.has('fecha'));
+    const delDia = () =>
+      pedidos().filter((pedido) => pedido.searchParams.get('fecha') === '2026-11-30');
     expect(delDia()).toHaveLength(1);
 
     await act(async () => {
@@ -217,6 +218,25 @@ describe('T4.6: Hoy del barbero', () => {
       oyentes.forEach((oyente) => oyente('active'));
     });
     expect(delDia().length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('D-73 (T10.17): cuando Hoy carga con conexión precarga la agenda de mañana en la caché', async () => {
+    const manana = dia('2026-12-01', { totalCitas: 1 });
+    api([HOY_CON_CITAS, manana]);
+    const cliente = crearClienteConsultas();
+    await renderConConsultas(<Hoy />, cliente);
+    await screen.findByTestId('linea-tiempo');
+
+    await waitFor(() =>
+      expect(pedidos().some((pedido) => pedido.searchParams.get('fecha') === '2026-12-01')).toBe(
+        true,
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        cliente.getQueryData(['barberias', BARBERIA_ID, 'agenda', { fecha: '2026-12-01' }]),
+      ).toBeDefined(),
+    );
   });
 
   it('AGE-11, RN-20: con citas sin cerrar de los últimos 31 días ofrece abrirlas', async () => {
