@@ -208,16 +208,36 @@ describe('T2.12: Explorar', () => {
     expect(screen.queryByTestId('boton-quitar-filtros')).toBeNull();
   });
 
-  it('un error de red muestra el mensaje y Reintentar vuelve a pedir la lista', async () => {
+  it('sin conexión y sin datos muestra la banda y el vacío corto sin pantalla de error (D-73)', async () => {
     fallarUnaVez();
     await renderConConsultas(<Explorar />);
 
-    expect(await screen.findByTestId('error-explorar')).toBeTruthy();
-    expect(
-      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
-    ).toBeTruthy();
+    expect(await screen.findByTestId('banda-sin-conexion')).toBeTruthy();
+    expect(await screen.findByTestId('explorar-sin-conexion')).toHaveTextContent(
+      'Las barberías aparecerán cuando vuelva la conexión',
+    );
+    expect(screen.queryByTestId('error-explorar')).toBeNull();
+  });
 
-    api([CLASICA]);
+  it('un error del servidor muestra el mensaje y Reintentar vuelve a pedir la lista', async () => {
+    let fallo = false;
+    fetchSimulado.mockImplementation(async (url) => {
+      if (url.includes('/citas/mias')) return exito([], 1, 0);
+      if (!fallo) {
+        fallo = true;
+        return {
+          ok: false,
+          status: 500,
+          json: () => Promise.resolve({ error: { codigo: 'INTERNO', mensaje: '' } }),
+        } as unknown as Response;
+      }
+      return exito([CLASICA], 1, 1);
+    });
+    await renderConConsultas(<Explorar />);
+
+    expect(await screen.findByTestId('error-explorar')).toBeTruthy();
+    expect(screen.getByText('Algo salió mal de nuestro lado. Intenta de nuevo.')).toBeTruthy();
+
     await fireEvent.press(screen.getByTestId('boton-reintentar'));
 
     expect(await screen.findByText('Clásica Norte')).toBeTruthy();
@@ -259,7 +279,7 @@ describe('T2.12: Explorar', () => {
     expect(screen.getByText('Barbería 01')).toBeTruthy();
   });
 
-  it('si falla el refresco, conserva la lista y lo avisa en el pie', async () => {
+  it('si falla el refresco por red, conserva la lista y muestra la banda sin conexión', async () => {
     api([CLASICA]);
     await renderConConsultas(<Explorar />);
     await screen.findByText('Clásica Norte');
@@ -268,7 +288,7 @@ describe('T2.12: Explorar', () => {
     const desplazable = screen.getByTestId('explorar');
     await act(() => desplazable.props.refreshControl.props.onRefresh());
 
-    expect(await screen.findByTestId('error-refresco')).toBeTruthy();
+    expect(await screen.findByTestId('banda-sin-conexion')).toBeTruthy();
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
   });
 

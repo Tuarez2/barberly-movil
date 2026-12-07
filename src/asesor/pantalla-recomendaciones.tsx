@@ -29,6 +29,7 @@ import {
   useGenerarPruebatelo,
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
+import { useEnLinea } from '@/api/conexion';
 import { descartarFotoAsesor, useFotoAsesor } from '@/asesor/foto-asesor';
 import { descartarFotoPruebateloReserva } from '@/asesor/foto-pruebatelo-reserva';
 import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
@@ -41,6 +42,7 @@ import {
 } from '@/asesor/pruebatelo';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { DeslizadorAntesDespues } from '@/componentes/deslizador-antes-despues';
 import { Entrada } from '@/componentes/entrada';
@@ -109,6 +111,7 @@ function ContenidoRecomendaciones({
   testIDAccionPrincipal,
 }: PropiedadesPantallaRecomendaciones) {
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const { width: anchoVentana } = useWindowDimensions();
@@ -385,14 +388,17 @@ function ContenidoRecomendaciones({
           </Text>
         ) : null}
         {mostrarBoton || generandoEste ? (
-          <Boton
-            etiqueta={t.pruebatelo}
-            tipo="secundario"
-            cargando={generandoEste}
-            deshabilitado={pruebatelo.isPending}
-            alPresionar={() => probar(actual)}
-            testID="boton-pruebatelo"
-          />
+          <>
+            <Boton
+              etiqueta={t.pruebatelo}
+              tipo="secundario"
+              cargando={generandoEste}
+              deshabilitado={!enLinea || pruebatelo.isPending}
+              alPresionar={() => probar(actual)}
+              testID="boton-pruebatelo"
+            />
+            <NotaSinConexion testID="aviso-pruebatelo-sin-conexion" />
+          </>
         ) : null}
       </View>
     );
@@ -740,8 +746,10 @@ function ContenidoRecomendaciones({
           },
         ]}
       >
+        <NotaSinConexion />
         <Boton
           etiqueta={etiquetaAccionPrincipal(actual)}
+          deshabilitado={!enLinea}
           alPresionar={ejecutarAccionPrincipal}
           testID={testIDAccionPrincipal}
         />

@@ -10,8 +10,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { duracionMinutos, hoyLocal, useAhora, ZONA_AGENDA } from '@/agenda/agenda';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { CitaAgenda } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
@@ -46,6 +48,7 @@ export default function CitasSinCerrar() {
 function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
   const router = useRouter();
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const hoy = hoyLocal(useAhora());
@@ -96,7 +99,7 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
         </View>
@@ -121,6 +124,8 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
     }
     return (
       <View style={estilos.lista}>
+        <BandaSinConexion />
+        <NotaSinConexion />
         <Entrada indice={1}>
           <Aviso tipo="espera" mensaje={t.aviso} testID="aviso-sin-cerrar" />
         </Entrada>
@@ -166,7 +171,7 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
                       etiqueta={t.ausente}
                       tipo="secundario"
                       cargando={marcando === cita.id}
-                      deshabilitado={ausente.isPending}
+                      deshabilitado={!enLinea || ausente.isPending}
                       alPresionar={() => marcarAusente(cita)}
                       testID={`boton-ausente-${cita.id}`}
                     />
@@ -174,7 +179,7 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
                   <View style={estilos.boton}>
                     <Boton
                       etiqueta={t.completar}
-                      deshabilitado={ausente.isPending}
+                      deshabilitado={!enLinea || ausente.isPending}
                       alPresionar={() =>
                         router.push({
                           pathname: '/(barbero)/agenda/citas/[id]/pago',

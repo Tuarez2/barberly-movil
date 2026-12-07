@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
+import { useEnLinea } from '@/api/conexion';
 import type { CitaAgenda, JornadaAgenda } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
@@ -49,6 +51,7 @@ export function HojaPausaRapida({
   citas,
 }: PropiedadesHojaPausaRapida) {
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const crear = useCrearBloqueo(barberiaId);
   const { reset: reiniciarMutacion } = crear;
@@ -196,10 +199,11 @@ export function HojaPausaRapida({
       {mensajeError ? <Aviso mensaje={mensajeError} testID="error-pausa-rapida" /> : null}
 
       <View style={estilos.acciones}>
+        <NotaSinConexion />
         <Boton
           etiqueta={t.confirmar}
           cargando={crear.isPending}
-          deshabilitado={pausa.fueraDeJornada}
+          deshabilitado={!enLinea || pausa.fueraDeJornada}
           alPresionar={confirmar}
           testID="boton-confirmar-pausa"
         />

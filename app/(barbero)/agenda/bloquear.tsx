@@ -47,8 +47,10 @@ import { HojaSelectorHora } from '@/agenda/hoja-selector-hora';
 import { ListaBloqueos } from '@/agenda/lista-bloqueos';
 import { useCancelarCitasPersonal } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
+import { useEnLinea } from '@/api/conexion';
 import { MAXIMO_MOTIVO_BLOQUEO } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
@@ -148,6 +150,7 @@ function FormularioBloquear({
 }) {
   const router = useRouter();
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const parametros = useLocalSearchParams<{ fecha?: string; desde?: string; hasta?: string }>();
@@ -531,10 +534,12 @@ function FormularioBloquear({
   const etiquetaGuardar =
     modo === 'rango' && rangoCompleto ? t.guardarRango(desde, hasta) : t.guardar;
   const guardarDeshabilitado =
-    modo === 'rango' && (sinJornadaEnRango || jornadaTerminadaSinRango || !rangoCompleto);
+    !enLinea ||
+    (modo === 'rango' && (sinJornadaEnRango || jornadaTerminadaSinRango || !rangoCompleto));
 
   const pie = conflicto ? (
     <>
+      <NotaSinConexion />
       <Boton
         etiqueta={t.elegirOtro}
         deshabilitado={crear.isPending || cancelar.isPending}
@@ -549,19 +554,23 @@ function FormularioBloquear({
           etiqueta={t.cancelarConflicto(totalConflicto)}
           tipo="peligro"
           cargando={crear.isPending}
+          deshabilitado={!enLinea}
           alPresionar={abrirHoja}
           testID="boton-cancelar-conflicto"
         />
       ) : null}
     </>
   ) : (
-    <Boton
-      etiqueta={etiquetaGuardar}
-      cargando={crear.isPending}
-      deshabilitado={guardarDeshabilitado}
-      alPresionar={() => void enviar()}
-      testID="boton-guardar-bloqueo"
-    />
+    <>
+      <NotaSinConexion />
+      <Boton
+        etiqueta={etiquetaGuardar}
+        cargando={crear.isPending}
+        deshabilitado={guardarDeshabilitado}
+        alPresionar={() => void enviar()}
+        testID="boton-guardar-bloqueo"
+      />
+    </>
   );
 
   return (

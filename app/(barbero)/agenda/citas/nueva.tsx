@@ -19,6 +19,7 @@ import {
   useBarberosBarberia,
   useServiciosBarberia,
 } from '@/api/barberias';
+import { useEnLinea } from '@/api/conexion';
 import {
   type DiaDisponible,
   type EntradaRegistrarCita,
@@ -35,6 +36,7 @@ import {
   useRegistrarCita,
 } from '@/api/registrar-cita';
 import { Aviso } from '@/componentes/aviso';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -83,6 +85,7 @@ interface ClienteVinculado {
 function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: string }) {
   const router = useRouter();
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const parametros = useLocalSearchParams<{ fecha?: string }>();
@@ -385,10 +388,11 @@ function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: 
       <BarraInferior
         etiqueta={servicio?.nombre}
         valor={servicio ? tDetalle.precio(servicio.precio) : undefined}
+        nota={!enLinea ? <NotaSinConexion /> : undefined}
       >
         <Boton
           etiqueta={t.guardar}
-          deshabilitado={!puedeGuardar}
+          deshabilitado={!enLinea || !puedeGuardar}
           cargando={registrar.isPending}
           alPresionar={guardar}
           testID="boton-guardar-cita"

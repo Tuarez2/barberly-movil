@@ -24,6 +24,7 @@ import type { z } from 'zod';
 import { claveBarberia } from '@/api/barberias';
 import { useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import {
   type Cita,
   type CitaConFoto,
@@ -31,6 +32,7 @@ import {
   MAXIMO_MOTIVO_CANCELACION,
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
@@ -118,6 +120,7 @@ export default function DetalleCita() {
     return (
       <Contenido
         cita={consulta.data}
+        actualizadoEn={consulta.dataUpdatedAt}
         alVolver={volver}
         errorRefresco={consulta.isRefetchError ? consulta.error : null}
       />
@@ -169,7 +172,7 @@ export default function DetalleCita() {
           etiqueta={t.reintentar}
           tipo="secundario"
           cargando={consulta.isFetching}
-          alPresionar={() => void consulta.refetch()}
+          alPresionar={() => void reintentarConRed(() => consulta.refetch())}
           testID="boton-reintentar"
         />
       </View>,
@@ -235,13 +238,15 @@ interface PropiedadesContenido {
       >
     >;
   alVolver: () => void;
+  actualizadoEn: number;
   errorRefresco: unknown;
 }
 
-function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
+function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const enLinea = useEnLinea();
   const clienteConsultas = useQueryClient();
   const barberia = {
     data: clienteConsultas.getQueryData<Partial<CitaConFoto['barberia']>>(
@@ -416,7 +421,9 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
       return (
         <BarraInferior
           nota={
-            limite ? (
+            !enLinea ? (
+              <NotaSinConexion />
+            ) : limite ? (
               <View style={estilos.politica} testID="nota-plazo">
                 <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
                 <Text
@@ -438,6 +445,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                 etiqueta={t.cambiarHora}
                 tipo="secundario"
                 unaLinea
+                deshabilitado={!enLinea}
                 alPresionar={abrirReprogramar}
                 testID="boton-cambiar-hora"
               />
@@ -447,6 +455,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                 etiqueta={t.cancelar}
                 tipo="peligro"
                 unaLinea
+                deshabilitado={!enLinea}
                 alPresionar={abrirHoja}
                 testID="boton-cancelar"
               />
@@ -458,7 +467,9 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
     return (
       <BarraInferior
         nota={
-          cancelada && textoCancelada ? (
+          !enLinea ? (
+            <NotaSinConexion />
+          ) : cancelada && textoCancelada ? (
             <View style={estilos.politica} testID="nota-cancelada">
               <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
               <Text
@@ -481,6 +492,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                 etiqueta={t.calificaTuVisita}
                 tipo="secundario"
                 unaLinea
+                deshabilitado={!enLinea}
                 alPresionar={abrirResenar}
                 testID="boton-calificar-cita"
               />
@@ -491,6 +503,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                 etiqueta={t.verTuResena}
                 tipo="secundario"
                 unaLinea
+                deshabilitado={!enLinea}
                 alPresionar={abrirResenar}
                 testID="boton-ver-resena"
               />
@@ -501,6 +514,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
               etiqueta={t.reservarDeNuevo}
               unaLinea
               cargando={reserva.cargandoId === cita.id}
+              deshabilitado={!enLinea}
               alPresionar={reservarDeNuevo}
               testID="boton-reservar-de-nuevo"
             />
@@ -550,7 +564,8 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
             </View>
           </Entrada>
 
-          {errorRefresco ? (
+          <BandaSinConexion actualizadoEn={actualizadoEn} zona={zona} />
+          {errorRefresco && enLinea ? (
             <Aviso mensaje={mensajeDeError(errorRefresco, MENSAJES_CITA)} testID="error-refresco" />
           ) : null}
           {avisoCancelar ? <Aviso mensaje={avisoCancelar} testID="aviso-cancelar" /> : null}

@@ -1,7 +1,8 @@
 // T9.9: Registrar cita del barbero y detalle de una cita reasignada (RES-16, ADM-09, D-66, D-67,
 // RN-PNL-C). Se simula fetch para usar las consultas y la mutación reales contra
 // GET /disponibilidad, GET /clientes y POST /barberias/:id/citas.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo } from 'react-native';
 
 import type { CitaPersonal } from '@/api/contrato';
@@ -267,12 +268,18 @@ describe('T9.9: Registrar cita del barbero (RES-16, D-66, D-67, RN-PNL-C)', () =
 
     await fireEvent.press(screen.getByTestId('boton-guardar-cita'));
     expect(await screen.findByText(/No hay conexión/)).toBeTruthy();
+    await act(async () => {
+      onlineManager.setOnline(true);
+    });
     await fireEvent.press(screen.getByTestId('boton-guardar-cita'));
     await waitFor(() => expect(pedidosPost()).toHaveLength(2));
     const [primero, segundo] = pedidosPost();
     expect(segundo?.cuerpo.claveIdempotencia).toBe(primero?.cuerpo.claveIdempotencia);
     expect(primero?.cuerpo.claveIdempotencia).toMatch(UUID);
 
+    await act(async () => {
+      onlineManager.setOnline(true);
+    });
     await fireEvent.changeText(screen.getByTestId('campo-notas'), 'Sin tocar la barba');
     await waitFor(() => expect(screen.getByTestId('boton-guardar-cita')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('boton-guardar-cita'));

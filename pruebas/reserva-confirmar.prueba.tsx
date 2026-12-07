@@ -1,6 +1,7 @@
 // T3.8 parte B: resumen y confirmación (RES-05, RES-06, RES-12, D2) y reserva exitosa (RES-06, D-26).
 // Se simula fetch para usar las consultas y la mutación reales; solo Date es falso (hoy fijo).
 import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type {
@@ -296,6 +297,10 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     ).toBeTruthy();
     expect(mockReemplazar).not.toHaveBeenCalled();
 
+    // Al volver la conexión se vuelve a habilitar y reintenta con la misma claveIdempotencia.
+    await act(async () => {
+      onlineManager.setOnline(true);
+    });
     await fireEvent.press(screen.getByTestId('boton-confirmar'));
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
     const [primero, segundo] = envios();
