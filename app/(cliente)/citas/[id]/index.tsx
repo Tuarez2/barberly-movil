@@ -532,6 +532,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
             <Image
               accessible={false}
               source={{ uri: urlArchivo(urlPortada) }}
+              cachePolicy="disk"
               contentFit="cover"
               transition={reducir ? 0 : movimiento.duracionBase}
               style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
@@ -744,6 +745,7 @@ function FotoBarbero({ cita }: { cita: Cita }) {
       <Image
         accessible={false}
         source={{ uri: urlArchivo(cita.barbero.urlFoto) }}
+        cachePolicy="disk"
         contentFit="cover"
         transition={reducir ? 0 : movimiento.duracionBase}
         style={[estilos.fotoBarbero, { backgroundColor: colores.colorFondo }]}

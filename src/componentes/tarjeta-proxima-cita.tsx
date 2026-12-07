@@ -80,6 +80,7 @@ function ContenidoProximaCita({
           <Image
             accessible={false}
             source={{ uri: urlArchivo(urlPortada) }}
+            cachePolicy="disk"
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}

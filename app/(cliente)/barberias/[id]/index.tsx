@@ -309,6 +309,7 @@ function Contenido({
           <Image
             accessible={false}
             source={{ uri: urlArchivo(barberia.urlPortada) }}
+            cachePolicy="disk"
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
