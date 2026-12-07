@@ -44,7 +44,6 @@ export default function Recomendaciones() {
   }));
 
   const volver = () => {
-    descartarFotoPruebateloReserva();
     if (router.canGoBack()) router.back();
     else router.replace({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
   };

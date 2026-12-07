@@ -8,7 +8,12 @@ import 'react-native-gesture-handler/jestSetup';
 
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
-import { claveResultadoAsesorApp, type DatosConsultaEstiloApp } from '@/api/asesor';
+import {
+  claveResultadoAsesor,
+  claveResultadoAsesorApp,
+  type DatosConsultaEstilo,
+  type DatosConsultaEstiloApp,
+} from '@/api/asesor';
 import type { CitaConFoto, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
 import { AMBITO_ASESOR_APP, descartarFotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
 import {
@@ -20,6 +25,7 @@ import { textos } from '@/textos';
 
 import DondeHacertelo from '../app/(cliente)/asesor/donde-hacertelo';
 import RecomendacionesApp from '../app/(cliente)/asesor/recomendaciones';
+import RecomendacionesBarberia from '../app/(cliente)/barberias/[id]/asesor/recomendaciones';
 import LayoutReserva from '../app/(cliente)/barberias/[id]/reserva/_layout';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
@@ -453,33 +459,139 @@ describe('D-72 (T10.12): foto de Pruébatelo preseleccionada en la reserva', () 
     expect(pedidosFoto()).toHaveLength(0);
   });
 
-  it('limpia el almacén al salir de "Dónde hacértelo" sin elegir barbería', async () => {
+  it('reservar, volver atrás (desmontar reserva) y elegir otra barbería conserva la foto en Resumen', async () => {
+    const BARBERIA_2_ID = '9c0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f99';
+    const SERVICIO_2_ID = '33333333-3333-4333-8333-333333333333';
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      if (ruta.endsWith(`/barberias/${BARBERIA_2_ID}`)) {
+        return respuesta(200, {
+          datos: { ...DETALLE, id: BARBERIA_2_ID, nombre: 'Barbería Sur' },
+        });
+      }
+      if (ruta.endsWith(`/barberias/${BARBERIA_2_ID}/servicios`)) {
+        return respuesta(200, { datos: [{ ...SERVICIO, id: SERVICIO_2_ID }] });
+      }
+      if (ruta.endsWith(`/barberias/${BARBERIA_2_ID}/barberos`)) {
+        return respuesta(200, { datos: [] });
+      }
+      if (ruta.endsWith('/asesor-estilo/barberias')) {
+        return respuesta(200, {
+          datos: [
+            {
+              barberia: {
+                id: BARBERIA_ID,
+                nombre: DETALLE.nombre,
+                direccion: DETALLE.direccion,
+                urlPortada: null,
+                abierta: true,
+              },
+              servicio: { id: SERVICIO_ID, nombre: SERVICIO.nombre },
+              precioDesde: '12.00',
+              duracionMinutos: 30,
+            },
+            {
+              barberia: {
+                id: BARBERIA_2_ID,
+                nombre: 'Barbería Sur',
+                direccion: 'Av. 9 de Octubre 200',
+                urlPortada: null,
+                abierta: true,
+              },
+              servicio: { id: SERVICIO_2_ID, nombre: SERVICIO.nombre },
+              precioDesde: '14.00',
+              duracionMinutos: 30,
+            },
+          ],
+          meta: { pagina: 1, limite: 10, total: 2 },
+        });
+      }
+      if (opciones?.method === 'POST' && ruta.endsWith('/citas')) {
+        return respuesta(201, { datos: CITA_CREADA });
+      }
+      if (opciones?.method === 'PUT' && ruta.endsWith(`/citas/${CITA_ID}/foto-referencia`)) {
+        return respuesta(200, { datos: CITA_CREADA });
+      }
+      return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } });
+    });
+
     guardarFotoPruebateloReserva({
       consultaEstiloId: CONSULTA_ID,
       dataUri: SIMULADA_DATA_URI,
       base64: SIMULADA_BASE64,
       tipoMime: 'image/jpeg',
     });
-    mockParametros = { estilo: 'fade-bajo', consultaEstiloId: CONSULTA_ID };
-    const vista = await renderConConsultas(<DondeHacertelo />);
-    await screen.findByTestId('asesor-donde-hacertelo');
 
-    await fireEvent.press(screen.getByTestId('boton-volver-donde-hacertelo'));
-    expect(fotoPruebateloReserva()).toBeNull();
-    await vista.unmount();
+    // Entra al flujo de reserva de la barbería 1 y vuelve atrás (LayoutReserva se desmonta).
+    const reserva1 = await renderConConsultas(<LayoutReserva />);
+    await reserva1.unmount();
+    expect(fotoPruebateloReserva(CONSULTA_ID)?.dataUri).toBe(SIMULADA_DATA_URI);
+
+    // En Dónde hacértelo elige la barbería 2; también al desmontar Dónde hacértelo la foto sigue viva.
+    mockParametros = { estilo: 'fade-bajo', consultaEstiloId: CONSULTA_ID };
+    const donde = await renderConConsultas(<DondeHacertelo />);
+    await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_2_ID}`));
+    await donde.unmount();
+    expect(fotoPruebateloReserva(CONSULTA_ID)?.dataUri).toBe(SIMULADA_DATA_URI);
+
+    // Al llegar al Resumen de la barbería 2, la simulación sigue preseleccionada.
+    mockParametros = {
+      id: BARBERIA_2_ID,
+      servicioId: SERVICIO_2_ID,
+      iniciaEn: INICIA_EN,
+      consultaEstiloId: CONSULTA_ID,
+    };
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByTestId('ticket-resumen');
+
+    expect(screen.getByTestId('foto-referencia-con-foto')).toBeTruthy();
+    expect(screen.getByTestId('foto-referencia-miniatura').props.source).toEqual([
+      { uri: SIMULADA_DATA_URI },
+    ]);
   });
 
-  it('limpia el almacén y temporales al desmontar el flujo de reserva sin confirmar', async () => {
+  it('salir de Recomendaciones (app y barbería) descarta la foto preseleccionada', async () => {
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveResultadoAsesorApp, RESULTADO_APP);
     guardarFotoPruebateloReserva({
       consultaEstiloId: CONSULTA_ID,
       dataUri: SIMULADA_DATA_URI,
       base64: SIMULADA_BASE64,
       tipoMime: 'image/jpeg',
     });
-    const vista = await renderConConsultas(<LayoutReserva />);
-    expect(fotoPruebateloReserva(CONSULTA_ID)).not.toBeNull();
 
-    await vista.unmount();
+    const vistaApp = await renderConConsultas(<RecomendacionesApp />, cliente);
+    expect(fotoPruebateloReserva(CONSULTA_ID)).not.toBeNull();
+    await vistaApp.unmount();
+    expect(fotoPruebateloReserva()).toBeNull();
+
+    // Lo mismo cuando la consulta nace desde el asesor de una barbería.
+    const resultadoBarberia: DatosConsultaEstilo = {
+      consultaId: CONSULTA_ID,
+      rasgos: RESULTADO_APP.rasgos,
+      sinCoincidencias: false,
+      recomendaciones: [
+        {
+          servicio: { ...SERVICIO, etiquetasEstilo: ['fade-bajo'] },
+          motivo: 'Equilibra el rostro.',
+          barberos: [],
+        },
+      ],
+      consultasRestantes: 4,
+      renuevaEn: RESULTADO_APP.renuevaEn,
+      pruebateloDisponible: true,
+    };
+    cliente.setQueryData(claveResultadoAsesor(BARBERIA_ID), resultadoBarberia);
+    guardarFotoPruebateloReserva({
+      consultaEstiloId: CONSULTA_ID,
+      dataUri: SIMULADA_DATA_URI,
+      base64: SIMULADA_BASE64,
+      tipoMime: 'image/jpeg',
+    });
+    mockParametros = { id: BARBERIA_ID };
+    const vistaBarberia = await renderConConsultas(<RecomendacionesBarberia />, cliente);
+    expect(fotoPruebateloReserva(CONSULTA_ID)).not.toBeNull();
+    await vistaBarberia.unmount();
     expect(fotoPruebateloReserva()).toBeNull();
   });
 });

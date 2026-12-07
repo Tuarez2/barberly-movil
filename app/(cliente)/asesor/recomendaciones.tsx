@@ -34,7 +34,6 @@ export default function RecomendacionesApp() {
   }));
 
   const volver = () => {
-    descartarFotoPruebateloReserva();
     if (router.canGoBack()) router.back();
     else router.replace('/(cliente)/(pestanas)/asesor');
   };
