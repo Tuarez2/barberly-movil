@@ -37,6 +37,17 @@ function usuarioFalso(
   return { email, providerData, getIdToken: jest.fn().mockResolvedValue('id-token') };
 }
 
+const mockAlmacenamientoSeguro = new Map<string, string>();
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacenamientoSeguro.get(clave) ?? null),
+  setItemAsync: jest.fn(async (clave: string, valor: string) => {
+    mockAlmacenamientoSeguro.set(clave, valor);
+  }),
+  deleteItemAsync: jest.fn(async (clave: string) => {
+    mockAlmacenamientoSeguro.delete(clave);
+  }),
+}));
+
 jest.mock('firebase/app', () => ({ getApps: () => [], initializeApp: () => ({}) }));
 jest.mock('firebase/auth', () => ({
   initializeAuth: () => mockAuth,
@@ -126,6 +137,7 @@ function entraCon(usuario: UsuarioFalso) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockAlmacenamientoSeguro.clear();
   mockAuth.currentUser = null;
   googleEnElBinario = true;
 });
@@ -181,6 +193,74 @@ describe('T1.28: canje del ID token', () => {
     await reenviarVerificacion();
 
     expect(auth.sendEmailVerification).toHaveBeenCalledWith(usuario);
+  });
+
+  it('el registro envía 1 vez; iniciar sesión otra vez antes de 10 min no reenvía; tras 10 min o con Reenviar sí envía', async () => {
+    const tiempoBase = 1_765_000_000_000;
+    const espiaAhora = jest.spyOn(Date, 'now').mockReturnValue(tiempoBase);
+
+    try {
+      const usuario = usuarioFalso('nuevo+demo@barberly.test');
+      auth.createUserWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+      jest
+        .mocked(canjearFirebase)
+        .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+
+      // 1. Registro: envía exactamente 1 vez y guarda la hora en expo-secure-store con clave válida.
+      await registrarConCorreo({
+        nombre: 'Luis',
+        correo: 'nuevo+demo@barberly.test',
+        telefono: '+593991234567',
+        clave: 'Clave2026',
+      });
+      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(1);
+      expect(mockAlmacenamientoSeguro.size).toBe(1);
+      for (const clave of mockAlmacenamientoSeguro.keys()) {
+        expect(clave).toMatch(/^[A-Za-z0-9._-]+$/);
+      }
+
+      // 2. Nuevo inicio de sesión 5 minutos después (< 10 min): NO reenvía.
+      espiaAhora.mockReturnValue(tiempoBase + 5 * 60 * 1000);
+      auth.signInWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+      jest
+        .mocked(canjearFirebase)
+        .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+
+      const reintentoRapido = await entrarConCorreo({
+        correo: 'nuevo+demo@barberly.test',
+        clave: 'Clave2026',
+      });
+      expect(reintentoRapido).toEqual({
+        tipo: 'verificar-correo',
+        correo: 'nuevo+demo@barberly.test',
+      });
+      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(1);
+
+      // 3. Botón "Reenviar" antes de 10 min: SÍ envía y renueva la marca de tiempo.
+      espiaAhora.mockReturnValue(tiempoBase + 6 * 60 * 1000);
+      await reenviarVerificacion();
+      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(2);
+
+      // 4. Inicio de sesión 8 minutos después del Reenviar (< 10 min desde Reenviar): NO reenvía.
+      espiaAhora.mockReturnValue(tiempoBase + 14 * 60 * 1000);
+      auth.signInWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+      jest
+        .mocked(canjearFirebase)
+        .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+      await entrarConCorreo({ correo: 'nuevo+demo@barberly.test', clave: 'Clave2026' });
+      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(2);
+
+      // 5. Inicio de sesión más de 10 minutos después del último envío: SÍ reenvía.
+      espiaAhora.mockReturnValue(tiempoBase + 16 * 60 * 1000 + 1);
+      auth.signInWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+      jest
+        .mocked(canjearFirebase)
+        .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+      await entrarConCorreo({ correo: 'nuevo+demo@barberly.test', clave: 'Clave2026' });
+      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(3);
+    } finally {
+      espiaAhora.mockRestore();
+    }
   });
 
   it('otro error del canje cierra Firebase y se propaga', async () => {

@@ -281,6 +281,9 @@ describe('T1.28: Verifica tu correo', () => {
       .mockResolvedValueOnce({ tipo: 'verificar-correo', correo: 'ana@barberly.test' });
     await renderConConsultas(<VerificarCorreo />);
     expect(screen.getByText(/ana@barberly\.test/)).toBeTruthy();
+    expect(
+      screen.getByText('Abre el correo más reciente; los anteriores dejan de funcionar.'),
+    ).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-ya-verifique'));
 
