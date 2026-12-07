@@ -30,6 +30,8 @@ const MENSAJES: Record<string, string> = {
   HAY_HORARIOS_DISPONIBLES: 'Ya hay horarios libres este día. Actualiza y elige uno.',
   LIMITE_LISTA_ESPERA:
     'Ya estás en el máximo de 5 listas de espera. Sal de una para apuntarte a otra.',
+  LIMITE_PORTAFOLIO:
+    'Ya alcanzaste el límite de 30 fotos en tu portafolio. Borra alguna para subir otra.',
   TRANSICION_INVALIDA: 'Esta cita ya cambió de estado y no se puede cancelar.',
   // Asesor de estilo (T5.4, IA-02, IA-03, CU-16): docs/errores.md.
   CONSENTIMIENTO_IA_REQUERIDO: 'Para usar el asesor, primero acepta que una IA analice tu foto.',

@@ -185,6 +185,11 @@ function sanitizarValor(valor: unknown, dentroDeCliente: boolean): unknown {
       resultado[propiedad] = null;
       continue;
     }
+    // D-74: el portafolio no entra en la caché sin conexión de D-73.
+    if (propiedad === 'miniaturasPortafolio' || propiedad === 'fotosPortafolio') {
+      resultado[propiedad] = [];
+      continue;
+    }
     if (dentroDeCliente && propiedad === 'telefono') {
       resultado[propiedad] = null;
       continue;

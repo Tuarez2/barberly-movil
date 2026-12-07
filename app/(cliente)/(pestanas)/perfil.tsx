@@ -300,7 +300,15 @@ export default function Perfil() {
         {/* BARBERÍAS */}
         <Entrada indice={4}>
           <GrupoPerfil titulo={t.secciones.barberias}>
-            {!esBarbero ? (
+            {esBarbero ? (
+              <FilaOpcion
+                primera
+                icono="imagen"
+                etiqueta={textos.portafolio.perfilFila}
+                alPresionar={() => router.push('/(barbero)/agenda/perfil/trabajos')}
+                testID="boton-abrir-mis-trabajos"
+              />
+            ) : (
               <>
                 <FilaOpcion
                   primera
@@ -316,9 +324,8 @@ export default function Perfil() {
                   testID="boton-abrir-favoritas"
                 />
               </>
-            ) : null}
+            )}
             <FilaOpcion
-              primera={esBarbero}
               icono="correo"
               etiqueta={t.invitaciones}
               contador={invitacionesPendientes}
