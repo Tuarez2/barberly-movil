@@ -148,6 +148,8 @@ const BARBEROS: BarberoBarberia[] = [
     servicios: ['s1'],
     calificacionPromedio: '0.00',
     totalResenas: 0,
+    totalTrabajos: 0,
+    miniaturasPortafolio: [],
   },
 ];
 

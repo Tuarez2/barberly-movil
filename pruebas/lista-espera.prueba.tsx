@@ -38,6 +38,8 @@ const LUIS: BarberoBarberia = {
   servicios: [CORTE.id],
   calificacionPromedio: '0.00',
   totalResenas: 0,
+  totalTrabajos: 0,
+  miniaturasPortafolio: [],
 };
 const PERFIL_CLIENTE: PerfilUsuario = {
   id: '00000000-0000-4000-8000-000000000001',
