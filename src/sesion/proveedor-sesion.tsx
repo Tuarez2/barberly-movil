@@ -21,6 +21,11 @@ import {
   renovarSesion,
 } from '@/api/cliente';
 import type { DatosSesion, PerfilUsuario } from '@/api/contrato';
+import {
+  borrarCacheUsuario,
+  fijarUsuarioCache,
+  obtenerUsuarioCache,
+} from '@/api/persistencia-cache';
 import { olvidarDispositivo, registrarDispositivo } from '@/notificaciones/push';
 
 import { ELECCION_CLIENTE, type MembresiaActiva, resolverActiva } from './barberia-activa';
@@ -85,7 +90,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   // que las guardias lleven a /aceptar-terminos sin mostrar el error ni cerrar sesion.
   useEffect(() => {
     escucharSesionInvalida(() => {
+      const idActual = obtenerUsuarioCache();
+      fijarUsuarioCache(null);
       clienteConsultas.clear();
+      void borrarCacheUsuario(idActual);
       setGuardada(undefined);
       setEstado('sin-sesion');
     });
@@ -129,6 +137,16 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   const perfil = consultaPerfil.data;
   const usuarioId = perfil?.id;
+
+  // D-73: asegura usuarioId guardado para futuras aperturas sin conexión (incluso si la sesión
+  // venía de una versión anterior sin esta clave).
+  useEffect(() => {
+    if (!usuarioId) return;
+    if (obtenerUsuarioCache() !== usuarioId) {
+      fijarUsuarioCache(usuarioId);
+    }
+    void almacenSesion.guardarUsuarioId(usuarioId).catch(() => undefined);
+  }, [usuarioId]);
 
   // D-53: con el perfil se lee si este usuario dejó pendiente la elección de uso.
   const [usoPendiente, setUsoPendiente] = useState<
@@ -186,10 +204,20 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   const entrar = useCallback(
     async (datos: DatosSesion) => {
+      // D-73: si había caché de otra cuenta, borrarla ANTES de activar al nuevo usuario.
+      const anterior = obtenerUsuarioCache() ?? (await almacenSesion.usuarioId().catch(() => null));
+      if (anterior && anterior !== datos.usuario.id) {
+        fijarUsuarioCache(null);
+        await borrarCacheUsuario(anterior);
+      }
+      if (anterior !== datos.usuario.id) {
+        clienteConsultas.clear();
+      }
       // AUT-09: la eleccion guardada puede ser de otra cuenta; esta empieza por la automatica.
       await almacenSesion.olvidarMembresiaActiva().catch(() => undefined);
       setGuardada(undefined);
       await almacenSesion.guardar(datos);
+      fijarUsuarioCache(datos.usuario.id);
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
       setEstado('con-sesion');
     },
@@ -199,11 +227,14 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   // AUT-03: revoca esta sesion en el servidor; si no hay conexion, igual se borra en el telefono.
   // NOT-03: antes borra el token push (espera un registro en curso, maximo 3 s); si falla, igual.
   const salir = useCallback(async () => {
+    const idActual = obtenerUsuarioCache() ?? (await almacenSesion.usuarioId().catch(() => null));
     await olvidarDispositivo();
     const tokenRenovacion = await almacenSesion.tokenRenovacion();
     if (tokenRenovacion) await cerrarSesion(tokenRenovacion).catch(() => undefined);
+    fijarUsuarioCache(null);
     await almacenSesion.limpiar();
     clienteConsultas.clear();
+    await borrarCacheUsuario(idActual);
     setGuardada(undefined);
     setEstado('sin-sesion');
   }, [clienteConsultas]);
