@@ -2,6 +2,7 @@
 // el ID token, se canjea en POST /autenticacion/firebase y se cierra la sesión de Firebase y de
 // Google; la sesión de la app es solo la de la API. Con CORREO_NO_VERIFICADO se envía el enlace de
 // verificación y el usuario de Firebase queda en memoria (inMemoryPersistence) para reintentar.
+import * as SecureStore from 'expo-secure-store';
 import { getApps, initializeApp } from 'firebase/app';
 import {
   type Auth,
@@ -79,11 +80,55 @@ async function cerrarFirebase(): Promise<void> {
   await signOut(obtenerAuth()).catch(() => undefined);
 }
 
+const INTERVALO_REENVIO_VERIFICACION_MS = 10 * 60 * 1000;
+const PREFIJO_VERIFICACION_ENVIO = 'barberly.verificacionEnvio.';
+
+// Clave segura para expo-secure-store (solo [a-z0-9.]): evita @/+ y no expone el correo en la clave.
+function claveEnvioVerificacion(correo: string): string {
+  const normalizado = correo.trim().toLowerCase();
+  let h1 = 0x811c9dc5;
+  let h2 = 0x811c9dc5;
+  for (let i = 0; i < normalizado.length; i += 1) {
+    const codigo = normalizado.charCodeAt(i);
+    h1 ^= codigo;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= codigo ^ (i & 0xff);
+    h2 = Math.imul(h2, 0x01000193) >>> 0;
+  }
+  return `${PREFIJO_VERIFICACION_ENVIO}${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+async function ultimoEnvioVerificacion(correo: string): Promise<number | null> {
+  if (!correo.trim()) return null;
+  const guardado = await SecureStore.getItemAsync(claveEnvioVerificacion(correo)).catch(() => null);
+  if (!guardado) return null;
+  const ms = Number(guardado);
+  return Number.isFinite(ms) && ms > 0 ? ms : null;
+}
+
+async function registrarEnvioVerificacion(correo: string): Promise<void> {
+  if (!correo.trim()) return;
+  await SecureStore.setItemAsync(claveEnvioVerificacion(correo), String(Date.now())).catch(
+    () => undefined,
+  );
+}
+
+async function debeEnviarVerificacionEnLogin(correo: string): Promise<boolean> {
+  const ultimo = await ultimoEnvioVerificacion(correo);
+  if (ultimo === null) return true;
+  return Date.now() - ultimo > INTERVALO_REENVIO_VERIFICACION_MS;
+}
+
+async function enviarVerificacionYRegistrar(usuario: User): Promise<void> {
+  await sendEmailVerification(usuario);
+  await registrarEnvioVerificacion(usuario.email ?? '');
+}
+
 interface OpcionesCanje {
   // Tras verificar el correo o cambiar el nombre, el token guardado aún no lo refleja.
   forzar?: boolean;
-  // Solo en el primer intento: "Ya verifiqué" no reenvía el correo.
-  enviarVerificacion?: boolean;
+  // siempre: en el registro; si-vencio: en inicios de sesión posteriores (>10 min); nunca: "Ya verifiqué".
+  modoVerificacion?: 'siempre' | 'si-vencio' | 'nunca';
   // D-53: en Registro la persona acepto la casilla de Terminos antes de crear la cuenta.
   aceptarTerminos?: boolean;
 }
@@ -100,9 +145,15 @@ async function canjear(usuario: User, opciones: OpcionesCanje = {}): Promise<Res
     return { tipo: 'sesion', datos };
   } catch (error) {
     if (error instanceof ErrorApi && error.codigo === 'CORREO_NO_VERIFICADO') {
-      // Si Firebase limita los envíos, la pantalla ofrece Reenviar.
-      if (opciones.enviarVerificacion) await sendEmailVerification(usuario).catch(() => undefined);
-      return { tipo: 'verificar-correo', correo: usuario.email ?? '' };
+      const correo = usuario.email ?? '';
+      const modo = opciones.modoVerificacion ?? 'nunca';
+      // Evita invalidar enlaces recientes en cada intento de inicio de sesión.
+      if (modo === 'siempre') {
+        await enviarVerificacionYRegistrar(usuario).catch(() => undefined);
+      } else if (modo === 'si-vencio' && (await debeEnviarVerificacionEnLogin(correo))) {
+        await enviarVerificacionYRegistrar(usuario).catch(() => undefined);
+      }
+      return { tipo: 'verificar-correo', correo };
     }
     await cerrarFirebase();
     throw error;
@@ -114,7 +165,7 @@ export async function entrarConCorreo(entrada: {
   clave: string;
 }): Promise<ResultadoAcceso> {
   const { user } = await signInWithEmailAndPassword(obtenerAuth(), entrada.correo, entrada.clave);
-  return canjear(user, { enviarVerificacion: true });
+  return canjear(user, { modoVerificacion: 'si-vencio' });
 }
 
 export async function registrarConCorreo(entrada: {
@@ -133,7 +184,7 @@ export async function registrarConCorreo(entrada: {
   registroPendiente = { correo: entrada.correo, telefono: entrada.telefono, aceptarTerminos };
   // La API toma el nombre del token; sin él usa la parte local del correo.
   await updateProfile(user, { displayName: entrada.nombre }).catch(() => undefined);
-  return canjear(user, { forzar: true, enviarVerificacion: true, aceptarTerminos });
+  return canjear(user, { forzar: true, modoVerificacion: 'siempre', aceptarTerminos });
 }
 
 type ModuloGoogle = typeof import('@react-native-google-signin/google-signin');
@@ -170,7 +221,7 @@ export async function entrarConGoogle(): Promise<ResultadoAcceso> {
     if (!idToken) throw new ErrorAcceso(CODIGOS_ACCESO.googleNoDisponible);
     const credencial = GoogleAuthProvider.credential(idToken);
     const { user } = await signInWithCredential(obtenerAuth(), credencial);
-    return await canjear(user, { enviarVerificacion: true });
+    return await canjear(user, { modoVerificacion: 'si-vencio' });
   } catch (error) {
     if (isErrorWithCode(error)) {
       if (error.code === statusCodes.SIGN_IN_CANCELLED) {
@@ -209,7 +260,7 @@ export async function comprobarVerificacion(): Promise<ResultadoAcceso> {
 }
 
 export async function reenviarVerificacion(): Promise<void> {
-  await sendEmailVerification(usuarioPendiente());
+  await enviarVerificacionYRegistrar(usuarioPendiente());
 }
 
 // "Usar otra cuenta" en Verifica tu correo.

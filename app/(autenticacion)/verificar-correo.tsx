@@ -4,6 +4,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
+import { Text } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -14,6 +15,7 @@ import {
   reenviarVerificacion,
 } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
+import { tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
@@ -22,6 +24,7 @@ const t = textos.verificarCorreo;
 
 export default function VerificarCorreo() {
   const router = useRouter();
+  const { colores } = useTema();
   const { correo } = useLocalSearchParams<{ correo?: string }>();
   const [sinVerificar, setSinVerificar] = useState(false);
 
@@ -52,6 +55,12 @@ export default function VerificarCorreo() {
 
   return (
     <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo(correo ?? '')}>
+      <Text
+        style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
+        testID="nota-correo-mas-reciente"
+      >
+        {t.notaMasReciente}
+      </Text>
       {aviso}
       <Boton
         etiqueta={t.yaVerifique}

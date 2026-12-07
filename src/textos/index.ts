@@ -35,6 +35,7 @@ export const textos = {
       correo
         ? `Te enviamos un enlace a ${correo}. Ábrelo y vuelve aquí para entrar.`
         : 'Te enviamos un enlace a tu correo. Ábrelo y vuelve aquí para entrar.',
+    notaMasReciente: 'Abre el correo más reciente; los anteriores dejan de funcionar.',
     yaVerifique: 'Ya verifiqué',
     reenviar: 'Reenviar correo',
     reenviado: 'Listo. Te enviamos otro enlace.',
