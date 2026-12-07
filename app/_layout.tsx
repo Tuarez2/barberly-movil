@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
+import { useMonitorConexion } from '@/api/conexion';
 import {
   crearPersisterCache,
   debePersistirConsulta,
@@ -62,6 +63,7 @@ export default function LayoutRaiz() {
     <PersistQueryClientProvider client={clienteConsultas} persistOptions={opcionesPersistencia}>
       <ProveedorSesion>
         <ProveedorAvisoBreve>
+          <MonitorConexion />
           <AperturaAvisos />
           <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
           <Stack
@@ -80,5 +82,11 @@ export default function LayoutRaiz() {
 // NOT-02: dentro de la sesión, para saber el rol al abrir un aviso.
 function AperturaAvisos() {
   useAperturaAvisos();
+  return null;
+}
+
+// D-73: vigila GET /api/v1/salud mientras la app está sin conexión y en primer plano.
+function MonitorConexion() {
+  useMonitorConexion();
   return null;
 }

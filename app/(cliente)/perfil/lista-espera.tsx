@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { reintentarConRed } from '@/api/conexion';
 import type { InscripcionEspera } from '@/api/contrato';
 import { useEliminarListaEspera, useMiListaEspera } from '@/api/lista-espera';
 import { Aviso } from '@/componentes/aviso';
@@ -76,7 +77,7 @@ export default function MiListaEspera() {
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
         </View>

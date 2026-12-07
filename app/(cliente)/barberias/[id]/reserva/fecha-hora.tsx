@@ -14,6 +14,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
+import { reintentarConRed } from '@/api/conexion';
 import type { BarberoBarberia, DetalleBarberia, HorarioDisponible } from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
 import { useCrearListaEspera } from '@/api/lista-espera';
@@ -740,7 +741,7 @@ function ErrorDisponibilidad({ consulta, barberoId, mensajesPropios, testID }: P
         etiqueta={textos.reserva.reintentar}
         tipo="secundario"
         cargando={consulta.isFetching}
-        alPresionar={() => void consulta.refetch()}
+        alPresionar={() => void reintentarConRed(() => consulta.refetch())}
         testID={`${testID}-reintentar`}
       />
     </View>
