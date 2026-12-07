@@ -18,10 +18,12 @@ import {
   useConsultarEstiloApp,
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
+import { useEnLinea } from '@/api/conexion';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
 import { AnalisisAsesor } from '@/componentes/analisis-asesor';
 import { Aviso } from '@/componentes/aviso';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
@@ -106,6 +108,7 @@ function ContenidoAsesor({
   const router = useRouter();
   const { perfil } = useSesion();
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const margenes = useSafeAreaInsets();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const consentimiento = useCambiarConsentimientoIa();
@@ -612,52 +615,61 @@ function ContenidoAsesor({
           </View>
         </Entrada>
       </>,
-      <View style={estilos.controles}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.abrirGaleria}
-          onPress={() => void elegirGaleria()}
-          style={[estilos.lateral, { backgroundColor: colores.colorSuperficie }]}
-          testID="boton-galeria"
-        >
-          <Icono nombre="imagen" color={colores.colorTinta} tamano={22} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.capturar}
-          accessibilityHint={t.pistaCapturar}
-          accessibilityState={{ disabled: !conPermiso || capturando }}
-          disabled={!conPermiso || capturando}
-          onPress={() => void capturar()}
-          style={[
-            estilos.disparador,
-            { borderColor: colores.colorTinta },
-            !conPermiso && estilos.inactivo,
-          ]}
-          testID="boton-capturar"
-        >
-          <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t.girarCamara}
-          accessibilityState={{ disabled: !conPermiso }}
-          disabled={!conPermiso}
-          onPress={() => {
-            haptica.toque();
-            setCamaraLista(false);
-            setLado((actual) => (actual === 'front' ? 'back' : 'front'));
-          }}
-          style={[
-            estilos.lateral,
-            { backgroundColor: colores.colorSuperficie },
-            !conPermiso && estilos.inactivo,
-          ]}
-          testID="boton-girar-camara"
-        >
-          <Icono nombre="girarCamara" color={colores.colorTinta} tamano={22} />
-        </Pressable>
-      </View>,
+      <>
+        <NotaSinConexion />
+        <View style={estilos.controles}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.abrirGaleria}
+            accessibilityState={{ disabled: !enLinea }}
+            disabled={!enLinea}
+            onPress={() => void elegirGaleria()}
+            style={[
+              estilos.lateral,
+              { backgroundColor: colores.colorSuperficie },
+              !enLinea && estilos.inactivo,
+            ]}
+            testID="boton-galeria"
+          >
+            <Icono nombre="imagen" color={colores.colorTinta} tamano={22} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.capturar}
+            accessibilityHint={t.pistaCapturar}
+            accessibilityState={{ disabled: !enLinea || !conPermiso || capturando }}
+            disabled={!enLinea || !conPermiso || capturando}
+            onPress={() => void capturar()}
+            style={[
+              estilos.disparador,
+              { borderColor: colores.colorTinta },
+              (!enLinea || !conPermiso) && estilos.inactivo,
+            ]}
+            testID="boton-capturar"
+          >
+            <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.girarCamara}
+            accessibilityState={{ disabled: !conPermiso }}
+            disabled={!conPermiso}
+            onPress={() => {
+              haptica.toque();
+              setCamaraLista(false);
+              setLado((actual) => (actual === 'front' ? 'back' : 'front'));
+            }}
+            style={[
+              estilos.lateral,
+              { backgroundColor: colores.colorSuperficie },
+              !conPermiso && estilos.inactivo,
+            ]}
+            testID="boton-girar-camara"
+          >
+            <Icono nombre="girarCamara" color={colores.colorTinta} tamano={22} />
+          </Pressable>
+        </View>
+      </>,
       { subtitulo: t.pasoCamara },
     );
   }
@@ -711,9 +723,10 @@ function ContenidoAsesor({
       ) : null}
     </>,
     <>
+      <NotaSinConexion />
       <Boton
         etiqueta={t.tomarSelfie}
-        deshabilitado={!acepta}
+        deshabilitado={!enLinea || !acepta}
         cargando={consentimiento.isPending}
         alPresionar={aceptar}
         testID="boton-tomar-selfie"
@@ -721,7 +734,7 @@ function ContenidoAsesor({
       <Boton
         etiqueta={t.elegirGaleria}
         tipo="secundario"
-        deshabilitado={!acepta || consentimiento.isPending}
+        deshabilitado={!enLinea || !acepta || consentimiento.isPending}
         alPresionar={aceptar}
         testID="boton-elegir-galeria"
       />

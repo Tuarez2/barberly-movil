@@ -24,7 +24,9 @@ import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
 import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
 import { useCitasSinCerrar } from '@/api/citas';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Entrada } from '@/componentes/entrada';
@@ -77,6 +79,7 @@ function AgendaDia({
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [lineaY, setLineaY] = useState<number | null>(null);
   const [posicionAhora, setPosicionAhora] = useState<number | null>(null);
@@ -119,7 +122,7 @@ function AgendaDia({
   const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
 
   const contenido = () => {
-    if (consulta.isPending) {
+    if (consulta.isPending && consulta.fetchStatus !== 'paused') {
       return (
         <View
           accessibilityLabel={t.cargando}
@@ -133,7 +136,7 @@ function AgendaDia({
         </View>
       );
     }
-    if (consulta.isError && !dia) {
+    if (consulta.isError && !dia && enLinea) {
       return (
         <View style={estilos.estado} testID="error-agenda">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
@@ -141,9 +144,18 @@ function AgendaDia({
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
+        </View>
+      );
+    }
+    if (!enLinea && !dia) {
+      return (
+        <View style={estilos.vacio} testID="hoy-sin-conexion">
+          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
+            {textos.sinConexion.mensaje}
+          </Text>
         </View>
       );
     }
@@ -169,6 +181,7 @@ function AgendaDia({
                   <Boton
                     etiqueta={t.bloquearHorario}
                     tipo="secundario"
+                    deshabilitado={!enLinea}
                     alPresionar={() => router.push(rutaBloquear({ fecha }))}
                     testID="boton-bloquear"
                   />
@@ -197,15 +210,16 @@ function AgendaDia({
           alPresionarCita={(cita) =>
             router.push({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } })
           }
-          alPresionarLibre={(tramo) =>
+          alPresionarLibre={(tramo) => {
+            if (!enLinea) return;
             router.push(
               rutaBloquear({
                 fecha,
                 desde: horaDeMinutos(tramo.inicio),
                 hasta: horaDeMinutos(tramo.fin),
               }),
-            )
-          }
+            );
+          }}
         />
       </View>
     );
@@ -249,6 +263,7 @@ function AgendaDia({
             <CampanaNotificaciones destino="/(barbero)/agenda/notificaciones" />
           </View>
         </Entrada>
+        <BandaSinConexion actualizadoEn={consulta.dataUpdatedAt} zona={zona} />
         {esHoy ? null : (
           <Entrada indice={1}>
             <View style={estilos.volver}>
@@ -312,31 +327,36 @@ function AgendaDia({
           </Pressable>
         ) : null}
         {fecha >= hoy ? (
-          <View style={estilos.accionesDia}>
-            <View style={estilos.accionDia}>
-              <Boton
-                etiqueta={t.registrarCita}
-                tipo="secundario"
-                alPresionar={() =>
-                  router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
-                }
-                testID="boton-registrar-cita"
-              />
-            </View>
-            {esHoy ? (
-              <View style={estilos.accionPausa}>
+          <View style={estilos.bloqueAccionesDia}>
+            <View style={estilos.accionesDia}>
+              <View style={estilos.accionDia}>
                 <Boton
-                  etiqueta={t.pausa}
+                  etiqueta={t.registrarCita}
                   tipo="secundario"
-                  alPresionar={() => setPausaAbierta(true)}
-                  testID="boton-pausa-rapida"
+                  deshabilitado={!enLinea}
+                  alPresionar={() =>
+                    router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
+                  }
+                  testID="boton-registrar-cita"
                 />
               </View>
-            ) : null}
+              {esHoy ? (
+                <View style={estilos.accionPausa}>
+                  <Boton
+                    etiqueta={t.pausa}
+                    tipo="secundario"
+                    deshabilitado={!enLinea}
+                    alPresionar={() => setPausaAbierta(true)}
+                    testID="boton-pausa-rapida"
+                  />
+                </View>
+              ) : null}
+            </View>
+            <NotaSinConexion />
           </View>
         ) : null}
         {contenido()}
-        {consulta.isRefetchError && dia ? (
+        {consulta.isRefetchError && dia && enLinea ? (
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
         ) : null}
       </ScrollView>
@@ -369,6 +389,7 @@ const estilos = StyleSheet.create({
   titulo: tipografia.tituloCita,
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
   resumenBloque: { gap: espacios.espacio2 },
+  bloqueAccionesDia: { gap: espacios.espacio2 },
   accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
   accionDia: { flex: 1 },
   accionPausa: { minWidth: 108 },

@@ -9,8 +9,10 @@ import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 're
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ESTADOS_HISTORIAL, ESTADOS_PROXIMAS, LIMITE_MIS_CITAS, useMisCitas } from '@/api/citas';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
@@ -100,6 +102,7 @@ export default function MisCitas() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
   const listaRef = useRef<FlatList<Elemento>>(null);
   const [pestana, setPestana] = useState<Pestana>('proximas');
   const [filtro, setFiltro] = useState<FiltroHistorial>('todas');
@@ -137,8 +140,8 @@ export default function MisCitas() {
   );
 
   const vacio = () => {
-    if (consulta.isPending) return esqueletos('esqueleto');
-    if (consulta.isError) {
+    if (consulta.isPending && consulta.fetchStatus !== 'paused') return esqueletos('esqueleto');
+    if (consulta.isError && enLinea) {
       return (
         <View style={estilos.estado} testID="error-mis-citas">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
@@ -146,9 +149,18 @@ export default function MisCitas() {
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
+        </View>
+      );
+    }
+    if (!enLinea && citas.length === 0) {
+      return (
+        <View style={estilos.vacio} testID="mis-citas-sin-conexion">
+          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
+            {textos.sinConexion.mensaje}
+          </Text>
         </View>
       );
     }
@@ -210,7 +222,7 @@ export default function MisCitas() {
       );
     }
     // Falló el refresco pero quedan los datos anteriores: se avisa sin vaciar la lista.
-    if (consulta.isRefetchError && citas.length > 0) {
+    if (consulta.isRefetchError && citas.length > 0 && enLinea) {
       return (
         <View style={estilos.estado} testID="error-refresco">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
@@ -233,6 +245,7 @@ export default function MisCitas() {
           />
         </View>
       </Entrada>
+      <BandaSinConexion actualizadoEn={consulta.dataUpdatedAt} />
       {reserva.mensaje ? (
         <Aviso mensaje={reserva.mensaje} testID="error-reservar-de-nuevo" />
       ) : null}
@@ -302,7 +315,7 @@ export default function MisCitas() {
               conHora={item.conHora}
               alPresionar={() => abrir(item.cita)}
               alReservarOtraVez={
-                item.cita.estado === 'COMPLETADA'
+                enLinea && item.cita.estado === 'COMPLETADA'
                   ? () => void reserva.reservar(item.cita)
                   : undefined
               }

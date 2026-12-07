@@ -18,7 +18,9 @@ import {
   useAgenda,
   useAhora,
 } from '@/agenda/agenda';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -67,6 +69,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const ahora = useAhora();
   const hoy = hoyLocal(ahora, zona);
@@ -78,7 +81,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
   const ingresosSemana = consulta.data?.ingresos ?? '0.00';
 
   const contenido = () => {
-    if (consulta.isPending) {
+    if (consulta.isPending && consulta.fetchStatus !== 'paused') {
       return (
         <View
           accessibilityLabel={t.cargando}
@@ -92,7 +95,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
         </View>
       );
     }
-    if (consulta.isError && !consulta.data) {
+    if (consulta.isError && !consulta.data && enLinea) {
       return (
         <View style={estilos.lista} testID="error-semana">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
@@ -100,9 +103,18 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
+        </View>
+      );
+    }
+    if (!enLinea && !consulta.data) {
+      return (
+        <View style={estilos.lista} testID="semana-sin-conexion">
+          <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+            {textos.sinConexion.mensaje}
+          </Text>
         </View>
       );
     }
@@ -184,6 +196,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
             />
           </View>
         </Entrada>
+        <BandaSinConexion actualizadoEn={consulta.dataUpdatedAt} zona={zona} />
         <Entrada indice={1}>
           <View style={estilos.resumenBloque}>
             <View style={estilos.filaDestacada}>

@@ -111,6 +111,10 @@ export const textos = {
     titulo: 'Sin conexión',
     mensaje: 'No pudimos conectarnos con Barberly. Revisa tu internet.',
     reintentar: 'Reintentar',
+    banda: (hora: string) => `Sin conexión · datos de las ${hora}`,
+    bandaSinHora: 'Sin conexión',
+    explicacionAccion: 'Necesitas conexión para hacer esto.',
+    explorarVacio: 'Las barberías aparecerán cuando vuelva la conexión',
   },
   avisoPanel:
     'Eres propietario: administra tu barbería, tu equipo y tus estadísticas desde el panel web de Barberly.',
