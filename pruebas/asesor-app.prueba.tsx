@@ -185,6 +185,7 @@ const OPCION_CENTRO: BarberiaPorEstilo = {
   },
   precioDesde: '10.00',
   duracionMinutos: 30,
+  fotosPortafolio: [],
 };
 
 const FOTO_MEMORIA = 'data:image/jpeg;base64,Rk9UTw==';

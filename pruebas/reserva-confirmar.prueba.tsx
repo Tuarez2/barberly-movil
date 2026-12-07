@@ -62,6 +62,8 @@ const LUIS: BarberoBarberia = {
   servicios: [CORTE.id],
   calificacionPromedio: '0.00',
   totalResenas: 0,
+  totalTrabajos: 0,
+  miniaturasPortafolio: [],
 };
 const DETALLE: DetalleBarberia = {
   id: ID,

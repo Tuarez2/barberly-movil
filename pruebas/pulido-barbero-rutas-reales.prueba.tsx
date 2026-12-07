@@ -159,6 +159,8 @@ const BARBERO: BarberoBarberia = {
   servicios: [SERVICIO_ID],
   calificacionPromedio: '0.00',
   totalResenas: 0,
+  totalTrabajos: 0,
+  miniaturasPortafolio: [],
 };
 
 // Cita de 30 min en curso (09:45 a 10:15 en Guayaquil = 14:45 a 15:15 UTC).

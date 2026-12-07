@@ -31,6 +31,8 @@ const LUIS: BarberoBarberia = {
   servicios: [CORTE.id],
   calificacionPromedio: '0.00',
   totalResenas: 0,
+  totalTrabajos: 0,
+  miniaturasPortafolio: [],
 };
 
 // Martes 1 de diciembre de 2026, 10:00 en Guayaquil (UTC-5).
