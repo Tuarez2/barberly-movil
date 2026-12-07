@@ -24,7 +24,7 @@ export interface SeleccionReserva {
 export function useSeleccionReserva(): SeleccionReserva {
   const estado = useEstadoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
-  const barberos = useBarberosBarberia(estado.barberiaId);
+  const barberos = useBarberosBarberia(estado.barberiaId, estado.estilo ?? undefined);
 
   const servicio = servicios.data?.find((s) => s.id === estado.servicioId);
   const ofrecen = servicio

@@ -1,13 +1,15 @@
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { FilaPresionable } from '@/componentes/fila-presionable';
+import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 
 interface PropiedadesFilaBarbero {
   barbero: BarberoBarberia;
@@ -15,14 +17,22 @@ interface PropiedadesFilaBarbero {
   servicios: string[];
   // Con él la fila es un botón: en la reserva elige a este barbero (RES-02).
   alPresionar?: () => void;
+  // Abre la galería pública de trabajos del barbero (E4D.F, D-74).
+  alVerTrabajos?: () => void;
   pista?: string;
 }
 
 const TAMANO_FOTO = 44;
 
-// Barbero de la barbería (Figma 10:228, BUS-07, D-57): foto opcional o su inicial, nombre,
-// calificación y servicios.
-export function FilaBarbero({ barbero, servicios, alPresionar, pista }: PropiedadesFilaBarbero) {
+// Barbero de la barbería (Figma 10:228, BUS-07, D-57, D-74): foto opcional o su inicial, nombre,
+// calificación, servicios y acceso "Trabajos (N)" a su portafolio.
+export function FilaBarbero({
+  barbero,
+  servicios,
+  alPresionar,
+  alVerTrabajos,
+  pista,
+}: PropiedadesFilaBarbero) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const lista = servicios.join(' · ');
@@ -90,6 +100,29 @@ export function FilaBarbero({ barbero, servicios, alPresionar, pista }: Propieda
             {lista}
           </Text>
         ) : null}
+        {alVerTrabajos ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`${textos.portafolio.verTrabajos(barbero.totalTrabajos ?? 0)}, ${barbero.nombreVisible}`}
+            onPress={() => {
+              haptica.toque();
+              alVerTrabajos();
+            }}
+            style={[
+              estilos.botonTrabajos,
+              {
+                backgroundColor: conAlfa(colores.colorPrimario, 0.1),
+                borderColor: conAlfa(colores.colorPrimario, 0.28),
+              },
+            ]}
+            testID={`boton-trabajos-barbero-${barbero.id}`}
+          >
+            <Icono nombre="imagen" color={colores.colorPrimario} tamano={14} />
+            <Text style={[tipografia.ayudaFuerte, { color: colores.colorPrimario }]}>
+              {textos.portafolio.verTrabajos(barbero.totalTrabajos ?? 0)}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     </FilaPresionable>
   );
@@ -108,4 +141,16 @@ const estilos = StyleSheet.create({
   cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
   nombre: { flex: 1 },
   calificacion: { fontVariant: ['tabular-nums'] },
+  botonTrabajos: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderRadius: radios.radioHora,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio1,
+    marginTop: espacios.espacio1,
+    minHeight: 36,
+    paddingHorizontal: espacios.espacio3,
+    paddingVertical: espacios.espacio1,
+  },
 });

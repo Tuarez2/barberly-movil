@@ -84,6 +84,8 @@ const BARBEROS: BarberoBarberia[] = [
     servicios: [CORTE.id, BARBA.id],
     calificacionPromedio: '4.80',
     totalResenas: 12,
+    totalTrabajos: 0,
+    miniaturasPortafolio: [],
   },
   {
     id: '44444444-4444-4444-8444-444444444444',
@@ -92,6 +94,8 @@ const BARBEROS: BarberoBarberia[] = [
     servicios: [CORTE.id],
     calificacionPromedio: '0.00',
     totalResenas: 0,
+    totalTrabajos: 0,
+    miniaturasPortafolio: [],
   },
 ];
 

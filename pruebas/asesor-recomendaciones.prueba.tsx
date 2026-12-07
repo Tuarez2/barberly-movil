@@ -152,7 +152,7 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
 
       expect(mockEmpujar).toHaveBeenCalledWith({
         pathname: '/(cliente)/barberias/[id]/reserva/barbero',
-        params: { id: 'b1', servicioId: 's2', consultaEstiloId: 'c1' },
+        params: { id: 'b1', servicioId: 's2', consultaEstiloId: 'c1', estilo: 'texturizado' },
       });
     } finally {
       anunciar.mockRestore();

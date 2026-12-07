@@ -165,6 +165,8 @@ const BARBERO: BarberoBarberia = {
   servicios: [SERVICIO_ID],
   calificacionPromedio: '4.90',
   totalResenas: 8,
+  totalTrabajos: 0,
+  miniaturasPortafolio: [],
 };
 
 const CITA_CLIENTE: CitaConFoto = {

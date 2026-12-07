@@ -185,6 +185,7 @@ const OPCION_CENTRO: BarberiaPorEstilo = {
   },
   precioDesde: '10.00',
   duracionMinutos: 30,
+  fotosPortafolio: [],
 };
 
 const FOTO_MEMORIA = 'data:image/jpeg;base64,Rk9UTw==';
@@ -341,7 +342,12 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
     await fireEvent.press(screen.getByTestId('barberia-estilo-b-centro'));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
-      params: { id: 'b-centro', servicioId: 's-fade', consultaEstiloId: 'c-app-1' },
+      params: {
+        id: 'b-centro',
+        servicioId: 's-fade',
+        consultaEstiloId: 'c-app-1',
+        estilo: 'fade-bajo',
+      },
     });
   });
 

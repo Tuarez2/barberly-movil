@@ -23,6 +23,8 @@ interface PropiedadesOpcionTarjeta {
   // Reemplaza al avatar con la inicial: la foto del barbero o el icono de "Cualquiera disponible".
   // Ocupa el círculo de 48 completo, con su propio fondo.
   avatar?: ReactNode;
+  // Contenido adicional debajo de la fila principal (p. ej. miniaturas de portafolio, D-74).
+  pie?: ReactNode;
   seleccionada: boolean;
   alPresionar: () => void;
   testID?: string;
@@ -44,6 +46,7 @@ export function OpcionTarjeta({
   valor,
   inicial,
   avatar,
+  pie,
   seleccionada,
   alPresionar,
   testID,
@@ -91,64 +94,67 @@ export function OpcionTarjeta({
           },
         ]}
       >
-        {avatar ? (
-          <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
-        ) : inicial ? (
+        <View style={estilos.filaPrincipal}>
+          {avatar ? (
+            <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
+          ) : inicial ? (
+            <View
+              style={[
+                estilos.avatar,
+                { backgroundColor: seleccionada ? colores.colorPrimario : colores.colorFondo },
+              ]}
+            >
+              <Text
+                style={[
+                  tipografia.inicial,
+                  { color: seleccionada ? colores.colorSobrePrimario : colores.colorTinta },
+                ]}
+              >
+                {inicial}
+              </Text>
+            </View>
+          ) : null}
+          <View style={estilos.textos}>
+            <Text style={[tipografia.opcion, { color: colores.colorTinta }]}>{titulo}</Text>
+            {meta ? (
+              <Text
+                testID={metaTestID}
+                style={[
+                  tipografia.ayudaFuerte,
+                  estilos.valor,
+                  { color: metaAtenuada ? colores.colorTextoSecundario : colores.colorTinta },
+                ]}
+              >
+                {meta}
+              </Text>
+            ) : null}
+            {detalle ? (
+              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                {detalle}
+              </Text>
+            ) : null}
+          </View>
+          {valor ? (
+            <Text style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}>
+              {valor}
+            </Text>
+          ) : null}
           <View
             style={[
-              estilos.avatar,
-              { backgroundColor: seleccionada ? colores.colorPrimario : colores.colorFondo },
+              estilos.radio,
+              {
+                backgroundColor: seleccionada ? colores.colorPrimario : colores.colorSuperficie,
+                borderColor: seleccionada ? colores.colorPrimario : colores.colorBorde,
+              },
             ]}
+            testID={seleccionada ? 'radio-seleccionado' : 'radio'}
           >
-            <Text
-              style={[
-                tipografia.inicial,
-                { color: seleccionada ? colores.colorSobrePrimario : colores.colorTinta },
-              ]}
-            >
-              {inicial}
-            </Text>
+            <Animated.View
+              style={[estilos.punto, { backgroundColor: colores.colorSobrePrimario }, estiloPunto]}
+            />
           </View>
-        ) : null}
-        <View style={estilos.textos}>
-          <Text style={[tipografia.opcion, { color: colores.colorTinta }]}>{titulo}</Text>
-          {meta ? (
-            <Text
-              testID={metaTestID}
-              style={[
-                tipografia.ayudaFuerte,
-                estilos.valor,
-                { color: metaAtenuada ? colores.colorTextoSecundario : colores.colorTinta },
-              ]}
-            >
-              {meta}
-            </Text>
-          ) : null}
-          {detalle ? (
-            <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-              {detalle}
-            </Text>
-          ) : null}
         </View>
-        {valor ? (
-          <Text style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}>
-            {valor}
-          </Text>
-        ) : null}
-        <View
-          style={[
-            estilos.radio,
-            {
-              backgroundColor: seleccionada ? colores.colorPrimario : colores.colorSuperficie,
-              borderColor: seleccionada ? colores.colorPrimario : colores.colorBorde,
-            },
-          ]}
-          testID={seleccionada ? 'radio-seleccionado' : 'radio'}
-        >
-          <Animated.View
-            style={[estilos.punto, { backgroundColor: colores.colorSobrePrimario }, estiloPunto]}
-          />
-        </View>
+        {pie ? <View style={estilos.pie}>{pie}</View> : null}
       </Pressable>
     </Animated.View>
   );
@@ -156,11 +162,15 @@ export function OpcionTarjeta({
 
 const estilos = StyleSheet.create({
   tarjeta: {
-    alignItems: 'center',
     borderRadius: radios.radioOpcion,
+    gap: espacios.espacio3,
+  },
+  filaPrincipal: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: espacios.espacioOpcion,
   },
+  pie: { gap: espacios.espacio2 },
   avatar: {
     alignItems: 'center',
     borderRadius: TAMANO_AVATAR / 2,
