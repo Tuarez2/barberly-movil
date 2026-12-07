@@ -1,6 +1,6 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
-import { act, fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
@@ -684,9 +684,12 @@ describe('Pulido Hoy/Día y Tu semana', () => {
     ]);
     await renderConConsultas(<Semana />);
 
-    const porAtender = await screen.findByTestId('resumen-semana-por-atender');
     // EN_CURSO (termina 15:30 > 15:00) y PENDIENTE (termina 16:45 > 15:00) => 2 por atender.
-    expect(porAtender.props.accessibilityLabel).toBe('2 por atender');
+    await waitFor(() =>
+      expect(screen.getByTestId('resumen-semana-por-atender').props.accessibilityLabel).toBe(
+        '2 por atender',
+      ),
+    );
     expect(screen.getByTestId('resumen-semana-citas')).toBeTruthy();
     expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
     expect(screen.getByTestId('resumen-semana-hechas')).toBeTruthy();
