@@ -5,6 +5,7 @@ import * as SecureStore from 'expo-secure-store';
 
 const CLAVE_RENOVACION = 'barberly.tokenRenovacion';
 const CLAVE_MEMBRESIA_ACTIVA = 'barberly.membresiaActiva';
+const CLAVE_USUARIO_ID = 'barberly.usuarioId';
 const PREFIJO_BIENVENIDA_USO = 'barberly.bienvenidaUso.';
 const PREFIJO_ELECCION_USO_PENDIENTE = 'barberly.eleccionUsoPendiente.';
 
@@ -12,11 +13,20 @@ let tokenAcceso: string | null = null;
 
 export const almacenSesion = {
   tokenAcceso: () => tokenAcceso,
-  async guardar(tokens: { tokenAcceso: string; tokenRenovacion: string }): Promise<void> {
+  async guardar(tokens: {
+    tokenAcceso: string;
+    tokenRenovacion: string;
+    usuario?: { id: string };
+  }): Promise<void> {
     tokenAcceso = tokens.tokenAcceso;
     await SecureStore.setItemAsync(CLAVE_RENOVACION, tokens.tokenRenovacion);
+    if (tokens.usuario?.id) {
+      await SecureStore.setItemAsync(CLAVE_USUARIO_ID, tokens.usuario.id);
+    }
   },
   tokenRenovacion: () => SecureStore.getItemAsync(CLAVE_RENOVACION),
+  usuarioId: () => SecureStore.getItemAsync(CLAVE_USUARIO_ID),
+  guardarUsuarioId: (id: string) => SecureStore.setItemAsync(CLAVE_USUARIO_ID, id),
   membresiaActiva: () => SecureStore.getItemAsync(CLAVE_MEMBRESIA_ACTIVA),
   guardarMembresiaActiva: (eleccion: string) =>
     SecureStore.setItemAsync(CLAVE_MEMBRESIA_ACTIVA, eleccion),
@@ -54,6 +64,7 @@ export const almacenSesion = {
     await Promise.allSettled([
       SecureStore.deleteItemAsync(CLAVE_RENOVACION),
       SecureStore.deleteItemAsync(CLAVE_MEMBRESIA_ACTIVA),
+      SecureStore.deleteItemAsync(CLAVE_USUARIO_ID),
     ]);
   },
 };
