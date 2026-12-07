@@ -3,6 +3,8 @@
 // TanStack Query (servicios y barberos de la barbería), sin otra fuente de verdad.
 import { useLocalSearchParams } from 'expo-router';
 
+import { esCodigoEstiloCorte, type CodigoEstiloCorte } from '@/api/contrato';
+
 export const TOTAL_PASOS = 4;
 
 export interface EstadoReserva {
@@ -15,6 +17,8 @@ export interface EstadoReserva {
   // Consulta del asesor que llevó a esta reserva (RES-13, IA-05). Solo vale con su servicio: si se
   // cambia el servicio se descarta. El resumen la envía en POST /citas (T5.8, D-37).
   consultaEstiloId?: string | null;
+  // Estilo del asesor (D-74): prioriza barberos con trabajos de ese estilo en Elegir barbero.
+  estilo?: CodigoEstiloCorte | null;
   // Modo reprogramar (E4D.C, RES-11, D-71): cita que el cliente está cambiando de hora/barbero.
   reprogramarCitaId?: string | null;
 }
@@ -51,14 +55,17 @@ export function useEstadoReserva(): EstadoReserva {
     barberoId?: string;
     iniciaEn?: string;
     consultaEstiloId?: string;
+    estilo?: string;
     reprogramarCitaId?: string;
   }>();
+  const estiloCrudo = unico(parametros.estilo);
   return {
     barberiaId: unico(parametros.id) ?? '',
     servicioId: unico(parametros.servicioId),
     barberoId: unico(parametros.barberoId),
     iniciaEn: unico(parametros.iniciaEn),
     consultaEstiloId: unico(parametros.consultaEstiloId),
+    estilo: estiloCrudo && esCodigoEstiloCorte(estiloCrudo) ? estiloCrudo : null,
     reprogramarCitaId: unico(parametros.reprogramarCitaId),
   };
 }
@@ -72,12 +79,16 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
     barberoId?: string;
     iniciaEn?: string;
     consultaEstiloId?: string;
+    estilo?: CodigoEstiloCorte;
     reprogramarCitaId?: string;
     aviso?: AvisoReserva;
   } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
   if (estado.servicioId && estado.consultaEstiloId) {
     params.consultaEstiloId = estado.consultaEstiloId;
+  }
+  if (estado.servicioId && estado.estilo) {
+    params.estilo = estado.estilo;
   }
   if (estado.barberoId) params.barberoId = estado.barberoId;
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;

@@ -65,6 +65,7 @@ export default function DondeHacertelo() {
         servicioId: opcion.servicio.id,
         barberoId: null,
         consultaEstiloId,
+        estilo: codigo ?? undefined,
       }),
     );
   };
@@ -315,6 +316,24 @@ function TarjetaBarberiaEstilo({
         <Text numberOfLines={1} style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
           {barberia.direccion}
         </Text>
+        {(opcion.fotosPortafolio ?? []).length > 0 ? (
+          <View style={estilos.filaFotosEstilo} testID={`fotos-estilo-barberia-${barberia.id}`}>
+            {(opcion.fotosPortafolio ?? []).slice(0, 3).map((foto) => (
+              <Image
+                key={foto.id}
+                accessible={false}
+                source={{ uri: urlArchivo(foto.url) }}
+                cachePolicy="disk"
+                contentFit="cover"
+                style={[
+                  estilos.fotoEstilo,
+                  { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde },
+                ]}
+                testID={`foto-estilo-${foto.id}`}
+              />
+            ))}
+          </View>
+        ) : null}
         <View style={[estilos.divisor, { backgroundColor: colores.colorBorde }]} />
         <View style={estilos.filaServicio}>
           <View style={estilos.flexible}>
@@ -401,6 +420,18 @@ const estilos = StyleSheet.create({
     paddingVertical: 3,
   },
   puntoEstado: { borderRadius: 3, height: 6, width: 6 },
+  filaFotosEstilo: {
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    marginTop: espacios.espacio1,
+  },
+  fotoEstilo: {
+    aspectRatio: 1,
+    borderRadius: radios.radioHora,
+    borderWidth: 1,
+    flex: 1,
+    maxWidth: 92,
+  },
   divisor: { height: 1, marginVertical: espacios.espacio1 },
   filaServicio: {
     alignItems: 'center',
