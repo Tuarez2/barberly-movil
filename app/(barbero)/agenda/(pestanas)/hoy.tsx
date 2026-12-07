@@ -3,6 +3,7 @@
 // del día, línea de tiempo con citas, bloqueos y huecos, y la próxima cita destacada (la calcula la
 // app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar
 // una cita abre su detalle (T4.7).
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,6 +12,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   citasVisibles,
+  claveAgenda,
+  consultarAgenda,
   esFechaValida,
   horaDeMinutos,
   hoyLocal,
@@ -43,7 +46,7 @@ import { primerNombre } from '@/sesion/rol';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
-import { mayuscula, partesFecha } from '@/utilidades/fechas';
+import { mayuscula, partesFecha, sumarDias } from '@/utilidades/fechas';
 
 const t = textos.agenda;
 
@@ -76,6 +79,7 @@ function AgendaDia({
   zona: string;
 }) {
   const router = useRouter();
+  const clienteConsultas = useQueryClient();
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const margenes = useSafeAreaInsets();
@@ -94,6 +98,16 @@ function AgendaDia({
   const consulta = useAgenda(barberiaId, { fecha });
   // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna.
   const sinCerrar = useCitasSinCerrar(barberiaId, hoy).citas.length;
+
+  // D-73 (T10.17): cuando Hoy carga con conexión, precarga la agenda de mañana para que quede guardada.
+  useEffect(() => {
+    if (!esHoy || !enLinea || !consulta.isSuccess) return;
+    const manana = sumarDias(hoy, 1);
+    void clienteConsultas.prefetchQuery({
+      queryKey: claveAgenda(barberiaId, { fecha: manana }),
+      queryFn: () => consultarAgenda(barberiaId, { fecha: manana }),
+    });
+  }, [esHoy, enLinea, consulta.isSuccess, barberiaId, hoy, clienteConsultas]);
 
   useEffect(() => {
     if (!esHoy) {
