@@ -5,14 +5,21 @@ import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { Fraunces_600SemiBold } from '@expo-google-fonts/fraunces/600SemiBold';
 import { Fraunces_600SemiBold_Italic } from '@expo-google-fonts/fraunces/600SemiBold_Italic';
 import { Fraunces_700Bold } from '@expo-google-fonts/fraunces/700Bold';
-import { QueryClientProvider } from '@tanstack/react-query';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
+import { useMonitorConexion } from '@/api/conexion';
+import {
+  crearPersisterCache,
+  debePersistirConsulta,
+  MAX_EDAD_CACHE_MS,
+  obtenerBusterCache,
+} from '@/api/persistencia-cache';
 import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
 import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
 import { ProveedorSesion } from '@/sesion/proveedor-sesion';
@@ -23,6 +30,7 @@ SplashScreen.preventAutoHideAsync();
 export default function LayoutRaiz() {
   const { modo, colores } = useTema();
   const [clienteConsultas] = useState(crearClienteConsultas);
+  const [persister] = useState(() => crearPersisterCache());
   const [fuentesListas, errorFuentes] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
@@ -32,6 +40,17 @@ export default function LayoutRaiz() {
     Fraunces_600SemiBold_Italic,
     Fraunces_700Bold,
   });
+
+  const opcionesPersistencia = useMemo(
+    () => ({
+      persister,
+      maxAge: MAX_EDAD_CACHE_MS,
+      buster: obtenerBusterCache(),
+      dehydrateOptions: { shouldDehydrateQuery: debePersistirConsulta },
+    }),
+    [persister],
+  );
+
   const listo = fuentesListas || errorFuentes !== null;
 
   useEffect(() => {
@@ -41,9 +60,10 @@ export default function LayoutRaiz() {
   if (!listo) return null;
 
   return (
-    <QueryClientProvider client={clienteConsultas}>
+    <PersistQueryClientProvider client={clienteConsultas} persistOptions={opcionesPersistencia}>
       <ProveedorSesion>
         <ProveedorAvisoBreve>
+          <MonitorConexion />
           <AperturaAvisos />
           <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
           <Stack
@@ -55,12 +75,18 @@ export default function LayoutRaiz() {
           />
         </ProveedorAvisoBreve>
       </ProveedorSesion>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   );
 }
 
 // NOT-02: dentro de la sesión, para saber el rol al abrir un aviso.
 function AperturaAvisos() {
   useAperturaAvisos();
+  return null;
+}
+
+// D-73: vigila GET /api/v1/salud mientras la app está sin conexión y en primer plano.
+function MonitorConexion() {
+  useMonitorConexion();
   return null;
 }

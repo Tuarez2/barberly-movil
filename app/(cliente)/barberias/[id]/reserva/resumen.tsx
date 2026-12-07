@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import { useBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, useCrearCita, useSubirFotoReferencia } from '@/api/citas';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
+import { useEnLinea } from '@/api/conexion';
 import {
   esquemaCrearCita,
   MAXIMO_NOTAS_CITA,
@@ -34,6 +35,7 @@ import {
   useFotoPruebateloReserva,
 } from '@/asesor/foto-pruebatelo-reserva';
 import { Aviso } from '@/componentes/aviso';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
@@ -175,6 +177,7 @@ interface PropiedadesConfirmar {
 function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirmar) {
   const router = useRouter();
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const estado = useEstadoReserva();
   // Una clave por visita al resumen (D2): elegir otra hora abre otro resumen con otra clave.
   const [claveIdempotencia] = useState(generarUuid);
@@ -328,24 +331,28 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       pie={
         <BarraInferior
           nota={
-            <View style={estilos.politica} testID="nota-cancelacion">
-              <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
-              <Text
-                style={[
-                  tipografia.ayuda,
-                  estilos.textoPolitica,
-                  { color: colores.colorTextoSecundario },
-                ]}
-              >
-                {textoCancelacion}
-              </Text>
-            </View>
+            !enLinea ? (
+              <NotaSinConexion />
+            ) : (
+              <View style={estilos.politica} testID="nota-cancelacion">
+                <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
+                <Text
+                  style={[
+                    tipografia.ayuda,
+                    estilos.textoPolitica,
+                    { color: colores.colorTextoSecundario },
+                  ]}
+                >
+                  {textoCancelacion}
+                </Text>
+              </View>
+            )
           }
         >
           <Boton
             etiqueta={t.confirmar}
             cargando={mutacion.isPending || preparandoFoto || subirFoto.isPending}
-            deshabilitado={salida !== null}
+            deshabilitado={!enLinea || salida !== null}
             alPresionar={() => void handleSubmit(enviar)()}
             testID="boton-confirmar"
           />
@@ -443,6 +450,7 @@ function CabeceraTicket({ barberia, detalle }: { barberia: DetalleBarberia; deta
         <Image
           accessible={false}
           source={{ uri: urlArchivo(barberia.urlPortada) }}
+          cachePolicy="disk"
           contentFit="cover"
           transition={reducir ? 0 : movimiento.duracionBase}
           style={[estilos.portada, { backgroundColor: colores.colorFondo }]}

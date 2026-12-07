@@ -16,6 +16,7 @@ import {
   obtenerBarberia,
 } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
+import { reintentarConRed } from '@/api/conexion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 
@@ -78,12 +79,14 @@ export function useReservarDeNuevo() {
     setCargandoId(cita.id ?? cita.barberia.id);
     setMensaje(null);
     try {
-      const ruta = await resolverRutaReservaDeNuevo(clienteConsultas, {
-        barberiaId: cita.barberia.id,
-        servicioId: cita.servicio.id,
-        barberoId: cita.barbero.id,
-      });
-      router.push(ruta);
+      const ruta = await reintentarConRed(() =>
+        resolverRutaReservaDeNuevo(clienteConsultas, {
+          barberiaId: cita.barberia.id,
+          servicioId: cita.servicio.id,
+          barberoId: cita.barbero.id,
+        }),
+      );
+      if (ruta) router.push(ruta);
     } catch (error) {
       // La barbería ya no es visible (404): mensaje propio; lo demás, el aviso de siempre.
       setMensaje(

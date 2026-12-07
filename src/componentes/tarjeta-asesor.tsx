@@ -1,5 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useEnLinea } from '@/api/conexion';
 import { textos } from '@/textos';
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -10,14 +11,17 @@ const TAMANO_ICONO_CAJA = 44;
 const t = textos.explorar.asesor;
 
 // Tarjeta beige del asesor en Explorar (App 2.0, 56:20): icono cuadrado latón con destello, la
-// invitación y una flecha. Abre la pestaña Asesor.
+// invitación y una flecha. Abre la pestaña Asesor. Sin conexión queda deshabilitada (D-73).
 export function TarjetaAsesor({ alAbrir }: { alAbrir: () => void }) {
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   return (
     <View style={estilos.margen}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={t.etiqueta}
+        accessibilityState={{ disabled: !enLinea }}
+        disabled={!enLinea}
         onPress={() => {
           haptica.toque();
           alAbrir();
@@ -25,6 +29,7 @@ export function TarjetaAsesor({ alAbrir }: { alAbrir: () => void }) {
         style={[
           estilos.tarjeta,
           { backgroundColor: conAlfa(colores.colorAcento, 0.15), borderColor: colores.colorBorde },
+          !enLinea && estilos.deshabilitado,
         ]}
         testID="tarjeta-asesor"
       >
@@ -35,8 +40,12 @@ export function TarjetaAsesor({ alAbrir }: { alAbrir: () => void }) {
           <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
             {t.titulo}
           </Text>
-          <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-            {t.detalle}
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
+          >
+            {enLinea ? t.detalle : textos.sinConexion.explicacionAccion}
           </Text>
         </View>
         <Icono nombre="siguiente" color={colores.colorTinta} tamano={20} />
@@ -56,6 +65,7 @@ const estilos = StyleSheet.create({
     minHeight: 64,
     padding: espacios.espacioOpcion,
   },
+  deshabilitado: { opacity: 0.55 },
   caja: {
     alignItems: 'center',
     borderRadius: radios.radioBoton,

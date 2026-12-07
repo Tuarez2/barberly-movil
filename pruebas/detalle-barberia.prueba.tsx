@@ -252,7 +252,7 @@ describe('T2.13: Detalle de barbería', () => {
     expect(fetchSimulado).toHaveBeenCalledTimes(4);
   });
 
-  it('si falla un refresco con datos ya cargados, conserva el detalle y lo avisa encima', async () => {
+  it('si falla un refresco con datos ya cargados, conserva el detalle y muestra la banda sin conexión', async () => {
     api();
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
@@ -263,7 +263,7 @@ describe('T2.13: Detalle de barbería', () => {
     const desplazable = screen.getByTestId('detalle-barberia');
     await act(() => desplazable.props.refreshControl.props.onRefresh());
 
-    expect(await screen.findByTestId('error-refresco')).toBeTruthy();
+    expect(await screen.findByTestId('banda-sin-conexion')).toBeTruthy();
     expect(screen.queryByTestId('error-detalle')).toBeNull();
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
     expect(screen.getByTestId('boton-reservar')).toBeTruthy();

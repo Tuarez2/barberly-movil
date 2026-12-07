@@ -18,7 +18,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
@@ -70,6 +72,7 @@ export default function Explorar() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const filtros = useFiltrosExplorar();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
@@ -152,6 +155,15 @@ export default function Explorar() {
   );
 
   const vacio = () => {
+    if (!enLinea && barberias.length === 0) {
+      return (
+        <View style={estilos.sinResultados} testID="explorar-sin-conexion">
+          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
+            {textos.sinConexion.explorarVacio}
+          </Text>
+        </View>
+      );
+    }
     if (consulta.isPending) return esqueletos('esqueleto');
     if (consulta.isError) {
       return (
@@ -161,7 +173,7 @@ export default function Explorar() {
             etiqueta={t.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
         </View>
@@ -214,14 +226,14 @@ export default function Explorar() {
           <Boton
             etiqueta={t.reintentar}
             tipo="secundario"
-            alPresionar={() => void consulta.fetchNextPage()}
+            alPresionar={() => void reintentarConRed(() => consulta.fetchNextPage())}
             testID="boton-reintentar-mas"
           />
         </View>
       );
     }
     // Falló el refresco pero quedan los datos anteriores: se avisa sin vaciar la lista.
-    if (consulta.isRefetchError && barberias.length > 0) {
+    if (consulta.isRefetchError && barberias.length > 0 && enLinea) {
       return (
         <View style={estilos.estado} testID="error-refresco">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
@@ -271,6 +283,12 @@ export default function Explorar() {
             <CampanaNotificaciones destino="/(cliente)/notificaciones" />
           </View>
         </Entrada>
+
+        {!enLinea ? (
+          <View style={estilos.margen}>
+            <BandaSinConexion actualizadoEn={consulta.dataUpdatedAt || proximas.dataUpdatedAt} />
+          </View>
+        ) : null}
 
         {esPropietario(perfil) ? (
           <Entrada indice={1}>

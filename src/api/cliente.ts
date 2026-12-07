@@ -1,6 +1,7 @@
 // Cliente HTTP unico de la app (skill expo-pantallas): agrega Authorization y, ante un token de acceso
 // vencido, renueva la sesion una sola vez y repite la solicitud (AUT-04, D-02, D-17).
 import { almacenSesion } from './almacen-sesion';
+import { reportarSinConexion } from './conexion';
 import type { DatosRenovacion, RespuestaError, RespuestaExito } from './contrato';
 
 // Se lee al usar: Expo la inserta al compilar y las pruebas la fijan en configurar-jest.js.
@@ -90,6 +91,7 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
       );
       console.warn(`[api] Error en fetch (${nombre}): ${mensaje}`);
     }
+    reportarSinConexion();
     throw new ErrorApi('SIN_CONEXION', 0, 'Sin conexión');
   }
   if (respuesta.status === 204) return { datos: undefined as T };

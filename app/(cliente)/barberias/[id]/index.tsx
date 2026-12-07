@@ -25,6 +25,7 @@ import {
   useServiciosBarberia,
 } from '@/api/barberias';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type {
   BarberoBarberia,
   DetalleBarberia as Detalle,
@@ -34,6 +35,7 @@ import type {
 } from '@/api/contrato';
 import { formatearPromedioCorto, resumenCalificacion, useResenasBarberia } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { BotonFavorita } from '@/componentes/boton-favorita';
@@ -76,6 +78,7 @@ export default function DetalleBarberia() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
   const detalle = useBarberia(id);
   const servicios = useServiciosBarberia(id);
   const barberos = useBarberosBarberia(id);
@@ -90,19 +93,27 @@ export default function DetalleBarberia() {
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/explorar'));
   const reintentar = () => {
-    for (const c of consultas) if (c.isError) void c.refetch();
+    void reintentarConRed(() =>
+      Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
+    );
   };
   const refrescar = () => {
-    for (const c of consultas) void c.refetch();
+    void reintentarConRed(() => Promise.all(consultas.map((c) => c.refetch())));
   };
 
   // BUS-10 (T3.7): Reservar abre el paso 1; un servicio abre directo el paso 2 con él elegido.
-  const reservar = () =>
+  const reservar = () => {
+    if (!enLinea) return;
     router.push(rutaPaso('servicio', { barberiaId: id, servicioId: null, barberoId: null }));
-  const reservarServicio = (servicioId: string) =>
+  };
+  const reservarServicio = (servicioId: string) => {
+    if (!enLinea) return;
     router.push(rutaPaso('barbero', { barberiaId: id, servicioId, barberoId: null }));
-  const abrirAsesor = () =>
+  };
+  const abrirAsesor = () => {
+    if (!enLinea) return;
     router.push({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
+  };
 
   const marco = (contenido: ReactNode) => (
     <View
@@ -179,9 +190,15 @@ export default function DetalleBarberia() {
           servicios={servicios.data}
           barberos={barberos.data}
           aviso={
-            refrescoFallido ? (
-              <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
-            ) : null
+            <>
+              <BandaSinConexion
+                actualizadoEn={detalle.dataUpdatedAt}
+                zona={detalle.data.zonaHoraria}
+              />
+              {refrescoFallido && enLinea ? (
+                <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
+              ) : null}
+            </>
           }
           alVolver={volver}
           alReservarServicio={reservarServicio}
@@ -191,8 +208,14 @@ export default function DetalleBarberia() {
       <BarraInferior
         etiqueta={desde ? t.desde : undefined}
         valor={desde ? t.precio(desde) : undefined}
+        nota={!enLinea ? <NotaSinConexion /> : undefined}
       >
-        <Boton etiqueta={t.reservar} alPresionar={reservar} testID="boton-reservar" />
+        <Boton
+          etiqueta={t.reservar}
+          deshabilitado={!enLinea}
+          alPresionar={reservar}
+          testID="boton-reservar"
+        />
       </BarraInferior>
     </View>
   );
@@ -286,6 +309,7 @@ function Contenido({
           <Image
             accessible={false}
             source={{ uri: urlArchivo(barberia.urlPortada) }}
+            cachePolicy="disk"
             contentFit="cover"
             transition={reducir ? 0 : movimiento.duracionBase}
             style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}

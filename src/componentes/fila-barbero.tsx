@@ -48,6 +48,7 @@ export function FilaBarbero({ barbero, servicios, alPresionar, pista }: Propieda
         <Image
           accessible={false}
           source={{ uri: urlArchivo(barbero.urlFoto) }}
+          cachePolicy="disk"
           contentFit="cover"
           transition={reducir ? 0 : movimiento.duracionBase}
           style={[estilos.foto, { backgroundColor: colores.colorFondo }]}

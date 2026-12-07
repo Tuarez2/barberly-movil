@@ -20,8 +20,10 @@ import {
   useFichaEstilo,
 } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { CitaPersonal } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -139,7 +141,7 @@ export default function DetalleCitaBarbero() {
           etiqueta={t.reintentar}
           tipo="secundario"
           cargando={consulta.isFetching}
-          alPresionar={() => void consulta.refetch()}
+          alPresionar={() => void reintentarConRed(() => consulta.refetch())}
           testID="boton-reintentar"
         />
       </View>,
@@ -188,6 +190,7 @@ interface PropiedadesContenido {
 function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const ahora = useAhora().getTime();
@@ -302,7 +305,9 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
       <BarraInferior
         testID={iniciada ? 'barra-cerrar' : 'barra-futura'}
         nota={
-          mostrarCompletar && !iniciada ? (
+          !enLinea ? (
+            <NotaSinConexion />
+          ) : mostrarCompletar && !iniciada ? (
             <View style={estilos.politica}>
               <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
               <Text
@@ -322,7 +327,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           {mostrarCompletar ? (
             <Boton
               etiqueta={t.completar}
-              deshabilitado={ocupada || !iniciada}
+              deshabilitado={!enLinea || ocupada || !iniciada}
               alPresionar={completar}
               testID="boton-completar"
             />
@@ -334,7 +339,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                   etiqueta={t.marcarAusente}
                   tipo="texto"
                   cargando={ausente.isPending}
-                  deshabilitado={ocupada}
+                  deshabilitado={!enLinea || ocupada}
                   alPresionar={marcarAusente}
                   testID="boton-ausente"
                 />
@@ -343,7 +348,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
                 <Boton
                   etiqueta={t.cancelar}
                   tipo="texto"
-                  deshabilitado={ocupada}
+                  deshabilitado={!enLinea || ocupada}
                   alPresionar={abrirHoja}
                   testID="boton-cancelar"
                 />
@@ -399,7 +404,8 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           </View>
         </Entrada>
 
-        {errorRefresco ? (
+        <BandaSinConexion zona={cita.barberia.zonaHoraria} />
+        {errorRefresco && enLinea ? (
           <Aviso mensaje={mensajeDeError(errorRefresco, t.mensajes)} testID="error-refresco" />
         ) : null}
         {avisoAccion ? <Aviso mensaje={avisoAccion} testID="aviso-accion" /> : null}
