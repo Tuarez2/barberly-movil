@@ -2,17 +2,17 @@
 
 App de Barberly para clientes y barberos, hecha con Expo. El propietario administra su barbería en `barberly-panel` (D-10).
 
-Barberly tiene tres repositorios (D-11) que se clonan en la misma carpeta:
+Los tres repositorios de Barberly (D-11) se clonan en la misma carpeta `Barberly/`:
 
-- `barberly-api`: API con Express, Prisma y PostgreSQL, y la documentación del proyecto en `docs/`.
-- `barberly-movil`: este repositorio.
-- `barberly-panel`: panel web del propietario.
+- `api/` (`barberly-api`): API Express + Prisma + PostgreSQL y documentación en `docs/`.
+- `frontend/` (`barberly-movil`): este repositorio.
+- `web/` (`barberly-panel`): panel web del propietario.
 
 ## Requisitos
 
 - Node.js 26 (`nvm use` lee `.nvmrc`).
-- La API corriendo en local (ver el README de `barberly-api`).
-- Expo Go para Android, compatible con el SDK 58, en la misma red que el computador; o la development build para Google Sign-in y avisos push (ver más abajo).
+- La API corriendo en local (ver `api/README.md`).
+- APK de desarrollo (development build) instalada en Android en la misma red que el computador.
 
 ## Instalación
 
@@ -22,55 +22,47 @@ npm install
 cp .env.example .env
 ```
 
-En `.env`, `EXPO_PUBLIC_URL_API` debe usar la IP local del computador, por ejemplo `http://192.168.1.10:3000/api/v1`.
+## Variables de entorno
 
-Para abrir `/terminos`, `/privacidad` y el enlace de **"Tengo una barbería"** desde el teléfono en desarrollo, arranca el panel web en `web/` con `npm run dev -- --host` y configura `EXPO_PUBLIC_URL_PANEL` en `.env` con la IP local de tu laptop (por ejemplo `http://192.168.1.10:5173`). Si `EXPO_PUBLIC_URL_PANEL` no está definida, la app oculta esos enlaces sin fallar.
+Todas las variables están documentadas en `.env.example`:
 
-## Uso
+- `EXPO_PUBLIC_URL_API`: URL de la API usando la IP local de tu computador (no `localhost`), por ejemplo `http://192.168.0.10:3000/api/v1`.
+- `EXPO_PUBLIC_URL_PANEL`: URL del panel web en red local (`npm run dev -- --host` en `web/`) para abrir `/terminos`, `/privacidad` y «Tengo una barbería».
+- `EXPO_PUBLIC_SOPORTE_CORREO` y `EXPO_PUBLIC_SOPORTE_WHATSAPP`: canales opcionales de la pantalla Ayuda.
 
-```bash
-npm run start
-```
+## Abrir la app
 
-Escanea el QR con Expo Go. Sin red común: `npx expo start --tunnel`.
-
-## Development build (Android)
-
-Google Sign-in y los avisos push necesitan código nativo que Expo Go no trae. La development build es un APK propio de Barberly con `expo-dev-client`: se instala una vez en el teléfono y carga el JavaScript desde `npx expo start`, igual que Expo Go.
-
-Compilar (en EAS, perfil `development` de `eas.json`; la llave de firma ya existe y su SHA-1 está en Firebase):
-
-```bash
-npx eas-cli@latest build --profile development --platform android
-```
-
-Al terminar, EAS da un enlace y un QR para descargar el APK. En el teléfono se abre el enlace, se permite instalar apps de origen desconocido para el navegador y se instala.
-
-Hay que volver a compilar solo cuando cambia lo nativo:
-
-- una librería con código nativo nueva o actualizada (por ejemplo, una versión nueva de los paquetes `expo-*`);
-- un plugin, un permiso u otra opción nativa de `app.json`;
-- `google-services.json`;
-- el ícono o el splash.
-
-Los cambios de JavaScript, pantallas o estilos no necesitan otra build.
-
-Día a día:
+Con la development build instalada (abre la app **Barberly**, no Expo Go):
 
 ```bash
 npx expo start --dev-client
 ```
 
-Abre la app Barberly (no Expo Go) y escanea el QR o elige el servidor. Sin red común: `npx expo start --dev-client --tunnel`.
+Si el teléfono y el computador no están en la misma red:
+
+```bash
+npx expo start --dev-client --tunnel
+```
+
+## Development build (Android)
+
+El build de desarrollo actual ya incluye `expo-media-library` (junto con Google Sign-in y avisos push). Los cambios de JavaScript, pantallas o estilos no requieren compilar de nuevo; solo hace falta un build nuevo si cambian módulos nativos, permisos en `app.json`, `google-services.json` o el ícono/splash:
+
+```bash
+npx eas-cli@latest build --profile development --platform android
+```
+
+## Activos de marca y contrato
+
+- `assets/marca/icono-tienda-512.png` es el ícono para Google Play.
+- `src/api/contrato.ts` es una copia byte a byte de `src/compartido/contrato.ts` de `barberly-api`.
 
 ## Verificación
 
+Desde la carpeta raíz `Barberly/`:
+
 ```bash
-bash .claude/skills/verificar/scripts/verificar.sh
+bash .claude/scripts/verificar.sh frontend
 ```
 
-Corre `lint`, `typecheck` y `test`.
-
-## Contrato con la API
-
-`src/api/contrato.ts` es una copia de `src/compartido/contrato.ts` de `barberly-api`. Si cambia en la API, se copia aquí en la misma funcionalidad. La referencia completa es `GET /api/v1/documentacion`.
+También puedes correr en `frontend/`: `npm run formato && npx prettier --check .`, `npm run lint`, `npm run typecheck` y `npm run test`.
