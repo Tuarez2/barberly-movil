@@ -2,8 +2,9 @@
 // Lista paginada de barberías publicadas que ofrecen el estilo recomendado (GET /asesor-estilo/barberias),
 // ordenadas por precioDesde y nombre. Tocar una barbería abre el paso 2 de reserva con el servicio
 // sugerido y consultaEstiloId ya cargados.
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { FlatList, Image, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -263,9 +264,11 @@ function TarjetaBarberiaEstilo({
     >
       {barberia.urlPortada ? (
         <Image
+          accessible={false}
           source={{ uri: urlArchivo(barberia.urlPortada) }}
+          cachePolicy="disk"
+          contentFit="cover"
           style={estilos.portada}
-          resizeMode="cover"
         />
       ) : null}
       <View style={estilos.cuerpoTarjeta}>
