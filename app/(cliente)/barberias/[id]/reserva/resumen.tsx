@@ -27,6 +27,12 @@ import {
   type EntradaCrearCita,
   type ServicioBarberia,
 } from '@/api/contrato';
+import {
+  descartarFotoPruebateloReserva,
+  fotoPruebateloReserva,
+  prepararFotoPruebateloParaSubir,
+  useFotoPruebateloReserva,
+} from '@/asesor/foto-pruebatelo-reserva';
 import { Aviso } from '@/componentes/aviso';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -175,14 +181,28 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [notasBloqueadas, setNotasBloqueadas] = useState(false);
+  const [preparandoFoto, setPreparandoFoto] = useState(false);
   const mutacion = useCrearCita();
   const subirFoto = useSubirFotoReferencia();
   const foto = useFotoPendiente();
+  const fotoPruebatelo = useFotoPruebateloReserva(estado.consultaEstiloId);
   const { control, handleSubmit, setError } = useForm<EntradaNotas, unknown, SalidaNotas>({
     resolver: zodResolver(esquemaNotas),
     defaultValues: { notas: '' },
   });
   const notas = useWatch({ control, name: 'notas' }) ?? '';
+
+  const uriFoto = foto.foto?.uri ?? fotoPruebatelo?.dataUri ?? null;
+
+  const elegirFoto = async () => {
+    const eligioNueva = await foto.elegir();
+    if (eligioNueva) descartarFotoPruebateloReserva();
+  };
+
+  const quitarFoto = () => {
+    foto.quitar();
+    descartarFotoPruebateloReserva();
+  };
 
   const rutaFechaHora = rutaPaso('fecha-hora', { ...estado, iniciaEn: null });
   const elegirOtraHora = () => router.dismissTo(rutaFechaHora);
@@ -202,16 +222,30 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     };
     mutacion.mutate(entrada, {
       onSuccess: async (cita) => {
-        // La cita ya existe: la foto se sube ahora y, si falla, Cita lista lo avisa (CU-07 A6).
+        // La cita ya existe: la foto (elegida o preseleccionada de Pruébatelo, D-72) se sube ahora
+        // y, si falla, Cita lista lo avisa (CU-07 A6). Los temporales siempre se borran en finally.
         const elegida = foto.soltar();
+        const simulacion = elegida ? null : fotoPruebateloReserva(estado.consultaEstiloId);
+        descartarFotoPruebateloReserva();
+        let fotoParaSubir = elegida;
         let falloFoto = false;
-        if (elegida) {
+        if (!fotoParaSubir && simulacion) {
+          setPreparandoFoto(true);
           try {
-            await subirFoto.mutateAsync({ id: cita.id, uri: elegida.uri });
+            fotoParaSubir = await prepararFotoPruebateloParaSubir(simulacion);
           } catch {
             falloFoto = true;
           } finally {
-            descartarFoto(elegida);
+            setPreparandoFoto(false);
+          }
+        }
+        if (fotoParaSubir) {
+          try {
+            await subirFoto.mutateAsync({ id: cita.id, uri: fotoParaSubir.uri });
+          } catch {
+            falloFoto = true;
+          } finally {
+            descartarFoto(fotoParaSubir);
           }
         }
         haptica.exito();
@@ -310,7 +344,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         >
           <Boton
             etiqueta={t.confirmar}
-            cargando={mutacion.isPending || subirFoto.isPending}
+            cargando={mutacion.isPending || preparandoFoto || subirFoto.isPending}
             deshabilitado={salida !== null}
             alPresionar={() => void handleSubmit(enviar)()}
             testID="boton-confirmar"
@@ -372,10 +406,10 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       </View>
 
       <FotoReferenciaCita
-        uri={foto.foto?.uri ?? null}
-        alElegir={() => void foto.elegir()}
-        alQuitar={foto.quitar}
-        ocupada={subirFoto.isPending ? 'subiendo' : null}
+        uri={uriFoto}
+        alElegir={() => void elegirFoto()}
+        alQuitar={quitarFoto}
+        ocupada={preparandoFoto || subirFoto.isPending ? 'subiendo' : null}
         deshabilitada={mutacion.isPending || mutacion.isSuccess}
         error={foto.error}
       />

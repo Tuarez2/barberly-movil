@@ -5,8 +5,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useResultadoAsesor } from '@/api/asesor';
 import {
+  descartarFotoPruebateloReserva,
+  guardarFotoPruebateloReserva,
+} from '@/asesor/foto-pruebatelo-reserva';
+import {
   type ElementoRecomendacion,
   PantallaRecomendaciones,
+  type SimulacionPruebatelo,
 } from '@/asesor/pantalla-recomendaciones';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
@@ -43,8 +48,16 @@ export default function Recomendaciones() {
     else router.replace({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
   };
 
-  const reservar = (elemento: ElementoRecomendacion) => {
+  const reservar = (elemento: ElementoRecomendacion, simulacion: SimulacionPruebatelo | null) => {
     if (!resultado) return;
+    if (simulacion) {
+      guardarFotoPruebateloReserva({
+        consultaEstiloId: resultado.consultaId,
+        ...simulacion,
+      });
+    } else {
+      descartarFotoPruebateloReserva();
+    }
     router.push(
       rutaPaso('barbero', {
         barberiaId: id,

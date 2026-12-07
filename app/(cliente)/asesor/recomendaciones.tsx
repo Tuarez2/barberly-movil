@@ -6,8 +6,13 @@ import { useRouter } from 'expo-router';
 import { useResultadoAsesorApp } from '@/api/asesor';
 import { AMBITO_ASESOR_APP } from '@/asesor/foto-asesor';
 import {
+  descartarFotoPruebateloReserva,
+  guardarFotoPruebateloReserva,
+} from '@/asesor/foto-pruebatelo-reserva';
+import {
   type ElementoRecomendacion,
   PantallaRecomendaciones,
+  type SimulacionPruebatelo,
 } from '@/asesor/pantalla-recomendaciones';
 import { textos } from '@/textos';
 
@@ -33,8 +38,19 @@ export default function RecomendacionesApp() {
     else router.replace('/(cliente)/(pestanas)/asesor');
   };
 
-  const abrirDondeHacertelo = (elemento: ElementoRecomendacion) => {
+  const abrirDondeHacertelo = (
+    elemento: ElementoRecomendacion,
+    simulacion: SimulacionPruebatelo | null,
+  ) => {
     if (!resultado) return;
+    if (simulacion) {
+      guardarFotoPruebateloReserva({
+        consultaEstiloId: resultado.consultaId,
+        ...simulacion,
+      });
+    } else {
+      descartarFotoPruebateloReserva();
+    }
     router.push({
       pathname: '/(cliente)/asesor/donde-hacertelo',
       params: {

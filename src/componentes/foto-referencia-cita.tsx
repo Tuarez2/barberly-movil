@@ -73,16 +73,21 @@ export function useFotoPendiente() {
 
   useEffect(() => () => descartarFoto(actual.current), []);
 
-  const elegir = async () => {
-    if (eligiendo.current) return;
+  const elegir = async (): Promise<boolean> => {
+    if (eligiendo.current) return false;
     eligiendo.current = true;
     setFallo(false);
     try {
       const nueva = await elegirFotoReferencia();
-      if (nueva) fijar(nueva);
+      if (nueva) {
+        fijar(nueva);
+        return true;
+      }
+      return false;
     } catch {
       haptica.error();
       setFallo(true);
+      return false;
     } finally {
       eligiendo.current = false;
     }

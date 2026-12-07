@@ -78,6 +78,15 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": false,
+          "savePhotosPermission": "Barberly guarda la simulación de Pruébatelo en tu galería solo cuando lo pides.",
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": []
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#F4EFE6",

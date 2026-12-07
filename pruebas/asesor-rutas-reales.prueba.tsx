@@ -7,6 +7,10 @@ import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
+import {
+  descartarFotoPruebateloReserva,
+  fotoPruebateloReserva,
+} from '@/asesor/foto-pruebatelo-reserva';
 
 jest.setTimeout(30_000);
 
@@ -197,6 +201,7 @@ beforeEach(() => {
 afterEach(() => {
   desmontarActual?.();
   desmontarActual = null;
+  descartarFotoPruebateloReserva();
   jest.useRealTimers();
 });
 
@@ -285,5 +290,171 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
       .getAllByTestId(/^(aviso-asesor|camara-asesor)$/)
       .map((nodo) => nodo.props.testID);
     expect(orden).toEqual(['aviso-asesor', 'camara-asesor']);
+  });
+
+  it('D-72 (rutas reales): Recomendaciones sigue montada al reservar y volver atrás a otra barbería, y al salir descarta la foto', async () => {
+    const BARBERIA_1 = '00000000-0000-4000-8000-000000000101';
+    const BARBERIA_2 = '00000000-0000-4000-8000-000000000102';
+    const SERVICIO_1 = '00000000-0000-4000-8000-000000000201';
+    const SERVICIO_2 = '00000000-0000-4000-8000-000000000202';
+    const detalleBase = (id: string, nombre: string) => ({
+      id,
+      nombre,
+      descripcion: null,
+      direccion: 'Av. Principal 100',
+      telefono: '0991234567',
+      urlPortada: null,
+      abierta: true,
+      calificacionPromedio: '4.80',
+      totalResenas: 5,
+      cierraA: null,
+      esFavorita: false,
+      precioDesde: '12.00',
+      latitud: null,
+      longitud: null,
+      horarios: [],
+      cierres: [],
+      zonaHoraria: 'America/Guayaquil',
+      reglas: {
+        minutosMinCancelacion: 120,
+        minutosMinAnticipacion: 30,
+        diasMaxAnticipacion: 30,
+        maxCitasActivas: 3,
+      },
+    });
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const { pathname } = new URL(url);
+      if (pathname === '/api/v1/autenticacion/renovar') {
+        return respuesta(200, {
+          datos: { tokenAcceso: 'token-fresco', tokenRenovacion: 'token-renovacion-2' },
+        });
+      }
+      if (pathname === '/api/v1/usuarios/yo') return respuesta(200, { datos: PERFIL });
+      if (pathname === '/api/v1/usuarios/yo/token-push') return respuesta(204);
+      if (pathname === '/api/v1/asesor-estilo' && opciones?.method === 'POST') {
+        return respuesta(200, { datos: RESULTADO });
+      }
+      if (pathname === '/api/v1/asesor-estilo/pruebatelo' && opciones?.method === 'POST') {
+        return respuesta(200, {
+          datos: {
+            imagen: 'U0lNVUxBREE=',
+            tipoMime: 'image/jpeg',
+            pruebasRestantes: 1,
+            renuevaEn: '2026-12-07T05:00:00.000Z',
+          },
+        });
+      }
+      if (pathname === '/api/v1/asesor-estilo/barberias') {
+        return respuesta(200, {
+          datos: [
+            {
+              barberia: {
+                id: BARBERIA_1,
+                nombre: 'Barbería Norte',
+                direccion: 'Av. Norte 1',
+                urlPortada: null,
+                abierta: true,
+              },
+              servicio: { id: SERVICIO_1, nombre: 'Fade bajo' },
+              precioDesde: '12.00',
+              duracionMinutos: 30,
+            },
+            {
+              barberia: {
+                id: BARBERIA_2,
+                nombre: 'Barbería Sur',
+                direccion: 'Av. Sur 2',
+                urlPortada: null,
+                abierta: true,
+              },
+              servicio: { id: SERVICIO_2, nombre: 'Fade bajo' },
+              precioDesde: '14.00',
+              duracionMinutos: 30,
+            },
+          ],
+          meta: { pagina: 1, limite: 10, total: 2 },
+        });
+      }
+      if (pathname === `/api/v1/barberias/${BARBERIA_1}`) {
+        return respuesta(200, { datos: detalleBase(BARBERIA_1, 'Barbería Norte') });
+      }
+      if (pathname === `/api/v1/barberias/${BARBERIA_2}`) {
+        return respuesta(200, { datos: detalleBase(BARBERIA_2, 'Barbería Sur') });
+      }
+      if (pathname === `/api/v1/barberias/${BARBERIA_1}/servicios`) {
+        return respuesta(200, {
+          datos: [
+            {
+              id: SERVICIO_1,
+              nombre: 'Fade bajo',
+              descripcion: null,
+              precio: '12.00',
+              duracionMinutos: 30,
+            },
+          ],
+        });
+      }
+      if (pathname === `/api/v1/barberias/${BARBERIA_2}/servicios`) {
+        return respuesta(200, {
+          datos: [
+            {
+              id: SERVICIO_2,
+              nombre: 'Fade bajo',
+              descripcion: null,
+              precio: '14.00',
+              duracionMinutos: 30,
+            },
+          ],
+        });
+      }
+      if (pathname.endsWith('/barberos')) return respuesta(200, { datos: [] });
+      return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'x' } });
+    });
+
+    const router = await renderRouter('./app', { initialUrl: '/asesor' });
+    desmontarActual = router.unmount;
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+
+    // Captura → Recomendaciones → Pruébatelo → Dónde hacértelo.
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
+    await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
+    await screen.findByTestId('pruebatelo-resultado-fade-bajo');
+    await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
+
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/donde-hacertelo'));
+    expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
+
+    // Elige barbería 1 → entra a reserva → vuelve atrás a Dónde hacértelo.
+    await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_1}`));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_1}/reserva/barbero`),
+    );
+    expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
+
+    await fireEvent.press(await screen.findByTestId('boton-volver'));
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/donde-hacertelo'));
+    expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
+
+    // Elige barbería 2 → la foto sigue disponible.
+    await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_2}`));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_2}/reserva/barbero`),
+    );
+    expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
+
+    // Vuelve atrás hasta salir de Recomendaciones → se desmonta y descarta la foto.
+    await fireEvent.press(await screen.findByTestId('boton-volver'));
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/donde-hacertelo'));
+    await fireEvent.press(await screen.findByTestId('boton-volver-donde-hacertelo'));
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
+    expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
+
+    await fireEvent.press(await screen.findByTestId('boton-volver-recomendaciones'));
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor'));
+    expect(fotoPruebateloReserva()).toBeNull();
   });
 });
