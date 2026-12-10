@@ -3,7 +3,7 @@
 // Nota: la foto de perfil es privada del propio usuario (URL temporal); no incluye historial IA-08.
 import { useMutation } from '@tanstack/react-query';
 import Constants from 'expo-constants';
-import { useRouter, useSegments } from 'expo-router';
+import { type Href, useRouter, useSegments } from 'expo-router';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -389,28 +389,24 @@ export default function Perfil() {
           </GrupoPerfil>
         </Entrada>
 
-        {/* LEGAL (solo cuando EXPO_PUBLIC_URL_PANEL está configurado) */}
-        {hayPanel ? (
-          <Entrada indice={7}>
-            <GrupoPerfil titulo={t.secciones.legal} testID="seccion-legal">
-              <FilaOpcion
-                primera
-                externo
-                icono="documento"
-                etiqueta={t.terminos}
-                alPresionar={() => void abrirEnlacePanel('/terminos')}
-                testID="boton-abrir-terminos"
-              />
-              <FilaOpcion
-                externo
-                icono="escudo"
-                etiqueta={t.privacidad}
-                alPresionar={() => void abrirEnlacePanel('/privacidad')}
-                testID="boton-abrir-privacidad"
-              />
-            </GrupoPerfil>
-          </Entrada>
-        ) : null}
+        {/* LEGAL (pantalla interna en la app, T5) */}
+        <Entrada indice={7}>
+          <GrupoPerfil titulo={t.secciones.legal} testID="seccion-legal">
+            <FilaOpcion
+              primera
+              icono="documento"
+              etiqueta={t.terminos}
+              alPresionar={() => router.push('/legal/terminos' as Href)}
+              testID="boton-abrir-terminos"
+            />
+            <FilaOpcion
+              icono="escudo"
+              etiqueta={t.privacidad}
+              alPresionar={() => router.push('/legal/privacidad' as Href)}
+              testID="boton-abrir-privacidad"
+            />
+          </GrupoPerfil>
+        </Entrada>
 
         {/* Tarjeta "¿Tienes una barbería?" (75:745) */}
         {hayPanel ? (

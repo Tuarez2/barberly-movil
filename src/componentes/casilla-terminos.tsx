@@ -1,12 +1,12 @@
-// Casilla obligatoria de Terminos de uso y Politica de privacidad (D-53, RN-CTA-A).
-// Si EXPO_PUBLIC_URL_PANEL esta configurada, abre /terminos y /privacidad con expo-web-browser;
-// si falta, oculta los enlaces sin fallar y la casilla sigue siendo obligatoria.
+// Casilla obligatoria de Terminos de uso y Politica de privacidad (D-53, RN-CTA-A, T5).
+// Los enlaces abren la pantalla legal interna (/legal/terminos y /legal/privacidad) sin depender
+// de enlaces externos.
+import { type Href, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
-import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
 
 import { Icono } from './icono';
 
@@ -29,14 +29,19 @@ export function CasillaTerminos({
   deshabilitado = false,
   testID = 'casilla-terminos',
 }: PropiedadesCasillaTerminos) {
+  const router = useRouter();
   const { colores } = useTema();
   const t = textos.terminos;
-  const hayEnlaces = urlPanel() !== null;
 
   const alternar = () => {
     if (deshabilitado) return;
     haptica.toque();
     alCambiar(!marcado);
+  };
+
+  const abrirLegal = (documento: 'terminos' | 'privacidad') => {
+    haptica.toque();
+    router.push(`/legal/${documento}` as Href);
   };
 
   return (
@@ -76,49 +81,45 @@ export function CasillaTerminos({
               {t.etiquetaCasilla}
             </Text>
           </Pressable>
-          {hayEnlaces ? (
-            <View style={estilos.enlaces} testID="enlaces-legales">
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel={t.enlaceTerminos}
-                hitSlop={6}
-                onPress={() => void abrirEnlacePanel('/terminos')}
-                style={estilos.enlace}
-                testID="enlace-terminos"
+          <View style={estilos.enlaces} testID="enlaces-legales">
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={t.enlaceTerminos}
+              hitSlop={6}
+              onPress={() => abrirLegal('terminos')}
+              style={estilos.enlace}
+              testID="enlace-terminos"
+            >
+              <Text
+                style={[
+                  tipografia.textoChico,
+                  estilos.textoEnlace,
+                  { color: colores.colorTextoPrimario },
+                ]}
               >
-                <Text
-                  style={[
-                    tipografia.textoChico,
-                    estilos.textoEnlace,
-                    { color: colores.colorTextoPrimario },
-                  ]}
-                >
-                  {t.enlaceTerminos}
-                </Text>
-              </Pressable>
-              <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-                ·
+                {t.enlaceTerminos}
               </Text>
-              <Pressable
-                accessibilityRole="link"
-                accessibilityLabel={t.enlacePrivacidad}
-                hitSlop={6}
-                onPress={() => void abrirEnlacePanel('/privacidad')}
-                style={estilos.enlace}
-                testID="enlace-privacidad"
+            </Pressable>
+            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>·</Text>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={t.enlacePrivacidad}
+              hitSlop={6}
+              onPress={() => abrirLegal('privacidad')}
+              style={estilos.enlace}
+              testID="enlace-privacidad"
+            >
+              <Text
+                style={[
+                  tipografia.textoChico,
+                  estilos.textoEnlace,
+                  { color: colores.colorTextoPrimario },
+                ]}
               >
-                <Text
-                  style={[
-                    tipografia.textoChico,
-                    estilos.textoEnlace,
-                    { color: colores.colorTextoPrimario },
-                  ]}
-                >
-                  {t.enlacePrivacidad}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
+                {t.enlacePrivacidad}
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </View>
       {error ? (
