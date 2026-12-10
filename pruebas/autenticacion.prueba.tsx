@@ -180,6 +180,26 @@ describe('T1.28: Inicio de sesión con Firebase', () => {
       await screen.findByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
   });
+
+  it('D-40: permite entrar con Google desde "Qué bueno verte"', async () => {
+    jest.mocked(entrarConGoogle).mockResolvedValueOnce({ tipo: 'sesion', datos: sesion });
+    await renderConConsultas(<IniciarSesion />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Continuar con Google' }));
+
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
+    expect(mockEntrar).toHaveBeenCalledWith(sesion);
+  });
+
+  it('D-40: cancelar Google en "Qué bueno verte" muestra un aviso informativo', async () => {
+    jest.mocked(entrarConGoogle).mockRejectedValueOnce(errorFirebase('google/cancelado'));
+    await renderConConsultas(<IniciarSesion />);
+
+    await fireEvent.press(screen.getByTestId('boton-google'));
+
+    expect(await screen.findByText(/Cancelaste el acceso con Google/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('T1.28: Registro con Firebase', () => {
