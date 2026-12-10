@@ -1,14 +1,6 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { textos } from '@/textos';
@@ -42,11 +34,16 @@ export function PantallaFormulario({
   const margenes = useSafeAreaInsets();
 
   return (
+    // T3: behavior="padding" en iOS y Android para evitar que el teclado tape el campo activo o
+    // el botón en formularios de acceso. En RN 0.88 KeyboardAvoidingView calcula
+    // max(frame.y + frame.height - keyboardY, 0), por lo que si la ventana ya se redimensiona el
+    // desplazamiento cae a 0; sin automaticallyAdjustKeyboardInsets para no duplicar espacio en iOS.
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior="padding"
       style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
     >
       <ScrollView
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           estilos.contenido,
@@ -100,7 +97,7 @@ export function PantallaFormulario({
 
 const estilos = StyleSheet.create({
   raiz: { flex: 1 },
-  contenido: { gap: espacios.espacio3, paddingHorizontal: espacios.espacio4 },
+  contenido: { flexGrow: 1, gap: espacios.espacio3, paddingHorizontal: espacios.espacio4 },
   volver: { alignItems: 'flex-start', marginBottom: espacios.espacio1 },
   botonVolver: {
     alignItems: 'center',
