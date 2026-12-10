@@ -10,6 +10,8 @@ import { esquemaCorreo } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { Icono } from '@/componentes/icono';
+import { IconoGoogle } from '@/componentes/icono-google';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { CODIGOS_ACCESO, entrarConCorreo, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
@@ -111,6 +113,14 @@ export default function IniciarSesion() {
       />
       <Boton
         etiqueta={textos.inicioSesion.entrar}
+        iconoIzquierdo={
+          <Icono
+            nombre="correo"
+            color={colores.colorSobrePrimario}
+            tamano={18}
+            testID="icono-correo-entrar"
+          />
+        }
         cargando={mutacion.isPending}
         deshabilitado={enEspera || google.isPending}
         alPresionar={enviar}
@@ -139,6 +149,7 @@ export default function IniciarSesion() {
       <Boton
         etiqueta={textos.bienvenida.google}
         tipo="secundario"
+        iconoIzquierdo={<IconoGoogle />}
         cargando={google.isPending}
         deshabilitado={mutacion.isPending}
         alPresionar={() => google.mutate()}

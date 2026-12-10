@@ -185,6 +185,8 @@ describe('T1.28: Inicio de sesión con Firebase', () => {
     jest.mocked(entrarConGoogle).mockResolvedValueOnce({ tipo: 'sesion', datos: sesion });
     await renderConConsultas(<IniciarSesion />);
 
+    expect(screen.getByTestId('icono-correo-entrar', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('icono-google', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Continuar con Google' }));
 
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
