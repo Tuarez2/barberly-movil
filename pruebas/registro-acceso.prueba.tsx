@@ -118,6 +118,9 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
     expect(screen.getByTestId('icono-telefono', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-candado', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-ojo', { includeHiddenElements: true })).toBeTruthy();
+    expect(
+      screen.getByTestId('icono-correo-registro', { includeHiddenElements: true }),
+    ).toBeTruthy();
 
     // Filtro de nombre: conserva letras, tildes, ñ y espacios; descarta números y símbolos.
     await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'Ana 123 Ñáñez!');

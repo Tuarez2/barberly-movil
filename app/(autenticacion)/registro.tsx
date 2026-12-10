@@ -11,11 +11,13 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { CasillaTerminos } from '@/componentes/casilla-terminos';
+import { Icono } from '@/componentes/icono';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { registrarConCorreo } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
+import { useTema } from '@/tema';
 import {
   esquemaTelefonoEcuador,
   filtrarNombre,
@@ -38,6 +40,7 @@ const EN_CLAVE = ['auth/weak-password'];
 
 export default function Registro() {
   const router = useRouter();
+  const { colores } = useTema();
   const { control, handleSubmit, setError } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaFormulario),
     defaultValues: { nombre: '', correo: '', telefono: '', clave: '', aceptarTerminos: false },
@@ -171,6 +174,14 @@ export default function Registro() {
       />
       <Boton
         etiqueta={textos.registro.crear}
+        iconoIzquierdo={
+          <Icono
+            nombre="correo"
+            color={colores.colorSobrePrimario}
+            tamano={18}
+            testID="icono-correo-registro"
+          />
+        }
         cargando={mutacion.isPending}
         alPresionar={enviar}
         testID="boton-registro"

@@ -1,4 +1,5 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import type { ReactNode } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -6,7 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 interface PropiedadesBoton {
@@ -15,6 +16,7 @@ interface PropiedadesBoton {
   cargando?: boolean;
   deshabilitado?: boolean;
   unaLinea?: boolean;
+  iconoIzquierdo?: ReactNode;
   alPresionar: () => void;
   testID?: string;
 }
@@ -27,6 +29,7 @@ export function Boton({
   cargando = false,
   deshabilitado = false,
   unaLinea = false,
+  iconoIzquierdo,
   alPresionar,
   testID,
 }: PropiedadesBoton) {
@@ -81,6 +84,17 @@ export function Boton({
       >
         {cargando ? (
           <ActivityIndicator color={colorTexto} />
+        ) : iconoIzquierdo ? (
+          <View style={estilos.contenido}>
+            {iconoIzquierdo}
+            <Text
+              numberOfLines={unaLinea ? 1 : undefined}
+              ellipsizeMode={unaLinea ? 'tail' : undefined}
+              style={[tipografia.cuerpoFuerte, { color: colorTexto }]}
+            >
+              {etiqueta}
+            </Text>
+          </View>
         ) : (
           <Text
             numberOfLines={unaLinea ? 1 : undefined}
@@ -98,6 +112,12 @@ export function Boton({
 const estilos = StyleSheet.create({
   envoltorio: { alignSelf: 'stretch' },
   envoltorioTexto: { alignSelf: 'center' },
+  contenido: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'center',
+  },
   boton: {
     alignItems: 'center',
     alignSelf: 'stretch',

@@ -7,6 +7,8 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
+import { Icono } from '@/componentes/icono';
+import { IconoGoogle } from '@/componentes/icono-google';
 import { LogoBarberly } from '@/componentes/logo-barberly';
 import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
@@ -68,6 +70,14 @@ export default function Bienvenida() {
         <Entrada indice={4}>
           <Boton
             etiqueta={textos.bienvenida.crearCuenta}
+            iconoIzquierdo={
+              <Icono
+                nombre="correo"
+                color={colores.colorSobrePrimario}
+                tamano={18}
+                testID="icono-correo-crear-cuenta"
+              />
+            }
             alPresionar={() => router.push('/registro')}
           />
         </Entrada>
@@ -75,6 +85,14 @@ export default function Bienvenida() {
           <Boton
             etiqueta={textos.bienvenida.iniciarSesion}
             tipo="secundario"
+            iconoIzquierdo={
+              <Icono
+                nombre="correo"
+                color={colores.colorTinta}
+                tamano={18}
+                testID="icono-correo-iniciar-sesion"
+              />
+            }
             alPresionar={() => router.push('/iniciar-sesion')}
           />
         </Entrada>
@@ -82,6 +100,7 @@ export default function Bienvenida() {
           <Boton
             etiqueta={textos.bienvenida.google}
             tipo="secundario"
+            iconoIzquierdo={<IconoGoogle />}
             cargando={google.isPending}
             alPresionar={() => google.mutate()}
             testID="boton-google"

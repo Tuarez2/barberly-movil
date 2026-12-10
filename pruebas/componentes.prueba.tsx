@@ -1,10 +1,12 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { processColor } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Chip } from '@/componentes/chip';
 import { EsqueletoFilaBarberia, FilaBarberia } from '@/componentes/fila-barberia';
+import { COLORES_GOOGLE, IconoGoogle } from '@/componentes/icono-google';
 
 let mockReducir = false;
 jest.mock('react-native-reanimated', () => ({
@@ -41,6 +43,39 @@ describe('D-26: componentes base', () => {
     expect(texto.props.numberOfLines).toBe(1);
     expect(texto.props.ellipsizeMode).toBe('tail');
     expect(texto.props.adjustsFontSizeToFit).toBeUndefined();
+  });
+
+  it('T2: Boton muestra iconoIzquierdo y el logo de Google usa los cuatro colores oficiales', async () => {
+    const vista = await render(
+      <Boton
+        etiqueta="Continuar con Google"
+        tipo="secundario"
+        iconoIzquierdo={<IconoGoogle />}
+        alPresionar={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('icono-google', { includeHiddenElements: true })).toBeTruthy();
+    const rellenos: unknown[] = [];
+    const recorrer = (nodo: unknown) => {
+      if (!nodo || typeof nodo !== 'object') return;
+      if (Array.isArray(nodo)) {
+        nodo.forEach(recorrer);
+        return;
+      }
+      const elemento = nodo as {
+        type?: unknown;
+        props?: { fill?: { payload?: unknown } | string };
+        children?: unknown;
+      };
+      if (elemento.type === 'RNSVGPath' && elemento.props?.fill) {
+        const fill = elemento.props.fill;
+        rellenos.push(typeof fill === 'string' ? fill : fill.payload);
+      }
+      if (elemento.children) recorrer(elemento.children);
+    };
+    recorrer(vista.toJSON());
+    expect(rellenos).toEqual(Object.values(COLORES_GOOGLE).map((color) => processColor(color)));
   });
 
   it('CampoTexto muestra el error del campo', async () => {
