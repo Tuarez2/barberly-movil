@@ -167,28 +167,24 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
     expect(screen.getByTestId('campo-nombre').props.value.length).toBe(50);
   });
 
-  it('con EXPO_PUBLIC_URL_PANEL abre /terminos y /privacidad con expo-web-browser', async () => {
+  it('T5: los enlaces de Términos y privacidad abren pantallas dentro de la app sin usar navegador externo', async () => {
     await renderConConsultas(<Registro />);
 
     await fireEvent.press(screen.getByTestId('enlace-terminos'));
     await fireEvent.press(screen.getByTestId('enlace-privacidad'));
 
-    expect(WebBrowser.openBrowserAsync).toHaveBeenNthCalledWith(
-      1,
-      'http://192.168.1.50:5173/terminos',
-    );
-    expect(WebBrowser.openBrowserAsync).toHaveBeenNthCalledWith(
-      2,
-      'http://192.168.1.50:5173/privacidad',
-    );
+    expect(mockEmpujar).toHaveBeenNthCalledWith(1, '/legal/terminos');
+    expect(mockEmpujar).toHaveBeenNthCalledWith(2, '/legal/privacidad');
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
-  it('si falta EXPO_PUBLIC_URL_PANEL oculta los enlaces sin fallar y mantiene la casilla obligatoria', async () => {
+  it('T5: mantiene visibles los enlaces legales internos incluso si falta EXPO_PUBLIC_URL_PANEL', async () => {
     delete process.env.EXPO_PUBLIC_URL_PANEL;
     await renderConConsultas(<Registro />);
 
-    expect(screen.queryByTestId('enlaces-legales')).toBeNull();
-    expect(screen.queryByTestId('enlace-terminos')).toBeNull();
+    expect(screen.getByTestId('enlaces-legales')).toBeTruthy();
+    expect(screen.getByTestId('enlace-terminos')).toBeTruthy();
+    expect(screen.getByTestId('enlace-privacidad')).toBeTruthy();
     expect(screen.getByTestId('casilla-terminos')).toBeTruthy();
   });
 });

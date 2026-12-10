@@ -199,11 +199,16 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
     expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil/cambiar-clave');
   });
 
-  it('oculta Legal y ¿Tienes una barbería? cuando falta EXPO_PUBLIC_URL_PANEL', async () => {
+  it('muestra Legal dentro de la app siempre y oculta ¿Tienes una barbería? cuando falta EXPO_PUBLIC_URL_PANEL', async () => {
     await renderConConsultas(<Perfil />);
-    expect(screen.queryByTestId('seccion-legal')).toBeNull();
+    expect(screen.getByTestId('seccion-legal')).toBeTruthy();
     expect(screen.queryByTestId('tarjeta-tengo-barberia')).toBeNull();
     expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-terminos'));
+    await fireEvent.press(screen.getByTestId('boton-abrir-privacidad'));
+    expect(mockEmpujar).toHaveBeenNthCalledWith(1, '/legal/terminos');
+    expect(mockEmpujar).toHaveBeenNthCalledWith(2, '/legal/privacidad');
   });
 });
 
