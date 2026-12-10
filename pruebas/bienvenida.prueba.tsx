@@ -23,7 +23,7 @@ describe('Fase 0: Bienvenida', () => {
 
     expect(screen.getByText('Reserva tu corte')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Ya tengo cuenta' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeTruthy();
   });
 
@@ -31,7 +31,7 @@ describe('Fase 0: Bienvenida', () => {
     await renderConConsultas(<Bienvenida />);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Ya tengo cuenta' }));
 
     expect(mockEmpujar.mock.calls).toEqual([['/registro'], ['/iniciar-sesion']]);
   });

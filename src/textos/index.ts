@@ -3,7 +3,7 @@ export const textos = {
     lema: 'Reserva tu corte',
     descripcion: 'Ve solo los horarios libres y reserva en menos de un minuto.',
     crearCuenta: 'Crear cuenta',
-    iniciarSesion: 'Iniciar sesión',
+    iniciarSesion: 'Ya tengo cuenta',
     // D-40: acceso con la cuenta de Google, por Firebase.
     google: 'Continuar con Google',
   },
@@ -14,6 +14,7 @@ export const textos = {
     clave: 'Contraseña',
     pistaClave: 'Tu contraseña',
     entrar: 'Iniciar sesión',
+    separadorGoogle: 'o',
     sinCuenta: '¿No tienes cuenta? Crear cuenta',
     olvideClave: '¿Olvidaste tu contraseña?',
   },
