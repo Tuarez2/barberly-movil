@@ -6,7 +6,7 @@ import { useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import { esquemaClave, esquemaCorreo, esquemaNombre } from '@/api/contrato';
+import { esquemaClave, esquemaCorreo, esquemaNombre, NOMBRE_MAXIMO } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
@@ -86,7 +86,7 @@ export default function Registro() {
             icono="usuario"
             autoCapitalize="words"
             autoComplete="name"
-            maxLength={80}
+            maxLength={NOMBRE_MAXIMO}
             placeholder={textos.registro.pistaNombre}
             textContentType="name"
             value={field.value}

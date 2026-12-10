@@ -325,6 +325,20 @@ describe('T9.9: servicios y validación local', () => {
     expect(screen.getByText(t.notasLargas)).toBeTruthy();
     expect(pedidosPost()).toHaveLength(0);
   });
+
+  it('D-75: cliente sin cuenta rechaza palabras de más de 20 caracteres y limpia espacios repetidos', async () => {
+    await elegirServicioYHora();
+    await escribirTelefono('0991234567');
+    await escribirNombre('A'.repeat(21));
+    await fireEvent.press(screen.getByTestId('boton-guardar-cita'));
+    expect(await screen.findByText('Cada palabra puede tener hasta 20 caracteres')).toBeTruthy();
+    expect(pedidosPost()).toHaveLength(0);
+
+    await escribirNombre("  José   O'Connor-Núñez 99  ");
+    await fireEvent.press(screen.getByTestId('boton-guardar-cita'));
+    await waitFor(() => expect(pedidosPost()).toHaveLength(1));
+    expect(pedidosPost()[0]?.cuerpo).toMatchObject({ nombreCliente: "José O'Connor-Núñez" });
+  });
 });
 
 describe('T9.9: zona horaria de la barbería (Panel, zona horaria)', () => {
