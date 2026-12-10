@@ -122,9 +122,9 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
       screen.getByTestId('icono-correo-registro', { includeHiddenElements: true }),
     ).toBeTruthy();
 
-    // Filtro de nombre: conserva letras, tildes, ñ y espacios; descarta números y símbolos.
-    await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'Ana 123 Ñáñez!');
-    expect(screen.getByTestId('campo-nombre').props.value).toBe('Ana  Ñáñez');
+    // Filtro de nombre (D-75): conserva letras, tildes, ñ, espacios (reducidos a uno), apóstrofo y guion.
+    await fireEvent.changeText(screen.getByTestId('campo-nombre'), "Ana 123   O'Connor-Ñáñez!");
+    expect(screen.getByTestId('campo-nombre').props.value).toBe("Ana O'Connor-Ñáñez");
 
     // Teléfono: al escribir 0991234567 quita el 0 inicial y deja los 9 dígitos.
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
@@ -147,6 +147,24 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
       ),
     ).toBeTruthy();
     expect(registrarConCorreo).not.toHaveBeenCalled();
+  });
+
+  it('D-75: rechaza palabra de más de 20 caracteres en Registro y recorta a 50 caracteres', async () => {
+    await renderConConsultas(<Registro />);
+
+    await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'A'.repeat(21));
+    await fireEvent.changeText(screen.getByTestId('campo-correo'), 'ana@barberly.test');
+    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
+    await fireEvent.changeText(screen.getByTestId('campo-clave'), 'Barberly2026');
+    await fireEvent.press(screen.getByTestId('casilla-terminos'));
+    await fireEvent.press(screen.getByTestId('boton-registro'));
+
+    expect(await screen.findByText('Cada palabra puede tener hasta 20 caracteres')).toBeTruthy();
+    expect(registrarConCorreo).not.toHaveBeenCalled();
+
+    const nombreLargo = `${'a'.repeat(18)} ${'b'.repeat(18)} ${'c'.repeat(18)}`;
+    await fireEvent.changeText(screen.getByTestId('campo-nombre'), nombreLargo);
+    expect(screen.getByTestId('campo-nombre').props.value.length).toBe(50);
   });
 
   it('con EXPO_PUBLIC_URL_PANEL abre /terminos y /privacidad con expo-web-browser', async () => {

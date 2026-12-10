@@ -23,9 +23,11 @@ import { useEnLinea } from '@/api/conexion';
 import {
   type DiaDisponible,
   type EntradaRegistrarCita,
+  esquemaNombre,
   esquemaRegistrarCita,
   MAXIMO_DIAS_DISPONIBILIDAD,
   MAXIMO_NOTAS_CITA,
+  NOMBRE_MAXIMO,
 } from '@/api/contrato';
 import { listarDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
 import {
@@ -53,6 +55,7 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import { filtrarNombre } from '@/utilidades/campos-acceso';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { generarUuid } from '@/utilidades/uuid';
@@ -131,12 +134,18 @@ function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: 
   const guardar = () => {
     if (enviando.current || !servicio || !iniciaEn) return;
     const nuevos: ErroresFormulario = {};
+    let nombreClienteValidado: string | undefined;
     if (!clienteVinculado) {
-      const nombreLimpio = nombre.trim();
       if (telefonoNormalizado === null) nuevos.telefono = t.telefonoInvalido;
       else if (!cliente.isSuccess) nuevos.telefono = t.esperaCliente;
-      else if (nombreLimpio.length < 2 || nombreLimpio.length > 80)
-        nuevos.nombre = t.nombreInvalido;
+      else {
+        const validado = esquemaNombre.safeParse(nombre);
+        if (!validado.success) {
+          nuevos.nombre = validado.error.issues[0]?.message ?? t.nombreInvalido;
+        } else {
+          nombreClienteValidado = validado.data;
+        }
+      }
     }
     if (notas.trim().length > MAXIMO_NOTAS_CITA) nuevos.notas = t.notasLargas;
     if (Object.keys(nuevos).length > 0) {
@@ -151,7 +160,10 @@ function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: 
       ...(notas.trim() ? { notas: notas.trim() } : {}),
       ...(clienteVinculado
         ? { clienteId: clienteVinculado.id }
-        : { nombreCliente: nombre.trim(), telefonoCliente: telefonoNormalizado ?? telefono }),
+        : {
+            nombreCliente: nombreClienteValidado ?? nombre.trim(),
+            telefonoCliente: telefonoNormalizado ?? telefono,
+          }),
     };
     const nueva = claveDelIntento(intento.current, base, generarUuid);
     const entrada: EntradaRegistrarCita = { ...base, claveIdempotencia: nueva.clave };
@@ -162,7 +174,8 @@ function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: 
       for (const problema of validacion.error.issues) {
         const campo = String(problema.path[0] ?? '');
         if (campo === 'telefonoCliente') desdeEsquema.telefono = t.telefonoInvalido;
-        else if (campo === 'nombreCliente') desdeEsquema.nombre = t.nombreInvalido;
+        else if (campo === 'nombreCliente')
+          desdeEsquema.nombre = problema.message || t.nombreInvalido;
         else if (campo === 'notas') desdeEsquema.notas = t.notasLargas;
         else desdeEsquema.general = t.mensajes.DATOS_INVALIDOS;
       }
@@ -330,10 +343,11 @@ function Formulario({ barberiaId, barberoId }: { barberiaId: string; barberoId: 
                   <CampoTexto
                     etiqueta={t.nombre}
                     placeholder={t.placeholderNombre}
-                    maxLength={80}
+                    autoCapitalize="words"
+                    maxLength={NOMBRE_MAXIMO}
                     value={nombre}
                     onChangeText={(texto) => {
-                      setNombre(texto);
+                      setNombre(filtrarNombre(texto));
                       setErrores((previos) => ({ ...previos, nombre: undefined }));
                     }}
                     error={errores.nombre}

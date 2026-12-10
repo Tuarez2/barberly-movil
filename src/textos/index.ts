@@ -853,7 +853,7 @@ export const textos = {
     quitarCliente: 'Quitar',
     nombre: 'Nombre del cliente',
     placeholderNombre: 'Nombre y apellido',
-    nombreInvalido: 'El nombre debe tener entre 2 y 80 caracteres.',
+    nombreInvalido: 'Usa entre 2 y 50 caracteres',
     notasLargas: 'Las notas deben tener como máximo 200 caracteres.',
     esperaCliente: 'Espera a que terminemos de buscar al cliente.',
     notas: 'Notas',
