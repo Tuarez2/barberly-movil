@@ -217,6 +217,42 @@ describe('Cerca de ti: solicitud en curso y tiempo límite', () => {
   });
 });
 
+describe('T8.30: degradado a la derecha de los chips de filtros', () => {
+  beforeEach(() => {
+    fetchSimulado.mockImplementation(async (url) =>
+      url.includes('/citas/mias') ? listado([]) : listado([barberia()]),
+    );
+  });
+
+  it('aparece si quedan chips por ver, no recibe toques y se va al llegar al final', async () => {
+    await renderConConsultas(<Explorar />);
+    await screen.findByText('Clásica Norte');
+    const fila = screen.getByTestId('fila-chips');
+
+    // Sin medidas (o si todo cabe) no hay degradado.
+    expect(screen.queryByTestId('fila-chips-degradado')).toBeNull();
+
+    await fireEvent(fila, 'layout', { nativeEvent: { layout: { width: 320, height: 40 } } });
+    await fireEvent(fila, 'contentSizeChange', 600, 40);
+    const degradado = screen.getByTestId('fila-chips-degradado');
+    expect(degradado.props.pointerEvents).toBe('none');
+    // Con el degradado encima, los chips siguen respondiendo.
+    await fireEvent.press(screen.getByTestId('chip-abierta'));
+    expect(screen.getByTestId('chip-abierta').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+
+    await fireEvent.scroll(fila, {
+      nativeEvent: {
+        contentOffset: { x: 280, y: 0 },
+        contentSize: { width: 600, height: 40 },
+        layoutMeasurement: { width: 320, height: 40 },
+      },
+    });
+    expect(screen.queryByTestId('fila-chips-degradado')).toBeNull();
+  });
+});
+
 describe('obtenerUbicacion', () => {
   it('redondea la posición a 3 decimales', async () => {
     mockPermiso.mockResolvedValue({ status: 'granted' });

@@ -26,6 +26,7 @@ import { BotonCircular } from '@/componentes/boton-circular';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
+import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvanecida';
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
@@ -344,12 +345,11 @@ export default function Explorar() {
         ) : null}
 
         <Entrada indice={3}>
-          <ScrollView
-            horizontal
+          {/* T8.30: degradado a la derecha mientras queden chips por ver. */}
+          <FilaHorizontalDesvanecida
             accessibilityLabel={t.accesos}
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
             contentContainerStyle={estilos.chips}
+            testID="fila-chips"
           >
             <Chip
               etiqueta={buscandoUbicacion ? t.buscandoUbicacion : t.accesoCerca}
@@ -381,7 +381,7 @@ export default function Explorar() {
               alPresionar={() => cambiarFiltros({ favoritas: !filtros.favoritas })}
               testID="chip-favoritas"
             />
-          </ScrollView>
+          </FilaHorizontalDesvanecida>
         </Entrada>
 
         {avisoUbicacion ? (
