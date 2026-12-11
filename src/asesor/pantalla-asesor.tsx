@@ -378,8 +378,8 @@ function ContenidoAsesor({
   const otraFoto = () => {
     haptica.toque();
     setFallaFoto(false);
-    borrarTemporales(temporalesIntento.current);
-    temporalesIntento.current = [];
+    // Sube el número del intento: una captura en curso no entra en el intento nuevo (RN-27).
+    descartarIntento();
     reiniciarIntento();
     consulta.reset();
   };
