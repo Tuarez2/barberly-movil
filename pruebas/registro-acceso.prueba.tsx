@@ -122,9 +122,13 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
       screen.getByTestId('icono-correo-registro', { includeHiddenElements: true }),
     ).toBeTruthy();
 
-    // Filtro de nombre (D-75): conserva letras, tildes, ñ, espacios (reducidos a uno), apóstrofo y guion.
-    await fireEvent.changeText(screen.getByTestId('campo-nombre'), "Ana 123   O'Connor-Ñáñez!");
-    expect(screen.getByTestId('campo-nombre').props.value).toBe("Ana O'Connor-Ñáñez");
+    // Filtro de nombre (D-75): normaliza NFD a NFC, convierte ’ a ', conserva letras, tildes, ñ,
+    // espacios (reducidos a uno), apóstrofo y guion.
+    await fireEvent.changeText(
+      screen.getByTestId('campo-nombre'),
+      'Jose\u0301 123   O\u2019Connor-Ñáñez!',
+    );
+    expect(screen.getByTestId('campo-nombre').props.value).toBe("José O'Connor-Ñáñez");
 
     // Teléfono: al escribir 0991234567 quita el 0 inicial y deja los 9 dígitos.
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
