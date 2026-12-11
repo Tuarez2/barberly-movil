@@ -113,6 +113,7 @@ let mockSegmentos = ['(cliente)', 'perfil'];
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
+  useNavigation: () => ({ getParent: () => undefined }),
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,

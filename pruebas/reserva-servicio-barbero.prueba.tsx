@@ -13,11 +13,18 @@ const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 const mockVolver = jest.fn();
+// T1: goBack del navegador padre (quita la ruta `reserva` entera, sin desmontar lo de abajo).
+const mockCerrarFlujo = jest.fn();
 let mockParametros: Record<string, string> = {};
 let mockPuedeVolver = true;
+let mockTienePadre = true;
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
+  useNavigation: () => ({
+    getParent: () =>
+      mockTienePadre ? { canGoBack: () => true, goBack: mockCerrarFlujo } : undefined,
+  }),
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,
@@ -94,6 +101,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     globalThis.fetch = fetchSimulado as unknown as typeof fetch;
     mockParametros = { id: ID };
     mockPuedeVolver = true;
+    mockTienePadre = true;
   });
 
   it('RES-01: el paso 1 lista los servicios activos; se elige uno y Continuar abre el paso 2 con él', async () => {
@@ -314,5 +322,91 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
 
     expect(await screen.findByTestId('barberia-no-disponible')).toBeTruthy();
     expect(screen.queryByTestId('boton-reintentar')).toBeNull();
+  });
+});
+
+describe('E4D.G T1: Cerrar (X) sale de toda la reserva', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+    mockParametros = { id: ID };
+    mockPuedeVolver = true;
+    mockTienePadre = true;
+  });
+
+  it('sin haber elegido nada cierra directo, sin pedir confirmación', async () => {
+    api();
+    await renderConConsultas(<ReservaServicio />);
+    await screen.findByText('Corte');
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+
+    expect(screen.queryByTestId('boton-confirmar-salir')).toBeNull();
+    expect(mockCerrarFlujo).toHaveBeenCalledTimes(1);
+    // Sale del flujo entero (navegador padre), no retrocede un paso.
+    expect(mockVolver).not.toHaveBeenCalled();
+  });
+
+  it('con un servicio elegido pide confirmar; "Seguir reservando" no cierra y "Salir" sí', async () => {
+    api();
+    await renderConConsultas(<ReservaServicio />);
+    await screen.findByText('Corte');
+    await fireEvent.press(screen.getByRole('radio', { name: 'Barba, 20 min, $10.50' }));
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+    expect(await screen.findByText('Perderás lo que elegiste hasta ahora.')).toBeTruthy();
+    expect(mockCerrarFlujo).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-seguir-reservando'));
+    expect(mockCerrarFlujo).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-salir'));
+    expect(mockCerrarFlujo).toHaveBeenCalledTimes(1);
+  });
+
+  it('en el paso 2 con el servicio ya elegido también pide confirmación', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    api();
+    await renderConConsultas(<ReservaBarbero />);
+    await screen.findByText('Luis');
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-salir'));
+
+    expect(mockCerrarFlujo).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin navegador padre (enlace directo) vuelve al detalle de la barbería', async () => {
+    mockTienePadre = false;
+    api();
+    await renderConConsultas(<ReservaServicio />);
+    await screen.findByText('Corte');
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+
+    expect(mockCerrarFlujo).not.toHaveBeenCalled();
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]',
+      params: { id: ID },
+    });
+  });
+
+  it('sin navegador padre al reprogramar vuelve al detalle de la cita', async () => {
+    mockTienePadre = false;
+    const CITA = '99999999-9999-4999-8999-999999999999';
+    mockParametros = { id: ID, servicioId: CORTE.id, reprogramarCitaId: CITA };
+    api();
+    await renderConConsultas(<ReservaBarbero />);
+    await screen.findByText('Luis');
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-salir'));
+
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/citas/[id]',
+      params: { id: CITA },
+    });
   });
 });

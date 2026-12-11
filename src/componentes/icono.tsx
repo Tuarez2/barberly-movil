@@ -40,6 +40,7 @@ import {
   Trash2,
   TriangleAlert,
   User,
+  X,
 } from 'lucide-react-native';
 
 const ICONOS = {
@@ -55,6 +56,7 @@ const ICONOS = {
   camara: Camera,
   campana: Bell,
   candado: Lock,
+  cerrar: X,
   check: Check,
   copiar: Copy,
   corazon: Heart,

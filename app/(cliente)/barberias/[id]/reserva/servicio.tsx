@@ -50,6 +50,7 @@ export default function ReservaServicio() {
       paso={1}
       titulo={[t.titulo[0], { texto: t.titulo[1] }]}
       subtitulo={barberia.data ? { icono: 'ubicacion', texto: barberia.data.nombre } : undefined}
+      hayEleccion={elegidoId !== null}
       testID="reserva-servicio"
       pie={
         servicios.data?.length ? (

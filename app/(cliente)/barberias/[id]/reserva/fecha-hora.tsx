@@ -122,6 +122,7 @@ export default function ReservaFechaHora() {
           : [t.titulo[0], { texto: t.titulo[1] }]
       }
       subtitulo={subtitulo ? { icono: 'tijera', texto: subtitulo } : undefined}
+      hayEleccion={esReprogramar ? hora !== null : Boolean(estado.servicioId || hora !== null)}
       testID="reserva-fecha-hora"
       pie={
         listo ? (

@@ -64,6 +64,7 @@ jest.mock('expo-router', () => {
   return {
     Stack,
     useLocalSearchParams: () => mockParametros,
+    useNavigation: () => ({ getParent: () => undefined }),
     useRouter: () => ({
       push: mockEmpujar,
       back: mockVolver,
