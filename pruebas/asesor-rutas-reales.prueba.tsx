@@ -217,6 +217,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
 
     const disparador = await screen.findByTestId('boton-capturar');
     await fireEvent.press(disparador);
+    // D-76: solo la foto de frente; se omiten perfil y nuca.
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
 
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
     expect(await screen.findByText('Tu corte ideal')).toBeTruthy();
@@ -282,6 +285,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     jest.useRealTimers();
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    // D-76: solo la foto de frente; se omiten perfil y nuca.
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
 
     expect(await screen.findByTestId('aviso-asesor')).toBeTruthy();
     expect(
@@ -444,6 +450,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
 
     // Captura → Recomendaciones → Pruébatelo → Dónde hacértelo.
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    // D-76: solo la foto de frente; se omiten perfil y nuca.
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
     await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
     await screen.findByTestId('pruebatelo-resultado-fade-bajo');

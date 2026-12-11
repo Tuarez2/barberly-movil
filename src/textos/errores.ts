@@ -36,7 +36,7 @@ const MENSAJES: Record<string, string> = {
   // Asesor de estilo (T5.4, IA-02, IA-03, CU-16): docs/errores.md.
   CONSENTIMIENTO_IA_REQUERIDO: 'Para usar el asesor, primero acepta que una IA analice tu foto.',
   IMAGEN_NO_VALIDA: 'No vimos un solo rostro claro. Prueba con otra foto, con buena luz.',
-  LIMITE_IA_ALCANZADO: 'Usaste tus consultas de hoy. Vuelve mañana.',
+  LIMITE_IA_ALCANZADO: 'Usaste tus consultas de este mes. Se renuevan el 1 del próximo mes.',
   IA_NO_DISPONIBLE: 'El asesor no responde. Intenta de nuevo en un momento.',
   INTERNO: 'Algo salió mal de nuestro lado. Intenta de nuevo.',
   // Acceso con Firebase (D-40): códigos de Firebase Authentication y de Google Sign-In.

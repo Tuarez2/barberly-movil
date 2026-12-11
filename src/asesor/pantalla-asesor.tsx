@@ -1,18 +1,24 @@
 // Pantalla compartida del asesor de estilo (App 2.0: 73:665, 58:135, 73:791, 73:716, 74:726,
-// 74:705, 74:753; T5.2, T5.4, T5.8, T5.12; D-48 a D-50).
+// 74:705, 74:753; T5.2, T5.4, T5.8, T5.12, T8.34; D-48 a D-50, D-76).
+// Captura guiada (D-76): frente → perfil (con "Omitir") → nuca (opcional, sugiere la cámara
+// trasera o la galería). Las fotos de un intento solo viven como archivos temporales hasta que se
+// envían juntas; si se abandona el intento, se borran (RN-27).
 // - Sin barberiaId (pestaña Asesor): llama a POST /asesor-estilo y navega a /(cliente)/asesor/recomendaciones.
 // - Con barberiaId (desde una barbería): llama a POST /barberias/:id/asesor-estilo y navega a
 //   /(cliente)/barberias/[id]/asesor/recomendaciones.
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useQueryClient } from '@tanstack/react-query';
-import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  borrarTemporales,
+  type FotosAsesor,
+  type PoseAsesor,
   useCambiarConsentimientoIa,
   useConsultarEstilo,
   useConsultarEstiloApp,
@@ -21,6 +27,7 @@ import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
+import { SiluetaPose } from '@/asesor/silueta-pose';
 import { AnalisisAsesor } from '@/componentes/analisis-asesor';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -37,7 +44,7 @@ import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { conAlfa, espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
-import { horaLocal } from '@/utilidades/fechas';
+import { diaMesLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.asesor;
@@ -52,7 +59,6 @@ const ALFA_GUIA = 0.7;
 const PROPORCION_CAMARA = 0.7;
 const ESQUINA = 28;
 const GROSOR_ESQUINA = 3;
-const GUIA_CAMARA = { ancho: 190, alto: 260 } as const;
 const TAMANO_DISPARADOR = 76;
 const TAMANO_INTERIOR = 64;
 const TAMANO_LATERAL = 48;
@@ -62,7 +68,7 @@ const TAMANO_CIRCULO = 144;
 const TAMANO_ANILLO = 172;
 const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
-const CONSULTAS_DIARIAS = 5;
+const CONSULTAS_MENSUALES = 5;
 const RAYA = { ancho: 16, alto: 6 } as const;
 
 type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
@@ -122,7 +128,61 @@ function ContenidoAsesor({
   const [camaraLista, setCamaraLista] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const [fallaFoto, setFallaFoto] = useState(false);
+  // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
+  const [pose, setPose] = useState<PoseAsesor>('frente');
+  const [fotos, setFotos] = useState<Partial<FotosAsesor>>({});
+  const temporalesIntento = useRef<string[]>([]);
+  const montado = useRef(true);
+  // Número del intento en curso: sube al descartarlo o enviarlo. Una foto que llega con otro
+  // número (se tomó antes de descartar) se borra sin usarse (RN-27).
+  const numeroIntento = useRef(0);
+  // El selector de la galería saca la app a segundo plano en Android: no es abandonar el intento.
+  const eligiendoGaleria = useRef(false);
+  const enfocada = useIsFocused();
   const clienteConsultas = useQueryClient();
+
+  // RN-27: un intento a medias (fotos tomadas sin enviar) se borra al salir de la pantalla, al
+  // perder el foco (otra pestaña) o al pasar la app a segundo plano.
+  const descartarIntento = useCallback(() => {
+    numeroIntento.current += 1;
+    borrarTemporales(temporalesIntento.current);
+    temporalesIntento.current = [];
+    setPose('frente');
+    setFotos({});
+  }, []);
+
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
+      borrarTemporales(temporalesIntento.current);
+      temporalesIntento.current = [];
+    };
+  }, []);
+
+  // Al perder el foco: el estado del intento vuelve a la foto de frente (ajuste durante el render)
+  // y el efecto borra los archivos.
+  const [enfocadaAntes, setEnfocadaAntes] = useState(enfocada);
+  if (enfocada !== enfocadaAntes) {
+    setEnfocadaAntes(enfocada);
+    if (!enfocada) {
+      setPose('frente');
+      setFotos({});
+    }
+  }
+  useEffect(() => {
+    if (enfocada) return;
+    numeroIntento.current += 1;
+    borrarTemporales(temporalesIntento.current);
+    temporalesIntento.current = [];
+  }, [enfocada]);
+
+  useEffect(() => {
+    const suscripcion = AppState.addEventListener('change', (estado) => {
+      if (estado === 'background' && !eligiendoGaleria.current) descartarIntento();
+    });
+    return () => suscripcion.remove();
+  }, [descartarIntento]);
 
   // IA-07: el contador puede venir de otro punto o de ayer; se pide de nuevo al entrar.
   useEffect(() => {
@@ -166,11 +226,30 @@ function ContenidoAsesor({
     });
   };
 
-  // RN-27: la foto va del archivo temporal a la API; el hook borra los temporales en finally.
-  const enviar = (uri: string) => {
+  const reiniciarIntento = () => {
+    setPose('frente');
+    setFotos({});
+    if (lado !== 'front') {
+      setCamaraLista(false);
+      setLado('front');
+    }
+  };
+
+  // RN-27: las fotos van de los archivos temporales a la API; el hook los borra en finally.
+  const enviar = (tomadas: Partial<FotosAsesor>) => {
+    const { frente, perfil: deperfil, nuca } = tomadas;
+    if (!frente) return;
+    const envio: FotosAsesor = {
+      frente,
+      ...(deperfil ? { perfil: deperfil } : {}),
+      ...(nuca ? { nuca } : {}),
+    };
+    temporalesIntento.current = [];
+    numeroIntento.current += 1;
+    reiniciarIntento();
     setFallaFoto(false);
     if (barberiaId) {
-      consultaBarberia.mutate(uri, {
+      consultaBarberia.mutate(envio, {
         onSuccess: (datos) => {
           if (datos.sinCoincidencias) {
             haptica.error();
@@ -187,7 +266,7 @@ function ContenidoAsesor({
       });
       return;
     }
-    consultaApp.mutate(uri, {
+    consultaApp.mutate(envio, {
       onSuccess: (datos) => {
         if (datos.sinCoincidencias) {
           haptica.error();
@@ -201,18 +280,61 @@ function ContenidoAsesor({
     });
   };
 
+  // D-76: guarda la foto de la pose en curso y pasa a la siguiente; con la nuca, envía todo.
+  const pasarA = (siguiente: PoseAsesor) => {
+    setPose(siguiente);
+    // La nuca casi siempre la toma otra persona con la cámara trasera.
+    if (siguiente === 'nuca' && lado !== 'back') {
+      setCamaraLista(false);
+      setLado('back');
+    }
+  };
+
+  const registrarFoto = (uri: string, numero: number) => {
+    // RN-27: una foto que llega después de salir de la pantalla o de descartar el intento se
+    // borra sin usarse.
+    if (!montado.current || numero !== numeroIntento.current) {
+      borrarTemporales([uri]);
+      return;
+    }
+    temporalesIntento.current.push(uri);
+    const tomadas = { ...fotos, [pose]: uri };
+    if (pose === 'nuca') {
+      enviar(tomadas);
+      return;
+    }
+    setFotos(tomadas);
+    pasarA(pose === 'frente' ? 'perfil' : 'nuca');
+  };
+
+  const omitirPose = () => {
+    // Mientras se toma una foto o se consulta, omitir enviaría dos veces (dos consultas del mes).
+    if (capturando || consulta.isPending) return;
+    haptica.toque();
+    if (pose === 'perfil') pasarA('nuca');
+    else if (pose === 'nuca') enviar(fotos);
+  };
+
   const capturar = async () => {
-    if (!camara.current || !camaraLista || capturando || consulta.isPending) return;
+    if (
+      !camara.current ||
+      !camaraLista ||
+      capturando ||
+      consulta.isPending ||
+      eligiendoGaleria.current
+    )
+      return;
     haptica.toque();
     setCapturando(true);
     try {
+      const numero = numeroIntento.current;
       const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
       if (!foto?.uri) {
         setFallaFoto(true);
         haptica.error();
         return;
       }
-      enviar(foto.uri);
+      registrarFoto(foto.uri, numero);
     } catch {
       setFallaFoto(true);
       haptica.error();
@@ -222,16 +344,20 @@ function ContenidoAsesor({
   };
 
   const elegirGaleria = async () => {
-    if (consulta.isPending) return;
+    if (capturando || consulta.isPending || eligiendoGaleria.current) return;
     haptica.toque();
+    eligiendoGaleria.current = true;
+    const numero = numeroIntento.current;
     try {
       const eleccion = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         quality: 1,
         exif: false,
+      }).finally(() => {
+        eligiendoGaleria.current = false;
       });
       const foto = eleccion.canceled ? undefined : eleccion.assets[0];
-      if (foto) enviar(foto.uri);
+      if (foto) registrarFoto(foto.uri, numero);
     } catch {
       setFallaFoto(true);
       haptica.error();
@@ -241,6 +367,9 @@ function ContenidoAsesor({
   const otraFoto = () => {
     haptica.toque();
     setFallaFoto(false);
+    borrarTemporales(temporalesIntento.current);
+    temporalesIntento.current = [];
+    reiniciarIntento();
     consulta.reset();
   };
 
@@ -379,7 +508,7 @@ function ContenidoAsesor({
       <EstadoAsesor
         icono="reloj"
         titulo={t.limiteTitulo}
-        mensaje={renuevaEn ? t.limite(horaLocal(renuevaEn, ZONA_LIMITE_IA)) : t.limiteSinHora}
+        mensaje={renuevaEn ? t.limite(diaMesLocal(renuevaEn, ZONA_LIMITE_IA)) : t.limiteSinHora}
         testID="asesor-limite"
       />,
       barberiaId ? (
@@ -567,14 +696,14 @@ function ContenidoAsesor({
               <>
                 <CameraView
                   ref={camara}
-                  accessibilityLabel={t.camara}
+                  accessibilityLabel={t.poses[pose].camara}
                   facing={lado}
                   mirror={lado === 'front'}
                   onCameraReady={() => setCamaraLista(true)}
                   style={StyleSheet.absoluteFill}
                   testID="camara-asesor"
                 />
-                <GuiaEncuadre />
+                <GuiaEncuadre pose={pose} />
               </>
             ) : (
               <View style={estilos.permiso} testID="asesor-permiso-camara">
@@ -596,13 +725,21 @@ function ContenidoAsesor({
         </Entrada>
         <Entrada indice={1}>
           <View style={estilos.chips}>
-            {t.consejosCamara.map((consejo) => (
+            {t.poses[pose].consejos.map((consejo) => (
               <View key={consejo} style={[estilos.chip, { borderColor: colores.colorBorde }]}>
                 <Text style={[tipografia.ayuda, { color: colores.colorTinta }]}>{consejo}</Text>
               </View>
             ))}
           </View>
         </Entrada>
+        {pose === 'nuca' ? (
+          <Text
+            style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
+            testID="ayuda-nuca"
+          >
+            {t.ayudaNuca}
+          </Text>
+        ) : null}
         <Entrada indice={1}>
           <ContadorConsultas restantes={perfil.consultasIaRestantes} />
         </Entrada>
@@ -617,17 +754,26 @@ function ContenidoAsesor({
       </>,
       <>
         <NotaSinConexion />
+        {pose === 'frente' ? null : (
+          <Boton
+            etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
+            tipo="texto"
+            deshabilitado={capturando || consulta.isPending || (pose === 'nuca' && !enLinea)}
+            alPresionar={omitirPose}
+            testID="boton-omitir-pose"
+          />
+        )}
         <View style={estilos.controles}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.abrirGaleria}
-            accessibilityState={{ disabled: !enLinea }}
-            disabled={!enLinea}
+            accessibilityState={{ disabled: !enLinea || capturando }}
+            disabled={!enLinea || capturando}
             onPress={() => void elegirGaleria()}
             style={[
               estilos.lateral,
               { backgroundColor: colores.colorSuperficie },
-              !enLinea && estilos.inactivo,
+              (!enLinea || capturando) && estilos.inactivo,
             ]}
             testID="boton-galeria"
           >
@@ -670,7 +816,7 @@ function ContenidoAsesor({
           </Pressable>
         </View>
       </>,
-      { subtitulo: t.pasoCamara },
+      { subtitulo: t.poses[pose].paso },
     );
   }
 
@@ -747,7 +893,7 @@ const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
 function ContadorConsultas({ restantes }: { restantes: number }) {
   const { colores } = useTema();
   const texto = t.consultasRestantes(restantes);
-  const rayas = Math.max(CONSULTAS_DIARIAS, restantes);
+  const rayas = Math.max(CONSULTAS_MENSUALES, restantes);
   return (
     <View
       accessible
@@ -769,7 +915,7 @@ function ContadorConsultas({ restantes }: { restantes: number }) {
   );
 }
 
-function GuiaEncuadre() {
+function GuiaEncuadre({ pose }: { pose: PoseAsesor }) {
   const { colores } = useTema();
   const esquinas = [
     {
@@ -805,14 +951,13 @@ function GuiaEncuadre() {
           style={[estilos.esquina, esquina, { borderColor: colores.colorTinta }]}
         />
       ))}
-      <View style={[estilos.ovalo, { borderColor: colores.colorAcento }]} />
-      <View style={[estilos.ojos, { backgroundColor: conAlfa(colores.colorAcento, ALFA_GUIA) }]} />
+      <SiluetaPose pose={pose} />
       <View
         style={[estilos.pista, { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) }]}
       >
         <View style={[estilos.puntoVivo, { backgroundColor: colores.colorExito }]} />
         <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-          {t.centraRostro}
+          {t.poses[pose].guia}
         </Text>
       </View>
     </View>
@@ -995,14 +1140,6 @@ const estilos = StyleSheet.create({
   },
   encuadre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   esquina: { height: ESQUINA, position: 'absolute', width: ESQUINA },
-  ovalo: {
-    borderRadius: GUIA_CAMARA.ancho / 2,
-    borderStyle: 'dashed',
-    borderWidth: 2,
-    height: GUIA_CAMARA.alto,
-    width: GUIA_CAMARA.ancho,
-  },
-  ojos: { height: 1.5, left: espacios.espacio4, position: 'absolute', right: espacios.espacio4 },
   pista: {
     alignItems: 'center',
     borderRadius: radios.radioHora,
