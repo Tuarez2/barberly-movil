@@ -2,6 +2,8 @@
 // (perfilCompleto falso). Si terminosVigentes es falso, exige la casilla y llama PRIMERO a
 // POST /usuarios/yo/aceptar-terminos y DESPUÉS a PATCH /usuarios/yo (RN-CTA-A). Tras completar el
 // primer registro muestra "¿Cómo usarás Barberly?" hasta que el usuario elige (por usuarioId).
+// T8.31: un nombre por defecto ("Cliente" o "Usuario") no se precarga: el campo empieza vacío y es
+// obligatorio.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
@@ -28,11 +30,18 @@ import {
   esquemaTelefonoEcuador,
   filtrarNombre,
   filtrarTelefonoEcuador,
+  nombreInicialPerfil,
 } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.completarPerfil;
-const esquemaFormulario = z.object({ nombre: esquemaNombre, telefono: esquemaTelefonoEcuador });
+const esquemaFormulario = z.object({
+  nombre: z
+    .string()
+    .refine((valor) => valor.trim() !== '', t.nombreObligatorio)
+    .pipe(esquemaNombre),
+  telefono: esquemaTelefonoEcuador,
+});
 type Entrada = z.input<typeof esquemaFormulario>;
 type Salida = z.output<typeof esquemaFormulario>;
 type Campo = keyof Entrada;
@@ -45,7 +54,7 @@ export default function CompletarPerfil() {
   return (
     <Formulario
       usuarioId={perfil.id}
-      nombre={filtrarNombre(perfil.nombre)}
+      nombre={filtrarNombre(nombreInicialPerfil(perfil.nombre))}
       telefono={digitosTelefonoEcuador(perfil.telefono ?? telefonoPendiente(perfil.correo))}
       requiereTerminos={!perfil.terminosVigentes}
       versionTerminos={perfil.versionTerminosVigente ?? VERSION_TERMINOS_VIGENTE}
