@@ -116,6 +116,7 @@ const PERFIL: PerfilUsuario = {
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-12-01T15:00:00.000Z',
   consultasIaRestantes: 5,
+  pruebasIaRestantes: 2,
   renuevaEn: '2026-12-05T05:00:00.000Z',
   notificacionesNoLeidas: 0,
   membresias: [],
