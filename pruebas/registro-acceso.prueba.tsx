@@ -245,6 +245,32 @@ describe('T8.8: Completa tu perfil con términos pendientes (orden estricto)', (
   });
 });
 
+describe('T8.31: Completa tu perfil con nombre por defecto (AUT-05, D-40)', () => {
+  const incompleto = { ...PERFIL_BASE, telefono: null, perfilCompleto: false };
+
+  it.each([' cliente ', 'USUARIO'])(
+    'el nombre "%s" no se precarga y el nombre es obligatorio',
+    async (nombrePorDefecto) => {
+      mockSesion = { estado: 'con-sesion', perfil: { ...incompleto, nombre: nombrePorDefecto } };
+      await renderConConsultas(<CompletarPerfil />);
+
+      expect(screen.getByTestId('campo-nombre').props.value).toBe('');
+      await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0987654321');
+      await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
+
+      expect(await screen.findByText('Escribe tu nombre')).toBeTruthy();
+      expect(editarPerfil).not.toHaveBeenCalled();
+    },
+  );
+
+  it('un nombre real se mantiene en el campo', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: { ...incompleto, nombre: 'Clientela Ruiz' } };
+    await renderConConsultas(<CompletarPerfil />);
+
+    expect(screen.getByTestId('campo-nombre').props.value).toBe('Clientela Ruiz');
+  });
+});
+
 describe('T8.8: Aceptar términos vigentes (reaceptación)', () => {
   it('Inicio redirige a /aceptar-terminos si el perfil está completo pero terminosVigentes es falso', async () => {
     mockSesion = {

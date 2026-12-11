@@ -49,6 +49,7 @@ export const textos = {
     titulo: 'Completa tu perfil',
     subtitulo: 'Tu barbero usa tu nombre y teléfono para confirmar tus citas.',
     nombre: 'Nombre',
+    nombreObligatorio: 'Escribe tu nombre',
     telefono: 'Teléfono',
     guardar: 'Continuar',
     salir: 'Cerrar sesión',
