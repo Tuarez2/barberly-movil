@@ -640,17 +640,18 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                   testID="boton-llamar-barberia"
                 />
               ) : null}
+              {/* T8.28: tercera acción redonda, solo en una cita activa. */}
+              {activa ? (
+                <BotonCircular
+                  icono="calendario"
+                  etiqueta={t.agregarAlCalendario}
+                  alPresionar={() => void agregarCalendario()}
+                  testID="boton-agregar-calendario"
+                />
+              ) : null}
             </View>
           </Entrada>
           {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
-          {activa ? (
-            <Boton
-              etiqueta={t.agregarAlCalendario}
-              tipo="texto"
-              alPresionar={() => void agregarCalendario()}
-              testID="boton-agregar-calendario"
-            />
-          ) : null}
           {sinCalendario ? (
             <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
           ) : null}
