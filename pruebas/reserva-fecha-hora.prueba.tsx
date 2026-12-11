@@ -20,6 +20,7 @@ let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
+  useNavigation: () => ({ getParent: () => undefined }),
   useRouter: () => ({
     push: mockEmpujar,
     back: jest.fn(),

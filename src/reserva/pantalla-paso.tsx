@@ -2,8 +2,8 @@
 // contenido desplazable, barra de abajo y los estados de carga, error y barbería no disponible de
 // las consultas que usa cada paso.
 import type { UseQueryResult } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { Children, isValidElement, type ReactNode } from 'react';
+import { useNavigation, useRouter } from 'expo-router';
+import { Children, isValidElement, type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,6 +14,7 @@ import { Boton } from '@/componentes/boton';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { type TramoTitulo, TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso, TOTAL_PASOS, useEstadoReserva } from '@/reserva/estado-reserva';
@@ -30,6 +31,8 @@ interface PropiedadesPantallaPaso {
   subtitulo?: { icono: NombreIcono; texto: string };
   // Barra fija de abajo con la acción del paso (BarraInferior).
   pie?: ReactNode;
+  // Si el usuario ya eligió algo en la reserva: al tocar Cerrar (X) pide confirmación.
+  hayEleccion?: boolean;
   testID: string;
   children: ReactNode;
 }
@@ -42,12 +45,28 @@ export function PantallaPaso({
   titulo,
   subtitulo,
   pie,
+  hayEleccion,
   testID,
   children,
 }: PropiedadesPantallaPaso) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const estado = useEstadoReserva();
   const volver = useVolverReserva();
+  const cerrar = useCerrarReserva();
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
+
+  const tieneEleccion =
+    hayEleccion ?? Boolean(estado.servicioId || estado.barberoId || estado.iniciaEn);
+  const tSalir = textos.reserva.salir;
+
+  const alPresionarCerrar = () => {
+    if (tieneEleccion) {
+      setConfirmarSalida(true);
+    } else {
+      cerrar();
+    }
+  };
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
@@ -62,7 +81,12 @@ export function PantallaPaso({
           },
         ]}
       >
-        <EncabezadoPaso paso={paso} total={totalPasos} alVolver={volver} />
+        <EncabezadoPaso
+          paso={paso}
+          total={totalPasos}
+          alVolver={volver}
+          alCerrar={alPresionarCerrar}
+        />
         <Entrada>
           <View style={estilos.cabecera}>
             <TituloDestacado tramos={titulo} />
@@ -85,6 +109,37 @@ export function PantallaPaso({
         {children}
       </ScrollView>
       {pie}
+      <HojaInferior
+        visible={confirmarSalida}
+        alCerrar={() => setConfirmarSalida(false)}
+        etiquetaCerrar={tSalir.seguir}
+        testID="hoja-salir-reserva"
+      >
+        <View style={estilos.cabeceraHoja}>
+          <TituloDestacado
+            tramos={[tSalir.titulo[0], { texto: tSalir.titulo[1] }]}
+            estilo={tipografia.tituloHoja}
+          />
+          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+            {tSalir.texto}
+          </Text>
+        </View>
+        <Boton
+          etiqueta={tSalir.confirmar}
+          tipo="peligro"
+          alPresionar={() => {
+            setConfirmarSalida(false);
+            cerrar();
+          }}
+          testID="boton-confirmar-salir"
+        />
+        <Boton
+          etiqueta={tSalir.seguir}
+          tipo="secundario"
+          alPresionar={() => setConfirmarSalida(false)}
+          testID="boton-seguir-reservando"
+        />
+      </HojaInferior>
     </View>
   );
 }
@@ -97,6 +152,30 @@ export function useVolverReserva() {
     router.canGoBack()
       ? router.back()
       : router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+}
+
+// T1: cierra el Stack anidado completo de `reserva/` y vuelve a la pantalla desde la que se entró
+// (detalle de la barbería, "Dónde hacértelo" del asesor, Mis citas o detalle de cita al
+// reprogramar). Hace goBack sobre el navegador padre, que quita la ruta `reserva` entera sin
+// desmontar las pantallas de abajo: así Recomendaciones sigue montada y la foto de Pruébatelo viva
+// (su ciclo depende de ello, PR #51). Sin padre ni historial (enlace directo) cae al detalle de la
+// barbería, o al de la cita si se estaba reprogramando.
+export function useCerrarReserva() {
+  const router = useRouter();
+  const navegacion = useNavigation();
+  const { barberiaId, reprogramarCitaId } = useEstadoReserva();
+  return () => {
+    const padre = navegacion.getParent();
+    if (padre?.canGoBack()) {
+      padre.goBack();
+      return;
+    }
+    if (reprogramarCitaId) {
+      router.replace({ pathname: '/(cliente)/citas/[id]', params: { id: reprogramarCitaId } });
+      return;
+    }
+    router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+  };
 }
 
 const CODIGOS_NO_DISPONIBLE = new Set(['NO_ENCONTRADO', 'DATOS_INVALIDOS']);
@@ -238,6 +317,7 @@ const estilos = StyleSheet.create({
     paddingBottom: espacios.espacioIcono,
     paddingTop: espacios.espacio2,
   },
+  cabeceraHoja: { gap: espacios.espacio2 },
   subtitulo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   textoSubtitulo: { flexShrink: 1 },
   opciones: { gap: espacios.espacio3 },

@@ -401,6 +401,13 @@ export const textos = {
     paso: (paso: number, total: number) => `Paso ${paso} de ${total}`,
     reintentar: 'Reintentar',
     continuar: 'Continuar',
+    salir: {
+      cerrar: 'Cerrar reserva',
+      titulo: ['¿Salir de la ', 'reserva?'] as const,
+      texto: 'Perderás lo que elegiste hasta ahora.',
+      confirmar: 'Salir',
+      seguir: 'Seguir reservando',
+    },
     servicio: {
       // App 2.0 (69:295): "Elige tu *servicio.*".
       titulo: ['Elige tu ', 'servicio.'] as const,

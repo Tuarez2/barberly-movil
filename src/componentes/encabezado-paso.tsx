@@ -17,6 +17,7 @@ interface PropiedadesEncabezadoPaso {
   paso: number;
   total: number;
   alVolver: () => void;
+  alCerrar?: () => void;
 }
 
 const TAMANO_ATRAS = 40;
@@ -30,7 +31,7 @@ const GIRO_RAYA = '35deg';
 // Encabezado de cada paso de la reserva (App 2.0, Figma 65:314): Volver redondo, "Paso N de 4" y la
 // barra con rayas. D-26: la barra avanza desde el paso anterior con duracionBase; con "reducir
 // movimiento" aparece ya llena.
-export function EncabezadoPaso({ paso, total, alVolver }: PropiedadesEncabezadoPaso) {
+export function EncabezadoPaso({ paso, total, alVolver, alCerrar }: PropiedadesEncabezadoPaso) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const destino = paso / total;
@@ -79,10 +80,36 @@ export function EncabezadoPaso({ paso, total, alVolver }: PropiedadesEncabezadoP
           // La barra de progreso ya lo anuncia.
           accessibilityElementsHidden
           importantForAccessibility="no"
-          style={[tipografia.detalleFuerte, estilos.paso, { color: colores.colorTextoSecundario }]}
+          style={[
+            tipografia.detalleFuerte,
+            estilos.paso,
+            alCerrar ? estilos.pasoCentrado : null,
+            { color: colores.colorTextoSecundario },
+          ]}
         >
           {etiquetaPaso}
         </Text>
+        {alCerrar ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={textos.reserva.salir.cerrar}
+            hitSlop={2}
+            testID="boton-cerrar-reserva"
+            onPress={() => {
+              haptica.toque();
+              alCerrar();
+            }}
+            style={({ pressed }) => [
+              estilos.atras,
+              {
+                backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
+                borderColor: colores.colorBorde,
+              },
+            ]}
+          >
+            <Icono nombre="cerrar" color={colores.colorTinta} tamano={20} />
+          </Pressable>
+        ) : null}
       </View>
       <View
         accessible
@@ -130,6 +157,7 @@ const estilos = StyleSheet.create({
     width: TAMANO_ATRAS,
   },
   paso: { flex: 1, textAlign: 'right' },
+  pasoCentrado: { textAlign: 'center' },
   barra: {
     borderRadius: ALTO_BARRA / 2,
     borderWidth: 1,
