@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react-nativ
 import { Linking } from 'react-native';
 
 import type { CitaConFoto, EstadoCita } from '@/api/contrato';
+import { textos } from '@/textos';
 import { agregarAlCalendario } from '@/utilidades/calendario';
 import { cuandoLocal } from '@/utilidades/fechas';
 
@@ -210,12 +211,35 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     expect(abrirUrl).toHaveBeenLastCalledWith('tel:+593991234567');
   });
 
-  it('fuera de plazo sin teléfono: no ofrece llamar', async () => {
+  it('fuera de plazo sin teléfono: dice "Llama a la barbería" sin botones (T8.29)', async () => {
     const base = cita('CONFIRMADA', { puedeCancelar: false });
     await abrir({ ...base, barberia: { ...base.barberia, telefono: '' } });
 
     expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo(false))).toBeTruthy();
     expect(screen.queryByTestId('boton-llamar')).toBeNull();
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
+  });
+
+  it('T8.29: fuera de plazo con celular 0991234567 ofrece Llamar (tal cual) y WhatsApp (wa.me/593991234567)', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    const base = cita('CONFIRMADA', { puedeCancelar: false });
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '0991234567' } });
+
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
+    expect(screen.queryByText(/0991234567/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-llamar'));
+    expect(abrirUrl).toHaveBeenLastCalledWith('tel:0991234567');
+    await fireEvent.press(screen.getByTestId('boton-whatsapp'));
+    expect(abrirUrl).toHaveBeenLastCalledWith('https://wa.me/593991234567');
+  });
+
+  it('T8.29: fuera de plazo con un fijo (04…) ofrece Llamar pero no WhatsApp', async () => {
+    const base = cita('CONFIRMADA', { puedeCancelar: false });
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '04 260 0000' } });
+
+    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
   });
 });
 

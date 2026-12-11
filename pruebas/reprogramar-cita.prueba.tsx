@@ -5,9 +5,10 @@
 import { notifyManager } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
 import type { CitaConFoto, DetalleBarberia, PerfilUsuario } from '@/api/contrato';
+import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
 jest.setTimeout(30_000);
@@ -451,4 +452,37 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
     await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
     expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
   });
+
+  it.each([
+    { telefono: '0991234567', whatsapp: 'https://wa.me/593991234567' },
+    { telefono: '042345678', whatsapp: null },
+  ])(
+    'T8.29: CANCELACION_TARDIA con $telefono ofrece Llamar y WhatsApp solo si es celular',
+    async ({ telefono, whatsapp }) => {
+      const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+      configurarApi({
+        alReprogramar: () =>
+          respuesta(409, {
+            error: { codigo: 'CANCELACION_TARDIA', mensaje: 'x', detalles: { telefono } },
+          }),
+      });
+      await montarApp(
+        `/citas/${CITA_ID}/reprogramar?barberoId=${CARLOS_ID}&iniciaEn=${encodeURIComponent(HORA_NUEVA_LEJANA)}`,
+      );
+
+      await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
+
+      expect(await screen.findByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+      expect(screen.getByText(textos.detalleCita.reprogramar.fueraDePlazo(true))).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('boton-llamar'));
+      expect(abrirUrl).toHaveBeenLastCalledWith(`tel:${telefono}`);
+      if (whatsapp) {
+        await fireEvent.press(screen.getByTestId('boton-whatsapp'));
+        expect(abrirUrl).toHaveBeenLastCalledWith(whatsapp);
+      } else {
+        expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
+      }
+      abrirUrl.mockRestore();
+    },
+  );
 });

@@ -586,6 +586,12 @@ export const textos = {
       ausencias: 'No tienes ausencias.',
     },
   },
+  // Contacto con la barbería fuera de plazo (T8.29).
+  contactoBarberia: {
+    llamar: 'Llamar',
+    whatsapp: 'WhatsApp',
+    sinApp: 'No pudimos abrir esa aplicación en tu teléfono.',
+  },
   // Detalle de una cita (App 2.0: 72:590, hoja 72:641, fuera de plazo 72:696 y cancelada 72:751;
   // RES-09, RES-10, RN-13, HU-RES-02).
   detalleCita: {
@@ -619,18 +625,18 @@ export const textos = {
       otraHora: 'Elegir otra hora',
       volverCita: 'Volver a la cita',
       avisoExito: 'Cita reprogramada',
-      fueraDePlazo: (telefono: string) =>
-        telefono
-          ? `Ya pasó el límite para cambiar esta cita en línea. Llama a la barbería: ${telefono}.`
+      // T8.29: el número va en los botones "Llamar" y "WhatsApp", no en el texto.
+      fueraDePlazo: (conContacto: boolean) =>
+        conContacto
+          ? 'Ya pasó el límite para cambiar esta cita en línea. Comunícate con la barbería.'
           : 'Ya pasó el límite para cambiar esta cita en línea. Llama a la barbería.',
       cargando: 'Cargando el cambio de cita',
       sinHora: 'Falta elegir la nueva fecha y hora.',
     },
-    fueraDePlazo: (telefono: string) =>
-      telefono
-        ? `Ya pasó el límite para cancelar. Llama a la barbería: ${telefono}.`
+    fueraDePlazo: (conContacto: boolean) =>
+      conContacto
+        ? 'Ya pasó el límite para cancelar. Comunícate con la barbería.'
         : 'Ya pasó el límite para cancelar. Llama a la barbería.',
-    llamar: 'Llamar a la barbería',
     // La <cita> no dice quién canceló: solo cuándo y el motivo.
     canceladaEl: (fecha: string, motivo: string | null) =>
       motivo ? `Cancelada el ${fecha} · ${motivo}` : `Cancelada el ${fecha}.`,
