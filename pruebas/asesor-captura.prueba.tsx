@@ -83,10 +83,12 @@ jest.mock('expo-image-manipulator', () => {
     renderAsync: () =>
       Promise.resolve({
         saveAsync: (opciones: unknown) => {
-          mockGuardar(opciones);
+          // mockGuardar puede cambiar el base64 devuelto (T8.36: saber qué pose se guardó).
+          const cambios = mockGuardar(opciones) as { base64?: string } | undefined;
           return Promise.resolve({
             uri: 'file:///cache/ImageManipulator/comprimida.jpg',
             base64: 'Rk9UTw==',
+            ...cambios,
           });
         },
         release: () => undefined,
@@ -778,5 +780,72 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
 
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
     expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+  });
+});
+
+describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, RN-IA-B)', () => {
+  const FOTO_PERFIL = 'file:///cache/Camera/perfil.jpg';
+  const BASE64_PERFIL = 'UEVSRklM';
+
+  beforeEach(() => {
+    descartarFotoAsesor();
+    // Cada pose devuelve un base64 distinto según su orden de compresión.
+    let orden = 0;
+    const base64PorOrden = ['RlJFTlRF', BASE64_PERFIL];
+    mockGuardar.mockImplementation(() => ({ base64: base64PorOrden[orden++] }));
+  });
+
+  afterEach(() => mockGuardar.mockReset());
+
+  it('con frente y perfil guarda en memoria la de perfil y solo pide base64 para ella', async () => {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: FOTO_PERFIL });
+    api({ status: 200, cuerpo: { datos: { ...RESULTADO, pruebateloDisponible: true } } });
+    await renderConConsultas(<Asesor />);
+
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-nuca');
+    await fireEvent.press(screen.getByTestId('boton-omitir-pose'));
+
+    await waitFor(() => expect(fotoAsesor('b1')).toBe(`data:image/jpeg;base64,${BASE64_PERFIL}`));
+    expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([false, true]);
+  });
+
+  it('con frente y nuca, sin perfil, usa la de frente y la nuca no se pide en base64', async () => {
+    const FOTO_NUCA = 'file:///cache/Camera/nuca.jpg';
+    mockGuardar.mockImplementation(() => ({ base64: 'RlJFTlRF' }));
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: FOTO_NUCA });
+    api({ status: 200, cuerpo: { datos: { ...RESULTADO, pruebateloDisponible: true } } });
+    await renderConConsultas(<Asesor />);
+
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-omitir-pose'));
+    await screen.findByTestId('silueta-nuca');
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+
+    await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,RlJFTlRF'));
+    expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true, false]);
+    await waitFor(() =>
+      expect(mockBorrados).toEqual(
+        expect.arrayContaining([FOTO_CAMARA, FOTO_NUCA, FOTO_COMPRIMIDA]),
+      ),
+    );
+  });
+
+  it('sin perfil (omitida) usa la de frente', async () => {
+    mockGuardar.mockImplementation(() => ({ base64: 'RlJFTlRF' }));
+    api({ status: 200, cuerpo: { datos: { ...RESULTADO, pruebateloDisponible: true } } });
+    await renderConConsultas(<Asesor />);
+
+    await tomarSelfie();
+
+    await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,RlJFTlRF'));
+    expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true]);
   });
 });
