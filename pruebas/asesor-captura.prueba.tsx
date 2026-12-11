@@ -57,11 +57,17 @@ jest.mock('expo-camera', () => {
     onCameraReady?: () => void;
     testID?: string;
     facing?: string;
+    flash?: string;
   }) {
     React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
     React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
     // nativeID expone qué cámara está activa (frontal o trasera) a las pruebas.
-    return React.createElement(View, { testID: propiedades.testID, nativeID: propiedades.facing });
+    // accessibilityValue expone el modo del flash que recibe la cámara.
+    return React.createElement(View, {
+      testID: propiedades.testID,
+      nativeID: propiedades.facing,
+      accessibilityValue: { text: propiedades.flash },
+    });
   }
   return { CameraView, useCameraPermissions: () => [mockPermiso, mockPedirPermiso] };
 });
@@ -608,7 +614,8 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
   it('RN-27: al perder el foco (otra pestaña) se borra el intento a medias y vuelve a la foto de frente', async () => {
     const cliente = crearClienteConsultas();
     const vista = await renderConConsultas(<Asesor />, cliente);
-    const conProveedor = (
+    // Un elemento nuevo en cada rerender: con el mismo objeto React no vuelve a renderizar.
+    const conProveedor = () => (
       <QueryClientProvider client={cliente}>
         <Asesor />
       </QueryClientProvider>
@@ -618,11 +625,11 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
 
     mockEnfocada = false;
-    await vista.rerender(conProveedor);
+    await vista.rerender(conProveedor());
 
     await waitFor(() => expect(mockBorrados).toEqual([FOTO_CAMARA]));
     mockEnfocada = true;
-    await vista.rerender(conProveedor);
+    await vista.rerender(conProveedor());
     expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
     expect(llamadasConsulta()).toHaveLength(0);
   });
@@ -636,7 +643,8 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     );
     const cliente = crearClienteConsultas();
     const vista = await renderConConsultas(<Asesor />, cliente);
-    const conProveedor = (
+    // Un elemento nuevo en cada rerender: con el mismo objeto React no vuelve a renderizar.
+    const conProveedor = () => (
       <QueryClientProvider client={cliente}>
         <Asesor />
       </QueryClientProvider>
@@ -644,9 +652,9 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     mockEnfocada = false;
-    await vista.rerender(conProveedor);
+    await vista.rerender(conProveedor());
     mockEnfocada = true;
-    await vista.rerender(conProveedor);
+    await vista.rerender(conProveedor());
     await act(async () => entregar({ uri: FOTO_CAMARA }));
 
     expect(mockBorrados).toEqual([FOTO_CAMARA]);
@@ -684,5 +692,91 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByText('Te queda 1 este mes')).toBeTruthy();
+  });
+});
+
+describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
+  const flashDeCamara = () => screen.getByTestId('camara-asesor').props.accessibilityValue?.text;
+
+  it('el botón de flash solo aparece con la cámara trasera y alterna apagado → encendido → auto', async () => {
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+    expect(screen.queryByTestId('boton-flash')).toBeNull();
+    expect(flashDeCamara()).toBe('off');
+
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    const boton = await screen.findByTestId('boton-flash');
+    expect(boton).toHaveTextContent('Apagado');
+    expect(flashDeCamara()).toBe('off');
+
+    await fireEvent.press(boton);
+    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
+    expect(screen.getByLabelText('Flash: encendido')).toBeTruthy();
+    expect(flashDeCamara()).toBe('on');
+
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Auto');
+    expect(flashDeCamara()).toBe('auto');
+
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    expect(flashDeCamara()).toBe('off');
+
+    // Con la frontal no se ofrece ni se aplica, aunque se haya elegido antes.
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    expect(screen.queryByTestId('boton-flash')).toBeNull();
+    expect(flashDeCamara()).toBe('off');
+  });
+
+  it('la cámara se desmonta al perder el foco y se vuelve a montar al regresar, lista para capturar', async () => {
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    const cliente = crearClienteConsultas();
+    const vista = await renderConConsultas(<Asesor />, cliente);
+    // Un elemento nuevo en cada rerender: con el mismo objeto React no vuelve a renderizar.
+    const conProveedor = () => (
+      <QueryClientProvider client={cliente}>
+        <Asesor />
+      </QueryClientProvider>
+    );
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+
+    mockEnfocada = false;
+    await vista.rerender(conProveedor());
+    expect(screen.queryByTestId('camara-asesor')).toBeNull();
+
+    mockEnfocada = true;
+    await vista.rerender(conProveedor());
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+
+    await tomarSelfie();
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('si la captura se rechaza porque la cámara se desmontó al perder el foco, no avisa de un error', async () => {
+    let rechazar: (error: Error) => void = () => undefined;
+    mockTomarFoto.mockReturnValueOnce(
+      new Promise((_resolver, rechazo) => {
+        rechazar = rechazo;
+      }),
+    );
+    const cliente = crearClienteConsultas();
+    const vista = await renderConConsultas(<Asesor />, cliente);
+    const conProveedor = () => (
+      <QueryClientProvider client={cliente}>
+        <Asesor />
+      </QueryClientProvider>
+    );
+
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    mockEnfocada = false;
+    await vista.rerender(conProveedor());
+    await act(async () => rechazar(new Error('Camera unmounted during taking photo process')));
+    mockEnfocada = true;
+    await vista.rerender(conProveedor());
+
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
   });
 });

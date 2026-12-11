@@ -62,6 +62,8 @@ const GROSOR_ESQUINA = 3;
 const TAMANO_DISPARADOR = 76;
 const TAMANO_INTERIOR = 64;
 const TAMANO_LATERAL = 48;
+// Objetivo táctil mínimo del botón de flash (expo-pantallas: ≥ 44 pt).
+const ALTO_FLASH = 44;
 const TAMANO_PUNTO_VIVO = 8;
 const ALFA_VELO_CAMARA = 0.55;
 const TAMANO_CIRCULO = 144;
@@ -69,6 +71,8 @@ const TAMANO_ANILLO = 172;
 const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
 const CONSULTAS_MENSUALES = 5;
+type ModoFlash = 'off' | 'on' | 'auto';
+const SIGUIENTE_FLASH: Record<ModoFlash, ModoFlash> = { off: 'on', on: 'auto', auto: 'off' };
 const RAYA = { ancho: 16, alto: 6 } as const;
 
 type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
@@ -125,6 +129,8 @@ function ContenidoAsesor({
   const [permiso, pedirPermiso] = useCameraPermissions();
   const camara = useRef<CameraView>(null);
   const [lado, setLado] = useState<'front' | 'back'>('front');
+  // T8.35: modo del flash; solo se ofrece y se aplica con la cámara trasera.
+  const [flash, setFlash] = useState<ModoFlash>('off');
   const [camaraLista, setCamaraLista] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const [fallaFoto, setFallaFoto] = useState(false);
@@ -168,6 +174,8 @@ function ContenidoAsesor({
     if (!enfocada) {
       setPose('frente');
       setFotos({});
+      // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
+      setCamaraLista(false);
     }
   }
   useEffect(() => {
@@ -326,8 +334,8 @@ function ContenidoAsesor({
       return;
     haptica.toque();
     setCapturando(true);
+    const numero = numeroIntento.current;
     try {
-      const numero = numeroIntento.current;
       const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
       if (!foto?.uri) {
         setFallaFoto(true);
@@ -336,6 +344,9 @@ function ContenidoAsesor({
       }
       registrarFoto(foto.uri, numero);
     } catch {
+      // Si se perdió el foco durante la captura, expo-camera la rechaza al desmontarse: no es un
+      // fallo del usuario y no se avisa.
+      if (numero !== numeroIntento.current) return;
       setFallaFoto(true);
       haptica.error();
     } finally {
@@ -694,16 +705,46 @@ function ContenidoAsesor({
           <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
             {conPermiso ? (
               <>
-                <CameraView
-                  ref={camara}
-                  accessibilityLabel={t.poses[pose].camara}
-                  facing={lado}
-                  mirror={lado === 'front'}
-                  onCameraReady={() => setCamaraLista(true)}
-                  style={StyleSheet.absoluteFill}
-                  testID="camara-asesor"
-                />
+                {/* T8.35: la cámara solo se monta con la pantalla enfocada; al volver de otra
+                    pantalla se monta de nuevo en lugar de quedar en negro. */}
+                {enfocada ? (
+                  <CameraView
+                    ref={camara}
+                    accessibilityLabel={t.poses[pose].camara}
+                    facing={lado}
+                    flash={lado === 'back' ? flash : 'off'}
+                    mirror={lado === 'front'}
+                    onCameraReady={() => setCamaraLista(true)}
+                    style={StyleSheet.absoluteFill}
+                    testID="camara-asesor"
+                  />
+                ) : null}
                 <GuiaEncuadre pose={pose} />
+                {lado === 'back' ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
+                    accessibilityHint={t.pistaFlash}
+                    onPress={() => {
+                      haptica.toque();
+                      setFlash(SIGUIENTE_FLASH[flash]);
+                    }}
+                    style={[
+                      estilos.flash,
+                      { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+                    ]}
+                    testID="boton-flash"
+                  >
+                    <Icono
+                      nombre={flash === 'off' ? 'flashApagado' : 'flash'}
+                      color={colores.colorTinta}
+                      tamano={18}
+                    />
+                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+                      {t.flash[flash]}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </>
             ) : (
               <View style={estilos.permiso} testID="asesor-permiso-camara">
@@ -1140,6 +1181,17 @@ const estilos = StyleSheet.create({
   },
   encuadre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   esquina: { height: ESQUINA, position: 'absolute', width: ESQUINA },
+  flash: {
+    alignItems: 'center',
+    borderRadius: radios.radioHora,
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    minHeight: ALTO_FLASH,
+    paddingHorizontal: espacios.espacioCompacto,
+    position: 'absolute',
+    right: espacios.espacio3,
+    top: espacios.espacio3,
+  },
   pista: {
     alignItems: 'center',
     borderRadius: radios.radioHora,

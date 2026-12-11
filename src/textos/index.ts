@@ -310,6 +310,10 @@ export const textos = {
     pistaCapturar: 'Toma la foto de esta pose',
     abrirGaleria: 'Elegir una foto de la galería',
     girarCamara: 'Cambiar de cámara',
+    // Flash (T8.35, D-76): solo con la cámara trasera; la frontal de muchos Android no tiene.
+    flash: { off: 'Apagado', on: 'Encendido', auto: 'Auto' },
+    flashEtiqueta: (modo: string) => `Flash: ${modo.toLocaleLowerCase('es')}`,
+    pistaFlash: 'Cambia entre apagado, encendido y automático',
     permisoTitulo: ['Necesitamos tu ', 'cámara.'] as const,
     permiso: 'Para tomar la selfie, permite el acceso a la cámara. También puedes elegir una foto.',
     permitirCamara: 'Permitir cámara',

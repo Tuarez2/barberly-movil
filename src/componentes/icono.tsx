@@ -41,6 +41,8 @@ import {
   TriangleAlert,
   User,
   X,
+  Zap,
+  ZapOff,
 } from 'lucide-react-native';
 
 const ICONOS = {
@@ -67,6 +69,8 @@ const ICONOS = {
   escudo: Shield,
   estrella: Star,
   filtro: ListFilter,
+  flash: Zap,
+  flashApagado: ZapOff,
   girarCamara: SwitchCamera,
   imagen: ImageIcon,
   intercambio: ArrowLeftRight,
