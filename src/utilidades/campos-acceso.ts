@@ -5,10 +5,16 @@ import { NOMBRE_MAXIMO } from '@/api/contrato';
 
 const DIGITOS_ECUADOR = 9;
 
-// D-75: solo letras (con tildes y ñ), espacios, apóstrofo y guion; espacios repetidos se reducen
-// a uno; hasta 50 caracteres.
+// D-75: normaliza NFC, convierte apóstrofo tipográfico (U+2019) a ', deja solo letras (con tildes
+// y ñ), espacios, apóstrofo y guion; espacios repetidos se reducen a uno; hasta 50 caracteres.
 export function filtrarNombre(valor: string): string {
-  return Array.from(valor.replace(/[^\p{L}' -]/gu, '').replace(/ {2,}/g, ' '))
+  return Array.from(
+    valor
+      .normalize('NFC')
+      .replace(/\u2019/g, "'")
+      .replace(/[^\p{L}' -]/gu, '')
+      .replace(/ {2,}/g, ' '),
+  )
     .slice(0, NOMBRE_MAXIMO)
     .join('');
 }
