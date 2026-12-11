@@ -37,4 +37,4 @@ Por rol segun el grupo de rutas; la barberia activa (AUT-09) se guarda en `expo-
 - Archivos `*.prueba.tsx`, con `testMatch: ['**/*.prueba.tsx']`. Si reporta 0 pruebas, es un error de configuracion, no un exito.
 
 ## Antes de terminar
-Verifica segun `protocolo-subagente`; indica al usuario que pantalla probar en Expo Go (Android).
+Corre `bash .claude/skills/verificar/scripts/verificar.sh` y deja en verde; indica al usuario que pantalla probar en Expo Go (Android).

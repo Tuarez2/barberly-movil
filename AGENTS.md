@@ -6,7 +6,7 @@ Fuente de verdad: `../api/docs/DERCAS.md` + `../api/docs/decisiones.md` (D-11); 
 
 ## Repositorios (D-11)
 
-Los tres se clonan en la carpeta de trabajo `Barberly/` como `api/` (`barberly-api`, con `docs/`), `frontend/` (`barberly-movil`, este) y `web/` (`barberly-panel`). El orquestador multi-repositorio vive en `Barberly/CLAUDE.md` (D-27). La documentación se lee en `../api/docs/` y no se copia aquí.
+Los tres se clonan en la carpeta de trabajo `Barberly/` como `api/` (`barberly-api`, con `docs/`), `frontend/` (`barberly-movil`, este) y `web/` (`barberly-panel`). El espacio de trabajo multi-repositorio vive en `Barberly/CLAUDE.md` (D-27, D-78). La documentación se lee en `../api/docs/` y no se copia aquí.
 `src/api/contrato.ts` es una copia del contrato de la API (`src/compartido/contrato.ts` en `barberly-api`); la referencia es `GET /api/v1/documentacion`.
 
 ## Stack (fijo: no cambies de librería sin preguntar)
@@ -38,7 +38,7 @@ Los tres se clonan en la carpeta de trabajo `Barberly/` como `api/` (`barberly-a
 - Git es automático (D-29): Claude crea la rama de la funcionalidad y la de cada tarea, hace el commit de cada tarea cuando `verificar.sh` está en verde y `revisor-seguridad` no tiene Bloqueantes, la une a su funcionalidad con `--no-ff`, publica la rama y abre el PR con `gh pr create`.
 - El usuario aprueba el plan, prueba en el teléfono, revisa el PR y lo fusiona en GitHub con el CI en verde. Claude nunca fusiona un PR.
 - Nunca commit ni merge en `main`, nunca push a `main` ni con `--force`: lo bloquea el hook `proteger`.
-- Los especialistas no crean ramas ni hacen commit o push: lo hace el orquestador.
+- Programa la sesión principal con las skills, incluidas las pruebas; los subagentes (`revisor-seguridad`, `Explore`) no crean ramas ni hacen commit o push (D-78).
 
 ## Comandos
 

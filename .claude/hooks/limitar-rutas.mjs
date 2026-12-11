@@ -1,13 +1,12 @@
 // PreToolUse por agente. Uso: bash node.sh limitar-rutas.mjs <agente>
 // Sin argumento toma agent_type del evento (respaldo en settings.json para context: fork);
-// si no es un especialista, deja pasar. Mapa copiado de "Puedes tocar" en .claude/agents/.
+// si no es un subagente con límites, deja pasar.
 // En Bash solo mira sed -i, tee y > o >>: es de mejor esfuerzo, el diff y el revisor son la red final.
 import path from 'node:path';
 import { bloquear, dividir, leerEvento, raizProyecto, rutaRelativa, sinEnvoltorios } from './comun.mjs';
 
+// D-78: solo queda revisor-seguridad; la programación la hace la sesión principal.
 const AGENTES = {
-  // Todo el repositorio salvo la configuracion de Claude, la CI y lo que esta fuera (../barberly-api).
-  'app-movil': { permitidas: [/^(?!\.claude\/|\.github\/|\.\.\/)/] },
   'revisor-seguridad': {
     permitidas: [],
     comandos: [/^git (status|diff|log|ls-files)(\s|$)/],
