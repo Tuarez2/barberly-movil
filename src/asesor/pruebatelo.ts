@@ -2,10 +2,10 @@
 import { ErrorApi } from '@/api/cliente';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { horaLocal } from '@/utilidades/fechas';
+import { diaMesLocal } from '@/utilidades/fechas';
 
 const t = textos.asesor;
-// D-34: las pruebas del día se renuevan a la medianoche de Ecuador.
+// D-76: las pruebas y los análisis del mes se renuevan el día 1 a las 00:00 de Ecuador.
 export const ZONA_LIMITE_IA = 'America/Guayaquil';
 
 export interface FalloPrueba {
@@ -22,7 +22,7 @@ export interface PruebasRestantes {
 
 export function textoAgotadas(renuevaEn: string | null): string {
   return renuevaEn
-    ? t.pruebasAgotadas(horaLocal(renuevaEn, ZONA_LIMITE_IA))
+    ? t.pruebasAgotadas(diaMesLocal(renuevaEn, ZONA_LIMITE_IA))
     : t.pruebasAgotadasSinHora;
 }
 

@@ -271,22 +271,43 @@ export const textos = {
     muestraRostro: 'Rostro ovalado',
     muestraCorte: 'Textured crop · 96 %',
     descripcionMuestra: 'Ejemplo de análisis: rostro ovalado con un corte recomendado',
-    // D-39: la foto va a Google para analizarla; no se guarda ni se usa para entrenar.
+    // D-39, D-76: las fotos (frente, perfil y nuca) van a Google para analizarlas; no se guardan
+    // ni se usan para entrenar. El mismo consentimiento cubre las tres.
     privacidad:
-      'Enviamos tu foto a Google solo para analizarla. No la guardamos y no se usa para entrenar a la IA.',
-    acepto: 'Acepto que una IA analice mi foto.',
+      'Enviamos tus fotos (frente, perfil y nuca) a Google solo para analizarlas. No las guardamos y no se usan para entrenar a la IA.',
+    acepto: 'Acepto que una IA analice mis fotos.',
     pistaAcepto: 'Necesario para usar el asesor',
     tomarSelfie: 'Tomar selfie',
     elegirGaleria: 'Elegir de la galería',
-    // Cámara (58:135; T5.4, IA-02). Sin detección de rostro en el teléfono: la guía solo orienta.
-    pasoCamara: 'Paso 1 · Tu rostro',
-    pasoAnalisis: 'Paso 2 · Análisis',
-    camara: 'Vista previa de la cámara frontal con la guía del rostro',
-    centraRostro: 'Centra tu rostro en la guía',
-    consejosCamara: ['Mira al frente', 'Sin gorra', 'Pelo seco'] as const,
-    seAnaliza: 'Tu foto solo se analiza y no se guarda.',
+    // Cámara (58:135; T5.4, IA-02) con captura guiada (D-76, T8.34): frente → perfil (se puede
+    // omitir) → nuca (opcional). Sin detección de rostro en el teléfono: la silueta solo orienta.
+    poses: {
+      frente: {
+        paso: 'Paso 1 de 3 · Frente',
+        guia: 'Centra tu rostro en la guía',
+        camara: 'Vista previa de la cámara con la guía para la foto de frente',
+        consejos: ['Mira al frente', 'Sin gorra', 'Pelo seco'],
+      },
+      perfil: {
+        paso: 'Paso 2 de 3 · Perfil',
+        guia: 'Gira la cabeza y muestra un lado',
+        camara: 'Vista previa de la cámara con la guía para la foto de perfil',
+        consejos: ['De lado', 'Oreja visible', 'Sin gorra'],
+      },
+      nuca: {
+        paso: 'Paso 3 de 3 · Nuca (opcional)',
+        guia: 'Pídele a alguien que te la tome',
+        camara: 'Vista previa de la cámara con la guía para la foto de la nuca',
+        consejos: ['De espaldas', 'Cuello despejado', 'Pelo seco'],
+      },
+    },
+    ayudaNuca: 'Usa la cámara trasera o elige una foto de la galería.',
+    omitirPerfil: 'Omitir',
+    omitirNuca: 'Omitir y analizar',
+    pasoAnalisis: 'Análisis',
+    seAnaliza: 'Tus fotos solo se analizan y no se guardan.',
     capturar: 'Tomar la foto',
-    pistaCapturar: 'Toma la selfie y la envía al asesor',
+    pistaCapturar: 'Toma la foto de esta pose',
     abrirGaleria: 'Elegir una foto de la galería',
     girarCamara: 'Cambiar de cámara',
     permisoTitulo: ['Necesitamos tu ', 'cámara.'] as const,
@@ -296,7 +317,7 @@ export const textos = {
       'El acceso a la cámara está bloqueado. Actívalo en los ajustes del teléfono o elige una foto de la galería.',
     errorFoto: 'No pudimos preparar la foto. Intenta con otra.',
     // Analizando (73:791; D-26). Los pasos avanzan con el tiempo: la API responde una sola vez.
-    analizando: ['Analizando ', 'tu foto…'] as const,
+    analizando: ['Analizando ', 'tus fotos…'] as const,
     analizandoDetalle: 'Esto toma unos segundos.',
     pasosAnalisis: (barberia: string) =>
       ['Forma del rostro', 'Tipo y largo del cabello', `Cortes de ${barberia}`] as const,
@@ -315,13 +336,13 @@ export const textos = {
       'Buena luz, sin contraluz',
       'Sin gorra ni lentes oscuros',
     ] as const,
-    // Contador de consultas del día (73:694; IA-07, D-35), de GET /usuarios/yo.
+    // Contador de análisis del mes (73:694; IA-07, D-35, D-76), de GET /usuarios/yo.
     consultasRestantes: (cantidad: number) =>
-      cantidad === 1 ? 'Te queda 1 consulta hoy' : `Te quedan ${cantidad} consultas hoy`,
-    // Límite alcanzado (74:726; LIMITE_IA_ALCANZADO, RN-29, D-34).
-    limiteTitulo: ['Por hoy, ', 'es todo.'] as const,
-    limite: (hora: string) => `Usaste tus consultas de hoy. Se renuevan a las ${hora}.`,
-    limiteSinHora: 'Usaste tus consultas de hoy. Se renuevan a la medianoche.',
+      cantidad === 1 ? 'Te queda 1 este mes' : `Te quedan ${cantidad} este mes`,
+    // Límite alcanzado (74:726; LIMITE_IA_ALCANZADO, RN-29, D-76): se renueva el día 1.
+    limiteTitulo: ['Por este mes, ', 'es todo.'] as const,
+    limite: (fecha: string) => `Usaste tus consultas de este mes. Se renuevan el ${fecha}.`,
+    limiteSinHora: 'Usaste tus consultas de este mes. Se renuevan el 1 del próximo mes.',
     // Sin coincidencias (74:705; RN-30).
     sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
     sinCoincidencias:
@@ -380,9 +401,9 @@ export const textos = {
     pruebatelo: 'Pruébatelo',
     pruebateloGenerando: 'Generando tu simulación. Esto toma unos segundos.',
     pruebasRestantes: (cantidad: number) =>
-      cantidad === 1 ? 'Te queda 1 prueba hoy' : `Te quedan ${cantidad} pruebas hoy`,
-    pruebasAgotadas: (hora: string) => `Usaste tus pruebas de hoy. Se renuevan a las ${hora}.`,
-    pruebasAgotadasSinHora: 'Usaste tus pruebas de hoy. Se renuevan a la medianoche.',
+      cantidad === 1 ? 'Te queda 1 prueba este mes' : `Te quedan ${cantidad} pruebas este mes`,
+    pruebasAgotadas: (fecha: string) => `Usaste tus pruebas de este mes. Se renuevan el ${fecha}.`,
+    pruebasAgotadasSinHora: 'Usaste tus pruebas de este mes. Se renuevan el 1 del próximo mes.',
     pruebateloNoDisponible: 'Pruébatelo no está disponible ahora. No se descontó tu prueba.',
     // DATOS_INVALIDOS en Pruébatelo: la foto no sirve; se vuelve a tomar en el asesor.
     pruebateloFotoInvalida: 'No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.',

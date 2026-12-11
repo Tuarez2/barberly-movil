@@ -9,6 +9,7 @@ interface Formatos {
   fecha: Intl.DateTimeFormat;
   hora: Intl.DateTimeFormat;
   dia: Intl.DateTimeFormat;
+  diaMes: Intl.DateTimeFormat;
 }
 
 // Crear un Intl.DateTimeFormat es costoso: uno por zona y se reutiliza.
@@ -42,6 +43,8 @@ function crearFormatos(zona: string): Formatos {
       minute: '2-digit',
       hourCycle: 'h23',
     }),
+    // "1 de febrero" (D-76: cuándo se renuevan los límites mensuales del asesor).
+    diaMes: new Intl.DateTimeFormat(IDIOMA, { timeZone: zona, day: 'numeric', month: 'long' }),
     // en-CA da "AAAA-MM-DD": sirve para comparar días locales.
     dia: new Intl.DateTimeFormat('en-CA', {
       timeZone: zona,
@@ -79,6 +82,11 @@ export function fechaLocal(instante: Date, zona: string): string {
 // Hora local "HH:mm" de un instante ISO UTC en la zona de la barbería (RES-04).
 export function horaLocal(iso: string, zona: string): string {
   return formatos(zona).hora.format(new Date(iso));
+}
+
+// Día y mes local "1 de febrero" de un instante ISO UTC (D-76).
+export function diaMesLocal(iso: string, zona: string): string {
+  return formatos(zona).diaMes.format(new Date(iso));
 }
 
 // Fechas AAAA-MM-DD sin zona (las del calendario): se calculan y se muestran en UTC al mediodía,

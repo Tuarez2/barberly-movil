@@ -45,6 +45,17 @@ export function crearArchivoSubida(uri: string, nombreArchivo = 'imagen.jpg'): A
   return new File(uri);
 }
 
+// D-76: el análisis recibe de 1 a 3 fotos, cada una en su campo (frente, perfil, nuca).
+export function crearFormularioFotos(
+  fotos: readonly { campo: string; uri: string; nombreArchivo: string }[],
+): FormData {
+  const formulario = new FormData();
+  for (const { campo, uri, nombreArchivo } of fotos) {
+    formulario.append(campo, crearArchivoSubida(uri, nombreArchivo) as unknown as Blob);
+  }
+  return formulario;
+}
+
 export function crearFormularioImagen(
   uri: string,
   nombreArchivo = 'imagen.jpg',
