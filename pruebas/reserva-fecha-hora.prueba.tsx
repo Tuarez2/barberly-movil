@@ -28,6 +28,10 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
   }),
 }));
+// T8.27: el botón de lista de espera consulta GET /lista-espera/mias solo con sesión.
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  useSesion: () => ({ estado: 'con-sesion' }),
+}));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
