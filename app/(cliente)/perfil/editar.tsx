@@ -11,7 +11,7 @@ import type { z } from 'zod';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
-import { esquemaEdicionPerfil } from '@/api/contrato';
+import { esquemaEdicionPerfil, NOMBRE_MAXIMO } from '@/api/contrato';
 import { editarPerfil, quitarFotoPerfil, subirFotoPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -23,6 +23,7 @@ import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import { filtrarNombre } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 
 type Entrada = z.input<typeof esquemaEdicionPerfil>;
@@ -253,10 +254,12 @@ function Formulario({
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={t.nombre}
+            autoCapitalize="words"
             autoComplete="name"
+            maxLength={NOMBRE_MAXIMO}
             textContentType="name"
             value={field.value}
-            onChangeText={field.onChange}
+            onChangeText={(texto) => field.onChange(filtrarNombre(texto))}
             onBlur={field.onBlur}
             error={fieldState.error?.message}
             testID="campo-nombre"

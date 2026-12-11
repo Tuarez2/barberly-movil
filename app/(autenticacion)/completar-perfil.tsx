@@ -11,7 +11,7 @@ import { z } from 'zod';
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { ErrorApi } from '@/api/cliente';
-import { esquemaNombre, VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
+import { esquemaNombre, NOMBRE_MAXIMO, VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
 import { aceptarTerminos, editarPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -137,7 +137,7 @@ function Formulario({
             icono="usuario"
             autoCapitalize="words"
             autoComplete="name"
-            maxLength={80}
+            maxLength={NOMBRE_MAXIMO}
             textContentType="name"
             value={field.value}
             onChangeText={(texto) => field.onChange(filtrarNombre(texto))}

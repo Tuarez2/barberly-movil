@@ -114,7 +114,7 @@ describe('T1.13: Editar perfil', () => {
     await escribir('campo-telefono', '12');
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
-    expect(await screen.findByText('El nombre debe tener al menos 2 caracteres')).toBeTruthy();
+    expect(await screen.findByText('Usa entre 2 y 50 caracteres')).toBeTruthy();
     expect(screen.getByText('El teléfono debe tener de 7 a 15 dígitos')).toBeTruthy();
     expect(editarPerfil).not.toHaveBeenCalled();
   });

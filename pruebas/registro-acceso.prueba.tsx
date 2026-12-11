@@ -118,10 +118,17 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
     expect(screen.getByTestId('icono-telefono', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-candado', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-ojo', { includeHiddenElements: true })).toBeTruthy();
+    expect(
+      screen.getByTestId('icono-correo-registro', { includeHiddenElements: true }),
+    ).toBeTruthy();
 
-    // Filtro de nombre: conserva letras, tildes, ñ y espacios; descarta números y símbolos.
-    await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'Ana 123 Ñáñez!');
-    expect(screen.getByTestId('campo-nombre').props.value).toBe('Ana  Ñáñez');
+    // Filtro de nombre (D-75): normaliza NFD a NFC, convierte ’ a ', conserva letras, tildes, ñ,
+    // espacios (reducidos a uno), apóstrofo y guion.
+    await fireEvent.changeText(
+      screen.getByTestId('campo-nombre'),
+      'Jose\u0301 123   O\u2019Connor-Ñáñez!',
+    );
+    expect(screen.getByTestId('campo-nombre').props.value).toBe("José O'Connor-Ñáñez");
 
     // Teléfono: al escribir 0991234567 quita el 0 inicial y deja los 9 dígitos.
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
@@ -146,28 +153,42 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
     expect(registrarConCorreo).not.toHaveBeenCalled();
   });
 
-  it('con EXPO_PUBLIC_URL_PANEL abre /terminos y /privacidad con expo-web-browser', async () => {
+  it('D-75: rechaza palabra de más de 20 caracteres en Registro y recorta a 50 caracteres', async () => {
+    await renderConConsultas(<Registro />);
+
+    await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'A'.repeat(21));
+    await fireEvent.changeText(screen.getByTestId('campo-correo'), 'ana@barberly.test');
+    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
+    await fireEvent.changeText(screen.getByTestId('campo-clave'), 'Barberly2026');
+    await fireEvent.press(screen.getByTestId('casilla-terminos'));
+    await fireEvent.press(screen.getByTestId('boton-registro'));
+
+    expect(await screen.findByText('Cada palabra puede tener hasta 20 caracteres')).toBeTruthy();
+    expect(registrarConCorreo).not.toHaveBeenCalled();
+
+    const nombreLargo = `${'a'.repeat(18)} ${'b'.repeat(18)} ${'c'.repeat(18)}`;
+    await fireEvent.changeText(screen.getByTestId('campo-nombre'), nombreLargo);
+    expect(screen.getByTestId('campo-nombre').props.value.length).toBe(50);
+  });
+
+  it('T5: los enlaces de Términos y privacidad abren pantallas dentro de la app sin usar navegador externo', async () => {
     await renderConConsultas(<Registro />);
 
     await fireEvent.press(screen.getByTestId('enlace-terminos'));
     await fireEvent.press(screen.getByTestId('enlace-privacidad'));
 
-    expect(WebBrowser.openBrowserAsync).toHaveBeenNthCalledWith(
-      1,
-      'http://192.168.1.50:5173/terminos',
-    );
-    expect(WebBrowser.openBrowserAsync).toHaveBeenNthCalledWith(
-      2,
-      'http://192.168.1.50:5173/privacidad',
-    );
+    expect(mockEmpujar).toHaveBeenNthCalledWith(1, '/legal/terminos');
+    expect(mockEmpujar).toHaveBeenNthCalledWith(2, '/legal/privacidad');
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 
-  it('si falta EXPO_PUBLIC_URL_PANEL oculta los enlaces sin fallar y mantiene la casilla obligatoria', async () => {
+  it('T5: mantiene visibles los enlaces legales internos incluso si falta EXPO_PUBLIC_URL_PANEL', async () => {
     delete process.env.EXPO_PUBLIC_URL_PANEL;
     await renderConConsultas(<Registro />);
 
-    expect(screen.queryByTestId('enlaces-legales')).toBeNull();
-    expect(screen.queryByTestId('enlace-terminos')).toBeNull();
+    expect(screen.getByTestId('enlaces-legales')).toBeTruthy();
+    expect(screen.getByTestId('enlace-terminos')).toBeTruthy();
+    expect(screen.getByTestId('enlace-privacidad')).toBeTruthy();
     expect(screen.getByTestId('casilla-terminos')).toBeTruthy();
   });
 });

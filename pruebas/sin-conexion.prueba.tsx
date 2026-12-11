@@ -169,11 +169,14 @@ const BARBERO: BarberoBarberia = {
   miniaturasPortafolio: [],
 };
 
+// Fecha relativa al momento de la prueba para que no venza el plazo de cancelación al pasar los días.
+const CITA_FUTURA_MS = Date.now() + 2 * 24 * 60 * 60 * 1000;
+
 const CITA_CLIENTE: CitaConFoto = {
   id: CITA_ID,
   estado: 'CONFIRMADA',
-  iniciaEn: '2026-12-08T15:00:00.000Z',
-  terminaEn: '2026-12-08T15:30:00.000Z',
+  iniciaEn: new Date(CITA_FUTURA_MS).toISOString(),
+  terminaEn: new Date(CITA_FUTURA_MS + 30 * 60 * 1000).toISOString(),
   duracionReserva: 30,
   precioReserva: '12.00',
   notas: null,
@@ -181,7 +184,7 @@ const CITA_CLIENTE: CitaConFoto = {
   canceladaEn: null,
   motivoCancelacion: null,
   puedeCancelar: true,
-  cancelableHastaEn: '2026-12-08T13:00:00.000Z',
+  cancelableHastaEn: new Date(CITA_FUTURA_MS - 2 * 60 * 60 * 1000).toISOString(),
   anticipoPagado: null,
   tieneResena: false,
   puedeResenar: false,

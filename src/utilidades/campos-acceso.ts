@@ -1,12 +1,22 @@
-// Filtros y validacion de campos de acceso en Ecuador (D-53, §11.4).
+// Filtros y validacion de campos de acceso en Ecuador (D-53, D-75, §11.4).
 import { z } from 'zod';
 
-const MAX_NOMBRE = 80;
+import { NOMBRE_MAXIMO } from '@/api/contrato';
+
 const DIGITOS_ECUADOR = 9;
 
-// Solo letras (con tildes y ñ) y espacios, hasta 80 caracteres.
+// D-75: normaliza NFC, convierte apóstrofo tipográfico (U+2019) a ', deja solo letras (con tildes
+// y ñ), espacios, apóstrofo y guion; espacios repetidos se reducen a uno; hasta 50 caracteres.
 export function filtrarNombre(valor: string): string {
-  return valor.replace(/[^\p{L} ]/gu, '').slice(0, MAX_NOMBRE);
+  return Array.from(
+    valor
+      .normalize('NFC')
+      .replace(/\u2019/g, "'")
+      .replace(/[^\p{L}' -]/gu, '')
+      .replace(/ {2,}/g, ' '),
+  )
+    .slice(0, NOMBRE_MAXIMO)
+    .join('');
 }
 
 // Prefijo fijo "+593": acepta 9 digitos empezando por 9. Si la persona escribe un 0 inicial
