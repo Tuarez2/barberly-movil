@@ -7,6 +7,8 @@
 // y no ha pasado. Se elige una hora y "Continuar" abre el resumen con `iniciaEn` (ISO UTC).
 // Servicio y barbero se validan con useSeleccionReserva. Si el resumen vuelve por HORARIO_OCUPADO,
 // muestra el aviso de la variante 69:432.
+// Lista de espera (T8.27, D-52, D-73): "Ya estás en la lista de espera" sale de GET /lista-espera/mias
+// con la misma clave que el POST; sin conexión el botón queda deshabilitado.
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -14,13 +16,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
-import { reintentarConRed } from '@/api/conexion';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { BarberoBarberia, DetalleBarberia, HorarioDisponible } from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
-import { useCrearListaEspera } from '@/api/lista-espera';
+import { coincideInscripcion, useCrearListaEspera, useMiListaEspera } from '@/api/lista-espera';
 import { resumenCalificacion } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import { ALTO_DIA, ANCHO_DIA, DiaCalendario } from '@/componentes/dia-calendario';
@@ -43,6 +46,7 @@ import {
   tramoDeFecha,
 } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
+import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -122,6 +126,7 @@ export default function ReservaFechaHora() {
           : [t.titulo[0], { texto: t.titulo[1] }]
       }
       subtitulo={subtitulo ? { icono: 'tijera', texto: subtitulo } : undefined}
+      hayEleccion={esReprogramar ? hora !== null : Boolean(estado.servicioId || hora !== null)}
       testID="reserva-fecha-hora"
       pie={
         listo ? (
@@ -328,8 +333,6 @@ function ElegirFechaHora({
   const [seleccion, setSeleccion] = useState<{ inicial: string | null; fecha: string } | null>(
     null,
   );
-  // Inscripciones en lista de espera confirmadas en esta pantalla: clave `fecha|servicioId|barberoId`.
-  const [inscritos, setInscritos] = useState<Record<string, true>>({});
   const candidata = seleccion?.inicial === fechaInicial ? seleccion.fecha : fechaInicial;
   const elegida =
     candidata && candidata >= tramo.desde && candidata <= tramo.hasta ? candidata : null;
@@ -400,7 +403,6 @@ function ElegirFechaHora({
   }
 
   const partes = partesFecha(fecha);
-  const claveEspera = `${fecha}|${servicioId}|${barberoId ?? ''}`;
   return (
     <View style={estilos.seccion}>
       {aviso}
@@ -496,8 +498,6 @@ function ElegirFechaHora({
         ocultarListaEspera={Boolean(reprogramarCitaId)}
         mensajesReglas={mensajesReglas}
         elegida={hora?.iniciaEn ?? null}
-        enListaEspera={Boolean(inscritos[claveEspera])}
-        alInscribirse={() => setInscritos((actual) => ({ ...actual, [claveEspera]: true }))}
         alElegir={(iniciaEn, textoHora) => {
           limpiarOcupado();
           alElegirHora({ iniciaEn, texto: t.diaHora(partes.diaSemana, partes.dia, textoHora) });
@@ -543,8 +543,6 @@ interface PropiedadesHorarios {
   ocultarListaEspera?: boolean;
   mensajesReglas: Record<string, string>;
   elegida: string | null;
-  enListaEspera: boolean;
-  alInscribirse: () => void;
   alElegir: (iniciaEn: string, hora: string) => void;
 }
 
@@ -561,6 +559,80 @@ function enFilas<T>(elementos: T[]): (T | null)[][] {
   return filas;
 }
 
+interface PropiedadesListaEsperaDia {
+  barberiaId: string;
+  servicioId: string;
+  barberoId: string | null;
+  fecha: string;
+  mensajesReglas: Record<string, string>;
+}
+
+// Botón "Avísame si se libera un horario" de un día sin horarios (NOT-04, D-52). Ya inscrito si
+// GET /lista-espera/mias (solo con sesión) trae la misma clave que enviaría el POST: barbero exacto,
+// o ninguno con "Cualquiera disponible". Repetir el POST responde 200 con la misma inscripción.
+function ListaEsperaDia({
+  barberiaId,
+  servicioId,
+  barberoId,
+  fecha,
+  mensajesReglas,
+}: PropiedadesListaEsperaDia) {
+  const { estado } = useSesion();
+  const enLinea = useEnLinea();
+  const misInscripciones = useMiListaEspera({ habilitada: estado === 'con-sesion' });
+  const crearEspera = useCrearListaEspera();
+  const enviandoRef = useRef(false);
+  const clave = { barberiaId, servicioId, fecha, ...(barberoId ? { barberoId } : {}) };
+  const enListaEspera = Boolean(
+    misInscripciones.data?.some((inscripcion) => coincideInscripcion(inscripcion, clave)),
+  );
+
+  const apuntarse = () => {
+    if (enListaEspera || !enLinea || enviandoRef.current || crearEspera.isPending) return;
+    enviandoRef.current = true;
+    const entrada = barberoId ? { servicioId, barberoId, fecha } : { servicioId, fecha };
+    crearEspera.mutate(
+      { barberiaId, entrada },
+      {
+        onSuccess: () => haptica.exito(),
+        onError: () => haptica.error(),
+        onSettled: () => {
+          enviandoRef.current = false;
+        },
+      },
+    );
+  };
+
+  const erroresEspera = {
+    ...t.erroresEspera,
+    ...(mensajesReglas.FECHA_DEMASIADO_LEJANA
+      ? { FECHA_DEMASIADO_LEJANA: mensajesReglas.FECHA_DEMASIADO_LEJANA }
+      : {}),
+  };
+  return (
+    <>
+      {enListaEspera ? (
+        <Aviso tipo="informacion" mensaje={t.confirmacionListaEspera} testID="aviso-lista-espera" />
+      ) : null}
+      {crearEspera.isError && !enListaEspera ? (
+        <Aviso
+          mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
+          testID="error-lista-espera"
+        />
+      ) : null}
+      <Boton
+        etiqueta={enListaEspera ? t.yaEnListaEspera : t.avisameSiSeLibera}
+        tipo="secundario"
+        deshabilitado={enListaEspera || !enLinea}
+        cargando={crearEspera.isPending}
+        alPresionar={apuntarse}
+        testID="boton-lista-espera"
+      />
+      <NotaSinConexion />
+    </>
+  );
+}
+
 function Horarios({
   barberiaId,
   servicioId,
@@ -572,32 +644,9 @@ function Horarios({
   ocultarListaEspera = false,
   mensajesReglas,
   elegida,
-  enListaEspera,
-  alInscribirse,
   alElegir,
 }: PropiedadesHorarios) {
   const { colores } = useTema();
-  const crearEspera = useCrearListaEspera();
-  const enviandoRef = useRef(false);
-
-  const apuntarse = () => {
-    if (enListaEspera || enviandoRef.current || crearEspera.isPending) return;
-    enviandoRef.current = true;
-    const entrada = barberoId ? { servicioId, barberoId, fecha } : { servicioId, fecha };
-    crearEspera.mutate(
-      { barberiaId, entrada },
-      {
-        onSuccess: () => {
-          haptica.exito();
-          alInscribirse();
-        },
-        onError: () => haptica.error(),
-        onSettled: () => {
-          enviandoRef.current = false;
-        },
-      },
-    );
-  };
 
   let contenido;
   if (consulta.data === undefined) {
@@ -612,39 +661,17 @@ function Horarios({
       <EsqueletoHorarios />
     );
   } else if (consulta.data.horarios.length === 0) {
-    const erroresEspera = {
-      ...t.erroresEspera,
-      ...(mensajesReglas.FECHA_DEMASIADO_LEJANA
-        ? { FECHA_DEMASIADO_LEJANA: mensajesReglas.FECHA_DEMASIADO_LEJANA }
-        : {}),
-    };
     contenido = (
       <View style={estilos.seccionChica}>
         <MensajeVacio texto={t.sinHorarios} testID="sin-horarios" />
         {ocultarListaEspera ? null : (
-          <>
-            {enListaEspera ? (
-              <Aviso
-                tipo="informacion"
-                mensaje={t.confirmacionListaEspera}
-                testID="aviso-lista-espera"
-              />
-            ) : null}
-            {crearEspera.isError ? (
-              <Aviso
-                mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
-                testID="error-lista-espera"
-              />
-            ) : null}
-            <Boton
-              etiqueta={enListaEspera ? t.yaEnListaEspera : t.avisameSiSeLibera}
-              tipo="secundario"
-              deshabilitado={enListaEspera}
-              cargando={crearEspera.isPending}
-              alPresionar={apuntarse}
-              testID="boton-lista-espera"
-            />
-          </>
+          <ListaEsperaDia
+            barberiaId={barberiaId}
+            servicioId={servicioId}
+            barberoId={barberoId}
+            fecha={fecha}
+            mensajesReglas={mensajesReglas}
+          />
         )}
       </View>
     );

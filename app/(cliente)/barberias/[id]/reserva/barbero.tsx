@@ -56,6 +56,7 @@ export default function ReservaBarbero() {
       paso={2}
       titulo={[t.titulo[0], { texto: t.titulo[1] }]}
       subtitulo={subtitulo ? { icono: 'tijera', texto: subtitulo } : undefined}
+      hayEleccion={Boolean(estado.servicioId || hayEleccion)}
       testID="reserva-barbero"
       pie={
         listo ? (

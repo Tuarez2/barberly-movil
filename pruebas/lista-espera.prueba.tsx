@@ -2,7 +2,10 @@
 // - Botón "Avísame si se libera un horario" en Fecha y hora (solo días sin horarios), confirmación
 //   y paso a "Ya estás en la lista de espera" deshabilitado, errores 409 y validación.
 // - Parámetro opcional `fecha` (válido, inválido, pasado) y apertura en frío desde push + Volver.
+// - T8.27 (D-52, D-73): "Ya estás" desde GET /lista-espera/mias con la clave exacta del POST,
+//   consulta solo con sesión y botón deshabilitado sin conexión.
 // - Entrada "Mi lista de espera" en Perfil del cliente (no en barbero) y pantalla con GET/DELETE.
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type {
@@ -110,9 +113,11 @@ const mockSetParams = jest.fn();
 let mockPuedeVolver = true;
 let mockParametros: Record<string, string> = {};
 let mockSegmentos = ['(cliente)', 'perfil'];
+let mockEstadoSesion = 'con-sesion';
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
+  useNavigation: () => ({ getParent: () => undefined }),
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,
@@ -130,7 +135,7 @@ jest.mock('@/utilidades/haptica', () => ({
 }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
-  useSesion: () => ({ perfil: PERFIL_CLIENTE, salir: jest.fn() }),
+  useSesion: () => ({ estado: mockEstadoSesion, perfil: PERFIL_CLIENTE, salir: jest.fn() }),
 }));
 
 function diasDiciembre(disponibles: string[] = ['2026-12-02', '2026-12-05']): DiaDisponible[] {
@@ -182,18 +187,18 @@ function configurarApi(opciones: OpcionesApi = {}) {
         barberoId?: string;
         fecha: string;
       };
-      return respuesta(201, {
-        datos: {
-          id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
-          fecha: cuerpo.fecha,
-          barberia: { id: BARBERIA_ID, nombre: DETALLE_BARBERIA.nombre },
-          servicio: { id: cuerpo.servicioId, nombre: CORTE.nombre },
-          barbero: cuerpo.barberoId
-            ? { id: cuerpo.barberoId, nombreVisible: LUIS.nombreVisible }
-            : null,
-          creadoEn: AHORA.toISOString(),
-        },
-      });
+      const creada: InscripcionEspera = {
+        id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb1',
+        fecha: cuerpo.fecha,
+        barberia: { id: BARBERIA_ID, nombre: DETALLE_BARBERIA.nombre },
+        servicio: { id: cuerpo.servicioId, nombre: CORTE.nombre },
+        barbero: cuerpo.barberoId
+          ? { id: cuerpo.barberoId, nombreVisible: LUIS.nombreVisible }
+          : null,
+        creadoEn: AHORA.toISOString(),
+      };
+      listaActual = [...listaActual, creada];
+      return respuesta(201, { datos: creada });
     }
 
     if (metodo === 'GET' && ruta === '/api/v1/lista-espera/mias') {
@@ -269,6 +274,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockPuedeVolver = true;
   mockSegmentos = ['(cliente)', 'perfil'];
+  mockEstadoSesion = 'con-sesion';
   mockParametros = { id: BARBERIA_ID, servicioId: CORTE.id };
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
@@ -366,6 +372,73 @@ describe('T4.13: lista de espera en Fecha y hora (NOT-04, D-52)', () => {
       expect(screen.getByRole('button', { name: tFechaHora.avisameSiSeLibera })).toBeTruthy();
     },
   );
+});
+
+describe('T8.27: lista de espera desde el servidor (NOT-04, D-52, D-73)', () => {
+  const INSCRIPCION_DIA_LLENO: InscripcionEspera = {
+    ...INSCRIPCION_LUIS,
+    id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+    fecha: '2026-12-03',
+  };
+
+  it('una inscripción que ya viene de GET /lista-espera/mias muestra "Ya estás" deshabilitado sin POST', async () => {
+    mockParametros = { id: BARBERIA_ID, servicioId: CORTE.id, barberoId: LUIS.id };
+    configurarApi({ inscripciones: [INSCRIPCION_DIA_LLENO] });
+    await renderConConsultas(<ReservaFechaHora />);
+    await screen.findByText('09:00');
+
+    await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+
+    const boton = await screen.findByRole('button', { name: tFechaHora.yaEnListaEspera });
+    expect(boton.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId('aviso-lista-espera')).toBeTruthy();
+    await fireEvent.press(boton);
+    expect(llamadas('POST', '/lista-espera')).toHaveLength(0);
+  });
+
+  it('con "Cualquiera disponible" una inscripción con barbero no cuenta (misma clave que el POST)', async () => {
+    mockParametros = { id: BARBERIA_ID, servicioId: CORTE.id };
+    configurarApi({ inscripciones: [INSCRIPCION_DIA_LLENO] });
+    await renderConConsultas(<ReservaFechaHora />);
+    await screen.findByText('09:00');
+
+    await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+
+    const boton = await screen.findByRole('button', { name: tFechaHora.avisameSiSeLibera });
+    await waitFor(() => expect(llamadas('GET', '/lista-espera/mias')).toHaveLength(1));
+    expect(boton.props.accessibilityState).toMatchObject({ disabled: false });
+    expect(screen.queryByTestId('aviso-lista-espera')).toBeNull();
+  });
+
+  it('sin conexión el botón queda deshabilitado y no envía nada (D-73)', async () => {
+    mockParametros = { id: BARBERIA_ID, servicioId: CORTE.id, barberoId: LUIS.id };
+    configurarApi({ inscripciones: [] });
+    await renderConConsultas(<ReservaFechaHora />);
+    await screen.findByText('09:00');
+    await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+    await screen.findByRole('button', { name: tFechaHora.avisameSiSeLibera });
+
+    await act(async () => {
+      onlineManager.setOnline(false);
+    });
+
+    const boton = screen.getByRole('button', { name: tFechaHora.avisameSiSeLibera });
+    expect(boton.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
+    await fireEvent.press(boton);
+    expect(llamadas('POST', '/lista-espera')).toHaveLength(0);
+  });
+
+  it('sin sesión iniciada no consulta GET /lista-espera/mias', async () => {
+    mockEstadoSesion = 'sin-sesion';
+    configurarApi();
+    await renderConConsultas(<ReservaFechaHora />);
+    await screen.findByText('09:00');
+    await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+
+    expect(await screen.findByRole('button', { name: tFechaHora.avisameSiSeLibera })).toBeTruthy();
+    expect(llamadas('GET', '/lista-espera/mias')).toHaveLength(0);
+  });
 });
 
 describe('T4.13: parámetro fecha y apertura en frío desde push HORARIO_LIBERADO', () => {

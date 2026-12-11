@@ -16,6 +16,7 @@ import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import { claveCita } from '@/api/citas';
+import { textos } from '@/textos';
 
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
@@ -32,6 +33,7 @@ let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
+  useNavigation: () => ({ getParent: () => undefined }),
   useRouter: () => ({
     push: mockEmpujar,
     back: jest.fn(),
@@ -281,6 +283,27 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     await act(async () => responder(respuesta(201, { datos: CITA })));
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
     expect(envios()).toHaveLength(1);
+  });
+
+  it('T8.26: mientras POST /citas sigue en curso no se puede cerrar ni volver; al terminar se habilitan', async () => {
+    let responder: (valor: Response) => void = () => undefined;
+    api(() => new Promise<Response>((resolver) => (responder = resolver)));
+    await renderConConsultas(<ReservaResumen />);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await waitFor(() => expect(envios()).toHaveLength(1));
+
+    for (const testID of ['boton-cerrar-reserva', 'boton-volver']) {
+      expect(screen.getByTestId(testID).props.accessibilityState).toMatchObject({ disabled: true });
+    }
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+    expect(screen.queryByText(textos.reserva.salir.confirmar)).toBeNull();
+
+    await act(async () => responder(errorApi(500, 'INTERNO')));
+    await waitFor(() =>
+      expect(screen.getByTestId('boton-cerrar-reserva').props.accessibilityState).toMatchObject({
+        disabled: false,
+      }),
+    );
   });
 
   it('D2: tras un error de red, reintentar usa la misma claveIdempotencia', async () => {

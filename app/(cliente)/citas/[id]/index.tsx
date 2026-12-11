@@ -36,6 +36,7 @@ import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conex
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
+import { ContactoBarberia } from '@/componentes/contacto-barberia';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -53,6 +54,7 @@ import { textos } from '@/textos';
 import { erroresPorCampo, MENSAJES_CITA, mensajeDeError } from '@/textos/errores';
 import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { agregarAlCalendario } from '@/utilidades/calendario';
+import { numeroParaLlamar } from '@/utilidades/contacto-barberia';
 import { cuandoLocal, fechaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { urlComoLlegar } from '@/utilidades/mapas';
@@ -72,12 +74,6 @@ const TAMANO_FOTO = 40;
 const TAMANO_RELOJ = 14;
 // setTimeout falla con esperas mayores a 2^31 - 1 ms.
 const MAXIMO_ESPERA = 2_147_483_647;
-
-// El tel: lleva solo dígitos y "+"; sin ningún dígito no hay a quién llamar.
-function numeroParaLlamar(telefono: string): string | null {
-  const numero = telefono.replace(/[^\d+]/g, '');
-  return /\d/.test(numero) ? numero : null;
-}
 
 const esquemaMotivo = esquemaCancelarCita.unwrap();
 type EntradaMotivo = z.input<typeof esquemaMotivo>;
@@ -402,17 +398,14 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         <BarraInferior
           testID="barra-fuera-de-plazo"
           nota={
-            <Aviso tipo="espera" mensaje={t.fueraDePlazo(telefono)} testID="aviso-fuera-de-plazo" />
+            <Aviso
+              tipo="espera"
+              mensaje={t.fueraDePlazo(numero !== null)}
+              testID="aviso-fuera-de-plazo"
+            />
           }
         >
-          {numero ? (
-            <Boton
-              etiqueta={t.llamar}
-              tipo="secundario"
-              alPresionar={llamar}
-              testID="boton-llamar"
-            />
-          ) : null}
+          <ContactoBarberia telefono={telefono} />
         </BarraInferior>
       );
     }
@@ -640,17 +633,18 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                   testID="boton-llamar-barberia"
                 />
               ) : null}
+              {/* T8.28: tercera acción redonda, solo en una cita activa. */}
+              {activa ? (
+                <BotonCircular
+                  icono="calendario"
+                  etiqueta={t.agregarAlCalendario}
+                  alPresionar={() => void agregarCalendario()}
+                  testID="boton-agregar-calendario"
+                />
+              ) : null}
             </View>
           </Entrada>
           {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
-          {activa ? (
-            <Boton
-              etiqueta={t.agregarAlCalendario}
-              tipo="texto"
-              alPresionar={() => void agregarCalendario()}
-              testID="boton-agregar-calendario"
-            />
-          ) : null}
           {sinCalendario ? (
             <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
           ) : null}

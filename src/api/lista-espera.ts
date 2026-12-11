@@ -34,11 +34,31 @@ export async function eliminarInscripcionEspera(id: string): Promise<void> {
   });
 }
 
-export function useMiListaEspera() {
+// `habilitada` falso (sin sesión iniciada) no pide nada: GET /lista-espera/mias exige token.
+export function useMiListaEspera({ habilitada = true }: { habilitada?: boolean } = {}) {
   return useQuery({
     queryKey: CLAVE_LISTA_ESPERA,
     queryFn: listarMiListaEspera,
+    enabled: habilitada,
   });
+}
+
+// Misma clave que el POST y la unicidad de la API (D-52): barbería, servicio, barbero exacto (o
+// ninguno con "Cualquiera disponible") y fecha. Una inscripción con barbero no cubre "Cualquiera".
+export interface ClaveInscripcion {
+  barberiaId: string;
+  servicioId: string;
+  barberoId?: string;
+  fecha: string;
+}
+
+export function coincideInscripcion(inscripcion: InscripcionEspera, clave: ClaveInscripcion) {
+  return (
+    inscripcion.barberia.id === clave.barberiaId &&
+    inscripcion.servicio.id === clave.servicioId &&
+    (inscripcion.barbero?.id ?? null) === (clave.barberoId ?? null) &&
+    inscripcion.fecha === clave.fecha
+  );
 }
 
 export function useCrearListaEspera() {
@@ -51,7 +71,13 @@ export function useCrearListaEspera() {
       barberiaId: string;
       entrada: EntradaCrearListaEspera;
     }) => crearInscripcionEspera(barberiaId, entrada),
-    onSuccess: async () => {
+    // 201 nueva o 200 si ya existía (idempotente, D-52): en ambos casos queda en la lista.
+    onSuccess: async (inscripcion) => {
+      clienteConsultas.setQueryData<InscripcionEspera[]>(CLAVE_LISTA_ESPERA, (actual) =>
+        actual && !actual.some((item) => item.id === inscripcion.id)
+          ? [...actual, inscripcion]
+          : (actual ?? [inscripcion]),
+      );
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_LISTA_ESPERA });
     },
   });

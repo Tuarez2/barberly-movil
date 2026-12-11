@@ -407,7 +407,30 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
           ],
         });
       }
-      if (pathname.endsWith('/barberos')) return respuesta(200, { datos: [] });
+      if (pathname.endsWith('/barberos')) {
+        return respuesta(200, {
+          datos: [
+            {
+              id: '00000000-0000-4000-8000-0000000000b9',
+              nombreVisible: 'Carlos',
+              urlFoto: null,
+              servicios: [SERVICIO_1, SERVICIO_2],
+              calificacionPromedio: '4.90',
+              totalResenas: 5,
+              totalTrabajos: 0,
+              miniaturasPortafolio: [],
+            },
+          ],
+        });
+      }
+      if (pathname.endsWith('/disponibilidad/dias')) {
+        return respuesta(200, {
+          datos: [{ fecha: '2026-12-15', disponible: true }],
+        });
+      }
+      if (pathname.endsWith('/disponibilidad')) {
+        return respuesta(200, { datos: { fecha: '2026-12-15', horarios: [] } });
+      }
       return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'x' } });
     });
 
@@ -428,14 +451,25 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/donde-hacertelo'));
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
-    // Elige barbería 1 → entra a reserva → vuelve atrás a Dónde hacértelo.
+    // Elige barbería 1 → entra a reserva/barbero → avanza a reserva/fecha-hora → Cerrar (X).
     await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_1}`));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_1}/reserva/barbero`),
     );
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
-    await fireEvent.press(await screen.findByTestId('boton-volver'));
+    await fireEvent.press(await screen.findByTestId('fila-cualquiera'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_1}/reserva/fecha-hora`),
+    );
+
+    // T1: Cerrar (X) desde el paso 3 pide confirmación, vuelve en un solo paso a "Dónde hacértelo"
+    // y mantiene viva la foto de Pruébatelo porque Recomendaciones sigue montada.
+    const botonesCerrar = await screen.findAllByTestId('boton-cerrar-reserva');
+    await fireEvent.press(botonesCerrar.at(-1)!);
+    await screen.findByTestId('hoja-salir-reserva');
+    await fireEvent.press(screen.getByTestId('boton-confirmar-salir'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/donde-hacertelo'));
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
@@ -447,7 +481,8 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
     // Vuelve atrás hasta salir de Recomendaciones → se desmonta y descarta la foto.
-    await fireEvent.press(await screen.findByTestId('boton-volver'));
+    const botonesVolver = await screen.findAllByTestId('boton-volver');
+    await fireEvent.press(botonesVolver.at(-1)!);
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/donde-hacertelo'));
     await fireEvent.press(await screen.findByTestId('boton-volver-donde-hacertelo'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));

@@ -1,9 +1,10 @@
 // E4B.H app (D-59, RES-09, RES-10): Detalle de cita 72:590 con portada, plazo, llamar, Cómo llegar,
 // Agregar al calendario, Reservar de nuevo y reseña. Se simula fetch y el módulo expo-calendar.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
 import type { CitaConFoto, EstadoCita } from '@/api/contrato';
+import { textos } from '@/textos';
 import { agregarAlCalendario } from '@/utilidades/calendario';
 import { cuandoLocal } from '@/utilidades/fechas';
 
@@ -210,16 +211,52 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     expect(abrirUrl).toHaveBeenLastCalledWith('tel:+593991234567');
   });
 
-  it('fuera de plazo sin teléfono: no ofrece llamar', async () => {
+  it('fuera de plazo sin teléfono: dice "Llama a la barbería" sin botones (T8.29)', async () => {
     const base = cita('CONFIRMADA', { puedeCancelar: false });
     await abrir({ ...base, barberia: { ...base.barberia, telefono: '' } });
 
     expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo(false))).toBeTruthy();
     expect(screen.queryByTestId('boton-llamar')).toBeNull();
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
+  });
+
+  it('T8.29: fuera de plazo con celular 0991234567 ofrece Llamar (tal cual) y WhatsApp (wa.me/593991234567)', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    const base = cita('CONFIRMADA', { puedeCancelar: false });
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '0991234567' } });
+
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
+    expect(screen.queryByText(/0991234567/)).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-llamar'));
+    expect(abrirUrl).toHaveBeenLastCalledWith('tel:0991234567');
+    await fireEvent.press(screen.getByTestId('boton-whatsapp'));
+    expect(abrirUrl).toHaveBeenLastCalledWith('https://wa.me/593991234567');
+  });
+
+  it('T8.29: fuera de plazo con un fijo (04…) ofrece Llamar pero no WhatsApp', async () => {
+    const base = cita('CONFIRMADA', { puedeCancelar: false });
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '04 260 0000' } });
+
+    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
   });
 });
 
 describe('E4B.H app: Agregar al calendario', () => {
+  it('T8.28: es una acción redonda con icono junto a Cómo llegar y Llamar, sin texto visible', async () => {
+    await abrir(cita('CONFIRMADA'));
+
+    const calendario = screen.getByRole('button', { name: 'Agregar al calendario' });
+    expect(calendario.props.testID).toBe('boton-agregar-calendario');
+    expect(screen.queryByText('Agregar al calendario')).toBeNull();
+    // Pressable → Animated.View → tarjeta del lugar, donde están las tres acciones redondas.
+    const tarjeta = calendario.parent?.parent;
+    if (!tarjeta) throw new Error('sin tarjeta del lugar');
+    expect(within(tarjeta).getByTestId('boton-como-llegar')).toBeTruthy();
+    expect(within(tarjeta).getByTestId('boton-llamar-barberia')).toBeTruthy();
+  });
+
   it('abre la pantalla del sistema con el evento real de la cita', async () => {
     mockCrearEvento.mockResolvedValue({ action: 'saved', id: 'e1' });
     await abrir(cita('CONFIRMADA'));
