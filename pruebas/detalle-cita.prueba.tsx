@@ -160,13 +160,13 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(await screen.findByText('Cancelada el 30 nov · Me salió un viaje')).toBeTruthy();
   });
 
-  it('RN-13: fuera de plazo (puedeCancelar falso) no ofrece cancelar y muestra el teléfono para llamar', async () => {
+  it('RN-13: fuera de plazo (puedeCancelar falso) no ofrece cancelar y ofrece llamar a la barbería', async () => {
     citaServidor = cita('CONFIRMADA', { puedeCancelar: false });
     await abrirDetalle();
 
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
-    expect(screen.getByText(textos.detalleCita.fueraDePlazo('+593991234567'))).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
     expect(screen.getByTestId('boton-llamar')).toBeTruthy();
     expect(pedidosCancelar()).toHaveLength(0);
   });
@@ -179,7 +179,10 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
 
     expect(await screen.findByTestId('aviso-fuera-de-plazo')).toBeTruthy();
-    expect(screen.getByText(textos.detalleCita.fueraDePlazo('+593 4 600 0000'))).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
+    // T8.29: el número de `detalles` es un fijo: se llama, pero no hay WhatsApp.
+    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.queryByText('mensaje crudo')).toBeNull();
   });

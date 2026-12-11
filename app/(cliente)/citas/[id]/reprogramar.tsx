@@ -15,6 +15,7 @@ import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
+import { ContactoBarberia, tieneContactoBarberia } from '@/componentes/contacto-barberia';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -205,6 +206,7 @@ export default function PantallaReprogramarCita() {
   const esFueraDePlazo =
     telefonoTardio !== null ||
     (errorActual instanceof ErrorApi && errorActual.codigo === 'CANCELACION_TARDIA');
+  const telefonoContacto = (telefonoTardio ?? cita.barberia.telefono).trim();
   const esTransicionONoEncontrada =
     errorActual instanceof ErrorApi &&
     (errorActual.codigo === 'TRANSICION_INVALIDA' || errorActual.codigo === 'NO_ENCONTRADO');
@@ -306,11 +308,14 @@ export default function PantallaReprogramarCita() {
         ) : null}
 
         {esFueraDePlazo ? (
-          <Aviso
-            tipo="espera"
-            mensaje={t.fueraDePlazo(telefonoTardio ?? cita.barberia.telefono)}
-            testID="aviso-fuera-de-plazo"
-          />
+          <>
+            <Aviso
+              tipo="espera"
+              mensaje={t.fueraDePlazo(tieneContactoBarberia(telefonoContacto))}
+              testID="aviso-fuera-de-plazo"
+            />
+            <ContactoBarberia telefono={telefonoContacto} />
+          </>
         ) : errorActual ? (
           <Aviso mensaje={mensajeDeError(errorActual, MENSAJES_CITA)} testID="error-reprogramar" />
         ) : null}
