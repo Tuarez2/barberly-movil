@@ -18,12 +18,19 @@ const mockCerrarFlujo = jest.fn();
 let mockParametros: Record<string, string> = {};
 let mockPuedeVolver = true;
 let mockTienePadre = true;
+let mockIndicePadre = 1;
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({
     getParent: () =>
-      mockTienePadre ? { canGoBack: () => true, goBack: mockCerrarFlujo } : undefined,
+      mockTienePadre
+        ? {
+            canGoBack: () => true,
+            getState: () => ({ index: mockIndicePadre }),
+            goBack: mockCerrarFlujo,
+          }
+        : undefined,
   }),
   useRouter: () => ({
     push: mockEmpujar,
@@ -102,6 +109,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     mockParametros = { id: ID };
     mockPuedeVolver = true;
     mockTienePadre = true;
+    mockIndicePadre = 1;
   });
 
   it('RES-01: el paso 1 lista los servicios activos; se elige uno y Continuar abre el paso 2 con él', async () => {
@@ -333,6 +341,7 @@ describe('E4D.G T1: Cerrar (X) sale de toda la reserva', () => {
     mockParametros = { id: ID };
     mockPuedeVolver = true;
     mockTienePadre = true;
+    mockIndicePadre = 1;
   });
 
   it('sin haber elegido nada cierra directo, sin pedir confirmación', async () => {
@@ -380,6 +389,21 @@ describe('E4D.G T1: Cerrar (X) sale de toda la reserva', () => {
 
   it('sin navegador padre (enlace directo) vuelve al detalle de la barbería', async () => {
     mockTienePadre = false;
+    api();
+    await renderConConsultas(<ReservaServicio />);
+    await screen.findByText('Corte');
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+
+    expect(mockCerrarFlujo).not.toHaveBeenCalled();
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]',
+      params: { id: ID },
+    });
+  });
+
+  it('padre sin pantalla debajo (abierta desde una notificación): no sube de navegador y vuelve al detalle', async () => {
+    mockIndicePadre = 0;
     api();
     await renderConConsultas(<ReservaServicio />);
     await screen.findByText('Corte');

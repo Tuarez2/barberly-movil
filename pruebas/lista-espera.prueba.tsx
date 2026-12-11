@@ -424,6 +424,7 @@ describe('T8.27: lista de espera desde el servidor (NOT-04, D-52, D-73)', () => 
 
     const boton = screen.getByRole('button', { name: tFechaHora.avisameSiSeLibera });
     expect(boton.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
     await fireEvent.press(boton);
     expect(llamadas('POST', '/lista-espera')).toHaveLength(0);
   });

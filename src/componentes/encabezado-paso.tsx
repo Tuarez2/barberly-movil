@@ -18,6 +18,8 @@ interface PropiedadesEncabezadoPaso {
   total: number;
   alVolver: () => void;
   alCerrar?: () => void;
+  // Mientras se guarda (crear la cita, subir la foto) no se puede volver ni cerrar.
+  deshabilitado?: boolean;
 }
 
 const TAMANO_ATRAS = 40;
@@ -31,7 +33,13 @@ const GIRO_RAYA = '35deg';
 // Encabezado de cada paso de la reserva (App 2.0, Figma 65:314): Volver redondo, "Paso N de 4" y la
 // barra con rayas. D-26: la barra avanza desde el paso anterior con duracionBase; con "reducir
 // movimiento" aparece ya llena.
-export function EncabezadoPaso({ paso, total, alVolver, alCerrar }: PropiedadesEncabezadoPaso) {
+export function EncabezadoPaso({
+  paso,
+  total,
+  alVolver,
+  alCerrar,
+  deshabilitado = false,
+}: PropiedadesEncabezadoPaso) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const destino = paso / total;
@@ -60,6 +68,8 @@ export function EncabezadoPaso({ paso, total, alVolver, alCerrar }: PropiedadesE
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={textos.volver}
+          accessibilityState={{ disabled: deshabilitado }}
+          disabled={deshabilitado}
           hitSlop={2}
           testID="boton-volver"
           onPress={() => {
@@ -68,6 +78,7 @@ export function EncabezadoPaso({ paso, total, alVolver, alCerrar }: PropiedadesE
           }}
           style={({ pressed }) => [
             estilos.atras,
+            deshabilitado ? estilos.inactivo : null,
             {
               backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
               borderColor: colores.colorBorde,
@@ -93,6 +104,8 @@ export function EncabezadoPaso({ paso, total, alVolver, alCerrar }: PropiedadesE
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={textos.reserva.salir.cerrar}
+            accessibilityState={{ disabled: deshabilitado }}
+            disabled={deshabilitado}
             hitSlop={2}
             testID="boton-cerrar-reserva"
             onPress={() => {
@@ -101,6 +114,7 @@ export function EncabezadoPaso({ paso, total, alVolver, alCerrar }: PropiedadesE
             }}
             style={({ pressed }) => [
               estilos.atras,
+              deshabilitado ? estilos.inactivo : null,
               {
                 backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
                 borderColor: colores.colorBorde,
@@ -156,6 +170,7 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_ATRAS,
   },
+  inactivo: { opacity: 0.5 },
   paso: { flex: 1, textAlign: 'right' },
   pasoCentrado: { textAlign: 'center' },
   barra: {

@@ -1,7 +1,7 @@
 // Fila con desplazamiento horizontal y un degradado en el borde derecho mientras quede contenido
 // por ver (T8.30, chips de Explorar). El degradado va de colorFondo en el borde a transparente con
 // los tokens del tema (claro y oscuro) y no recibe toques (pointerEvents="none").
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -33,12 +33,19 @@ export function FilaHorizontalDesvanecida({
   testID,
 }: PropiedadesFilaHorizontalDesvanecida) {
   const { colores } = useTema();
-  const [medidas, setMedidas] = useState({ visible: 0, contenido: 0, desplazado: 0 });
-  const hayMas = medidas.contenido - (medidas.desplazado + medidas.visible) > TOLERANCIA;
+  // Las medidas cambian en cada evento de desplazamiento: van en una ref y solo se vuelve a pintar
+  // cuando cambia si queda contenido por ver.
+  const medidas = useRef({ visible: 0, contenido: 0, desplazado: 0 });
+  const [hayMas, setHayMas] = useState(false);
+  const actualizar = (cambios: Partial<typeof medidas.current>) => {
+    medidas.current = { ...medidas.current, ...cambios };
+    const { visible, contenido, desplazado } = medidas.current;
+    setHayMas(contenido - (desplazado + visible) > TOLERANCIA);
+  };
 
   const alDesplazar = (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = evento.nativeEvent;
-    setMedidas({
+    actualizar({
       visible: layoutMeasurement.width,
       contenido: contentSize.width,
       desplazado: contentOffset.x,
@@ -55,11 +62,8 @@ export function FilaHorizontalDesvanecida({
         contentContainerStyle={contentContainerStyle}
         scrollEventThrottle={16}
         onScroll={alDesplazar}
-        onLayout={(evento) => {
-          const ancho = evento.nativeEvent.layout.width;
-          setMedidas((actual) => ({ ...actual, visible: ancho }));
-        }}
-        onContentSizeChange={(ancho) => setMedidas((actual) => ({ ...actual, contenido: ancho }))}
+        onLayout={(evento) => actualizar({ visible: evento.nativeEvent.layout.width })}
+        onContentSizeChange={(ancho) => actualizar({ contenido: ancho })}
         testID={testID}
       >
         {children}

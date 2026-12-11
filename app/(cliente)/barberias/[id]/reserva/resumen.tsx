@@ -328,6 +328,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       paso={4}
       titulo={TITULO}
       testID="reserva-resumen"
+      ocupado={mutacion.isPending || preparandoFoto || subirFoto.isPending}
       pie={
         <BarraInferior
           nota={
