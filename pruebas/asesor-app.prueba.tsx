@@ -124,6 +124,7 @@ const mockPerfil: PerfilUsuario = {
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-11-28T10:00:00.000Z',
   consultasIaRestantes: 5,
+  pruebasIaRestantes: 2,
   renuevaEn: '2026-12-02T05:00:00.000Z',
   notificacionesNoLeidas: 0,
   membresias: [],

@@ -109,6 +109,7 @@ const mockPerfilConConsentimiento: PerfilUsuario = {
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-11-28T10:00:00.000Z',
   consultasIaRestantes: 5,
+  pruebasIaRestantes: 2,
   renuevaEn: '2026-11-30T05:00:00.000Z',
   notificacionesNoLeidas: 0,
   membresias: [],
@@ -414,6 +415,7 @@ describe('T5.8: contador de consultas del día (IA-07, D-35)', () => {
       ...mockPerfilConConsentimiento,
       consentimientoIaEn: null,
       consultasIaRestantes: 0,
+      pruebasIaRestantes: 2,
     };
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
@@ -447,6 +449,7 @@ describe('T5.8: contador de consultas del día (IA-07, D-35)', () => {
     expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
     expect(cliente.getQueryData<PerfilUsuario>(['perfil'])).toMatchObject({
       consultasIaRestantes: 0,
+      pruebasIaRestantes: 2,
       renuevaEn: '2026-11-30T05:00:00.000Z',
     });
   });
