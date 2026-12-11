@@ -33,6 +33,9 @@ interface PropiedadesPantallaPaso {
   pie?: ReactNode;
   // Si el usuario ya eligió algo en la reserva: al tocar Cerrar (X) pide confirmación.
   hayEleccion?: boolean;
+  // Mientras se guarda (POST /citas o la foto de referencia) no se puede volver ni cerrar: la cita
+  // se crearía igual sin que el usuario se entere.
+  ocupado?: boolean;
   testID: string;
   children: ReactNode;
 }
@@ -46,6 +49,7 @@ export function PantallaPaso({
   subtitulo,
   pie,
   hayEleccion,
+  ocupado = false,
   testID,
   children,
 }: PropiedadesPantallaPaso) {
@@ -61,6 +65,7 @@ export function PantallaPaso({
   const tSalir = textos.reserva.salir;
 
   const alPresionarCerrar = () => {
+    if (ocupado) return;
     if (tieneEleccion) {
       setConfirmarSalida(true);
     } else {
@@ -86,6 +91,7 @@ export function PantallaPaso({
           total={totalPasos}
           alVolver={volver}
           alCerrar={alPresionarCerrar}
+          deshabilitado={ocupado}
         />
         <Entrada>
           <View style={estilos.cabecera}>
@@ -110,7 +116,7 @@ export function PantallaPaso({
       </ScrollView>
       {pie}
       <HojaInferior
-        visible={confirmarSalida}
+        visible={confirmarSalida && !ocupado}
         alCerrar={() => setConfirmarSalida(false)}
         etiquetaCerrar={tSalir.seguir}
         testID="hoja-salir-reserva"
@@ -166,7 +172,9 @@ export function useCerrarReserva() {
   const { barberiaId, reprogramarCitaId } = useEstadoReserva();
   return () => {
     const padre = navegacion.getParent();
-    if (padre?.canGoBack()) {
+    // Solo si el propio padre tiene una pantalla debajo: canGoBack() también mira los navegadores de
+    // arriba y podría sacar todo el grupo (cliente) al abrir la reserva desde una notificación.
+    if (padre && padre.getState().index > 0) {
       padre.goBack();
       return;
     }

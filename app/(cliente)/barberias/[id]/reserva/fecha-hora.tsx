@@ -23,6 +23,7 @@ import { coincideInscripcion, useCrearListaEspera, useMiListaEspera } from '@/ap
 import { resumenCalificacion } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import { ALTO_DIA, ANCHO_DIA, DiaCalendario } from '@/componentes/dia-calendario';
@@ -627,6 +628,7 @@ function ListaEsperaDia({
         alPresionar={apuntarse}
         testID="boton-lista-espera"
       />
+      <NotaSinConexion />
     </>
   );
 }
