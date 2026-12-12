@@ -1,4 +1,4 @@
-// D-53, AUT-01: "¿Cómo usarás Barberly?" se retoma al reabrir la app hasta que el usuario elige.
+// D-53, AUT-01: "¿Cómo usarás Barlis?" se retoma al reabrir la app hasta que el usuario elige.
 // Con el proveedor de sesión real y expo-secure-store simulado: completar el primer registro,
 // cerrar la app en la elección de uso y volver a abrirla.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -101,7 +101,7 @@ beforeEach(() => {
   mockAlmacen.set('barberly.tokenRenovacion', 'renovacion');
 });
 
-describe('D-53: retomar ¿Cómo usarás Barberly? tras cerrar la app', () => {
+describe('D-53: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
   it('registro con Google: si cierra la app en la elección de uso, al volver la retoma', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(PERFIL_SIN_TELEFONO);
     jest.mocked(editarPerfil).mockResolvedValue(perfil());

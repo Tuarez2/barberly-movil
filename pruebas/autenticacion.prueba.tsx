@@ -342,7 +342,7 @@ describe('T1.28: Completa tu perfil', () => {
     expect(mockRedirigir).toHaveBeenCalledWith('/completar-perfil');
   });
 
-  it('guarda nombre y teléfono con PATCH /usuarios/yo y lleva a ¿Cómo usarás Barberly? la primera vez', async () => {
+  it('guarda nombre y teléfono con PATCH /usuarios/yo y lleva a ¿Cómo usarás Barlis? la primera vez', async () => {
     mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO };
     jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });
     await renderConConsultas(<CompletarPerfil />);
@@ -361,7 +361,7 @@ describe('T1.28: Completa tu perfil', () => {
     expect(olvidarRegistroPendiente).toHaveBeenCalled();
   });
 
-  it('si ya vio ¿Cómo usarás Barberly?, al completar perfil vuelve directo a /', async () => {
+  it('si ya vio ¿Cómo usarás Barlis?, al completar perfil vuelve directo a /', async () => {
     mockAlmacen.set('barberly.bienvenidaUso.u1', '1');
     mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO };
     jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });

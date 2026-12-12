@@ -76,12 +76,12 @@ export const textos = {
     obligatorio: 'Debes aceptar los Términos de uso y la Política de privacidad para continuar.',
     tituloPantalla: 'Actualizamos nuestros términos',
     subtituloPantalla:
-      'Para seguir usando Barberly, revisa y acepta la versión vigente de nuestros Términos de uso y Política de privacidad.',
+      'Para seguir usando Barlis, revisa y acepta la versión vigente de nuestros Términos de uso y Política de privacidad.',
     versionVigente: (version: string) => `Versión vigente: ${version}`,
     aceptar: 'Aceptar y continuar',
   },
   comoUsaras: {
-    titulo: '¿Cómo usarás Barberly?',
+    titulo: '¿Cómo usarás Barlis?',
     subtitulo: 'Cuéntanos qué quieres hacer primero. Siempre podrás cambiarlo desde tu perfil.',
     reservarTitulo: 'Quiero reservar',
     reservarDescripcion: 'Descubre barberías cerca de ti y agenda tu próximo corte.',
@@ -89,9 +89,9 @@ export const textos = {
     barberoDescripcion: 'Revisa las invitaciones de tu barbería para activar tu agenda.',
     barberiaTitulo: 'Tengo una barbería',
     barberiaDescripcion:
-      'Administra tu barbería, tus servicios y tu equipo desde el panel web de Barberly.',
+      'Administra tu barbería, tus servicios y tu equipo desde el panel web de Barlis.',
     barberiaDetalle:
-      'La gestión de barberías vive en el panel web de Barberly. Ábrelo desde tu navegador o continúa en la app si también quieres reservar como cliente.',
+      'La gestión de barberías vive en el panel web de Barlis. Ábrelo desde tu navegador o continúa en la app si también quieres reservar como cliente.',
     abrirPanel: 'Abrir panel web',
     reservarComoCliente: 'Reservar como cliente',
   },
@@ -112,7 +112,7 @@ export const textos = {
   carga: 'Preparando tu agenda',
   sinConexion: {
     titulo: 'Sin conexión',
-    mensaje: 'No pudimos conectarnos con Barberly. Revisa tu internet.',
+    mensaje: 'No pudimos conectarnos con Barlis. Revisa tu internet.',
     reintentar: 'Reintentar',
     banda: (hora: string) => `Sin conexión · datos de las ${hora}`,
     bandaSinHora: 'Sin conexión',
@@ -120,7 +120,7 @@ export const textos = {
     explorarVacio: 'Las barberías aparecerán cuando vuelva la conexión',
   },
   avisoPanel:
-    'Eres propietario: administra tu barbería, tu equipo y tus estadísticas desde el panel web de Barberly.',
+    'Eres propietario: administra tu barbería, tu equipo y tus estadísticas desde el panel web de Barlis.',
   explorar: {
     saludo: (nombre: string) => `Hola, ${nombre}`,
     // App 2.0 (56:24): "¿Qué corte" y, en cursiva, "te haces hoy?" con "haces" en rojo.
@@ -1146,7 +1146,7 @@ export const textos = {
     tengoBarberiaPista: 'Abre el panel web en el navegador',
     cerrarSesion: 'Cerrar sesión',
     eliminarCuenta: 'Eliminar mi cuenta',
-    version: (version: string) => `Barberly · Versión ${version}`,
+    version: (version: string) => `Barlis · Versión ${version}`,
     etiquetaAvatar: (nombre: string) => `Foto de perfil de ${nombre}`,
     etiquetaInvitacionesPendientes: (cantidad: number) =>
       cantidad === 1 ? 'Invitaciones, 1 pendiente' : `Invitaciones, ${cantidad} pendientes`,
@@ -1325,12 +1325,12 @@ export const textos = {
       {
         pregunta: '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
         respuesta:
-          'Tu foto de perfil es privada y solo la ves tú. Las fotos del asesor de estilo se analizan para darte recomendaciones y no se guardan en Barberly.',
+          'Tu foto de perfil es privada y solo la ves tú. Las fotos del asesor de estilo se analizan para darte recomendaciones y no se guardan en Barlis.',
       },
       {
         pregunta: '¿Cómo recibo una invitación para trabajar como barbero?',
         respuesta:
-          'Pide al propietario que te envíe una invitación al correo con el que usas Barberly. Luego acéptala desde Perfil → Invitaciones.',
+          'Pide al propietario que te envíe una invitación al correo con el que usas Barlis. Luego acéptala desde Perfil → Invitaciones.',
       },
       {
         pregunta: '¿Cómo elimino mi cuenta?',
@@ -1442,5 +1442,5 @@ export const textos = {
     borrarEtiqueta: (estilo: string) => `Borrar foto de ${estilo}`,
   },
   proximamente: 'Esta pantalla llega en la siguiente fase.',
-  marca: 'Barberly',
+  marca: 'Barlis',
 } as const;

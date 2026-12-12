@@ -1,6 +1,6 @@
 // E4B.C (T8.8, D-53, RN-CTA-A): mejoras de Registro, Completa tu perfil (orden estricto
 // aceptar-terminos → PATCH /usuarios/yo), Aceptar terminos, enlaces al panel con expo-web-browser
-// (y ocultos sin EXPO_PUBLIC_URL_PANEL), "¿Cómo usarás Barberly?" e Invitaciones vacias con correo.
+// (y ocultos sin EXPO_PUBLIC_URL_PANEL), "¿Cómo usarás Barlis?" e Invitaciones vacias con correo.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as WebBrowser from 'expo-web-browser';
 import { Share } from 'react-native';
@@ -307,7 +307,7 @@ describe('T8.8: Aceptar términos vigentes (reaceptación)', () => {
   });
 });
 
-describe('T8.8: ¿Cómo usarás Barberly? e Invitaciones vacías (D-53)', () => {
+describe('T8.8: ¿Cómo usarás Barlis? e Invitaciones vacías (D-53)', () => {
   it('"Quiero reservar" marca la pantalla como vista y lleva a /explorar', async () => {
     await renderConConsultas(<ComoUsaras />);
 

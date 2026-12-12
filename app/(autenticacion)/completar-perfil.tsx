@@ -1,7 +1,7 @@
 // Completa tu perfil (D-40, D-53, HU-AUT-02). Una cuenta creada con Firebase no tiene teléfono
 // (perfilCompleto falso). Si terminosVigentes es falso, exige la casilla y llama PRIMERO a
 // POST /usuarios/yo/aceptar-terminos y DESPUÉS a PATCH /usuarios/yo (RN-CTA-A). Tras completar el
-// primer registro muestra "¿Cómo usarás Barberly?" hasta que el usuario elige (por usuarioId).
+// primer registro muestra "¿Cómo usarás Barlis?" hasta que el usuario elige (por usuarioId).
 // T8.31: un nombre por defecto ("Cliente" o "Usuario") no se precarga: el campo empieza vacío y es
 // obligatorio.
 import { zodResolver } from '@hookform/resolvers/zod';
