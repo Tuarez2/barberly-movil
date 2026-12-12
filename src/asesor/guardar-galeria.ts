@@ -15,7 +15,7 @@ function extensionDeMime(tipoMime: string): 'png' | 'jpg' {
 
 // Escribe una imagen en base64 dentro de la caché temporal y devuelve su URI file://.
 export async function escribirImagenTemporal(base64: string, tipoMime: string): Promise<string> {
-  const nombre = `barberly-pruebatelo-${generarUuid()}.${extensionDeMime(tipoMime)}`;
+  const nombre = `barlis-pruebatelo-${generarUuid()}.${extensionDeMime(tipoMime)}`;
   const archivo = new File(Paths.cache, nombre);
   await archivo.write(base64, { encoding: 'base64' });
   return archivo.uri;

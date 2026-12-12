@@ -1,6 +1,6 @@
 // Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Una cuenta
 // sin teléfono pasa antes por Completa tu perfil (D-40) y un primer registro que no eligió en
-// "¿Cómo usarás Barberly?" vuelve a esa pantalla (D-53).
+// "¿Cómo usarás Barlis?" vuelve a esa pantalla (D-53).
 import { Redirect } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 

@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "Barberly",
+    "name": "Barlis",
     "slug": "barberly",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/marca/icono.png",
-    "scheme": "barberly",
+    "scheme": "barlis",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false
     },
     "android": {
-      "package": "com.cristhiantuarez.barberly",
+      "package": "app.barlis",
       "adaptiveIcon": {
         "backgroundColor": "#9E2A2B",
         "foregroundImage": "./assets/marca/icono-adaptativo.png",
@@ -43,7 +43,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Barberly usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
+          "cameraPermission": "Barlis usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
           "microphonePermission": false,
           "recordAudioAndroid": false
         }
@@ -54,7 +54,7 @@
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "motionUsagePermission": false,
-          "locationWhenInUsePermission": "Barberly usa tu ubicación solo para ordenar las barberías por cercanía. No la guardamos.",
+          "locationWhenInUsePermission": "Barlis usa tu ubicación solo para ordenar las barberías por cercanía. No la guardamos.",
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": false,
           "isIosBackgroundLocationEnabled": false
@@ -66,14 +66,14 @@
           "calendarPermission": false,
           "remindersPermission": false,
           "writeOnlyAccess": true,
-          "writeOnlyCalendarPermission": "Barberly agrega tus citas a tu calendario solo cuando lo pides."
+          "writeOnlyCalendarPermission": "Barlis agrega tus citas a tu calendario solo cuando lo pides."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Barberly abre tu galería para que elijas la foto que analiza el asesor de estilo. La foto no se guarda.",
-          "cameraPermission": "Barberly usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
+          "photosPermission": "Barlis abre tu galería para que elijas la foto que analiza el asesor de estilo. La foto no se guarda.",
+          "cameraPermission": "Barlis usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
           "microphonePermission": false
         }
       ],
@@ -81,7 +81,7 @@
         "expo-media-library",
         {
           "photosPermission": false,
-          "savePhotosPermission": "Barberly guarda la simulación de Pruébatelo en tu galería solo cuando lo pides.",
+          "savePhotosPermission": "Barlis guarda la simulación de Pruébatelo en tu galería solo cuando lo pides.",
           "isAccessMediaLocationEnabled": false,
           "granularPermissions": []
         }

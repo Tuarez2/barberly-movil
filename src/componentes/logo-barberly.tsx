@@ -22,5 +22,5 @@ export function LogoBarberly() {
 }
 
 const estilos = StyleSheet.create({
-  logo: { height: 43, width: 153 },
+  logo: { height: 43, width: 106 },
 });

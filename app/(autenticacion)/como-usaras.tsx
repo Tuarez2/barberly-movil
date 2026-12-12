@@ -1,4 +1,4 @@
-// "¿Cómo usarás Barberly?" (D-53): se muestra tras el primer registro hasta que el usuario elige una
+// "¿Cómo usarás Barlis?" (D-53): se muestra tras el primer registro hasta que el usuario elige una
 // opción, aunque cierre la app (banderas locales por usuarioId en expo-secure-store; no guarda
 // ningun rol en el servidor).
 import { Redirect, useRouter } from 'expo-router';

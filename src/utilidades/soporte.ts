@@ -24,7 +24,7 @@ export function urlWhatsappSoporte(): string | null {
 export async function abrirCorreoSoporte(): Promise<boolean> {
   const correo = correoSoporte();
   if (!correo) return false;
-  await Linking.openURL(`mailto:${encodeURIComponent(correo)}?subject=Soporte%20Barberly`);
+  await Linking.openURL(`mailto:${encodeURIComponent(correo)}?subject=Soporte%20Barlis`);
   return true;
 }
 
