@@ -314,6 +314,7 @@ export const textos = {
     flash: { off: 'Apagado', on: 'Encendido', auto: 'Auto' },
     flashEtiqueta: (modo: string) => `Flash: ${modo.toLocaleLowerCase('es')}`,
     pistaFlash: 'Cambia entre apagado, encendido y automático',
+    pistaFlashFrontal: 'Al tomar la foto, la pantalla se ilumina para alumbrar tu cara',
     permisoTitulo: ['Necesitamos tu ', 'cámara.'] as const,
     permiso: 'Para tomar la selfie, permite el acceso a la cámara. También puedes elegir una foto.',
     permitirCamara: 'Permitir cámara',

@@ -700,21 +700,40 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
 describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
   const flashDeCamara = () => screen.getByTestId('camara-asesor').props.accessibilityValue?.text;
 
-  it('el botón de flash solo aparece con la cámara trasera y alterna apagado → encendido → auto', async () => {
+  it('con la cámara frontal el flash es de pantalla y solo alterna apagado ↔ encendido', async () => {
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
-    expect(screen.queryByTestId('boton-flash')).toBeNull();
-    expect(flashDeCamara()).toBe('off');
-
-    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    const boton = await screen.findByTestId('boton-flash');
+    const boton = screen.getByTestId('boton-flash');
     expect(boton).toHaveTextContent('Apagado');
     expect(flashDeCamara()).toBe('off');
 
     await fireEvent.press(boton);
     expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
     expect(screen.getByLabelText('Flash: encendido')).toBeTruthy();
+    // expo-camera ilumina la pantalla y sube el brillo solo durante la captura.
+    expect(flashDeCamara()).toBe('screen');
+
+    // "Automático" no aplica: no se puede medir la luz con la pantalla.
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Apagado');
+    expect(flashDeCamara()).toBe('off');
+  });
+
+  it('con la cámara trasera sigue el flash normal: apagado → encendido → auto', async () => {
+    await renderConConsultas(<Asesor />);
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+    // El modo elegido con la frontal no pasa a la trasera.
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
+    const boton = screen.getByTestId('boton-flash');
+    expect(boton).toHaveTextContent('Apagado');
+    expect(flashDeCamara()).toBe('off');
+
+    await fireEvent.press(boton);
+    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
     expect(flashDeCamara()).toBe('on');
 
     await fireEvent.press(screen.getByTestId('boton-flash'));
@@ -724,11 +743,10 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
     await fireEvent.press(screen.getByTestId('boton-flash'));
     expect(flashDeCamara()).toBe('off');
 
-    // Con la frontal no se ofrece ni se aplica, aunque se haya elegido antes.
-    await fireEvent.press(screen.getByTestId('boton-flash'));
+    // Al volver a la frontal recupera su propio modo (encendido → pantalla).
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    expect(screen.queryByTestId('boton-flash')).toBeNull();
-    expect(flashDeCamara()).toBe('off');
+    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
+    expect(flashDeCamara()).toBe('screen');
   });
 
   it('la cámara se desmonta al perder el foco y se vuelve a montar al regresar, lista para capturar', async () => {

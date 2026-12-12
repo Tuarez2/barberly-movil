@@ -72,7 +72,14 @@ const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
 const CONSULTAS_MENSUALES = 5;
 type ModoFlash = 'off' | 'on' | 'auto';
-const SIGUIENTE_FLASH: Record<ModoFlash, ModoFlash> = { off: 'on', on: 'auto', auto: 'off' };
+// Trasera: flash del teléfono con automático. Frontal: flash de pantalla de expo-camera
+// ('screen'), solo apagado o encendido porque no hay cómo medir la luz.
+const SIGUIENTE_FLASH_TRASERO: Record<ModoFlash, ModoFlash> = {
+  off: 'on',
+  on: 'auto',
+  auto: 'off',
+};
+const SIGUIENTE_FLASH_FRONTAL: Record<ModoFlash, ModoFlash> = { off: 'on', on: 'off', auto: 'off' };
 const RAYA = { ancho: 16, alto: 6 } as const;
 
 type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
@@ -129,8 +136,10 @@ function ContenidoAsesor({
   const [permiso, pedirPermiso] = useCameraPermissions();
   const camara = useRef<CameraView>(null);
   const [lado, setLado] = useState<'front' | 'back'>('front');
-  // T8.35: modo del flash; solo se ofrece y se aplica con la cámara trasera.
-  const [flash, setFlash] = useState<ModoFlash>('off');
+  // T8.35: un modo de flash por cámara. Con la frontal, "Encendido" usa la pantalla como flash.
+  const [flashTrasero, setFlashTrasero] = useState<ModoFlash>('off');
+  const [flashFrontal, setFlashFrontal] = useState<ModoFlash>('off');
+  const flash = lado === 'back' ? flashTrasero : flashFrontal;
   const [camaraLista, setCamaraLista] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const [fallaFoto, setFallaFoto] = useState(false);
@@ -712,7 +721,7 @@ function ContenidoAsesor({
                     ref={camara}
                     accessibilityLabel={t.poses[pose].camara}
                     facing={lado}
-                    flash={lado === 'back' ? flash : 'off'}
+                    flash={lado === 'back' ? flash : flash === 'on' ? 'screen' : 'off'}
                     mirror={lado === 'front'}
                     onCameraReady={() => setCamaraLista(true)}
                     style={StyleSheet.absoluteFill}
@@ -720,31 +729,30 @@ function ContenidoAsesor({
                   />
                 ) : null}
                 <GuiaEncuadre pose={pose} />
-                {lado === 'back' ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
-                    accessibilityHint={t.pistaFlash}
-                    onPress={() => {
-                      haptica.toque();
-                      setFlash(SIGUIENTE_FLASH[flash]);
-                    }}
-                    style={[
-                      estilos.flash,
-                      { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
-                    ]}
-                    testID="boton-flash"
-                  >
-                    <Icono
-                      nombre={flash === 'off' ? 'flashApagado' : 'flash'}
-                      color={colores.colorTinta}
-                      tamano={18}
-                    />
-                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                      {t.flash[flash]}
-                    </Text>
-                  </Pressable>
-                ) : null}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
+                  accessibilityHint={lado === 'back' ? t.pistaFlash : t.pistaFlashFrontal}
+                  onPress={() => {
+                    haptica.toque();
+                    if (lado === 'back') setFlashTrasero(SIGUIENTE_FLASH_TRASERO[flash]);
+                    else setFlashFrontal(SIGUIENTE_FLASH_FRONTAL[flash]);
+                  }}
+                  style={[
+                    estilos.flash,
+                    { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+                  ]}
+                  testID="boton-flash"
+                >
+                  <Icono
+                    nombre={flash === 'off' ? 'flashApagado' : 'flash'}
+                    color={colores.colorTinta}
+                    tamano={18}
+                  />
+                  <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+                    {t.flash[flash]}
+                  </Text>
+                </Pressable>
               </>
             ) : (
               <View style={estilos.permiso} testID="asesor-permiso-camara">
