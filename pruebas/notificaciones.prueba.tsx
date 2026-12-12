@@ -2,15 +2,20 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
+import * as WebBrowser from 'expo-web-browser';
 import type { ReactElement } from 'react';
-import { Platform, Pressable, Text } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, Text } from 'react-native';
 
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import { obtenerCita, obtenerCitaPersonal } from '@/api/citas';
 import { ErrorApi, pedir } from '@/api/cliente';
 import type { MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
-import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
+import { borrarTokenPush, marcarNotificacionLeida, registrarTokenPush } from '@/api/notificaciones';
 import {
+  abreElPanel,
+  citaDeAviso,
   destinoDeAviso,
+  notificacionDeAviso,
   ESPERA_MAXIMA_OLVIDAR_MS,
   obtenerTokenPush,
   olvidarDispositivo,
@@ -18,6 +23,7 @@ import {
 } from '@/notificaciones/push';
 import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
 import { ProveedorSesion, useSesion } from '@/sesion/proveedor-sesion';
+import { textos } from '@/textos';
 
 const TOKEN = 'ExponentPushToken[abc]';
 const PLATAFORMA = Platform.OS === 'ios' ? 'IOS' : 'ANDROID';
@@ -63,7 +69,15 @@ jest.mock('@/api/notificaciones', () => ({
   CLAVE_NOTIFICACIONES: ['notificaciones'],
   registrarTokenPush: jest.fn(),
   borrarTokenPush: jest.fn(),
+  marcarNotificacionLeida: jest.fn(),
 }));
+// E4B.L: antes de abrir una cita se comprueba que sigue existiendo.
+jest.mock('@/api/citas', () => ({
+  ...jest.requireActual('@/api/citas'),
+  obtenerCita: jest.fn(),
+  obtenerCitaPersonal: jest.fn(),
+}));
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('expo-router', () => ({
   useRouter: () => ({ navigate: mockNavegar }),
   useSegments: () => ['(cliente)', 'explorar'],
@@ -144,6 +158,10 @@ beforeEach(async () => {
   jest.mocked(cerrarSesion).mockResolvedValue(undefined);
   jest.mocked(registrarTokenPush).mockResolvedValue(undefined);
   jest.mocked(borrarTokenPush).mockResolvedValue(undefined);
+  jest.mocked(marcarNotificacionLeida).mockResolvedValue({} as never);
+  jest.mocked(obtenerCita).mockResolvedValue({} as never);
+  jest.mocked(obtenerCitaPersonal).mockResolvedValue({} as never);
+  delete process.env.EXPO_PUBLIC_URL_PANEL;
 });
 
 describe('NOT-03: registrar el token push', () => {
@@ -291,12 +309,14 @@ describe('NOT-03: borrar el token al cerrar sesión', () => {
 });
 
 describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
-  it('el cliente abre el detalle de la cita; el barbero, su agenda; otros datos, nada', () => {
+  it('el cliente abre el detalle de la cita; el barbero, la cita en su agenda (E4B.L); otros datos, nada', () => {
     const datos = { tipo: 'CITA_CREADA', citaId: 'c1' };
     expect(destinoDeAviso(datos, false)).toBe('/citas/c1');
-    expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/agenda/hoy');
+    expect(destinoDeAviso({ tipo: 'CITA_CANCELADA', citaId: 'c1' }, true)).toBe('/agenda/citas/c1');
     expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, false)).toBe('/citas/c1');
-    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, true)).toBe('/agenda/hoy');
+    expect(destinoDeAviso({ tipo: 'RECORDATORIO_CITA', citaId: 'c1' }, true)).toBe(
+      '/agenda/citas/c1',
+    );
     expect(
       destinoDeAviso({ tipo: 'RESENA_SOLICITADA', citaId: 'c9', barberiaId: 'b1' }, false),
     ).toBe('/citas/c9/resenar');
@@ -332,14 +352,16 @@ describe('NOT-01, NOT-02, D-51: abrir el aviso tocado', () => {
     expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled();
   });
 
-  it('con sesión de barbero, tocar un aviso CITA_CANCELADA abre su agenda', async () => {
+  it('E4B.L: con sesión de barbero, tocar un aviso CITA_CANCELADA abre el detalle de la cita en su agenda', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([BARBERO]));
     jest
       .mocked(Notifications.useLastNotificationResponse)
       .mockReturnValue(respuestaCon({ tipo: 'CITA_CANCELADA', citaId: 'c1' }));
     await renderConSesion(<Sesion />);
 
-    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/agenda/hoy'));
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/agenda/citas/c1'));
+    expect(obtenerCitaPersonal).toHaveBeenCalledWith('c1');
+    expect(obtenerCita).not.toHaveBeenCalled();
   });
 
   it('ignora un aviso con tipo desconocido aunque traiga citaId', async () => {
@@ -596,5 +618,149 @@ describe('D-53: ProveedorSesion reacciona a TERMINOS_PENDIENTES', () => {
     } finally {
       globalThis.fetch = fetchOriginal;
     }
+  });
+});
+
+describe('E4B.L, D-80: el aviso tocado se marca leído y abre su destino', () => {
+  const NOTIFICACION = '00000000-0000-4000-8000-0000000000a1';
+  const BARBERIA = '00000000-0000-4000-8000-0000000000b1';
+  const BLOQUEO = '00000000-0000-4000-8000-0000000000c1';
+  const CITA = '00000000-0000-4000-8000-0000000000d1';
+
+  it('valida los datos: id de la bandeja, avisos de bloqueo y la cita que abren', () => {
+    expect(
+      notificacionDeAviso({ tipo: 'CITA_CREADA', citaId: CITA, notificacionId: NOTIFICACION }),
+    ).toBe(NOTIFICACION);
+    expect(
+      notificacionDeAviso({ tipo: 'CITA_CREADA', citaId: CITA, notificacionId: 'x' }),
+    ).toBeNull();
+    expect(notificacionDeAviso(undefined)).toBeNull();
+
+    const porAprobar = { tipo: 'BLOQUEO_POR_APROBAR', barberiaId: BARBERIA, bloqueoId: BLOQUEO };
+    const rechazado = { tipo: 'BLOQUEO_RECHAZADO', barberiaId: BARBERIA, bloqueoId: BLOQUEO };
+    expect(abreElPanel(porAprobar)).toBe(true);
+    expect(abreElPanel({ ...porAprobar, tipo: 'BLOQUEO_CREADO' })).toBe(true);
+    expect(abreElPanel(rechazado)).toBe(false);
+    expect(abreElPanel({ ...porAprobar, bloqueoId: 'b1' })).toBe(false);
+    expect(destinoDeAviso(porAprobar, true)).toBeNull();
+    // El barbero cuyo bloqueo no se aprobó vuelve a su agenda: el panel no es para él (D-10).
+    expect(destinoDeAviso(rechazado, true)).toBe('/agenda/hoy');
+    expect(destinoDeAviso(rechazado, false)).toBeNull();
+
+    expect(citaDeAviso({ tipo: 'CITA_CREADA', citaId: CITA }, false)).toBe(CITA);
+    expect(
+      citaDeAviso({ tipo: 'RESENA_SOLICITADA', citaId: CITA, barberiaId: BARBERIA }, true),
+    ).toBeNull();
+    expect(citaDeAviso(porAprobar, true)).toBeNull();
+  });
+
+  it('push con notificacionId: lo marca leído y abre la cita', async () => {
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(
+        respuestaCon({ tipo: 'CITA_CREADA', citaId: CITA, notificacionId: NOTIFICACION }),
+      );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith(`/citas/${CITA}`));
+    expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+    expect(obtenerCita).toHaveBeenCalledWith(CITA);
+  });
+
+  it('si marcar leído falla, abre el destino igual', async () => {
+    jest.mocked(marcarNotificacionLeida).mockRejectedValue(new Error('sin conexión'));
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(
+        respuestaCon({ tipo: 'CITA_CREADA', citaId: CITA, notificacionId: NOTIFICACION }),
+      );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith(`/citas/${CITA}`));
+  });
+
+  it('si la cita ya no existe (NO_ENCONTRADO), no navega y muestra un aviso corto', async () => {
+    jest
+      .mocked(obtenerCita)
+      .mockRejectedValue(new ErrorApi('NO_ENCONTRADO', 404, 'No encontramos lo que buscas.'));
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      jest
+        .mocked(Notifications.useLastNotificationResponse)
+        .mockReturnValue(
+          respuestaCon({ tipo: 'CITA_CANCELADA', citaId: CITA, notificacionId: NOTIFICACION }),
+        );
+      await renderConSesion(<Sesion />);
+
+      await waitFor(() =>
+        expect(anunciar).toHaveBeenCalledWith(textos.notificaciones.destinoNoExiste),
+      );
+      expect(mockNavegar).not.toHaveBeenCalled();
+      expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+    } finally {
+      anunciar.mockRestore();
+    }
+  });
+
+  it('sin conexión al comprobar la cita, navega igual: la pantalla muestra el reintento', async () => {
+    jest.mocked(obtenerCita).mockRejectedValue(new Error('Network request failed'));
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(respuestaCon({ tipo: 'CITA_CREADA', citaId: CITA }));
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith(`/citas/${CITA}`));
+  });
+
+  it('BLOQUEO_POR_APROBAR abre el panel en Feriados y cierres con EXPO_PUBLIC_URL_PANEL', async () => {
+    process.env.EXPO_PUBLIC_URL_PANEL = 'https://panel.barberly.test/';
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaCon({
+        tipo: 'BLOQUEO_POR_APROBAR',
+        barberiaId: BARBERIA,
+        bloqueoId: BLOQUEO,
+        notificacionId: NOTIFICACION,
+      }),
+    );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() =>
+      expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+        'https://panel.barberly.test/horarios/cierres',
+      ),
+    );
+    expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+    expect(mockNavegar).not.toHaveBeenCalled();
+  });
+
+  it('sin EXPO_PUBLIC_URL_PANEL, el aviso de bloqueo solo se marca leído', async () => {
+    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+      respuestaCon({
+        tipo: 'BLOQUEO_CREADO',
+        barberiaId: BARBERIA,
+        bloqueoId: BLOQUEO,
+        notificacionId: NOTIFICACION,
+      }),
+    );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION));
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+    expect(mockNavegar).not.toHaveBeenCalled();
+  });
+
+  it('BLOQUEO_RECHAZADO con sesión de barbero abre su agenda', async () => {
+    jest.mocked(consultarPerfil).mockResolvedValue(perfilCon([BARBERO]));
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(
+        respuestaCon({ tipo: 'BLOQUEO_RECHAZADO', barberiaId: BARBERIA, bloqueoId: BLOQUEO }),
+      );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith('/agenda/hoy'));
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 });

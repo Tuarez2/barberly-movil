@@ -216,6 +216,15 @@ const CITA_DETALLE: CitaConFoto = {
   },
 };
 
+// E4B.L: el barbero asignado recibe <cita> con cliente (GET /citas/:id para el personal).
+const CITA_PERSONAL = {
+  ...CITA_DETALLE,
+  cliente: { nombre: 'Mateo Andrade', telefono: null },
+  pendienteDeCierre: false,
+  montoSugerido: null,
+  pago: null,
+};
+
 const DIAS_DISPONIBLES: DiaDisponible[] = Array.from({ length: 31 }, (_, indice) => {
   const fecha = `2026-12-${String(indice + 1).padStart(2, '0')}`;
   return { fecha, disponible: fecha === '2026-12-02' || fecha === '2026-12-05' };
@@ -279,7 +288,8 @@ function configurarApi() {
       });
     }
     if (ruta === `/api/v1/citas/${CITA_ID}`) {
-      return respuesta(200, { datos: CITA_DETALLE });
+      const personal = mockPerfil.membresias.some((membresia) => membresia.rol === 'BARBERO');
+      return respuesta(200, { datos: personal ? CITA_PERSONAL : CITA_DETALLE });
     }
     if (ruta === '/api/v1/lista-espera/mias') {
       return respuesta(200, { datos: [] });
@@ -423,6 +433,23 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     { tipo: 'CITA_CREADA', citaId: CITA_ID },
     { tipo: 'CITA_CANCELADA', citaId: CITA_ID },
     { tipo: 'RECORDATORIO_CITA', citaId: CITA_ID },
+  ])(
+    'E4B.L: el push $tipo en modo barbero abre el detalle de la cita en su agenda',
+    async (datos) => {
+      mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+      jest
+        .mocked(Notifications.useLastNotificationResponse)
+        .mockReturnValue(respuestaPush(datos, `aviso-barbero-${datos.tipo}`));
+
+      const router = await montarApp('/agenda/semana');
+
+      await waitFor(() => expect(router.getPathname()).toBe(`/agenda/citas/${CITA_ID}`));
+      expect(router.getSegments()[0]).toBe('(barbero)');
+      expect(await screen.findByText('Mateo Andrade')).toBeTruthy();
+    },
+  );
+
+  it.each([
     {
       tipo: 'HORARIO_LIBERADO',
       barberiaId: BARBERIA_ID,

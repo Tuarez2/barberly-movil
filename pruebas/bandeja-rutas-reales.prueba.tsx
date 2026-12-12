@@ -291,10 +291,15 @@ describe('E4B.D (T8.10): rutas reales de bandeja en modo cliente y modo barbero'
     mockPerfil = crearPerfil(1, [MEMBRESIA_BARBERO]);
     let notificacionActual: NotificacionUsuario = {
       id: NOTIF_BARBERO_ID,
-      tipo: 'CITA_CREADA',
-      titulo: 'Nueva cita en tu agenda',
-      cuerpo: 'Carlos reservó Corte clásico a las 10:00',
-      datos: { tipo: 'CITA_CREADA', citaId: CITA_ID },
+      // E4B.L: el bloqueo rechazado lleva al barbero a su agenda (los de cita abren su detalle).
+      tipo: 'BLOQUEO_RECHAZADO',
+      titulo: 'Bloqueo no aprobado',
+      cuerpo: 'Tu bloqueo del sáb 5 dic, 10:00 a 11:00 no fue aprobado.',
+      datos: {
+        tipo: 'BLOQUEO_RECHAZADO',
+        barberiaId: BARBERIA_ID,
+        bloqueoId: '00000000-0000-4000-8000-0000000000c9',
+      },
       leidaEn: null,
       creadoEn: AHORA.toISOString(),
     };

@@ -6,17 +6,20 @@ import { useRouter, useSegments } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
-import { CLAVE_NOTIFICACIONES } from '@/api/notificaciones';
+import { CLAVE_NOTIFICACIONES, marcarNotificacionLeida } from '@/api/notificaciones';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { resolverRutaReservaDeNuevo } from '@/reserva/reservar-de-nuevo';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 
-import { datosTocaVolver, destinoDeAviso, mostrarAvisosConAppAbierta } from './push';
+import { abrirDestinoAviso } from './abrir-aviso';
+import { datosTocaVolver, mostrarAvisosConAppAbierta, notificacionDeAviso } from './push';
 
 export function useAperturaAvisos(): void {
   const respuesta = Notifications.useLastNotificationResponse();
   const { estado, activa } = useSesion();
   const clienteConsultas = useQueryClient();
   const router = useRouter();
+  const avisoBreve = useAvisoBreve();
   const segmentos: string[] = useSegments();
   const atendido = useRef<string | null>(null);
   // Se espera a que la entrada ya llevó al grupo del rol, para no competir con su redirección.
@@ -53,6 +56,16 @@ export function useAperturaAvisos(): void {
     Notifications.clearLastNotificationResponse();
     const datos = respuesta.notification.request.content.data;
     const comoBarbero = activa !== null;
+    // E4B.L: tocar el push marca leída su fila de la bandeja; un fallo no impide abrir el destino.
+    const notificacionId = notificacionDeAviso(datos);
+    if (notificacionId) {
+      void marcarNotificacionLeida(notificacionId)
+        .then(() => {
+          void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+          void clienteConsultas.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
+        })
+        .catch(() => undefined);
+    }
     if (!comoBarbero) {
       const tocaVolver = datosTocaVolver(datos);
       if (tocaVolver) {
@@ -66,7 +79,10 @@ export function useAperturaAvisos(): void {
         return;
       }
     }
-    const destino = destinoDeAviso(datos, comoBarbero);
-    if (destino) router.navigate(destino);
-  }, [respuesta, estado, activa, dentro, router, clienteConsultas]);
+    void abrirDestinoAviso(datos, comoBarbero, {
+      clienteConsultas,
+      navegar: (destino) => router.navigate(destino),
+      avisar: avisoBreve.mostrar,
+    });
+  }, [respuesta, estado, activa, dentro, router, clienteConsultas, avisoBreve]);
 }
