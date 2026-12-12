@@ -7,6 +7,54 @@
   "client": [
     {
       "client_info": {
+        "mobilesdk_app_id": "1:735798237409:android:90bfaad65b7d0aac06bfa0",
+        "android_client_info": {
+          "package_name": "app.barlis"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "735798237409-qoc9gqbb32je93na8gk4tjhe990sd7ek.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.barlis",
+            "certificate_hash": "c966d0f72293fbafb0161836ba7840cf04686976"
+          }
+        },
+        {
+          "client_id": "735798237409-r8vqoossjl08ub7ej8d6r41dfdqj5rmo.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "app.barlis",
+            "certificate_hash": "d3cdcb2174bd5ba001755c21cab0796e19a0f2d8"
+          }
+        },
+        {
+          "client_id": "735798237409-km79mmget7516fiq2ppaqi56slii84rm.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCGdTGdu-VIbaKHnrk_sPXVDSRNVc-cNqE"
+        },
+        {
+          "current_key": "AIzaSyCw-CB7t_KOqdMxO4PGuwagIDq5FNxtHRg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "735798237409-km79mmget7516fiq2ppaqi56slii84rm.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
         "mobilesdk_app_id": "1:735798237409:android:1854ab19eb2e22ed06bfa0",
         "android_client_info": {
           "package_name": "com.cristhiantuarez.barberly"
@@ -27,6 +75,9 @@
         }
       ],
       "api_key": [
+        {
+          "current_key": "AIzaSyCGdTGdu-VIbaKHnrk_sPXVDSRNVc-cNqE"
+        },
         {
           "current_key": "AIzaSyCw-CB7t_KOqdMxO4PGuwagIDq5FNxtHRg"
         }
