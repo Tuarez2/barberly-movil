@@ -91,6 +91,7 @@ const HOY_CON_CITAS = dia('2026-11-30', {
       iniciaEn: '2026-11-30T18:00:00.000Z',
       terminaEn: '2026-11-30T19:00:00.000Z',
       motivo: 'Almuerzo',
+      estado: 'APROBADO',
     },
   ],
   // 12:00 a 13:00 libre (tras la cita de las 11:00).
@@ -552,6 +553,7 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
       iniciaEn: '2026-11-30T17:00:00.000Z', // 12:00-13:00
       terminaEn: '2026-11-30T18:00:00.000Z',
       motivo: 'Almuerzo',
+      estado: 'APROBADO' as const,
     };
     api([
       dia('2026-11-30', {
