@@ -1,8 +1,10 @@
-# Barberly — app móvil
+# Barlis — app móvil
 
-App de Barberly para clientes y barberos, hecha con Expo. El propietario administra su barbería en `barberly-panel` (D-10).
+> Nombre comercial: **Barlis** (D-79). Los nombres internos (repositorios `barberly-*`, carpeta `Barberly/`, paquetes, claves de almacenamiento y variables) no cambian.
 
-Los tres repositorios de Barberly (D-11) se clonan en la misma carpeta `Barberly/`:
+App de Barlis para clientes y barberos, hecha con Expo. El propietario administra su barbería en `barberly-panel` (D-10).
+
+Los tres repositorios de Barlis (D-11) se clonan en la misma carpeta `Barberly/`:
 
 - `api/` (`barberly-api`): API Express + Prisma + PostgreSQL y documentación en `docs/`.
 - `frontend/` (`barberly-movil`): este repositorio.
@@ -32,7 +34,7 @@ Todas las variables están documentadas en `.env.example`:
 
 ## Abrir la app
 
-Con la development build instalada (abre la app **Barberly**, no Expo Go):
+Con la development build instalada (abre la app **Barlis**, no Expo Go):
 
 ```bash
 npx expo start --dev-client
