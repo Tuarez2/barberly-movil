@@ -194,6 +194,7 @@ const BLOQUEO_PROPIO: Bloqueo = {
   iniciaEn: '2026-12-04T18:00:00.000Z',
   terminaEn: '2026-12-04T19:00:00.000Z',
   motivo: 'Almuerzo',
+  estado: 'APROBADO',
 };
 
 function crearCitaPersonal(id: string, cambios: Partial<CitaPersonal> = {}): CitaPersonal {
@@ -330,6 +331,7 @@ function configurarApi() {
           iniciaEn: ultimoPostBloqueo.iniciaEn,
           terminaEn: ultimoPostBloqueo.terminaEn,
           motivo: ultimoPostBloqueo.motivo ?? null,
+          estado: 'APROBADO',
         },
       });
     }

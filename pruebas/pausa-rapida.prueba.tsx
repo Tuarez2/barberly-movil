@@ -200,6 +200,7 @@ describe('T10.4: Pausa rápida en Hoy', () => {
       iniciaEn: '2026-11-30T15:15:00.000Z',
       terminaEn: '2026-11-30T15:45:00.000Z',
       motivo: 'Pausa',
+      estado: 'APROBADO',
     };
     const cuerposEnviados: Record<string, unknown>[] = [];
     configurarApi(diaBase(), (cuerpo) => {
