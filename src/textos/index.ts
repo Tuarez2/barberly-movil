@@ -1185,6 +1185,8 @@ export const textos = {
     vacioTitulo: 'Sin notificaciones',
     vacioTexto: 'Aquí verás los avisos de tus citas y horarios liberados.',
     sinLeer: 'Sin leer',
+    // E4B.L: la cita del aviso ya no existe (o ya no es tuya).
+    destinoNoExiste: 'Ese aviso ya no tiene a dónde llevarte.',
     grupos: {
       hoy: 'Hoy',
       estaSemana: 'Esta semana',

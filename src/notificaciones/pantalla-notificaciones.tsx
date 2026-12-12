@@ -1,6 +1,7 @@
 // Bandeja de notificaciones compartida entre cliente y barbero (E4B.D, D-54, RN-NOT-C, T8.10).
 // Agrupa por Hoy, Esta semana y Anteriores en hora local del dispositivo; soporta cursor infinito,
 // pull-to-refresh, "Marcar todas como leídas" y navegación mediante destinoDeAviso.
+import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { useMemo } from 'react';
 import {
@@ -22,6 +23,7 @@ import {
   useNotificaciones,
 } from '@/api/notificaciones';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -35,7 +37,8 @@ import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
 import { agruparNotificaciones, formatearHoraNotificacion } from './agrupar';
-import { datosTocaVolver, destinoDeAviso } from './push';
+import { abrirDestinoAviso } from './abrir-aviso';
+import { datosTocaVolver } from './push';
 
 const t = textos.notificaciones;
 const TAMANO_ATRAS = 44;
@@ -53,12 +56,16 @@ function iconoDeNotificacion(tipo: string): NombreIcono {
   if (tipo === 'HORARIO_LIBERADO') return 'reloj';
   if (tipo === 'RESENA_SOLICITADA') return 'estrella';
   if (tipo === 'TOCA_VOLVER') return 'tijera';
+  if (tipo === 'BLOQUEO_RECHAZADO') return 'alerta';
+  if (tipo === 'BLOQUEO_CREADO' || tipo === 'BLOQUEO_POR_APROBAR') return 'reloj';
   if (tipo === 'CITA_CREADA' || tipo === 'RECORDATORIO_CITA') return 'calendario';
   return 'campana';
 }
 
 export function PantallaNotificaciones() {
   const router = useRouter();
+  const clienteConsultas = useQueryClient();
+  const avisoBreve = useAvisoBreve();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const { activa } = useSesion();
@@ -113,8 +120,11 @@ export function PantallaNotificaciones() {
         return;
       }
     }
-    const destino = destinoDeAviso(item.datos, esBarbero);
-    if (destino) router.navigate(destino);
+    void abrirDestinoAviso(item.datos, esBarbero, {
+      clienteConsultas,
+      navegar: (destino) => router.navigate(destino),
+      avisar: avisoBreve.mostrar,
+    });
   };
 
   const alMarcarTodas = () => {
