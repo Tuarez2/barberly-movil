@@ -24,13 +24,15 @@ const PERFIL: PerfilUsuario = {
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: null,
   consultasIaRestantes: 5,
-  renuevaEn: '2026-11-30T05:00:00.000Z',
+  pruebasIaRestantes: 2,
+  renuevaEn: '2027-01-01T05:00:00.000Z',
   notificacionesNoLeidas: 0,
   membresias: [],
 };
 let mockPerfil: PerfilUsuario = PERFIL;
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,
@@ -120,23 +122,24 @@ beforeEach(() => {
 });
 
 describe('T5.2: Descubre tu estilo (73:665)', () => {
-  it('D-39: avisa que la foto va a Google solo para analizarla, sin guardarla ni entrenar', async () => {
+  it('D-39, D-76: avisa que tus fotos (frente, perfil y nuca) van a Google solo para analizarlas, sin guardarlas ni entrenar', async () => {
     api();
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByText('Barbería Urdesa')).toBeTruthy();
     const aviso = screen.getByText(/Google/);
-    expect(aviso.props.children).toMatch(/solo para analizarla/);
-    expect(aviso.props.children).toMatch(/No la guardamos/);
-    expect(aviso.props.children).toMatch(/no se usa para entrenar/);
+    expect(aviso.props.children).toMatch(/tus fotos \(frente, perfil y nuca\)/);
+    expect(aviso.props.children).toMatch(/solo para analizarlas/);
+    expect(aviso.props.children).toMatch(/No las guardamos/);
+    expect(aviso.props.children).toMatch(/no se usan para entrenar/);
   });
 
-  it('IA-07, D-35: bajo el título muestra las consultas que quedan hoy (73:694)', async () => {
+  it('IA-07, D-35: bajo el título muestra los análisis que quedan este mes (73:694, D-76)', async () => {
     mockPerfil = { ...PERFIL, consultasIaRestantes: 1 };
     api();
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByText('Te queda 1 consulta hoy')).toBeTruthy();
+    expect(await screen.findByText('Te queda 1 este mes')).toBeTruthy();
     expect(screen.getByTestId('casilla-consentimiento')).toBeTruthy();
   });
 

@@ -7,7 +7,11 @@ import { File } from 'expo-file-system';
 
 import { consultarEstilo, consultarEstiloApp, generarPruebatelo } from '@/api/asesor';
 import { subirFotoReferencia } from '@/api/citas';
-import { crearArchivoSubida, crearFormularioImagen } from '@/api/subida-archivo';
+import {
+  crearArchivoSubida,
+  crearFormularioFotos,
+  crearFormularioImagen,
+} from '@/api/subida-archivo';
 
 const BYTES_JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
 const BASE64_JPEG = btoa(String.fromCharCode(...BYTES_JPEG));
@@ -151,20 +155,33 @@ describe('subida-archivo: FormData compatible con expo/fetch', () => {
         .mockReturnValueOnce(respuestaOk({ imagen: BASE64_JPEG }))
         .mockReturnValueOnce(respuestaOk({ id: 'cita-1' }));
 
-      await consultarEstilo('barberia-1', URI_LOCAL);
-      await consultarEstiloApp(URI_LOCAL);
+      // D-76: el análisis lleva un campo por pose (frente, perfil, nuca).
+      await consultarEstilo(
+        'barberia-1',
+        crearFormularioFotos([{ campo: 'frente', uri: URI_LOCAL, nombreArchivo: 'frente.jpg' }]),
+      );
+      await consultarEstiloApp(
+        crearFormularioFotos([
+          { campo: 'frente', uri: URI_LOCAL, nombreArchivo: 'frente.jpg' },
+          { campo: 'perfil', uri: URI_LOCAL, nombreArchivo: 'perfil.jpg' },
+          { campo: 'nuca', uri: URI_LOCAL, nombreArchivo: 'nuca.jpg' },
+        ]),
+      );
       await generarPruebatelo('fade-bajo', DATA_URI_JPEG);
       await subirFotoReferencia('cita-1', URI_LOCAL);
 
+      const partesFotos = anexar.mock.calls.filter(([campo]) =>
+        ['frente', 'perfil', 'nuca'].includes(campo),
+      );
+      expect(partesFotos.map(([campo]) => campo)).toEqual(['frente', 'frente', 'perfil', 'nuca']);
       const partesImagen = anexar.mock.calls.filter(([campo]) => campo === 'imagen');
-      expect(partesImagen).toHaveLength(4);
-      for (const [, valor] of partesImagen) {
+      expect(partesImagen).toHaveLength(2);
+      for (const [, valor] of [...partesFotos, ...partesImagen]) {
         expect(typeof (valor as { bytes?: unknown }).bytes).toBe('function');
       }
-      expect(partesImagen[0]?.[1]).toBeInstanceOf(File);
+      for (const [, valor] of partesFotos) expect(valor).toBeInstanceOf(File);
+      expect(partesImagen[0]?.[1]).not.toBeInstanceOf(File);
       expect(partesImagen[1]?.[1]).toBeInstanceOf(File);
-      expect(partesImagen[2]?.[1]).not.toBeInstanceOf(File);
-      expect(partesImagen[3]?.[1]).toBeInstanceOf(File);
     } finally {
       anexar.mockRestore();
     }

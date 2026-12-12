@@ -114,6 +114,7 @@ function crearPerfil(
     versionTerminosVigente: '2026-12',
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
+    pruebasIaRestantes: 2,
     renuevaEn: '2026-12-05T05:00:00.000Z',
     notificacionesNoLeidas,
     membresias,

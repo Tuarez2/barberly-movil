@@ -95,6 +95,7 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
         versionTerminosVigente: '2026-12',
         consentimientoIaEn: null,
         consultasIaRestantes: 5,
+        pruebasIaRestantes: 2,
         renuevaEn: '2026-12-08T05:00:00.000Z',
         notificacionesNoLeidas: 0,
         membresias: [membresia],

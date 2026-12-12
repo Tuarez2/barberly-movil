@@ -91,7 +91,7 @@ const RESULTADO: DatosConsultaEstilo = {
     recomendacion('s4', 'Cuarto corte', ['Mario']),
   ],
   consultasRestantes: 4,
-  renuevaEn: '2026-11-30T05:00:00.000Z',
+  renuevaEn: '2027-01-01T05:00:00.000Z',
   pruebateloDisponible: false,
 };
 
@@ -244,7 +244,7 @@ const exito = (pruebasRestantes: number) =>
       imagen: SIMULADA_BASE64,
       tipoMime: 'image/png',
       pruebasRestantes,
-      renuevaEn: '2026-11-30T05:00:00.000Z',
+      renuevaEn: '2027-01-01T05:00:00.000Z',
     },
   });
 
@@ -330,7 +330,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
       uri: `data:image/png;base64,${SIMULADA_BASE64}`,
     });
     expect(screen.getByTestId('deslizador-s1-aviso')).toBeTruthy();
-    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent('Te queda 1 prueba hoy');
+    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent('Te queda 1 prueba este mes');
     // Al pasar al siguiente corte todavía queda 1 prueba y aparece el botón para ese corte.
     await fireEvent.press(screen.getByTestId('carrusel-siguiente'));
     expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
@@ -356,7 +356,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebas-restantes')).toHaveTextContent(
-      'Usaste tus pruebas de hoy. Se renuevan a las 00:00.',
+      'Usaste tus pruebas de este mes. Se renuevan el 1 de enero.',
     );
     await fireEvent.press(screen.getByTestId('carrusel-siguiente'));
     expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
@@ -364,14 +364,16 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
 
   it('LIMITE_IA_ALCANZADO: avisa con la hora de renovación y oculta el botón', async () => {
     fetchSimulado.mockResolvedValueOnce(
-      fallo('LIMITE_IA_ALCANZADO', 429, { renuevaEn: '2026-11-30T05:00:00.000Z' }),
+      fallo('LIMITE_IA_ALCANZADO', 429, { renuevaEn: '2027-01-01T05:00:00.000Z' }),
     );
     await renderPruebatelo();
 
     await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
 
     expect(await screen.findByTestId('pruebatelo-limite-s1')).toBeTruthy();
-    expect(screen.getByText('Usaste tus pruebas de hoy. Se renuevan a las 00:00.')).toBeTruthy();
+    expect(
+      screen.getByText('Usaste tus pruebas de este mes. Se renuevan el 1 de enero.'),
+    ).toBeTruthy();
     expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
   });

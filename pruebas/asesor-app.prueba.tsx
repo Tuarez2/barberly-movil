@@ -43,6 +43,7 @@ jest.mock('expo-secure-store', () => ({
 }));
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,
@@ -124,6 +125,7 @@ const mockPerfil: PerfilUsuario = {
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-11-28T10:00:00.000Z',
   consultasIaRestantes: 5,
+  pruebasIaRestantes: 2,
   renuevaEn: '2026-12-02T05:00:00.000Z',
   notificacionesNoLeidas: 0,
   membresias: [],
@@ -239,6 +241,9 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     await renderConConsultas(<PestanaAsesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    // D-76: solo la foto de frente; se omiten perfil y nuca.
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
 
     await waitFor(() =>
       expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/asesor/recomendaciones'),

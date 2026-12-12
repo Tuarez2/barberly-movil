@@ -73,6 +73,7 @@ function perfil(cambios: Partial<PerfilUsuario> = {}): PerfilUsuario {
     versionTerminosVigente: VERSION_TERMINOS_VIGENTE,
     consentimientoIaEn: null,
     consultasIaRestantes: 5,
+    pruebasIaRestantes: 2,
     renuevaEn: '2026-12-06T05:00:00.000Z',
     notificacionesNoLeidas: 0,
     membresias: [],

@@ -25,7 +25,7 @@ import {
 
 import { CLAVE_PERFIL } from './claves-sesion';
 import { asegurarTokenVigente, ErrorApi, pedir } from './cliente';
-import { crearFormularioImagen } from './subida-archivo';
+import { crearFormularioFotos, crearFormularioImagen } from './subida-archivo';
 import type {
   BarberiaPorEstilo,
   CodigoEstiloCorte,
@@ -85,11 +85,49 @@ export type {
 export const LIMITE_FOTO = 5 * 1024 * 1024;
 export const LIMITE_BARBERIAS_ESTILO = 10;
 
+// D-76: cada foto se reduce a unos 768 px y se vuelve a codificar a JPEG. La imagen nueva se arma
+// desde los píxeles, así que no lleva los metadatos del original (EXIF, ubicación GPS, cámara).
+export const ANCHO_FOTO_ASESOR = 768;
 const INTENTOS_COMPRESION = [
-  { ancho: 1280, calidad: 0.8 },
-  { ancho: 960, calidad: 0.6 },
-  { ancho: 720, calidad: 0.5 },
+  { ancho: ANCHO_FOTO_ASESOR, calidad: 0.8 },
+  { ancho: ANCHO_FOTO_ASESOR, calidad: 0.6 },
+  { ancho: 640, calidad: 0.5 },
 ] as const;
+
+// D-76: las poses del análisis, en el orden de la captura guiada; solo frente es obligatoria.
+export const POSES_ASESOR = ['frente', 'perfil', 'nuca'] as const;
+export type PoseAsesor = (typeof POSES_ASESOR)[number];
+export type FotosAsesor = { frente: string } & Partial<Record<'perfil' | 'nuca', string>>;
+
+interface FotosComprimidas {
+  formulario: FormData;
+  // D-76: la foto que se guarda en memoria para Pruébatelo: perfil si se tomó; si no, frente.
+  pruebatelo: FotoComprimida;
+}
+
+// Comprime cada foto (temporales en `temporales`, que el llamador borra en finally) y arma el
+// multipart con un campo por pose.
+async function prepararFotos(fotos: FotosAsesor, temporales: string[]): Promise<FotosComprimidas> {
+  const partes: { campo: string; uri: string; nombreArchivo: string }[] = [];
+  const posePruebatelo: PoseAsesor = fotos.perfil ? 'perfil' : 'frente';
+  let pruebatelo: FotoComprimida | null = null;
+  // RN-27: todas las originales entran a `temporales` antes de comprimir, para que un fallo en
+  // cualquier pose borre también las que aún no se procesaron.
+  for (const pose of POSES_ASESOR) {
+    const uri = fotos[pose];
+    if (uri) temporales.push(uri);
+  }
+  for (const pose of POSES_ASESOR) {
+    const uri = fotos[pose];
+    if (!uri) continue;
+    // RN-IA-B: solo la foto de Pruébatelo se pide en base64 (las demás no quedan en memoria).
+    const comprimida = await comprimirFoto(uri, temporales, pose === posePruebatelo);
+    if (pose === posePruebatelo) pruebatelo = comprimida;
+    partes.push({ campo: pose, uri: comprimida.uri, nombreArchivo: `${pose}.jpg` });
+  }
+  if (!pruebatelo) throw new ErrorFoto();
+  return { formulario: crearFormularioFotos(partes), pruebatelo };
+}
 
 export class ErrorFoto extends Error {
   constructor() {
@@ -103,7 +141,12 @@ export interface FotoComprimida {
   base64: string | undefined;
 }
 
-export async function comprimirFoto(uri: string, temporales: string[]): Promise<FotoComprimida> {
+// `conBase64`: solo la foto que se guarda para Pruébatelo necesita su copia en base64 (RN-IA-B).
+export async function comprimirFoto(
+  uri: string,
+  temporales: string[],
+  conBase64 = true,
+): Promise<FotoComprimida> {
   for (const intento of INTENTOS_COMPRESION) {
     const contexto = ImageManipulator.manipulate(uri).resize({ width: intento.ancho });
     const imagen = await contexto.renderAsync();
@@ -111,7 +154,7 @@ export async function comprimirFoto(uri: string, temporales: string[]): Promise<
       const resultado = await imagen.saveAsync({
         format: SaveFormat.JPEG,
         compress: intento.calidad,
-        base64: true,
+        base64: conBase64,
       });
       temporales.push(resultado.uri);
       const tamano = new File(resultado.uri).size;
@@ -138,13 +181,12 @@ export function borrarTemporales(uris: readonly string[]): void {
   }
 }
 
-// Flujo desde barbería: POST /barberias/:id/asesor-estilo.
+// Flujo desde barbería: POST /barberias/:id/asesor-estilo con frente, perfil y nuca (D-76).
 export async function consultarEstilo(
   barberiaId: string,
-  uriFoto: string,
+  formulario: FormData,
 ): Promise<DatosConsultaEstilo> {
   await asegurarTokenVigente();
-  const formulario = crearFormularioImagen(uriFoto, 'rostro.jpg');
   const { datos } = await pedir<DatosConsultaEstilo>(
     `/barberias/${encodeURIComponent(barberiaId)}/asesor-estilo`,
     { metodo: 'POST', cuerpo: formulario, autenticado: true },
@@ -152,10 +194,9 @@ export async function consultarEstilo(
   return datos;
 }
 
-// Flujo directo de la app (D-48, D-49): POST /asesor-estilo.
-export async function consultarEstiloApp(uriFoto: string): Promise<DatosConsultaEstiloApp> {
+// Flujo directo de la app (D-48, D-49, D-76): POST /asesor-estilo con frente, perfil y nuca.
+export async function consultarEstiloApp(formulario: FormData): Promise<DatosConsultaEstiloApp> {
   await asegurarTokenVigente();
-  const formulario = crearFormularioImagen(uriFoto, 'rostro.jpg');
   const { datos } = await pedir<DatosConsultaEstiloApp>('/asesor-estilo', {
     metodo: 'POST',
     cuerpo: formulario,
@@ -199,19 +240,19 @@ export function useConsultarEstilo(barberiaId: string) {
 
   return useMutation({
     gcTime: 0,
-    mutationFn: async (uriOriginal: string) => {
+    mutationFn: async (fotos: FotosAsesor) => {
       descartarFotoAsesor();
-      const temporales = [uriOriginal];
+      const temporales: string[] = [];
       try {
-        const comprimida = await comprimirFoto(uriOriginal, temporales);
-        const datos = await consultarEstilo(barberiaId, comprimida.uri);
+        const { formulario, pruebatelo } = await prepararFotos(fotos, temporales);
+        const datos = await consultarEstilo(barberiaId, formulario);
         if (
           montado.current &&
           datos.pruebateloDisponible &&
           !datos.sinCoincidencias &&
-          comprimida.base64
+          pruebatelo.base64
         ) {
-          guardarFotoAsesor(barberiaId, `data:image/jpeg;base64,${comprimida.base64}`);
+          guardarFotoAsesor(barberiaId, `data:image/jpeg;base64,${pruebatelo.base64}`);
         }
         clienteConsultas.setQueryData(claveResultadoAsesor(barberiaId), datos);
         return datos;
@@ -240,19 +281,19 @@ export function useConsultarEstiloApp() {
 
   return useMutation({
     gcTime: 0,
-    mutationFn: async (uriOriginal: string) => {
+    mutationFn: async (fotos: FotosAsesor) => {
       descartarFotoAsesor();
-      const temporales = [uriOriginal];
+      const temporales: string[] = [];
       try {
-        const comprimida = await comprimirFoto(uriOriginal, temporales);
-        const datos = await consultarEstiloApp(comprimida.uri);
+        const { formulario, pruebatelo } = await prepararFotos(fotos, temporales);
+        const datos = await consultarEstiloApp(formulario);
         if (
           montado.current &&
           datos.pruebateloDisponible &&
           !datos.sinCoincidencias &&
-          comprimida.base64
+          pruebatelo.base64
         ) {
-          guardarFotoAsesor(AMBITO_ASESOR_APP, `data:image/jpeg;base64,${comprimida.base64}`);
+          guardarFotoAsesor(AMBITO_ASESOR_APP, `data:image/jpeg;base64,${pruebatelo.base64}`);
         }
         clienteConsultas.setQueryData(claveResultadoAsesorApp, datos);
         return datos;
