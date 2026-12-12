@@ -11,6 +11,11 @@ describe('D-79: nombre comercial Barlis en la app', () => {
     expect(plugins).not.toContain('Barberly');
   });
 
+  it('el paquete de Android es app.barlis y el esquema de enlaces barlis:// (T8.38)', () => {
+    expect(appConfig.expo.android.package).toBe('app.barlis');
+    expect(appConfig.expo.scheme).toBe('barlis');
+  });
+
   it('ningún texto visible de la app ni de sus términos dice Barberly', () => {
     const visibles = JSON.stringify(textos) + JSON.stringify(textosLegal);
     expect(visibles).not.toMatch(/barberly/i);

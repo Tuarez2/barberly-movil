@@ -5,13 +5,13 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/marca/icono.png",
-    "scheme": "barberly",
+    "scheme": "barlis",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false
     },
     "android": {
-      "package": "com.cristhiantuarez.barberly",
+      "package": "app.barlis",
       "adaptiveIcon": {
         "backgroundColor": "#9E2A2B",
         "foregroundImage": "./assets/marca/icono-adaptativo.png",
