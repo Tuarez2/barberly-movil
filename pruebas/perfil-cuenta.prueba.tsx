@@ -377,7 +377,7 @@ describe('T8.14 (E4B.E): Ayuda', () => {
     expect(screen.getByTestId('seccion-contacto-ayuda')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-soporte-correo'));
     expect(spyOpenUrl).toHaveBeenCalledWith(
-      'mailto:soporte%40barberly.ec?subject=Soporte%20Barberly',
+      'mailto:soporte%40barberly.ec?subject=Soporte%20Barlis',
     );
     await fireEvent.press(screen.getByTestId('boton-soporte-whatsapp'));
     expect(spyOpenUrl).toHaveBeenCalledWith('https://wa.me/593991234567');

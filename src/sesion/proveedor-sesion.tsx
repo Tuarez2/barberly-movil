@@ -49,7 +49,7 @@ interface Sesion {
   // D-44, ADM-12: verdadero solo si la membresía BARBERO activa puede editar su horario.
   puedeEditarHorario: boolean;
   // D-53: verdadero mientras el primer registro en este teléfono no elige en "¿Cómo usarás
-  // Barberly?" y la cuenta no tiene membresías; Inicio la retoma al reabrir la app.
+  // Barlis?" y la cuenta no tiene membresías; Inicio la retoma al reabrir la app.
   eleccionUsoPendiente: boolean;
   iniciarEleccionUso: (usuarioId: string) => Promise<void>;
   terminarEleccionUso: (usuarioId: string) => Promise<void>;

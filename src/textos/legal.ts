@@ -24,14 +24,14 @@ export const textosLegal = {
   documentos: {
     terminos: {
       titulo: 'Términos de uso',
-      subtitulo: 'Condiciones de uso de la plataforma Barberly.',
+      subtitulo: 'Condiciones de uso de la plataforma Barlis.',
       otroDocumento: 'privacidad',
       etiquetaOtroDocumento: 'Ver Política de privacidad',
       secciones: [
         {
           titulo: '1. Identificación del servicio',
           parrafos: [
-            'Barberly es una plataforma tecnológica operada por [Nombre o razón social del titular], con RUC [RUC] y domicilio en [Ciudad, provincia, Ecuador], correo de contacto [correo@dominio.ec]. Permite descubrir barberías, agendar citas, recibir avisos y usar el asesor de estilo con IA, y a barberías administrar su agenda, servicios y personal.',
+            'Barlis es una plataforma tecnológica operada por [Nombre o razón social del titular], con RUC [RUC] y domicilio en [Ciudad, provincia, Ecuador], correo de contacto [correo@dominio.ec]. Permite descubrir barberías, agendar citas, recibir avisos y usar el asesor de estilo con IA, y a barberías administrar su agenda, servicios y personal.',
           ],
         },
         {
@@ -43,13 +43,13 @@ export const textosLegal = {
         {
           titulo: '3. Cuenta y veracidad de datos',
           parrafos: [
-            'Debes ser mayor de 18 años (o contar con autorización de tu representante legal) y dar información veraz (nombre, correo verificado y teléfono). Eres responsable de la seguridad de tu cuenta. Barberly puede suspender o desactivar cuentas ante incumplimientos o uso abusivo.',
+            'Debes ser mayor de 18 años (o contar con autorización de tu representante legal) y dar información veraz (nombre, correo verificado y teléfono). Eres responsable de la seguridad de tu cuenta. Barlis puede suspender o desactivar cuentas ante incumplimientos o uso abusivo.',
           ],
         },
         {
           titulo: '4. Reservas, cancelaciones y reseñas',
           parrafos: [
-            'Las barberías son responsables directas de sus servicios, precios, horarios y atención; Barberly actúa como intermediario tecnológico. Cada barbería define su plazo mínimo de cancelación y, cuando aplique, las condiciones de anticipo mostradas antes de confirmar.',
+            'Las barberías son responsables directas de sus servicios, precios, horarios y atención; Barlis actúa como intermediario tecnológico. Cada barbería define su plazo mínimo de cancelación y, cuando aplique, las condiciones de anticipo mostradas antes de confirmar.',
             'Las reseñas solo pueden publicarse tras una cita completada, deben ser genuinas, sin enlaces ni datos de terceros, y pueden reportarse para revisión manual.',
           ],
         },
@@ -62,7 +62,7 @@ export const textosLegal = {
         {
           titulo: '6. Limitación de responsabilidad y ley aplicable',
           parrafos: [
-            'Barberly se ofrece "tal cual" y no garantiza disponibilidad ininterrumpida por fallas de red o de terceros. Estos Términos se rigen por las leyes de la República del Ecuador, ante los jueces competentes de [Ciudad, Ecuador].',
+            'Barlis se ofrece "tal cual" y no garantiza disponibilidad ininterrumpida por fallas de red o de terceros. Estos Términos se rigen por las leyes de la República del Ecuador, ante los jueces competentes de [Ciudad, Ecuador].',
           ],
         },
       ],

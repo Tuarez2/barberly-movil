@@ -3,7 +3,7 @@ import { Redirect, Stack, useSegments } from 'expo-router';
 import { useSesion } from '@/sesion/proveedor-sesion';
 
 // Con sesión abierta no se vuelve a Bienvenida, Registro ni Inicio de sesión; solo quedan Completa
-// tu perfil (D-40), Aceptar términos y ¿Cómo usarás Barberly? (D-53).
+// tu perfil (D-40), Aceptar términos y ¿Cómo usarás Barlis? (D-53).
 const PERMITIDAS_CON_SESION = new Set(['completar-perfil', 'aceptar-terminos', 'como-usaras']);
 
 export default function LayoutAutenticacion() {

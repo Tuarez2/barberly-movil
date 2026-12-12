@@ -32,7 +32,7 @@ export const almacenSesion = {
     SecureStore.setItemAsync(CLAVE_MEMBRESIA_ACTIVA, eleccion),
   // La elección puede ser de otra cuenta (en iOS el llavero sobrevive a una reinstalación).
   olvidarMembresiaActiva: () => SecureStore.deleteItemAsync(CLAVE_MEMBRESIA_ACTIVA),
-  // D-53: "¿Cómo usarás Barberly?" se muestra una sola vez por usuarioId; nunca se guarda rol en servidor.
+  // D-53: "¿Cómo usarás Barlis?" se muestra una sola vez por usuarioId; nunca se guarda rol en servidor.
   bienvenidaUsoVista: async (usuarioId: string): Promise<boolean> =>
     (await SecureStore.getItemAsync(`${PREFIJO_BIENVENIDA_USO}${usuarioId}`).catch(() => null)) ===
     '1',
