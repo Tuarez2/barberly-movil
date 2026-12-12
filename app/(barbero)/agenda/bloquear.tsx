@@ -247,9 +247,13 @@ function FormularioBloquear({
 
   const bloquear = (formulario: FormularioBloqueo) => {
     crear.mutate(cuerpoBloqueo(formulario, zona), {
-      onSuccess: () => {
+      onSuccess: (bloqueo) => {
         haptica.exito();
-        avisoBreve.mostrar(textos.agenda.avisosBreves.horarioBloqueado);
+        avisoBreve.mostrar(
+          bloqueo.estado === 'PENDIENTE'
+            ? textos.agenda.avisosBreves.bloqueoPorAprobar
+            : textos.agenda.avisosBreves.horarioBloqueado,
+        );
         setConflicto(null);
         if (router.canGoBack()) router.back();
         else router.replace('/agenda/hoy');

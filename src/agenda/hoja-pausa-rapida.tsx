@@ -100,10 +100,14 @@ export function HojaPausaRapida({
         motivo: t.motivo,
       },
       {
-        onSuccess: () => {
+        onSuccess: (bloqueo) => {
           haptica.exito();
           alCerrar();
-          avisoBreve.mostrar(t.creada(pausa.desde, pausa.hasta));
+          avisoBreve.mostrar(
+            bloqueo.estado === 'PENDIENTE'
+              ? t.porAprobar(pausa.desde, pausa.hasta)
+              : t.creada(pausa.desde, pausa.hasta),
+          );
         },
         onError: () => {
           haptica.error();

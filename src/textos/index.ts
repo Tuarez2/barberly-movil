@@ -778,6 +778,8 @@ export const textos = {
       citaAusente: 'Cita marcada como ausente.',
       citaCancelada: 'Cita cancelada.',
       horarioBloqueado: 'Horario bloqueado.',
+      // D-80: la barbería pide aprobación; el horario queda apartado mientras tanto.
+      bloqueoPorAprobar: 'Enviamos tu bloqueo al dueño para que lo apruebe.',
       bloqueoQuitado: 'Bloqueo quitado.',
     },
   },
@@ -1048,6 +1050,8 @@ export const textos = {
       confirmar: 'Confirmar pausa',
       cerrar: 'Cancelar',
       creada: (desde: string, hasta: string) => `Pausa creada de ${desde} a ${hasta}.`,
+      porAprobar: (desde: string, hasta: string) =>
+        `Pausa de ${desde} a ${hasta} enviada al dueño para que la apruebe.`,
     },
   },
   disponibilidad: {
@@ -1073,6 +1077,8 @@ export const textos = {
     cuando: (fecha: string, desde: string, hasta: string) => `${fecha} · ${desde} a ${hasta}`,
     diaCompleto: (fecha: string) => `${fecha} · Día completo`,
     todaLaBarberia: 'Toda la barbería',
+    // D-80: el horario ya está apartado; el dueño puede aprobarlo o rechazarlo.
+    pendiente: 'Pendiente de aprobación',
     quitar: 'Quitar',
     etiquetaQuitar: (cuando: string) => `Quitar el bloqueo del ${cuando}`,
     hojaQuitar: {

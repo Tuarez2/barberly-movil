@@ -130,6 +130,14 @@ export function ListaBloqueos({
                       {detalle}
                     </Text>
                   ) : null}
+                  {bloqueo.estado === 'PENDIENTE' ? (
+                    <Text
+                      style={[tipografia.detalleFuerte, { color: colores.colorAcentoTexto }]}
+                      testID={`pendiente-${bloqueo.id}`}
+                    >
+                      {t.pendiente}
+                    </Text>
+                  ) : null}
                 </View>
                 {propio ? (
                   <Pressable
