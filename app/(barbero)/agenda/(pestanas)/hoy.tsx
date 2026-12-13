@@ -399,14 +399,14 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     justifyContent: 'space-between',
   },
-  saludo: { flex: 1, gap: 2 },
+  saludo: { flex: 1, gap: espacios.espacio1 },
   titulo: tipografia.tituloCita,
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
   resumenBloque: { gap: espacios.espacio2 },
   bloqueAccionesDia: { gap: espacios.espacio2 },
   accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
   accionDia: { flex: 1 },
-  accionPausa: { minWidth: 108 },
+  accionPausa: { minWidth: espacios.espacio7 * 2 + espacios.espacio3 },
   ganancias: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
@@ -414,7 +414,7 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacio2,
   },
   cifra: { fontVariant: ['tabular-nums'] },
-  esqueletos: { gap: espacios.espacio3, paddingLeft: 56 },
+  esqueletos: { gap: espacios.espacio3, paddingLeft: espacios.espacio7 + espacios.espacio2 },
   estado: { gap: espacios.espacio4 },
   vacio: { alignItems: 'center', gap: espacios.espacioCompacto, paddingTop: espacios.espacio6 },
   ilustracion: {
@@ -425,6 +425,6 @@ const estilos = StyleSheet.create({
     width: TAMANO_ILUSTRACION,
   },
   tituloVacio: { ...tipografia.titulo, textAlign: 'center' },
-  textoVacio: { ...tipografia.cuerpoMedio, lineHeight: 21, textAlign: 'center' },
+  textoVacio: { ...tipografia.cuerpoMedio, textAlign: 'center' },
   botonVacio: { alignSelf: 'stretch', paddingTop: espacios.espacioCompacto },
 });

@@ -857,6 +857,6 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio3,
   },
-  selectorBarberoTexto: { flex: 1, gap: 2 },
+  selectorBarberoTexto: { flex: 1, gap: espacios.espacio1 },
   listaBarberos: { gap: espacios.espacio2 },
 });

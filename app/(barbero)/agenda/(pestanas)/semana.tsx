@@ -284,7 +284,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { flexGrow: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
-  cabecera: { gap: 2 },
+  cabecera: { gap: espacios.espacio1 },
   titulo: tipografia.tituloCita,
   resumenBloque: { gap: espacios.espacio2 },
   filaDestacada: { flexDirection: 'row', gap: espacios.espacio2 },

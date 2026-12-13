@@ -265,13 +265,15 @@ function AvatarCualquiera() {
   );
 }
 
+const TAMANO_MINIATURA = espacios.espacio7 + espacios.espacio2;
+
 const estilos = StyleSheet.create({
   centro: { alignItems: 'center', justifyContent: 'center' },
   etiquetaEstilo: {
     alignSelf: 'flex-start',
     borderRadius: radios.radioHora,
     paddingHorizontal: espacios.espacio2,
-    paddingVertical: 3,
+    paddingVertical: espacios.espacio1,
   },
   filaMiniaturas: {
     flexDirection: 'row',
@@ -280,7 +282,7 @@ const estilos = StyleSheet.create({
   miniatura: {
     borderRadius: radios.radioHora,
     borderWidth: 1,
-    height: 56,
-    width: 56,
+    height: TAMANO_MINIATURA,
+    width: TAMANO_MINIATURA,
   },
 });
