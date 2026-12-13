@@ -10,6 +10,7 @@ import { asegurarTokenVigente, pedir } from './cliente';
 import {
   ESTILOS_CORTE,
   LIMITE_PORTAFOLIO_DEFECTO,
+  type AnalisisFotoPortafolio,
   type CodigoEstiloCorte,
   type FotoPortafolio,
   type RespuestaPortafolio,
@@ -70,6 +71,31 @@ export function usePortafolioBarbero(
     getNextPageParam: (ultima) => ultima.meta.siguienteCursor ?? undefined,
     enabled: habilitado && barberiaId.length > 0 && perfilId.length > 0,
   });
+}
+
+export const TIEMPO_MAXIMO_ANALISIS_PORTAFOLIO_MS = 8_000;
+
+// D-77, I1, RN-27: analiza una copia reducida (~768 px, sin metadatos) en memoria antes de subirla.
+// Devuelve estilo/descripcion sugeridos (o null con confianza baja) y rostroFrontal. Nunca guarda
+// nada ni bloquea el flujo de subida.
+export async function analizarFotoPortafolio(
+  barberiaId: string,
+  perfilId: string,
+  uri: string,
+  senal?: AbortSignal,
+): Promise<AnalisisFotoPortafolio> {
+  await asegurarTokenVigente();
+  const formulario = crearFormularioImagen(uri, 'analisis.jpg');
+  const { datos } = await pedir<AnalisisFotoPortafolio>(
+    `/barberias/${encodeURIComponent(barberiaId)}/barberos/${encodeURIComponent(perfilId)}/portafolio/analizar`,
+    {
+      metodo: 'POST',
+      cuerpo: formulario,
+      autenticado: true,
+      senal,
+    },
+  );
+  return datos;
 }
 
 export interface EntradaSubidaFotoPortafolio {

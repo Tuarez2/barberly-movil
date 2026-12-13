@@ -43,6 +43,8 @@ interface OpcionesPedido {
   autenticado?: boolean;
   // D-53: el registro del token push ignora TERMINOS_PENDIENTES en silencio sin disparar recarga.
   ignorarTerminosPendientes?: boolean;
+  // D-77: cancelacion de solicitudes opcionales (p. ej. analisis de portafolio tras 8 s o al subir).
+  senal?: AbortSignal;
 }
 
 let alSesionInvalida: (() => void) | undefined;
@@ -79,8 +81,11 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
         : opciones.cuerpo === undefined
           ? undefined
           : JSON.stringify(opciones.cuerpo),
+      ...(opciones.senal ? { signal: opciones.senal } : {}),
     });
   } catch (error) {
+    // D-77: una cancelacion explicita no es falta de conexion ni debe registrarse.
+    if (opciones.senal?.aborted) throw error;
     if (typeof __DEV__ !== 'undefined' && __DEV__) {
       const nombre = error instanceof Error ? error.name : typeof error;
       const mensajeBruto = error instanceof Error ? error.message : 'desconocido';
