@@ -13,12 +13,14 @@ import { useMisInvitaciones } from '@/api/invitaciones';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
+import { FilaOpcion } from '@/componentes/fila-opcion';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
+import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
@@ -26,7 +28,14 @@ import { ofreceCambio } from '@/sesion/barberia-activa';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { colores as paleta, espacios, radios, tipografia, useTema } from '@/tema';
+import {
+  colores as paleta,
+  espacios,
+  type PreferenciaTema,
+  radios,
+  tipografia,
+  useTema,
+} from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
 
@@ -55,63 +64,70 @@ const RUTAS = {
   },
 } as const;
 
-interface PropiedadesFilaOpcion {
-  icono: NombreIcono;
+const OPCIONES_TEMA: readonly {
+  valor: PreferenciaTema;
   etiqueta: string;
-  alPresionar: () => void;
-  primera?: boolean;
-  contador?: number;
-  externo?: boolean;
-  etiquetaAccesible?: string;
-  testID: string;
-}
+  icono: NombreIcono;
+}[] = [
+  { valor: 'claro', etiqueta: t.apariencia.claro, icono: 'sol' },
+  { valor: 'oscuro', etiqueta: t.apariencia.oscuro, icono: 'luna' },
+  { valor: 'sistema', etiqueta: t.apariencia.sistema, icono: 'sistema' },
+];
 
-function FilaOpcion({
-  icono,
-  etiqueta,
-  alPresionar,
-  primera = false,
-  contador = 0,
-  externo = false,
-  etiquetaAccesible,
-  testID,
-}: PropiedadesFilaOpcion) {
-  const { colores } = useTema();
+function SelectorApariencia() {
+  const { colores, preferencia, cambiarPreferencia } = useTema();
   return (
-    <Pressable
-      accessibilityRole={externo ? 'link' : 'button'}
-      accessibilityLabel={etiquetaAccesible ?? etiqueta}
-      onPress={() => {
-        haptica.toque();
-        alPresionar();
-      }}
-      style={({ pressed }) => [
-        estilos.filaOpcion,
-        !primera && { borderTopColor: colores.colorBorde, borderTopWidth: 1 },
-        pressed && { backgroundColor: colores.colorFondo },
-      ]}
-      testID={testID}
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t.apariencia.etiqueta}
+      style={estilos.selectorTema}
+      testID="selector-apariencia"
     >
-      <Icono nombre={icono} color={colores.colorTinta} tamano={20} />
-      <Text style={[tipografia.cuerpo, estilos.textoFlex, { color: colores.colorTinta }]}>
-        {etiqueta}
-      </Text>
-      {contador > 0 ? (
-        <View
-          style={[estilos.badge, { backgroundColor: colores.colorPrimario }]}
-          testID="badge-invitaciones"
-        >
-          <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
-            {contador > 99 ? '99+' : contador}
-          </Text>
-        </View>
-      ) : null}
-      <Icono
-        nombre={externo ? 'enlaceExterno' : 'siguiente'}
-        color={colores.colorTextoSecundario}
-        tamano={18}
-      />
-    </Pressable>
+      {OPCIONES_TEMA.map((opcion) => {
+        const seleccionada = preferencia === opcion.valor;
+        return (
+          <Pressable
+            key={opcion.valor}
+            accessibilityRole="radio"
+            accessibilityLabel={opcion.etiqueta}
+            accessibilityState={{ selected: seleccionada, checked: seleccionada }}
+            onPress={() => {
+              haptica.toque();
+              cambiarPreferencia(opcion.valor);
+            }}
+            style={[
+              estilos.opcionTema,
+              seleccionada
+                ? {
+                    backgroundColor: colores.colorFondo,
+                    borderColor: colores.colorTinta,
+                    borderWidth: 1.5,
+                  }
+                : {
+                    backgroundColor: colores.colorSuperficie,
+                    borderColor: colores.colorBorde,
+                    borderWidth: 1,
+                  },
+            ]}
+            testID={`tema-${opcion.valor}`}
+          >
+            <Icono
+              nombre={opcion.icono}
+              color={seleccionada ? colores.colorTinta : colores.colorTextoSecundario}
+              tamano={18}
+            />
+            <Text
+              style={[
+                seleccionada ? tipografia.textoChicoFuerte : tipografia.textoChico,
+                { color: seleccionada ? colores.colorTinta : colores.colorTextoSecundario },
+              ]}
+            >
+              {opcion.etiqueta}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
@@ -133,14 +149,7 @@ function GrupoPerfil({
       >
         {titulo}
       </Text>
-      <View
-        style={[
-          estilos.tarjetaGrupo,
-          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        ]}
-      >
-        {children}
-      </View>
+      <Tarjeta relleno="ninguno">{children}</Tarjeta>
     </View>
   );
 }
@@ -274,6 +283,13 @@ export default function Perfil() {
           </GrupoPerfil>
         </Entrada>
 
+        {/* APARIENCIA (C3, D-79): Claro, Oscuro o Sistema guardado localmente en barberly.tema */}
+        <Entrada indice={2}>
+          <GrupoPerfil titulo={t.secciones.apariencia} testID="seccion-apariencia">
+            <SelectorApariencia />
+          </GrupoPerfil>
+        </Entrada>
+
         {/* ASESOR DE ESTILO: solo retirar consentimiento si fue otorgado; sin historial IA-08 */}
         {!esBarbero && perfil.consentimientoIaEn ? (
           <Entrada indice={3}>
@@ -329,6 +345,7 @@ export default function Perfil() {
               icono="correo"
               etiqueta={t.invitaciones}
               contador={invitacionesPendientes}
+              testIDContador="badge-invitaciones"
               etiquetaAccesible={
                 invitacionesPendientes > 0
                   ? t.etiquetaInvitacionesPendientes(invitacionesPendientes)
@@ -540,30 +557,25 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacio4,
   },
-  datosCabecera: { flex: 1, gap: 2 },
+  datosCabecera: { flex: 1, gap: espacios.espacio1 },
   grupo: { gap: espacios.espacio2 },
-  tarjetaGrupo: {
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  filaOpcion: {
-    alignItems: 'center',
+  selectorTema: {
     flexDirection: 'row',
-    gap: espacios.espacio3,
-    minHeight: 52,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacio3,
+    gap: espacios.espacio2,
+    padding: espacios.espacio3,
+  },
+  opcionTema: {
+    alignItems: 'center',
+    borderRadius: radios.radioBoton,
+    flex: 1,
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    justifyContent: 'center',
+    minHeight: espacios.espacio7,
+    paddingHorizontal: espacios.espacio2,
+    paddingVertical: espacios.espacio2,
   },
   textoFlex: { flex: 1 },
-  badge: {
-    alignItems: 'center',
-    borderRadius: 12,
-    justifyContent: 'center',
-    minHeight: 24,
-    minWidth: 24,
-    paddingHorizontal: 7,
-  },
   tarjetaMembresias: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
@@ -582,7 +594,7 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacio3,
-    minHeight: 64,
+    minHeight: espacios.espacio7 + espacios.espacio4,
     padding: espacios.espacio4,
   },
   version: { textAlign: 'center' },
@@ -597,7 +609,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacio2,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: espacios.espacio7,
     paddingHorizontal: espacios.espacio4,
   },
   cabeceraHoja: { gap: espacios.espacioIcono },
