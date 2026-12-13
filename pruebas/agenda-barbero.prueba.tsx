@@ -439,6 +439,7 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
     const citaNueve = cita(1, 'COMPLETADA', '2026-11-30T14:00:00Z');
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[citaNueve]}
         bloqueos={[]}
@@ -464,6 +465,7 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
     const citaNueveQuince = cita(2, 'CONFIRMADA', '2026-11-30T14:15:00Z');
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[citaNueveQuince]}
         bloqueos={[]}
@@ -487,6 +489,7 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
     const alPresionar = jest.fn();
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[cita(3, 'CONFIRMADA', '2026-11-30T14:00:00Z')]}
         bloqueos={[]}
@@ -634,6 +637,7 @@ describe('Pulido Hoy/Día y Tu semana', () => {
 
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[citaCorta]}
         bloqueos={[]}

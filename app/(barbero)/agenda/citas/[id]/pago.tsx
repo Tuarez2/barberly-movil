@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import { EncabezadoAgenda } from '@/agenda/encabezado';
-import { useAhora, ZONA_AGENDA } from '@/agenda/agenda';
+import { useAhora } from '@/agenda/agenda';
 import { anticipoPagado, centavos, useCambiarEstadoCita, useCitaPersonal } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import {
@@ -241,7 +241,7 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
             {iniciada ? null : (
               <Aviso
                 tipo="espera"
-                mensaje={tCita.completarDesde(horaLocal(cita.iniciaEn, ZONA_AGENDA))}
+                mensaje={tCita.completarDesde(horaLocal(cita.iniciaEn, cita.barberia.zonaHoraria))}
                 testID="aviso-no-iniciada"
               />
             )}

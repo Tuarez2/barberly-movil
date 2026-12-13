@@ -17,7 +17,6 @@ import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { ZONA_AGENDA } from './agenda';
 import { descripcionBloqueo, useBloqueos, useBorrarBloqueo } from './bloqueos';
 
 const t = textos.disponibilidad;
@@ -33,15 +32,10 @@ interface PropiedadesListaBloqueos {
   barberiaId: string;
   barberoId: string | null;
   desde: string;
-  zona?: string;
+  zona: string;
 }
 
-export function ListaBloqueos({
-  barberiaId,
-  barberoId,
-  desde,
-  zona = ZONA_AGENDA,
-}: PropiedadesListaBloqueos) {
+export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: PropiedadesListaBloqueos) {
   const { colores } = useTema();
   const avisoBreve = useAvisoBreve();
   const consulta = useBloqueos(barberiaId, desde);
