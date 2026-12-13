@@ -1,8 +1,9 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { Esqueleto } from './esqueleto';
 import { Icono } from './icono';
 
 interface PropiedadesFotoReferencia {
@@ -51,7 +52,7 @@ export function FotoReferencia({
       ]}
     >
       {cargando ? (
-        <ActivityIndicator color={colores.colorTinta} />
+        <Esqueleto ancho={TAMANO_ICONO} alto={TAMANO_ICONO} radio={radios.radioTotal} />
       ) : (
         <Icono nombre="imagen" color={colores.colorTinta} tamano={TAMANO_ICONO} />
       )}
@@ -70,7 +71,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacioCompacto,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: espacios.espacio7,
     paddingVertical: espacios.espacioOpcion,
   },
   inactivo: { opacity: 0.5 },

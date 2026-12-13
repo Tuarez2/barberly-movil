@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
-import Animated, { FadeInDown, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 
 import { movimiento } from '@/tema';
 
@@ -12,10 +12,11 @@ interface PropiedadesEntrada {
 }
 
 // Entrada en cascada: desvanece y sube 8 px, 40 ms despues del anterior (identidad visual §6.1).
+// Con "reducir movimiento" usa un desvanecido simple de duracionRapida (150 ms).
 export function Entrada({ indice = 0, estilo, children }: PropiedadesEntrada) {
   const reducir = useReducedMotion();
   const animacion = reducir
-    ? undefined
+    ? FadeIn.duration(movimiento.duracionRapida)
     : FadeInDown.duration(movimiento.duracionBase)
         .delay(indice * movimiento.escalonado)
         .withInitialValues({ transform: [{ translateY: movimiento.desplazamientoEntrada }] });

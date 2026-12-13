@@ -7,7 +7,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
@@ -20,6 +20,7 @@ import { haptica } from '@/utilidades/haptica';
 
 import { Aviso } from './aviso';
 import { Boton } from './boton';
+import { Esqueleto } from './esqueleto';
 import { FotoReferencia } from './foto-referencia';
 
 const t = textos.fotoReferencia;
@@ -167,7 +168,11 @@ export function FotoReferenciaCita({
                 accessibilityRole="progressbar"
                 style={estilos.subiendo}
               >
-                <ActivityIndicator color={colores.colorTinta} />
+                <Esqueleto
+                  ancho={espacios.espacio4}
+                  alto={espacios.espacio4}
+                  radio={radios.radioTotal}
+                />
                 <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
                   {t.subiendo}
                 </Text>
@@ -309,7 +314,7 @@ const estilos = StyleSheet.create({
     height: TAMANO_MINIATURA,
     width: TAMANO_MINIATURA,
   },
-  textos: { flex: 1, gap: 2 },
+  textos: { flex: 1, gap: espacios.espacio1 },
   subiendo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   acciones: { flexDirection: 'row', gap: espacios.espacio2, marginLeft: -espacios.espacio3 },
 });
