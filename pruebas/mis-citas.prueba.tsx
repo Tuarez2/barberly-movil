@@ -168,7 +168,12 @@ describe('T3.9: Mis citas', () => {
     await waitFor(() =>
       expect(mockEmpujar).toHaveBeenLastCalledWith({
         pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-        params: { id: COMPLETADA.barberia.id, servicioId: 's1', barberoId: 'p1' },
+        params: {
+          id: COMPLETADA.barberia.id,
+          servicioId: 's1',
+          barberoId: 'p1',
+          sinPasoServicio: '1',
+        },
       }),
     );
     expect(screen.queryByTestId(`reservar-otra-vez-${CANCELADA.id}`)).toBeNull();

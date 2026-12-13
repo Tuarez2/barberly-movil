@@ -335,8 +335,8 @@ describe('Confirmar reserva: mensajes con reglas y plazo de cancelacion (T9.13, 
     expect(await screen.findByText('Puedes reservar hasta 14 días antes.')).toBeTruthy();
   });
 
-  it('muestra "Puedes cancelar hasta las HH:mm" en la zona de la barberia y nunca usa "gratis"', async () => {
-    // 13:00 en Guayaquil (UTC-5) menos 120 min = 11:00 del mismo dia.
+  it('muestra fecha relativa ("hoy" o "mañana") en la zona de la barberia y nunca usa "gratis"', async () => {
+    // HOY es 2026-12-01. Cita el 2026-12-02 a las 13:00 Guayaquil menos 120 min = mañana 11:00.
     mockParametros = {
       id: ID,
       servicioId: CORTE.id,
@@ -346,12 +346,15 @@ describe('Confirmar reserva: mensajes con reglas y plazo de cancelacion (T9.13, 
     montarApiResumen({ minutosMinCancelacion: 120 });
 
     await renderConConsultas(<ReservaResumen />);
-    expect(await screen.findByText('Puedes cancelar hasta las 11:00.')).toBeTruthy();
+    expect(await screen.findByText('Puedes cancelar hasta mañana 11:00.')).toBeTruthy();
+    expect(screen.getByTestId('linea-pago-reserva')).toHaveTextContent(
+      'Pagas en la barbería al terminar tu corte.',
+    );
     expect(screen.queryByText(/gratis/i)).toBeNull();
   });
 
   it('cerca de la medianoche (cruce UTC) mantiene la hora y el dia de la zona de la barberia', async () => {
-    // 20:30 en Guayaquil (ya es 01:30 del dia siguiente en UTC) menos 120 min = 18:30 mismo dia local.
+    // 20:30 del 2 dic en Guayaquil (ya es 01:30 del 3 dic en UTC) menos 120 min = mañana 18:30 local.
     mockParametros = {
       id: ID,
       servicioId: CORTE.id,
@@ -361,22 +364,22 @@ describe('Confirmar reserva: mensajes con reglas y plazo de cancelacion (T9.13, 
     montarApiResumen({ minutosMinCancelacion: 120 });
 
     await renderConConsultas(<ReservaResumen />);
-    expect(await screen.findByText('Puedes cancelar hasta las 18:30.')).toBeTruthy();
+    expect(await screen.findByText('Puedes cancelar hasta mañana 18:30.')).toBeTruthy();
     expect(screen.queryByText(/gratis/i)).toBeNull();
   });
 
   it('cerca de la medianoche (cruce local) indica el dia anterior en la zona de la barberia', async () => {
-    // 00:30 locales del jue 3 dic (05:30 UTC) menos 120 min = 22:30 del mie 2 dic.
+    // 00:30 locales del vie 4 dic (05:30 UTC) menos 120 min = 22:30 del jue 3 dic.
     mockParametros = {
       id: ID,
       servicioId: CORTE.id,
       barberoId: LUIS.id,
-      iniciaEn: '2026-12-03T05:30:00.000Z',
+      iniciaEn: '2026-12-04T05:30:00.000Z',
     };
     montarApiResumen({ minutosMinCancelacion: 120 });
 
     await renderConConsultas(<ReservaResumen />);
-    expect(await screen.findByText('Puedes cancelar hasta el mié 2 dic a las 22:30.')).toBeTruthy();
+    expect(await screen.findByText('Puedes cancelar hasta el jue 3 dic a las 22:30.')).toBeTruthy();
     expect(screen.queryByText(/gratis/i)).toBeNull();
   });
 });

@@ -58,6 +58,8 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { estadoAperturaBarberia } from '@/utilidades/apertura';
+import { numeroParaLlamar, urlWhatsappBarberia } from '@/utilidades/contacto-barberia';
 import { rangoLocal } from '@/utilidades/fechas';
 import { urlComoLlegar } from '@/utilidades/mapas';
 import { formatearTelefono } from '@/utilidades/telefono';
@@ -117,7 +119,14 @@ export default function DetalleBarberia() {
   };
   const reservarServicio = (servicioId: string) => {
     if (!enLinea) return;
-    router.push(rutaPaso('barbero', { barberiaId: id, servicioId, barberoId: null }));
+    router.push(
+      rutaPaso('barbero', {
+        barberiaId: id,
+        servicioId,
+        barberoId: null,
+        sinPasoServicio: true,
+      }),
+    );
   };
   const abrirAsesor = () => {
     if (!enLinea) return;
@@ -426,17 +435,33 @@ function Contenido({
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
-  const estado = barberia.abierta
-    ? barberia.cierraA
-      ? t.abiertoCierra(barberia.cierraA)
-      : t.abierto
-    : textos.explorar.cerrada;
+  const estado = estadoAperturaBarberia(barberia);
   const [sinApp, setSinApp] = useState(false);
-  // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
-  const comoLlegar = () => {
+  const [descripcionExpandida, setDescripcionExpandida] = useState(false);
+  const [descripcionTrunca, setDescripcionTrunca] = useState(false);
+  const abrirUrl = (url: string) => {
     setSinApp(false);
-    Linking.openURL(urlComoLlegar(barberia)).catch(() => setSinApp(true));
+    Linking.openURL(url).catch(() => setSinApp(true));
   };
+  // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
+  const comoLlegar = () => abrirUrl(urlComoLlegar(barberia));
+  const numero = numeroParaLlamar(barberia.telefono);
+  const whatsapp = urlWhatsappBarberia(barberia.telefono);
+  const mostrarVerMas =
+    descripcionTrunca || Boolean(barberia.descripcion && barberia.descripcion.trim().length > 120);
+  const trabajosRecientes = (() => {
+    const vistos = new Set<string>();
+    const lista: { id: string; url: string; barbero: BarberoBarberia }[] = [];
+    for (const barbero of barberos) {
+      for (const foto of barbero.miniaturasPortafolio ?? []) {
+        if (vistos.has(foto.id)) continue;
+        vistos.add(foto.id);
+        lista.push({ id: foto.id, url: foto.url, barbero });
+        if (lista.length >= 10) return lista;
+      }
+    }
+    return lista;
+  })();
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
   const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
   const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
@@ -488,23 +513,34 @@ function Contenido({
         {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
         <Entrada indice={0}>
           <View style={estilos.datos}>
-            <View style={estilos.filaEstadoCalificacion}>
-              <View style={estilos.estadoBarberia}>
-                <View
-                  style={[
-                    estilos.punto,
-                    {
-                      backgroundColor: barberia.abierta
-                        ? colores.colorExito
-                        : colores.colorTextoSecundario,
-                    },
-                  ]}
-                />
-                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
-                  {estado}
-                </Text>
-              </View>
+            <View style={estilos.estadoBarberia}>
+              <View
+                style={[
+                  estilos.punto,
+                  {
+                    backgroundColor: barberia.abierta
+                      ? colores.colorExito
+                      : colores.colorTextoSecundario,
+                  },
+                ]}
+              />
+              <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
+                {estado}
+              </Text>
+            </View>
+            <View style={estilos.filaNombreCalificacion}>
               <Text
+                accessibilityRole="header"
+                style={[
+                  tipografia.tituloDetalle,
+                  estilos.nombreDetalle,
+                  { color: colores.colorTinta },
+                ]}
+              >
+                {barberia.nombre}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={
                   calificacion.esNueva
                     ? t.nueva
@@ -513,24 +549,28 @@ function Contenido({
                         barberia.totalResenas,
                       )
                 }
+                onPress={() => {
+                  haptica.toque();
+                  alElegirPestana('resenas');
+                }}
                 testID="calificacion-barberia-detalle"
-                style={[
-                  tipografia.ayudaFuerte,
-                  estilos.cifra,
-                  {
-                    color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
-                  },
-                ]}
+                style={({ pressed }) => [estilos.botonCalificacion, pressed && estilos.presionado]}
               >
-                {calificacion.texto}
-              </Text>
+                <Text
+                  style={[
+                    tipografia.ayudaFuerte,
+                    estilos.cifra,
+                    {
+                      color: calificacion.esNueva
+                        ? colores.colorTextoSecundario
+                        : colores.colorTinta,
+                    },
+                  ]}
+                >
+                  {calificacion.texto}
+                </Text>
+              </Pressable>
             </View>
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.tituloDetalle, { color: colores.colorTinta }]}
-            >
-              {barberia.nombre}
-            </Text>
             <View style={estilos.meta}>
               <Icono nombre="ubicacion" color={colores.colorAcentoTexto} tamano={16} />
               <Text
@@ -543,12 +583,6 @@ function Contenido({
                 {barberia.direccion}
               </Text>
             </View>
-            <Boton
-              etiqueta={t.comoLlegar}
-              tipo="secundario"
-              alPresionar={comoLlegar}
-              testID="boton-como-llegar"
-            />
             {barberia.telefono ? (
               <Text
                 accessibilityLabel={t.telefono(formatearTelefono(barberia.telefono))}
@@ -558,13 +592,106 @@ function Contenido({
                 {formatearTelefono(barberia.telefono)}
               </Text>
             ) : null}
+            <View style={estilos.accionesRapidas}>
+              <AccionChica
+                icono="ubicacion"
+                etiqueta={t.comoLlegar}
+                alPresionar={comoLlegar}
+                testID="boton-como-llegar"
+              />
+              {numero ? (
+                <AccionChica
+                  icono="telefono"
+                  etiqueta={t.llamar}
+                  alPresionar={() => abrirUrl(`tel:${numero}`)}
+                  testID="boton-llamar-detalle"
+                />
+              ) : null}
+              {whatsapp ? (
+                <AccionChica
+                  icono="mensaje"
+                  etiqueta={t.whatsapp}
+                  alPresionar={() => abrirUrl(whatsapp)}
+                  testID="boton-whatsapp-detalle"
+                />
+              ) : null}
+            </View>
             {barberia.descripcion ? (
-              <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
-                {barberia.descripcion}
-              </Text>
+              <View style={estilos.bloqueDescripcion}>
+                <Text
+                  numberOfLines={descripcionExpandida ? undefined : 3}
+                  onTextLayout={(evento) => {
+                    if (!descripcionExpandida && evento.nativeEvent.lines.length > 3) {
+                      setDescripcionTrunca(true);
+                    }
+                  }}
+                  style={[tipografia.textoChico, { color: colores.colorTinta }]}
+                  testID="descripcion-barberia"
+                >
+                  {barberia.descripcion}
+                </Text>
+                {mostrarVerMas ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setDescripcionExpandida((actual) => !actual)}
+                    testID="boton-ver-mas-descripcion"
+                    style={estilos.verMas}
+                  >
+                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+                      {descripcionExpandida ? t.verMenos : t.verMas}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
           </View>
         </Entrada>
+
+        {trabajosRecientes.length > 0 ? (
+          <Entrada indice={1}>
+            <View style={estilos.trabajos} testID="tira-trabajos-barberia">
+              <Text
+                accessibilityRole="header"
+                style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}
+              >
+                {t.trabajosTitulo}
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={estilos.tiraTrabajos}
+              >
+                {trabajosRecientes.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.barbero.nombreVisible}
+                    onPress={() => {
+                      haptica.toque();
+                      alVerTrabajos(item.barbero);
+                    }}
+                    testID={`trabajo-barberia-${item.id}`}
+                    style={({ pressed }) => [pressed && estilos.presionado]}
+                  >
+                    <Image
+                      accessible={false}
+                      source={{ uri: urlArchivo(item.url) }}
+                      cachePolicy="disk"
+                      contentFit="cover"
+                      style={[
+                        estilos.fotoTrabajo,
+                        {
+                          backgroundColor: colores.colorSuperficie,
+                          borderColor: colores.colorBorde,
+                        },
+                      ]}
+                    />
+                  </Pressable>
+                ))}
+              </ScrollView>
+            </View>
+          </Entrada>
+        ) : null}
 
         <Entrada indice={1}>
           <AccesoAsesor alPresionar={alAbrirAsesor} />
@@ -592,7 +719,6 @@ function Contenido({
                   <Separada key={servicio.id}>
                     <FilaServicio
                       servicio={servicio}
-                      accion={t.reservarServicio}
                       pista={t.pistaServicio}
                       alPresionar={() => alReservarServicio(servicio.id)}
                     />
@@ -727,6 +853,41 @@ function Contenido({
         </Entrada>
       </View>
     </>
+  );
+}
+
+function AccionChica({
+  icono,
+  etiqueta,
+  alPresionar,
+  testID,
+}: {
+  icono: 'ubicacion' | 'telefono' | 'mensaje';
+  etiqueta: string;
+  alPresionar: () => void;
+  testID: string;
+}) {
+  const { colores } = useTema();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      testID={testID}
+      style={({ pressed }) => [
+        estilos.accionChica,
+        {
+          backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
+          borderColor: colores.colorBorde,
+        },
+      ]}
+    >
+      <Icono nombre={icono} color={colores.colorTinta} tamano={16} />
+      <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
+    </Pressable>
   );
 }
 
@@ -977,11 +1138,44 @@ const estilos = StyleSheet.create({
   },
   cuerpoEsqueleto: { marginTop: espacios.espacio4 },
   datos: { gap: espacios.espacio2 },
-  filaEstadoCalificacion: {
+  filaNombreCalificacion: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: espacios.espacio3,
+    gap: espacios.espacio2,
     justifyContent: 'space-between',
+  },
+  nombreDetalle: { flex: 1 },
+  botonCalificacion: {
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: espacios.espacio1,
+  },
+  presionado: { opacity: 0.72 },
+  accionesRapidas: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+    marginTop: espacios.espacio1,
+  },
+  accionChica: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    minHeight: 40,
+    paddingHorizontal: espacios.espacio3,
+    paddingVertical: espacios.espacio2,
+  },
+  bloqueDescripcion: { gap: espacios.espacio1, marginTop: espacios.espacio1 },
+  verMas: { alignSelf: 'flex-start', paddingVertical: espacios.espacio1 },
+  trabajos: { gap: espacios.espacio2 },
+  tiraTrabajos: { gap: espacios.espacio2 },
+  fotoTrabajo: {
+    borderRadius: radios.radioBoton,
+    borderWidth: 1,
+    height: 88,
+    width: 88,
   },
   estadoBarberia: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   resenas: { gap: espacios.espacio3 },

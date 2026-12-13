@@ -65,6 +65,7 @@ export default function Recomendaciones() {
         barberoId: null,
         consultaEstiloId: resultado.consultaId,
         estilo: elemento.estiloPruebatelo ?? undefined,
+        sinPasoServicio: true,
       }),
     );
   };

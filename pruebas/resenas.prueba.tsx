@@ -375,9 +375,9 @@ describe('DetalleBarberia — cabecera y pestaña Reseñas (T8.16)', () => {
     await renderConConsultas(<DetalleBarberia />);
     await waitFor(() => expect(screen.getByTestId('detalle-barberia')).toBeTruthy());
 
-    expect(screen.getByTestId('calificacion-barberia-detalle').props.children).toBe('★ 4.8 (12)');
+    expect(screen.getByTestId('calificacion-barberia-detalle')).toHaveTextContent('★ 4.8 (12)');
 
-    await fireEvent.press(screen.getByRole('tab', { name: 'Reseñas' }));
+    await fireEvent.press(screen.getByTestId('calificacion-barberia-detalle'));
 
     await waitFor(() => expect(screen.getByTestId('badge-tu-resena-r1')).toBeTruthy());
     expect(screen.getByTestId('resumen-resenas')).toBeTruthy();

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -6,7 +6,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { movimiento, useTema } from '@/tema';
+import { espacios, movimiento, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
@@ -15,6 +15,8 @@ interface PropiedadesBotonCircular {
   icono: NombreIcono;
   // Lo que lee el lector de pantalla ("Cómo llegar", "Llamar a la barbería").
   etiqueta: string;
+  // Etiqueta corta opcional visible bajo el círculo ("Mapa", "Llamar", "Calendario").
+  etiquetaVisible?: string;
   alPresionar: () => void;
   deshabilitado?: boolean;
   testID?: string;
@@ -30,6 +32,7 @@ const MARGEN_TACTIL = 2;
 export function BotonCircular({
   icono,
   etiqueta,
+  etiquetaVisible,
   alPresionar,
   deshabilitado = false,
   testID,
@@ -43,6 +46,37 @@ export function BotonCircular({
   const animarA = (valor: number) => {
     if (!reducir) escala.set(withSpring(valor, movimiento.resorteFirme));
   };
+
+  if (!etiquetaVisible) {
+    return (
+      <Animated.View style={estiloAnimado}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={etiqueta}
+          accessibilityState={{ disabled: deshabilitado }}
+          disabled={deshabilitado}
+          hitSlop={MARGEN_TACTIL}
+          testID={testID}
+          onPressIn={() => animarA(movimiento.escalaPresionado)}
+          onPressOut={() => animarA(1)}
+          onPress={() => {
+            haptica.toque();
+            alPresionar();
+          }}
+          style={({ pressed }) => [
+            estilos.boton,
+            {
+              backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
+              borderColor: colores.colorBorde,
+            },
+            deshabilitado && estilos.inactivo,
+          ]}
+        >
+          <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+        </Pressable>
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View style={estiloAnimado}>
@@ -59,22 +93,40 @@ export function BotonCircular({
           haptica.toque();
           alPresionar();
         }}
-        style={({ pressed }) => [
-          estilos.boton,
-          {
-            backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
-            borderColor: colores.colorBorde,
-          },
-          deshabilitado && estilos.inactivo,
-        ]}
+        style={estilos.contenedor}
       >
-        <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+        {({ pressed }) => (
+          <>
+            <View
+              style={[
+                estilos.boton,
+                {
+                  backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
+                  borderColor: colores.colorBorde,
+                },
+                deshabilitado && estilos.inactivo,
+              ]}
+            >
+              <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+            </View>
+            <Text
+              numberOfLines={1}
+              style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+            >
+              {etiquetaVisible}
+            </Text>
+          </>
+        )}
       </Pressable>
     </Animated.View>
   );
 }
 
 const estilos = StyleSheet.create({
+  contenedor: {
+    alignItems: 'center',
+    gap: espacios.espacio1,
+  },
   boton: {
     alignItems: 'center',
     borderRadius: TAMANO / 2,
