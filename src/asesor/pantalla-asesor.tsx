@@ -34,6 +34,7 @@ import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
@@ -506,18 +507,15 @@ function ContenidoAsesor({
   if (noEncontrada) {
     return marco(
       <Entrada>
-        <View style={estilos.estado} testID="asesor-barberia-no-disponible">
-          <Text
-            accessibilityRole="header"
-            style={[tipografia.tituloEstado, { color: colores.colorTinta }]}
-          >
-            {textos.detalleBarberia.noDisponibleTitulo}
-          </Text>
-          <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-            {textos.detalleBarberia.noDisponible}
-          </Text>
-          <Boton etiqueta={textos.volver} tipo="secundario" alPresionar={cerrar} />
-        </View>
+        <EstadoVacio
+          icono="tienda"
+          titulo={textos.detalleBarberia.noDisponibleTitulo}
+          mensaje={textos.detalleBarberia.noDisponible}
+          etiquetaAccion={textos.volver}
+          alAccionar={cerrar}
+          tipoAccion="secundario"
+          testID="asesor-barberia-no-disponible"
+        />
       </Entrada>,
     );
   }
@@ -1028,44 +1026,41 @@ function EstadoAsesor({
 }) {
   const { colores } = useTema();
   return (
-    <View style={estilos.estadoIa} testID={testID}>
-      <Entrada indice={0}>
-        <View style={[estilos.anillo, { borderColor: colores.colorBorde }]}>
-          <View
-            style={[
-              estilos.circulo,
-              {
-                backgroundColor: error
-                  ? conAlfa(colores.colorPrimario, ALFA_CIRCULO_ERROR)
-                  : colores.colorSuperficie,
-              },
-            ]}
-          >
-            <Icono
-              nombre={icono}
-              color={error ? colores.colorError : colores.colorAcento}
-              tamano={44}
-            />
+    <EstadoVacio
+      ilustracion={
+        <Entrada indice={0}>
+          <View style={[estilos.anillo, { borderColor: colores.colorBorde }]}>
+            <View
+              style={[
+                estilos.circulo,
+                {
+                  backgroundColor: error
+                    ? conAlfa(colores.colorPrimario, ALFA_CIRCULO_ERROR)
+                    : colores.colorSuperficie,
+                },
+              ]}
+            >
+              <Icono
+                nombre={icono}
+                color={error ? colores.colorError : colores.colorAcento}
+                tamano={44}
+              />
+            </View>
+            <View style={estilos.corte}>
+              <CorteDiagonal ancho={64} />
+            </View>
           </View>
-          <View style={estilos.corte}>
-            <CorteDiagonal ancho={64} />
-          </View>
-        </View>
-      </Entrada>
-      <Entrada indice={1} estilo={estilos.textoEstado}>
-        <TituloDestacado tramos={[titulo[0], { texto: titulo[1] }]} />
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[
-            tipografia.cuerpoMedio,
-            estilos.centrado,
-            { color: colores.colorTextoSecundario },
-          ]}
-        >
-          {mensaje}
-        </Text>
-      </Entrada>
-    </View>
+        </Entrada>
+      }
+      titulo={
+        <Entrada indice={1}>
+          <TituloDestacado tramos={[titulo[0], { texto: titulo[1] }]} />
+        </Entrada>
+      }
+      mensaje={mensaje}
+      estilo={estilos.estadoIa}
+      testID={testID}
+    />
   );
 }
 
@@ -1289,7 +1284,5 @@ const estilos = StyleSheet.create({
     width: TAMANO_CIRCULO,
   },
   corte: { position: 'absolute', right: -espacios.espacio5, top: espacios.espacio3 },
-  textoEstado: { alignItems: 'center', gap: espacios.espacio2 },
   centrado: { textAlign: 'center' },
-  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
 });

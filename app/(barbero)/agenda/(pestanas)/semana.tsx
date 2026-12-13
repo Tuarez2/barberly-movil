@@ -21,9 +21,10 @@ import {
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
-import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaDiaSemana } from '@/componentes/fila-dia-semana';
 import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
@@ -97,25 +98,23 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
     }
     if (consulta.isError && !consulta.data && enLinea) {
       return (
-        <View style={estilos.lista} testID="error-semana">
-          <Aviso mensaje={mensajeDeError(consulta.error)} />
-          <Boton
-            etiqueta={t.reintentar}
-            tipo="secundario"
-            cargando={consulta.isFetching}
-            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
-            testID="boton-reintentar"
-          />
-        </View>
+        <EstadoError
+          mensaje={mensajeDeError(consulta.error)}
+          etiquetaReintentar={t.reintentar}
+          cargando={consulta.isFetching}
+          alReintentar={() => void reintentarConRed(() => consulta.refetch())}
+          testID="error-semana"
+          testIDReintentar="boton-reintentar"
+        />
       );
     }
     if (!enLinea && !consulta.data) {
       return (
-        <View style={estilos.lista} testID="semana-sin-conexion">
-          <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-            {textos.sinConexion.mensaje}
-          </Text>
-        </View>
+        <EstadoVacio
+          icono="sinConexion"
+          mensaje={textos.sinConexion.mensaje}
+          testID="semana-sin-conexion"
+        />
       );
     }
     return (

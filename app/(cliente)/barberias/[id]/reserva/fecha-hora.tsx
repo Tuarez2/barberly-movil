@@ -29,6 +29,8 @@ import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import { ALTO_DIA, ANCHO_DIA, DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
@@ -663,7 +665,7 @@ function Horarios({
   } else if (consulta.data.horarios.length === 0) {
     contenido = (
       <View style={estilos.seccionChica}>
-        <MensajeVacio texto={t.sinHorarios} testID="sin-horarios" />
+        <EstadoVacio icono="calendario" mensaje={t.sinHorarios} testID="sin-horarios" />
         {ocultarListaEspera ? null : (
           <ListaEsperaDia
             barberiaId={barberiaId}
@@ -762,16 +764,14 @@ function ErrorDisponibilidad({ consulta, barberoId, mensajesPropios, testID }: P
     );
   }
   return (
-    <View style={estilos.seccionChica} testID={testID}>
-      <Aviso mensaje={mensajeDeError(error, mensajesPropios)} />
-      <Boton
-        etiqueta={textos.reserva.reintentar}
-        tipo="secundario"
-        cargando={consulta.isFetching}
-        alPresionar={() => void reintentarConRed(() => consulta.refetch())}
-        testID={`${testID}-reintentar`}
-      />
-    </View>
+    <EstadoError
+      mensaje={mensajeDeError(error, mensajesPropios)}
+      etiquetaReintentar={textos.reserva.reintentar}
+      cargando={consulta.isFetching}
+      alReintentar={() => void reintentarConRed(() => consulta.refetch())}
+      testID={testID}
+      testIDReintentar={`${testID}-reintentar`}
+    />
   );
 }
 

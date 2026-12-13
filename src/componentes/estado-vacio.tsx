@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { type StyleProp, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
 import { espacios, tipografia, useTema } from '@/tema';
@@ -6,12 +7,14 @@ import { Boton } from './boton';
 import { Icono, type NombreIcono } from './icono';
 
 interface PropiedadesEstadoVacio {
-  icono: NombreIcono;
-  titulo?: string;
-  mensaje: string;
+  icono?: NombreIcono;
+  ilustracion?: ReactNode;
+  titulo?: string | ReactNode;
+  mensaje?: string;
   etiquetaAccion?: string;
   alAccionar?: () => void;
   tipoAccion?: 'primario' | 'secundario' | 'texto';
+  deshabilitadoAccion?: boolean;
   testID?: string;
   testIDAccion?: string;
   estilo?: StyleProp<ViewStyle>;
@@ -19,42 +22,57 @@ interface PropiedadesEstadoVacio {
 
 const TAMANO_ICONO = espacios.espacio6;
 
-// Estado vacío estándar: ícono, mensaje breve y una sola acción opcional (E4B.N).
+// Estado vacío estándar: ícono o ilustración, título opcional, mensaje breve y una sola acción opcional (E4B.N).
 export function EstadoVacio({
   icono,
+  ilustracion,
   titulo,
   mensaje,
   etiquetaAccion,
   alAccionar,
   tipoAccion = 'primario',
+  deshabilitadoAccion = false,
   testID,
   testIDAccion,
   estilo,
 }: PropiedadesEstadoVacio) {
   const { colores } = useTema();
+  const tieneTitulo = titulo !== undefined && titulo !== null && titulo !== '';
 
   return (
-    <View style={[estilos.contenedor, estilo]} testID={testID}>
-      <Icono nombre={icono} color={colores.colorTextoSecundario} tamano={TAMANO_ICONO} />
-      {titulo ? (
-        <Text style={[tipografia.tituloEstado, estilos.texto, { color: colores.colorTinta }]}>
+    <View style={estilo ? [estilos.contenedor, estilo] : estilos.contenedor} testID={testID}>
+      {ilustracion ??
+        (icono ? (
+          <Icono nombre={icono} color={colores.colorTextoSecundario} tamano={TAMANO_ICONO} />
+        ) : null)}
+      {typeof titulo === 'string' ? (
+        <Text
+          accessibilityRole="header"
+          style={[tipografia.tituloEstado, estilos.texto, { color: colores.colorTinta }]}
+        >
           {titulo}
         </Text>
+      ) : (
+        (titulo ?? null)
+      )}
+      {mensaje ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[
+            tipografia.cuerpoMedio,
+            estilos.texto,
+            { color: tieneTitulo ? colores.colorTextoSecundario : colores.colorTinta },
+          ]}
+        >
+          {mensaje}
+        </Text>
       ) : null}
-      <Text
-        style={[
-          tipografia.cuerpo,
-          estilos.texto,
-          { color: titulo ? colores.colorTextoSecundario : colores.colorTinta },
-        ]}
-      >
-        {mensaje}
-      </Text>
       {etiquetaAccion && alAccionar ? (
         <View style={estilos.accion}>
           <Boton
             etiqueta={etiquetaAccion}
             tipo={tipoAccion}
+            deshabilitado={deshabilitadoAccion}
             alPresionar={alAccionar}
             testID={testIDAccion}
           />
@@ -70,6 +88,7 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio6,
+    width: '100%',
   },
   texto: {
     textAlign: 'center',

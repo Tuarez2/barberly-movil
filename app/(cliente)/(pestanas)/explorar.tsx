@@ -26,6 +26,8 @@ import { BotonCircular } from '@/componentes/boton-circular';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvanecida';
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
@@ -158,63 +160,49 @@ export default function Explorar() {
   const vacio = () => {
     if (!enLinea && barberias.length === 0) {
       return (
-        <View style={estilos.sinResultados} testID="explorar-sin-conexion">
-          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-            {textos.sinConexion.explorarVacio}
-          </Text>
-        </View>
+        <EstadoVacio
+          icono="sinConexion"
+          mensaje={textos.sinConexion.explorarVacio}
+          testID="explorar-sin-conexion"
+        />
       );
     }
     if (consulta.isPending) return esqueletos('esqueleto');
     if (consulta.isError) {
       return (
-        <View style={[estilos.estado, estilos.margen]} testID="error-explorar">
-          <Aviso mensaje={mensajeDeError(consulta.error)} />
-          <Boton
-            etiqueta={t.reintentar}
-            tipo="secundario"
-            cargando={consulta.isFetching}
-            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
-            testID="boton-reintentar"
-          />
-        </View>
+        <EstadoError
+          mensaje={mensajeDeError(consulta.error)}
+          etiquetaReintentar={t.reintentar}
+          cargando={consulta.isFetching}
+          alReintentar={() => void reintentarConRed(() => consulta.refetch())}
+          estilo={estilos.margen}
+          testID="error-explorar"
+          testIDReintentar="boton-reintentar"
+        />
       );
     }
     return (
       <Entrada>
-        <View style={estilos.sinResultados} testID="sin-resultados">
-          <View
-            style={[
-              estilos.circulo,
-              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-            ]}
-            testID="icono-sin-resultados"
-          >
-            <Icono nombre="buscar" color={colores.colorTinta} tamano={TAMANO_ICONO_VACIO} />
-          </View>
-          <Text
-            accessibilityRole="header"
-            style={[estilos.tituloVacio, { color: colores.colorTinta }]}
-          >
-            {t.sinResultadosTitulo}
-          </Text>
-          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-            {hayFiltros ? t.sinResultados(busqueda) : t.sinBarberias}
-          </Text>
-          {hayFiltros ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.quitarFiltros}
-              hitSlop={espacios.espacio3}
-              onPress={quitarFiltros}
-              testID="boton-quitar-filtros"
+        <EstadoVacio
+          ilustracion={
+            <View
+              style={[
+                estilos.circulo,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+              testID="icono-sin-resultados"
             >
-              <Text style={[tipografia.enlace, { color: colores.colorTextoPrimario }]}>
-                {t.quitarFiltros}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
+              <Icono nombre="buscar" color={colores.colorTinta} tamano={TAMANO_ICONO_VACIO} />
+            </View>
+          }
+          titulo={t.sinResultadosTitulo}
+          mensaje={hayFiltros ? t.sinResultados(busqueda) : t.sinBarberias}
+          etiquetaAccion={hayFiltros ? t.quitarFiltros : undefined}
+          alAccionar={hayFiltros ? quitarFiltros : undefined}
+          tipoAccion="texto"
+          testID="sin-resultados"
+          testIDAccion="boton-quitar-filtros"
+        />
       </Entrada>
     );
   };
@@ -506,13 +494,6 @@ const estilos = StyleSheet.create({
   seccion: { gap: espacios.espacio3 },
   carrusel: { flexDirection: 'row', gap: espacios.espacio3, paddingHorizontal: espacios.espacio5 },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
-  sinResultados: {
-    alignItems: 'center',
-    gap: espacios.espacioCompacto,
-    paddingHorizontal: espacios.espacio5,
-    paddingTop: espacios.espacio6,
-    width: '100%',
-  },
   circulo: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
@@ -521,6 +502,4 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_CIRCULO_VACIO,
   },
-  tituloVacio: { ...tipografia.tituloEstado, textAlign: 'center' },
-  textoVacio: { ...tipografia.cuerpoMedio, textAlign: 'center' },
 });
