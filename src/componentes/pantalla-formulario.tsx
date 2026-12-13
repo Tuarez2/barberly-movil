@@ -7,7 +7,6 @@ import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { CorteDiagonal } from './corte-diagonal';
 import { Entrada } from './entrada';
 import { Icono } from './icono';
 
@@ -81,13 +80,12 @@ export function PantallaFormulario({
             {titulo}
           </Text>
         </Entrada>
-        <CorteDiagonal ancho={72} retraso={120} />
-        <Entrada indice={2}>
+        <Entrada indice={1}>
           <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
             {subtitulo}
           </Text>
         </Entrada>
-        <Entrada indice={3}>
+        <Entrada indice={2}>
           <View style={estilos.formulario}>{children}</View>
         </Entrada>
       </ScrollView>

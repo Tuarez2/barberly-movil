@@ -144,8 +144,8 @@ export default function PantallaPreferenciasNotificaciones() {
                     accessibilityState={{ checked: activo, disabled: actualizacion.isPending }}
                     disabled={actualizacion.isPending}
                     onValueChange={(valor) => cambiar(opcion.clave, valor)}
-                    thumbColor={colores.colorSobrePrimario}
-                    trackColor={{ false: colores.colorBorde, true: colores.colorPrimario }}
+                    thumbColor={colores.colorFondo}
+                    trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
                     value={activo}
                     testID={opcion.testID}
                   />

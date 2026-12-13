@@ -713,10 +713,6 @@ function Horarios({
             ))}
           </View>
         ))}
-        <View style={estilos.leyenda}>
-          <Punto color={colores.colorExito} texto={t.leyenda.libre} />
-          <Punto color={colores.colorPrimario} texto={t.leyenda.eleccion} />
-        </View>
         <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{t.zona}</Text>
       </>
     );
@@ -725,16 +721,6 @@ function Horarios({
   return (
     <View accessibilityLabel={t.horariosDe(fechaTexto)} style={estilos.seccion} testID="horarios">
       {contenido}
-    </View>
-  );
-}
-
-function Punto({ color, texto }: { color: string; texto: string }) {
-  const { colores } = useTema();
-  return (
-    <View style={estilos.punto}>
-      <View style={[estilos.circulo, { backgroundColor: color }]} />
-      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
     </View>
   );
 }

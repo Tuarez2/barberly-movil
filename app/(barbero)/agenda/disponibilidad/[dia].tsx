@@ -296,8 +296,8 @@ function FormularioDiaBarbero({
                       haptica.toque();
                       field.onChange(valor);
                     }}
-                    trackColor={{ false: colores.colorBorde, true: colores.colorPrimario }}
-                    thumbColor={colores.colorSobrePrimario}
+                    trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
+                    thumbColor={colores.colorFondo}
                     testID="interruptor-trabaja"
                   />
                 </View>
@@ -337,8 +337,8 @@ function FormularioDiaBarbero({
                           haptica.toque();
                           field.onChange(valor);
                         }}
-                        trackColor={{ false: colores.colorBorde, true: colores.colorPrimario }}
-                        thumbColor={colores.colorSobrePrimario}
+                        trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
+                        thumbColor={colores.colorFondo}
                         testID="interruptor-pausa"
                       />
                     </View>

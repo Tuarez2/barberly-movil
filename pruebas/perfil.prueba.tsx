@@ -100,7 +100,8 @@ describe('T1.13: Editar perfil', () => {
     await renderConConsultas(<EditarPerfil />);
 
     expect(screen.getByTestId('campo-nombre').props.value).toBe('Ana Pérez');
-    expect(screen.getByTestId('campo-telefono').props.value).toBe('+593991234567');
+    expect(screen.getByTestId('campo-telefono').props.value).toBe('991234567');
+    expect(screen.getByText('+593')).toBeTruthy();
     expect(screen.getByTestId('campo-correo').props.editable).toBe(false);
   });
 
@@ -129,7 +130,7 @@ describe('T1.13: Editar perfil', () => {
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
     expect(await screen.findByText('Usa entre 2 y 50 caracteres')).toBeTruthy();
-    expect(screen.getByText('El teléfono debe tener de 7 a 15 dígitos')).toBeTruthy();
+    expect(screen.getByText('Escribe 9 dígitos empezando por 9 (sin el 0 inicial)')).toBeTruthy();
     expect(editarPerfil).not.toHaveBeenCalled();
   });
 

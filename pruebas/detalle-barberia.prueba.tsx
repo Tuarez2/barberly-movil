@@ -149,7 +149,7 @@ describe('T2.13: Detalle de barbería', () => {
 
     expect(screen.getByText('Abierto')).toBeTruthy();
     expect(screen.getByText('Av. Amazonas 123')).toBeTruthy();
-    expect(screen.getByText('+593991234567')).toBeTruthy();
+    expect(screen.getByText('099 123 4567')).toBeTruthy();
     expect(screen.getByText('Barbería de barrio desde 1998.')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
   });

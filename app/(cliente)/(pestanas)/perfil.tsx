@@ -19,6 +19,7 @@ import { Icono, type NombreIcono } from '@/componentes/icono';
 import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { Segmentado } from '@/componentes/segmentado';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -38,6 +39,7 @@ import {
 } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
+import { formatearTelefono } from '@/utilidades/telefono';
 
 const t = textos.perfil;
 const tHoja = textos.perfil.hojaRetirar;
@@ -75,58 +77,22 @@ const OPCIONES_TEMA: readonly {
 ];
 
 function SelectorApariencia() {
-  const { colores, preferencia, cambiarPreferencia } = useTema();
+  const { preferencia, cambiarPreferencia } = useTema();
   return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={t.apariencia.etiqueta}
-      style={estilos.selectorTema}
-      testID="selector-apariencia"
-    >
-      {OPCIONES_TEMA.map((opcion) => {
-        const seleccionada = preferencia === opcion.valor;
-        return (
-          <Pressable
-            key={opcion.valor}
-            accessibilityRole="radio"
-            accessibilityLabel={opcion.etiqueta}
-            accessibilityState={{ selected: seleccionada, checked: seleccionada }}
-            onPress={() => {
-              haptica.toque();
-              cambiarPreferencia(opcion.valor);
-            }}
-            style={[
-              estilos.opcionTema,
-              seleccionada
-                ? {
-                    backgroundColor: colores.colorFondo,
-                    borderColor: colores.colorTinta,
-                    borderWidth: 1.5,
-                  }
-                : {
-                    backgroundColor: colores.colorSuperficie,
-                    borderColor: colores.colorBorde,
-                    borderWidth: 1,
-                  },
-            ]}
-            testID={`tema-${opcion.valor}`}
-          >
-            <Icono
-              nombre={opcion.icono}
-              color={seleccionada ? colores.colorTinta : colores.colorTextoSecundario}
-              tamano={18}
-            />
-            <Text
-              style={[
-                seleccionada ? tipografia.textoChicoFuerte : tipografia.textoChico,
-                { color: seleccionada ? colores.colorTinta : colores.colorTextoSecundario },
-              ]}
-            >
-              {opcion.etiqueta}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View style={estilos.selectorTema}>
+      <Segmentado
+        opciones={OPCIONES_TEMA.map((opcion) => ({
+          clave: opcion.valor,
+          etiqueta: opcion.etiqueta,
+          icono: opcion.icono,
+          testID: `tema-${opcion.valor}`,
+        }))}
+        activa={preferencia}
+        alElegir={cambiarPreferencia}
+        etiquetaAccesible={t.apariencia.etiqueta}
+        rolGrupo="radiogroup"
+        testID="selector-apariencia"
+      />
     </View>
   );
 }
@@ -241,7 +207,7 @@ export default function Perfil() {
                   <Text
                     style={[tipografia.textoChico, { color: paleta.oscuro.colorTextoSecundario }]}
                   >
-                    {perfil.telefono}
+                    {formatearTelefono(perfil.telefono)}
                   </Text>
                 ) : null}
               </View>

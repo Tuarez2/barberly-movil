@@ -7,7 +7,10 @@ import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import {
+  type LayoutChangeEvent,
   Linking,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -48,7 +51,7 @@ import { FilaBarbero } from '@/componentes/fila-barbero';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { FilaServicio } from '@/componentes/fila-servicio';
 import { Icono } from '@/componentes/icono';
-import { ALTO_PESTANAS, Pestanas } from '@/componentes/pestanas';
+import { ALTO_SEGMENTADO, Segmentado } from '@/componentes/segmentado';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
@@ -57,8 +60,11 @@ import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { rangoLocal } from '@/utilidades/fechas';
 import { urlComoLlegar } from '@/utilidades/mapas';
+import { formatearTelefono } from '@/utilidades/telefono';
 
 const ALTO_PORTADA = 290;
+const UMBRAL_CABECERA_FIJA = ALTO_PORTADA - 96;
+const ALTO_FILA_CABECERA_FIJA = 56;
 const TAMANO_ATRAS = 44;
 const TAMANO_PUNTO = 8;
 // Corte de 9° que baja de izquierda a derecha sobre la portada (Figma 56:190) y su filo rojo
@@ -168,13 +174,103 @@ export default function DetalleBarberia() {
   const desde = precioApi ?? precioMinimo(servicios.data);
 
   return (
+    <PantallaDetalle
+      barberia={detalle.data}
+      servicios={servicios.data}
+      barberos={barberos.data}
+      desde={desde}
+      enLinea={enLinea}
+      refrescando={consultas.some((c) => c.isRefetching)}
+      alRefrescar={refrescar}
+      aviso={
+        <>
+          <BandaSinConexion actualizadoEn={detalle.dataUpdatedAt} zona={detalle.data.zonaHoraria} />
+          {refrescoFallido && enLinea ? (
+            <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
+          ) : null}
+        </>
+      }
+      alVolver={volver}
+      alReservar={reservar}
+      alReservarServicio={reservarServicio}
+      alAbrirAsesor={abrirAsesor}
+      alVerTrabajos={(barbero) =>
+        router.push({
+          pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
+          params: { id, perfilId: barbero.id, nombre: barbero.nombreVisible },
+        })
+      }
+    />
+  );
+}
+
+interface PropiedadesPantallaDetalle {
+  barberia: Detalle;
+  servicios: ServicioBarberia[];
+  barberos: BarberoBarberia[];
+  desde: string | null;
+  enLinea: boolean;
+  refrescando: boolean;
+  alRefrescar: () => void;
+  aviso: ReactNode;
+  alVolver: () => void;
+  alReservar: () => void;
+  alReservarServicio: (servicioId: string) => void;
+  alAbrirAsesor: () => void;
+  alVerTrabajos: (barbero: BarberoBarberia) => void;
+}
+
+function PantallaDetalle({
+  barberia,
+  servicios,
+  barberos,
+  desde,
+  enLinea,
+  refrescando,
+  alRefrescar,
+  aviso,
+  alVolver,
+  alReservar,
+  alReservarServicio,
+  alAbrirAsesor,
+  alVerTrabajos,
+}: PropiedadesPantallaDetalle) {
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  const favorita = useAlternarFavorita();
+  const [pestana, setPestana] = useState<Pestana>('servicios');
+  const [scrollY, setScrollY] = useState(0);
+  const [yPestanas, setYPestanas] = useState<number | null>(null);
+
+  const altoCabeceraCompacta = margenes.top + ALTO_FILA_CABECERA_FIJA;
+  const mostrarCabeceraFija = scrollY >= UMBRAL_CABECERA_FIJA;
+  const mostrarPestanasFijas = yPestanas !== null && scrollY >= yPestanas - altoCabeceraCompacta;
+
+  const alDesplazar = (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setScrollY(evento.nativeEvent.contentOffset.y);
+  };
+
+  const alMedirPestanas = (evento: LayoutChangeEvent) => {
+    // Coordenada Y relativa al contenedor cuerpo + altura aproximada de la portada
+    setYPestanas(ALTO_PORTADA - espacios.espacio5 + evento.nativeEvent.layout.y);
+  };
+
+  const alternarFavorita = () =>
+    favorita.mutate(
+      { id: barberia.id, esFavorita: !barberia.esFavorita },
+      { onError: () => haptica.error() },
+    );
+
+  return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
       <ScrollView
         testID="detalle-barberia"
+        onScroll={alDesplazar}
+        scrollEventThrottle={16}
         refreshControl={
           <RefreshControl
-            refreshing={consultas.some((c) => c.isRefetching)}
-            onRefresh={refrescar}
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
@@ -184,31 +280,63 @@ export default function DetalleBarberia() {
         contentContainerStyle={estilos.contenido}
       >
         <Contenido
-          barberia={detalle.data}
-          servicios={servicios.data}
-          barberos={barberos.data}
-          aviso={
-            <>
-              <BandaSinConexion
-                actualizadoEn={detalle.dataUpdatedAt}
-                zona={detalle.data.zonaHoraria}
-              />
-              {refrescoFallido && enLinea ? (
-                <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
-              ) : null}
-            </>
-          }
-          alVolver={volver}
-          alReservarServicio={reservarServicio}
-          alAbrirAsesor={abrirAsesor}
-          alVerTrabajos={(barbero) =>
-            router.push({
-              pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
-              params: { id, perfilId: barbero.id, nombre: barbero.nombreVisible },
-            })
-          }
+          barberia={barberia}
+          servicios={servicios}
+          barberos={barberos}
+          pestana={pestana}
+          alElegirPestana={setPestana}
+          alMedirPestanas={alMedirPestanas}
+          alAlternarFavorita={alternarFavorita}
+          errorFavorita={favorita.isError ? favorita.error : null}
+          aviso={aviso}
+          alVolver={alVolver}
+          alReservarServicio={alReservarServicio}
+          alAbrirAsesor={alAbrirAsesor}
+          alVerTrabajos={alVerTrabajos}
         />
       </ScrollView>
+      {mostrarCabeceraFija ? (
+        <View
+          style={[
+            estilos.cabeceraFija,
+            {
+              backgroundColor: colores.colorSuperficie,
+              borderBottomColor: colores.colorBorde,
+              paddingTop: margenes.top + espacios.espacio2,
+            },
+          ]}
+          testID="cabecera-fija-barberia"
+        >
+          <View style={estilos.filaCabeceraFija}>
+            <BotonAtras alPresionar={alVolver} testID="boton-volver-fijo" />
+            <Text
+              numberOfLines={1}
+              style={[
+                tipografia.tituloTarjeta,
+                estilos.tituloCabeceraFija,
+                { color: colores.colorTinta },
+              ]}
+            >
+              {barberia.nombre}
+            </Text>
+            <BotonFavorita
+              esFavorita={barberia.esFavorita}
+              alAlternar={alternarFavorita}
+              testID="boton-favorita-fijo"
+            />
+          </View>
+          {mostrarPestanasFijas ? (
+            <View style={estilos.pestanasFijas} testID="pestanas-fijas-barberia">
+              <Segmentado
+                opciones={PESTANAS}
+                activa={pestana}
+                alElegir={setPestana}
+                testID="pestanas-fijas"
+              />
+            </View>
+          ) : null}
+        </View>
+      ) : null}
       <BarraInferior
         etiqueta={desde ? t.desde : undefined}
         valor={desde ? t.precio(desde) : undefined}
@@ -217,7 +345,7 @@ export default function DetalleBarberia() {
         <Boton
           etiqueta={t.reservar}
           deshabilitado={!enLinea}
-          alPresionar={reservar}
+          alPresionar={alReservar}
           testID="boton-reservar"
         />
       </BarraInferior>
@@ -236,9 +364,11 @@ function precioMinimo(servicios: ServicioBarberia[]): string | null {
 function BotonAtras({
   alPresionar,
   flotante = false,
+  testID = 'boton-volver',
 }: {
   alPresionar: () => void;
   flotante?: boolean;
+  testID?: string;
 }) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -246,7 +376,7 @@ function BotonAtras({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={textos.volver}
-      testID="boton-volver"
+      testID={testID}
       onPress={() => {
         haptica.toque();
         alPresionar();
@@ -266,6 +396,11 @@ interface PropiedadesContenido {
   barberia: Detalle;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
+  pestana: Pestana;
+  alElegirPestana: (pestana: Pestana) => void;
+  alMedirPestanas: (evento: LayoutChangeEvent) => void;
+  alAlternarFavorita: () => void;
+  errorFavorita: unknown;
   aviso: ReactNode;
   alVolver: () => void;
   alReservarServicio: (servicioId: string) => void;
@@ -277,6 +412,11 @@ function Contenido({
   barberia,
   servicios,
   barberos,
+  pestana,
+  alElegirPestana,
+  alMedirPestanas,
+  alAlternarFavorita,
+  errorFavorita,
   aviso,
   alVolver,
   alReservarServicio,
@@ -285,14 +425,12 @@ function Contenido({
 }: PropiedadesContenido) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
-  const [pestana, setPestana] = useState<Pestana>('servicios');
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const estado = barberia.abierta
     ? barberia.cierraA
       ? t.abiertoCierra(barberia.cierraA)
       : t.abierto
     : textos.explorar.cerrada;
-  const favorita = useAlternarFavorita();
   const [sinApp, setSinApp] = useState(false);
   // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
   const comoLlegar = () => {
@@ -332,21 +470,16 @@ function Contenido({
         <BotonFavorita
           flotante
           esFavorita={barberia.esFavorita}
-          alAlternar={() =>
-            favorita.mutate(
-              { id: barberia.id, esFavorita: !barberia.esFavorita },
-              { onError: () => haptica.error() },
-            )
-          }
+          alAlternar={alAlternarFavorita}
           testID="boton-favorita"
         />
       </View>
 
       <View style={estilos.cuerpo}>
         {aviso}
-        {favorita.isError ? (
+        {errorFavorita ? (
           <Aviso
-            mensaje={mensajeDeError(favorita.error, {
+            mensaje={mensajeDeError(errorFavorita, {
               NO_ENCONTRADO: textos.explorar.errorFavorita,
             })}
             testID="aviso-favorita"
@@ -418,11 +551,11 @@ function Contenido({
             />
             {barberia.telefono ? (
               <Text
-                accessibilityLabel={t.telefono(barberia.telefono)}
+                accessibilityLabel={t.telefono(formatearTelefono(barberia.telefono))}
                 selectable
                 style={[tipografia.detalle, estilos.cifra, { color: colores.colorTextoSecundario }]}
               >
-                {barberia.telefono}
+                {formatearTelefono(barberia.telefono)}
               </Text>
             ) : null}
             {barberia.descripcion ? (
@@ -437,9 +570,16 @@ function Contenido({
           <AccesoAsesor alPresionar={alAbrirAsesor} />
         </Entrada>
 
-        <Entrada indice={1}>
-          <Pestanas opciones={PESTANAS} activa={pestana} alElegir={setPestana} testID="pestanas" />
-        </Entrada>
+        <View onLayout={alMedirPestanas}>
+          <Entrada indice={1}>
+            <Segmentado
+              opciones={PESTANAS}
+              activa={pestana}
+              alElegir={alElegirPestana}
+              testID="pestanas"
+            />
+          </Entrada>
+        </View>
 
         {/* La clave hace que el contenido de cada pestaña entre de nuevo (D-26). */}
         <Entrada key={pestana} indice={2}>
@@ -779,7 +919,7 @@ function EsqueletoDetalle({ alVolver }: { alVolver: () => void }) {
         <Esqueleto ancho="30%" alto={tipografia.ayuda.lineHeight} />
         <Esqueleto ancho="75%" alto={tipografia.tituloPantalla.lineHeight} />
         <Esqueleto ancho="55%" alto={tipografia.detalle.lineHeight} />
-        <Esqueleto alto={ALTO_PESTANAS} radio={radios.radioTotal} />
+        <Esqueleto alto={ALTO_SEGMENTADO} radio={radios.radioTotal} />
         {[0, 1, 2].map((fila) => (
           <View key={fila} style={estilos.filaEsqueleto}>
             <Esqueleto ancho="50%" alto={tipografia.cuerpoFuerte.lineHeight} />
@@ -793,6 +933,23 @@ function EsqueletoDetalle({ alVolver }: { alVolver: () => void }) {
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
+  cabeceraFija: {
+    borderBottomWidth: 1,
+    left: 0,
+    paddingBottom: espacios.espacio2,
+    paddingHorizontal: espacios.espacio4,
+    position: 'absolute',
+    right: 0,
+    top: 0,
+    zIndex: 10,
+  },
+  filaCabeceraFija: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+  },
+  tituloCabeceraFija: { flex: 1 },
+  pestanasFijas: { marginTop: espacios.espacio2 },
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   contenido: { paddingBottom: espacios.espacio5 },
   portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
