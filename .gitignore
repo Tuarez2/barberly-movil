@@ -52,6 +52,7 @@ example
 
 # Pruebas
 coverage/
+.maestro/salida/
 
 # Configuracion local de Claude Code
 .claude/settings.local.json

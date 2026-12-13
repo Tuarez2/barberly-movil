@@ -1,0 +1,118 @@
+# Flujo Maestro: recorrido de pantallas de cliente con usuario de semilla (E4B.R, T8.75, D-25).
+# RN-27: el permiso de cámara se niega explícitamente y se verifica que camara-asesor NO esté visible
+# antes de capturar la pantalla del Asesor (solo consentimiento o solicitud de permiso, nunca rostro).
+#
+# Variables de entorno requeridas (pasar con -e de Maestro, nunca leer .env):
+#   - AUDITORIA_CLIENTE_CORREO
+#   - AUDITORIA_CLIENTE_CLAVE
+appId: app.barlis
+---
+- launchApp:
+    clearState: true
+    permissions:
+      camera: deny
+      notifications: deny
+
+- extendedWaitUntil:
+    visible:
+      id: 'boton-ir-iniciar-sesion'
+    timeout: 15000
+- tapOn:
+    id: 'boton-ir-iniciar-sesion'
+
+- extendedWaitUntil:
+    visible:
+      id: 'campo-correo'
+    timeout: 10000
+- tapOn:
+    id: 'campo-correo'
+- inputText: ${AUDITORIA_CLIENTE_CORREO}
+- tapOn:
+    id: 'campo-clave'
+- inputText: ${AUDITORIA_CLIENTE_CLAVE}
+- hideKeyboard
+- tapOn:
+    id: 'boton-iniciar-sesion'
+
+- extendedWaitUntil:
+    visible:
+      id: 'pestana-explorar'
+    timeout: 20000
+- takeScreenshot: 'cliente-01-explorar'
+
+- runFlow:
+    when:
+      visible:
+        id: 'boton-filtros'
+    commands:
+      - tapOn:
+          id: 'boton-filtros'
+      - takeScreenshot: 'cliente-02-explorar-filtros'
+      - back
+
+- runFlow:
+    when:
+      visible:
+        id: 'lista-barberias'
+    commands:
+      - tapOn:
+          id: 'lista-barberias'
+      - extendedWaitUntil:
+          visible: 'Servicios'
+          timeout: 10000
+      - takeScreenshot: 'cliente-03-detalle-barberia'
+      - back
+
+- tapOn:
+    id: 'pestana-citas'
+- extendedWaitUntil:
+    visible:
+      id: 'pestanas-mis-citas'
+    timeout: 10000
+- takeScreenshot: 'cliente-04-mis-citas-proximas'
+
+- runFlow:
+    when:
+      visible: 'Historial'
+    commands:
+      - tapOn: 'Historial'
+      - takeScreenshot: 'cliente-05-mis-citas-historial'
+
+# RN-27: capturar solo estado sin cámara (consentimiento o permiso denegado), nunca cámara ni rostro.
+- tapOn:
+    id: 'pestana-asesor'
+- assertNotVisible:
+    id: 'camara-asesor'
+- takeScreenshot: 'cliente-06-asesor-sin-camara'
+
+- tapOn:
+    id: 'pestana-perfil'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-perfil'
+    timeout: 10000
+- takeScreenshot: 'cliente-07-perfil'
+
+- runFlow:
+    when:
+      visible: 'Editar perfil'
+    commands:
+      - tapOn: 'Editar perfil'
+      - takeScreenshot: 'cliente-08-perfil-editar'
+      - back
+
+- runFlow:
+    when:
+      visible: 'Notificaciones'
+    commands:
+      - tapOn: 'Notificaciones'
+      - takeScreenshot: 'cliente-09-perfil-notificaciones'
+      - back
+
+- runFlow:
+    when:
+      visible: 'Barberías favoritas'
+    commands:
+      - tapOn: 'Barberías favoritas'
+      - takeScreenshot: 'cliente-10-perfil-favoritas'
+      - back

@@ -1,0 +1,65 @@
+# Flujo Maestro: recorrido de pantallas de barbero con usuario de semilla (E4B.R, T8.75, D-25).
+# Requisitos: build de desarrollo (app.barlis) instalada en dispositivo Android por USB y Metro corriendo.
+#
+# Variables de entorno requeridas (pasar con -e de Maestro, nunca leer .env):
+#   - AUDITORIA_BARBERO_CORREO
+#   - AUDITORIA_BARBERO_CLAVE
+appId: app.barlis
+---
+- launchApp:
+    clearState: true
+    permissions:
+      camera: deny
+      notifications: deny
+
+- extendedWaitUntil:
+    visible:
+      id: 'boton-ir-iniciar-sesion'
+    timeout: 15000
+- tapOn:
+    id: 'boton-ir-iniciar-sesion'
+
+- extendedWaitUntil:
+    visible:
+      id: 'campo-correo'
+    timeout: 10000
+- tapOn:
+    id: 'campo-correo'
+- inputText: ${AUDITORIA_BARBERO_CORREO}
+- tapOn:
+    id: 'campo-clave'
+- inputText: ${AUDITORIA_BARBERO_CLAVE}
+- hideKeyboard
+- tapOn:
+    id: 'boton-iniciar-sesion'
+
+- extendedWaitUntil:
+    visible:
+      id: 'pestana-hoy'
+    timeout: 20000
+- takeScreenshot: 'barbero-01-hoy'
+
+- tapOn:
+    id: 'pestana-semana'
+- takeScreenshot: 'barbero-02-semana'
+
+- tapOn:
+    id: 'pestana-bloquear'
+- takeScreenshot: 'barbero-03-bloquear'
+- back
+
+- tapOn:
+    id: 'pestana-perfil'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-perfil'
+    timeout: 10000
+- takeScreenshot: 'barbero-04-perfil'
+
+- runFlow:
+    when:
+      visible: 'Mi disponibilidad'
+    commands:
+      - tapOn: 'Mi disponibilidad'
+      - takeScreenshot: 'barbero-05-disponibilidad'
+      - back
