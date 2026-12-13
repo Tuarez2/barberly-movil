@@ -16,6 +16,8 @@ import { esFechaLocalValida } from '@/utilidades/fechas';
 // - Lista de espera (NOT-04, D-52): `tipo`, `barberiaId`, `servicioId`, `fecha` y `barberoId?`.
 // - Reseñas (E4B.F, D-57): `tipo`, `citaId` y `barberiaId`.
 // - Retención (E4D.B, D-70): `tipo`, `barberiaId`, `barberoId` y `servicioId`.
+// - Bloqueos (E4B.L, D-80): `tipo`, `barberiaId` y `bloqueoId`.
+// El push suma además `notificacionId` (E4B.L): su fila en la bandeja, para marcarla leída.
 export type DatosAviso =
   | {
       tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'RECORDATORIO_CITA';
@@ -38,7 +40,20 @@ export type DatosAviso =
       barberiaId: string;
       barberoId: string;
       servicioId: string;
+    }
+  | {
+      tipo: TipoAvisoBloqueo;
+      barberiaId: string;
+      bloqueoId: string;
     };
+
+export type TipoAvisoBloqueo = 'BLOQUEO_CREADO' | 'BLOQUEO_POR_APROBAR' | 'BLOQUEO_RECHAZADO';
+
+function esTipoBloqueo(tipo: unknown): tipo is TipoAvisoBloqueo {
+  return (
+    tipo === 'BLOQUEO_CREADO' || tipo === 'BLOQUEO_POR_APROBAR' || tipo === 'BLOQUEO_RECHAZADO'
+  );
+}
 
 export interface DatosTocaVolver {
   barberiaId: string;
@@ -172,7 +187,33 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
   if (tipo === 'TOCA_VOLVER') {
     return esUuid(registro.barberiaId) && esUuid(registro.barberoId) && esUuid(registro.servicioId);
   }
+  if (esTipoBloqueo(tipo)) {
+    return esUuid(registro.barberiaId) && esUuid(registro.bloqueoId);
+  }
   return false;
+}
+
+// E4B.L: id de la fila de la bandeja que trae el push; null si falta o no es un UUID.
+export function notificacionDeAviso(datos: unknown): string | null {
+  if (typeof datos !== 'object' || datos === null) return null;
+  const { notificacionId } = datos as Record<string, unknown>;
+  return esUuid(notificacionId) ? notificacionId : null;
+}
+
+// E4B.L, D-80: los avisos al propietario (bloqueo creado o por aprobar) abren el panel web.
+export function abreElPanel(datos: unknown): boolean {
+  return (
+    esDatosAviso(datos) && (datos.tipo === 'BLOQUEO_CREADO' || datos.tipo === 'BLOQUEO_POR_APROBAR')
+  );
+}
+
+// E4B.L: la cita que abre el aviso, para comprobar que sigue existiendo antes de navegar.
+export function citaDeAviso(datos: unknown, comoBarbero: boolean): string | null {
+  if (!esDatosAviso(datos)) return null;
+  if (datos.tipo === 'CITA_CREADA' || datos.tipo === 'CITA_CANCELADA') return datos.citaId;
+  if (datos.tipo === 'RECORDATORIO_CITA') return datos.citaId;
+  if (datos.tipo === 'RESENA_SOLICITADA' && !comoBarbero) return datos.citaId;
+  return null;
 }
 
 export function datosTocaVolver(datos: unknown): DatosTocaVolver | null {
@@ -184,12 +225,22 @@ export function datosTocaVolver(datos: unknown): DatosTocaVolver | null {
   };
 }
 
-// Al tocar el aviso: el barbero abre su agenda; el cliente abre el detalle de la cita, Fecha y hora
-// con la fecha liberada (NOT-04, D-52), la pantalla de reseñar (E4B.F, D-57) o "Reservar de nuevo"
-// (E4D.B, D-70).
+// Al tocar el aviso: el barbero abre el detalle de la cita en su agenda (E4B.L) o, si el aviso no es
+// de una cita (bloqueo rechazado), su agenda; el cliente abre el detalle de la cita, Fecha y hora con
+// la fecha liberada (NOT-04, D-52), la pantalla de reseñar (E4B.F, D-57) o "Reservar de nuevo"
+// (E4D.B, D-70). Los avisos de bloqueo al propietario abren el panel (abreElPanel), no una ruta.
 export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | null {
   if (!esDatosAviso(datos)) return null;
-  if (comoBarbero) return '/agenda/hoy';
+  if (datos.tipo === 'BLOQUEO_CREADO' || datos.tipo === 'BLOQUEO_POR_APROBAR') return null;
+  if (comoBarbero) {
+    if (datos.tipo === 'CITA_CREADA' || datos.tipo === 'CITA_CANCELADA') {
+      return `/agenda/citas/${encodeURIComponent(datos.citaId)}`;
+    }
+    if (datos.tipo === 'RECORDATORIO_CITA') {
+      return `/agenda/citas/${encodeURIComponent(datos.citaId)}`;
+    }
+    return '/agenda/hoy';
+  }
   if (datos.tipo === 'HORARIO_LIBERADO') {
     const params: {
       id: string;
@@ -220,5 +271,5 @@ export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | nul
       },
     };
   }
-  return `/citas/${encodeURIComponent(datos.citaId)}`;
+  return 'citaId' in datos ? `/citas/${encodeURIComponent(datos.citaId)}` : null;
 }

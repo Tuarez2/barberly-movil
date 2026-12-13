@@ -91,6 +91,7 @@ const HOY_CON_CITAS = dia('2026-11-30', {
       iniciaEn: '2026-11-30T18:00:00.000Z',
       terminaEn: '2026-11-30T19:00:00.000Z',
       motivo: 'Almuerzo',
+      estado: 'APROBADO',
     },
   ],
   // 12:00 a 13:00 libre (tras la cita de las 11:00).
@@ -438,6 +439,7 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
     const citaNueve = cita(1, 'COMPLETADA', '2026-11-30T14:00:00Z');
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[citaNueve]}
         bloqueos={[]}
@@ -463,6 +465,7 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
     const citaNueveQuince = cita(2, 'CONFIRMADA', '2026-11-30T14:15:00Z');
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[citaNueveQuince]}
         bloqueos={[]}
@@ -486,6 +489,7 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
     const alPresionar = jest.fn();
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[cita(3, 'CONFIRMADA', '2026-11-30T14:00:00Z')]}
         bloqueos={[]}
@@ -552,6 +556,7 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
       iniciaEn: '2026-11-30T17:00:00.000Z', // 12:00-13:00
       terminaEn: '2026-11-30T18:00:00.000Z',
       motivo: 'Almuerzo',
+      estado: 'APROBADO' as const,
     };
     api([
       dia('2026-11-30', {
@@ -632,6 +637,7 @@ describe('Pulido Hoy/Día y Tu semana', () => {
 
     await renderConConsultas(
       <LineaTiempo
+        zona="America/Guayaquil"
         fecha="2026-11-30"
         citas={[citaCorta]}
         bloqueos={[]}

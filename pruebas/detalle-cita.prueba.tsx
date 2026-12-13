@@ -58,6 +58,7 @@ function cita(estado: EstadoCita, cambios: Partial<Cita> = {}): Cita {
     barbero: { id: '00000000-0000-4000-8000-0000000000a1', nombreVisible: 'Andrés', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: true,
     ...cambios,
   };
@@ -241,6 +242,39 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     await fireEvent.press(screen.getByTestId('boton-reservar-de-nuevo'));
     expect(await screen.findByText('Esta barbería ya no está disponible.')).toBeTruthy();
     expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('E4B.L, D-80: si la barbería canceló con poco aviso, lo dice y ofrece Elegir otra hora', async () => {
+    citaServidor = cita('CANCELADA', {
+      canceladaEn: CANCELADA_EN,
+      motivoCancelacion: 'Corte de luz',
+      cancelacionTardia: true,
+      puedeCancelar: false,
+    });
+    await abrirDetalle();
+
+    expect(screen.getByTestId('aviso-cancelacion-tardia')).toBeTruthy();
+    expect(screen.getByText(textos.detalleCita.canceladaTardia)).toBeTruthy();
+    expect(screen.queryByTestId('nota-cancelada')).toBeNull();
+    const boton = screen.getByTestId('boton-reservar-de-nuevo');
+    expect(screen.getByText('Elegir otra hora')).toBeTruthy();
+    expect(screen.queryByText('Reservar de nuevo')).toBeNull();
+    // Reserva de nuevo el mismo servicio y barbero: con la barbería en 404, avisa y no navega.
+    await fireEvent.press(boton);
+    expect(await screen.findByText('Esta barbería ya no está disponible.')).toBeTruthy();
+  });
+
+  it('E4B.L: cancelada por el cliente o a tiempo: sigue Reservar de nuevo sin el aviso', async () => {
+    citaServidor = cita('CANCELADA', {
+      canceladaEn: CANCELADA_EN,
+      motivoCancelacion: null,
+      cancelacionTardia: false,
+      puedeCancelar: false,
+    });
+    await abrirDetalle();
+
+    expect(screen.queryByTestId('aviso-cancelacion-tardia')).toBeNull();
+    expect(screen.getByText('Reservar de nuevo')).toBeTruthy();
   });
 });
 

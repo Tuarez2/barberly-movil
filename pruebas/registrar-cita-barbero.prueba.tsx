@@ -99,6 +99,7 @@ function citaPersonal(): CitaPersonal {
     barbero: { id: BARBERO_ID, nombreVisible: 'Andrés', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: true,
     tieneResena: false,
     puedeResenar: false,

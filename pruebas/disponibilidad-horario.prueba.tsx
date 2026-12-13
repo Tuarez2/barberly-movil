@@ -3,6 +3,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { CitaAfectada, HorarioAtencion } from '@/api/contrato';
+import { claveBarberia } from '@/api/barberias';
 import { claveResultadoHorario, type ResultadoGuardadoHorario } from '@/api/horarios';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
@@ -89,6 +90,7 @@ const CITA_AFECTADA: CitaAfectada = {
 };
 
 type Respuesta = { status: number; cuerpo?: unknown };
+let zonaBarberia = 'America/Guayaquil';
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 let horariosServidor: HorarioAtencion[] = [];
 let respuestaHorariosGet: Respuesta | null = null;
@@ -105,10 +107,19 @@ beforeEach(() => {
   horariosServidor = [GENERAL_LUNES, GENERAL_MARTES, BARBERO_LUNES, BARBERO_MARTES];
   respuestaHorariosGet = null;
   respuestaHorariosPut = null;
+  zonaBarberia = 'America/Guayaquil';
   fetchSimulado.mockReset();
   fetchSimulado.mockImplementation(async (url, init) => {
     const metodo = init.method ?? 'GET';
     const pathname = new URL(url).pathname;
+    // T8.45: ConZona pide la barbería para su zonaHoraria.
+    if (/^\/api\/v1\/barberias\/[^/]+$/.test(new URL(url).pathname)) {
+      return {
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ datos: { zonaHoraria: zonaBarberia } }),
+      } as unknown as Response;
+    }
     if (pathname.endsWith('/bloqueos')) {
       return {
         ok: true,
@@ -140,8 +151,11 @@ beforeEach(() => {
 describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', () => {
   it('muestra esqueleto mientras carga y luego el horario semanal en solo lectura sin permiso', async () => {
     mockPuedeEditar = false;
+    // T8.45: con la zona ya en caché, la pausa solo detiene los horarios.
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveBarberia(BARBERIA_ID), { zonaHoraria: 'America/Guayaquil' });
     const liberar = pausarRespuestas(fetchSimulado);
-    await renderConConsultas(<Disponibilidad />);
+    await renderConConsultas(<Disponibilidad />, cliente);
 
     expect(screen.getByTestId('esqueleto-horario')).toBeTruthy();
     await liberar();
@@ -199,6 +213,32 @@ describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', 
       pathname: '/(barbero)/agenda/citas/[id]',
       params: { id: CITA_AFECTADA.id },
     });
+  });
+
+  it('T8.45: las horas usan la zonaHoraria de la barbería, no una fija', async () => {
+    zonaBarberia = 'America/Mexico_City'; // UTC-6: una hora antes que Guayaquil
+    mockPuedeEditar = true;
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData<ResultadoGuardadoHorario>(claveResultadoHorario(BARBERIA_ID), {
+      diaNombre: 'Martes',
+      citasAfectadas: [CITA_AFECTADA],
+    });
+    await renderConConsultas(<Disponibilidad />, cliente);
+
+    expect(await screen.findByText('Mar 8 dic · 16:30 a 17:00')).toBeTruthy();
+  });
+
+  it('T8.45: si no llega la zona de la barbería, muestra error con reintento y ninguna hora', async () => {
+    const responder = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation(async (url, init) =>
+      /^\/api\/v1\/barberias\/[^/]+$/.test(new URL(url).pathname)
+        ? ({ ok: false, status: 500, json: () => Promise.resolve({}) } as unknown as Response)
+        : responder(url, init),
+    );
+    await renderConConsultas(<Disponibilidad />);
+
+    expect(await screen.findByTestId('error-zona')).toBeTruthy();
+    expect(screen.queryByTestId('lista-horario-semanal')).toBeNull();
   });
 });
 

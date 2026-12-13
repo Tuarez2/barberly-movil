@@ -3,7 +3,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import type { ReactElement } from 'react';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 
 import type { MembresiaUsuario, NotificacionUsuario, PerfilUsuario } from '@/api/contrato';
 import { CLAVE_NOTIFICACIONES } from '@/api/notificaciones';
@@ -12,6 +12,7 @@ import { agruparNotificaciones, clasificarNotificacion } from '@/notificaciones/
 import { PantallaNotificaciones } from '@/notificaciones/pantalla-notificaciones';
 import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
 import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
+import { textos } from '@/textos';
 
 import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
 
@@ -280,7 +281,7 @@ describe('E4B.D (T8.10): PantallaNotificaciones', () => {
     expect(fetchSimulado.mock.calls.length).toBe(llamadasAntes);
   });
 
-  it('en modo barbero navega a /agenda/hoy al tocar una notificación de cita', async () => {
+  it('E4B.L: en modo barbero abre el detalle de la cita en su agenda', async () => {
     mockActiva = { barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' } };
     const nBarbero = notificacion('n-b1');
 
@@ -295,12 +296,52 @@ describe('E4B.D (T8.10): PantallaNotificaciones', () => {
       if (ruta === '/api/v1/notificaciones/n-b1/leida' && init?.method === 'PATCH') {
         return respuesta(200, { datos: { ...nBarbero, leidaEn: new Date().toISOString() } });
       }
+      if (ruta === `/api/v1/citas/${CITA_ID}`) {
+        return respuesta(200, { datos: { id: CITA_ID } });
+      }
       return respuesta(404);
     });
 
     await renderConCliente(<PantallaNotificaciones />);
     await fireEvent.press(await screen.findByTestId('notificacion-n-b1'));
-    expect(mockNavigate).toHaveBeenCalledWith('/agenda/hoy');
+    await waitFor(() =>
+      expect(mockNavigate).toHaveBeenCalledWith(`/agenda/citas/${encodeURIComponent(CITA_ID)}`),
+    );
+  });
+
+  it('E4B.L: si la cita ya no existe, la marca leída, no navega y muestra un aviso corto', async () => {
+    const n1 = notificacion('n-1');
+    let marcada = false;
+    fetchSimulado.mockImplementation(async (url, init) => {
+      const ruta = new URL(url).pathname;
+      if (ruta === '/api/v1/notificaciones') {
+        return respuesta(200, {
+          datos: [n1],
+          meta: { limite: 20, siguienteCursor: null, noLeidas: 1 },
+        });
+      }
+      if (ruta === '/api/v1/notificaciones/n-1/leida' && init?.method === 'PATCH') {
+        marcada = true;
+        return respuesta(200, { datos: { ...n1, leidaEn: new Date().toISOString() } });
+      }
+      return respuesta(404, {
+        error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontramos lo que buscas.' },
+      });
+    });
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      await renderConCliente(<PantallaNotificaciones />);
+      await fireEvent.press(await screen.findByTestId('notificacion-n-1'));
+      await waitFor(() =>
+        expect(anunciar).toHaveBeenCalledWith(textos.notificaciones.destinoNoExiste),
+      );
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(marcada).toBe(true);
+    } finally {
+      anunciar.mockRestore();
+    }
   });
 
   it('marca todas como leídas y actualiza el contador del perfil a 0', async () => {

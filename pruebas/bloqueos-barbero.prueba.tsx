@@ -118,6 +118,7 @@ const BLOQUEO_CREADO: Bloqueo = {
   iniciaEn: '2026-11-30T21:00:00.000Z',
   terminaEn: '2026-11-30T22:00:00.000Z',
   motivo: null,
+  estado: 'APROBADO',
 };
 
 beforeEach(() => {
@@ -433,6 +434,7 @@ describe('Bloquear horario (78:1200)', () => {
       iniciaEn: '2026-12-04T18:00:00.000Z',
       terminaEn: '2026-12-04T19:00:00.000Z',
       motivo: 'Almuerzo',
+      estado: 'APROBADO',
     };
     api((url, metodo) => {
       if (metodo === 'DELETE') return { status: 204 };
@@ -670,6 +672,7 @@ describe('Mi disponibilidad (79:1206)', () => {
     iniciaEn: '2026-12-04T18:00:00.000Z',
     terminaEn: '2026-12-04T19:00:00.000Z',
     motivo: 'Almuerzo',
+    estado: 'APROBADO',
   };
   const CIERRE: Bloqueo = {
     id: '00000000-0000-4000-8000-0000000000c2',
@@ -677,6 +680,7 @@ describe('Mi disponibilidad (79:1206)', () => {
     iniciaEn: '2026-12-25T05:00:00.000Z',
     terminaEn: '2026-12-26T05:00:00.000Z',
     motivo: 'Navidad',
+    estado: 'APROBADO',
   };
 
   it('AGE-08, D-41: lista los propios y los de toda la barbería; solo quita los propios con HojaInferior', async () => {
@@ -732,5 +736,49 @@ describe('Mi disponibilidad (79:1206)', () => {
       pathname: '/(barbero)/agenda/bloquear',
       params: {},
     });
+  });
+});
+
+describe('D-80: bloqueo que espera la aprobación del dueño', () => {
+  it('si la API lo deja PENDIENTE, anuncia que se envió al dueño', async () => {
+    mockParametros = { fecha: '2026-11-30', desde: '16:00', hasta: '17:00' };
+    api((_url, metodo) =>
+      metodo === 'POST'
+        ? { status: 201, cuerpo: { datos: { ...BLOQUEO_CREADO, estado: 'PENDIENTE' } } }
+        : null,
+    );
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      await renderConConsultas(<Bloquear />);
+      await screen.findByTestId('selector-rango');
+      await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
+
+      await waitFor(() => expect(mockAtras).toHaveBeenCalled());
+      expect(anunciar).toHaveBeenCalledWith(textos.agenda.avisosBreves.bloqueoPorAprobar);
+    } finally {
+      anunciar.mockRestore();
+    }
+  });
+
+  it('la lista de próximos bloqueos marca el pendiente', async () => {
+    const PENDIENTE: Bloqueo = {
+      id: '00000000-0000-4000-8000-0000000000c7',
+      barberoId: BARBERO_ID,
+      iniciaEn: '2026-12-04T18:00:00.000Z',
+      terminaEn: '2026-12-04T19:00:00.000Z',
+      motivo: 'Médico',
+      estado: 'PENDIENTE',
+    };
+    api((url, metodo) =>
+      url.pathname.endsWith('/bloqueos') && metodo === 'GET'
+        ? { status: 200, cuerpo: { datos: [PENDIENTE], meta: { pagina: 1, limite: 50, total: 1 } } }
+        : null,
+    );
+
+    await renderConConsultas(<Bloquear />);
+    expect(await screen.findByTestId(`pendiente-${PENDIENTE.id}`)).toBeTruthy();
+    expect(screen.getByText(textos.disponibilidad.pendiente)).toBeTruthy();
   });
 });

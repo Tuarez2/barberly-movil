@@ -166,6 +166,7 @@ function crearCitaActual(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     barbero: { id: CARLOS_ID, nombreVisible: 'Carlos', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: true,
     cancelableHastaEn: '2026-12-02T13:00:00.000Z',
     anticipoPagado: null,

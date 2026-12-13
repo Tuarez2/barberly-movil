@@ -7,7 +7,8 @@ import { useRef } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { duracionMinutos, hoyLocal, useAhora, ZONA_AGENDA } from '@/agenda/agenda';
+import { duracionMinutos, hoyLocal, useAhora } from '@/agenda/agenda';
+import { ConZona } from '@/agenda/con-zona';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -30,11 +31,11 @@ const t = textos.citasSinCerrar;
 const ALTO_ESQUELETO = 140;
 
 // "Mar 24 nov · 17:00"
-function cuandoCita(cita: CitaAgenda): string {
-  const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), ZONA_AGENDA));
+function cuandoCita(cita: CitaAgenda, zona: string): string {
+  const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
   return t.cuando(
     textos.reserva.exito.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto),
-    horaLocal(cita.iniciaEn, ZONA_AGENDA),
+    horaLocal(cita.iniciaEn, zona),
   );
 }
 
@@ -42,16 +43,21 @@ export default function CitasSinCerrar() {
   const { activa } = useSesion();
   // El layout ya exige una membresía BARBERO elegida (AUT-09).
   if (!activa) return <PantallaCarga />;
-  return <ListaSinCerrar barberiaId={activa.barberia.id} />;
+  // T8.45: fechas y horas en la zonaHoraria de la barbería; sin ella, carga o error (sin suponerla).
+  return (
+    <ConZona barberiaId={activa.barberia.id}>
+      {(zona) => <ListaSinCerrar barberiaId={activa.barberia.id} zona={zona} />}
+    </ConZona>
+  );
 }
 
-function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
+function ListaSinCerrar({ barberiaId, zona }: { barberiaId: string; zona: string }) {
   const router = useRouter();
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
-  const hoy = hoyLocal(useAhora());
+  const hoy = hoyLocal(useAhora(), zona);
   const { consulta, citas } = useCitasSinCerrar(barberiaId, hoy);
   const ausente = useCambiarEstadoCita();
   const marcando = ausente.isPending ? ausente.variables.id : null;
@@ -137,7 +143,7 @@ function ListaSinCerrar({ barberiaId }: { barberiaId: string }) {
         ) : null}
         {citas.map((cita, indice) => {
           const nombre = cita.cliente.nombre?.trim() || textos.citaBarbero.cliente;
-          const cuando = cuandoCita(cita);
+          const cuando = cuandoCita(cita, zona);
           return (
             <Entrada key={cita.id} indice={indice + 2}>
               <Pressable

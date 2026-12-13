@@ -670,6 +670,10 @@ export const textos = {
     fechaCorta: (dia: string, mes: string) => `${dia} ${mes}`,
     etiquetaFecha: (estado: string, cuando: string) => `${estado}, ${cuando}`,
     reservarDeNuevo: 'Reservar de nuevo',
+    // E4B.L, D-80: la barbería canceló con menos de 2 horas; una cancelada no se reprograma (D-71).
+    canceladaTardia:
+      'La barbería canceló tu cita con poco aviso. Elige otra hora con el mismo servicio y barbero.',
+    elegirOtraHora: 'Elegir otra hora',
     calificaTuVisita: 'Califica tu visita',
     verTuResena: 'Ver tu reseña',
     noEncontradaTitulo: 'No encontramos esta cita',
@@ -778,6 +782,8 @@ export const textos = {
       citaAusente: 'Cita marcada como ausente.',
       citaCancelada: 'Cita cancelada.',
       horarioBloqueado: 'Horario bloqueado.',
+      // D-80: la barbería pide aprobación; el horario queda apartado mientras tanto.
+      bloqueoPorAprobar: 'Enviamos tu bloqueo al dueño para que lo apruebe.',
       bloqueoQuitado: 'Bloqueo quitado.',
     },
   },
@@ -1048,6 +1054,8 @@ export const textos = {
       confirmar: 'Confirmar pausa',
       cerrar: 'Cancelar',
       creada: (desde: string, hasta: string) => `Pausa creada de ${desde} a ${hasta}.`,
+      porAprobar: (desde: string, hasta: string) =>
+        `Pausa de ${desde} a ${hasta} enviada al dueño para que la apruebe.`,
     },
   },
   disponibilidad: {
@@ -1073,6 +1081,8 @@ export const textos = {
     cuando: (fecha: string, desde: string, hasta: string) => `${fecha} · ${desde} a ${hasta}`,
     diaCompleto: (fecha: string) => `${fecha} · Día completo`,
     todaLaBarberia: 'Toda la barbería',
+    // D-80: el horario ya está apartado; el dueño puede aprobarlo o rechazarlo.
+    pendiente: 'Pendiente de aprobación',
     quitar: 'Quitar',
     etiquetaQuitar: (cuando: string) => `Quitar el bloqueo del ${cuando}`,
     hojaQuitar: {
@@ -1179,6 +1189,8 @@ export const textos = {
     vacioTitulo: 'Sin notificaciones',
     vacioTexto: 'Aquí verás los avisos de tus citas y horarios liberados.',
     sinLeer: 'Sin leer',
+    // E4B.L: la cita del aviso ya no existe (o ya no es tuya).
+    destinoNoExiste: 'Ese aviso ya no tiene a dónde llevarte.',
     grupos: {
       hoy: 'Hoy',
       estaSemana: 'Esta semana',

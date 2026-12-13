@@ -107,6 +107,7 @@ const CITA: Cita = {
   barbero: { id: LUIS.id, nombreVisible: 'Luis', urlFoto: null },
   canceladaEn: null,
   motivoCancelacion: null,
+  cancelacionTardia: false,
   puedeCancelar: true,
 };
 

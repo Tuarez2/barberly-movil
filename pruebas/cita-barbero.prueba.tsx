@@ -71,6 +71,7 @@ function cita(estado: EstadoCita, cambios: Partial<CitaPersonal> = {}): CitaPers
     barbero: { id: '00000000-0000-4000-8000-0000000000a1', nombreVisible: 'Andrés', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: estado === 'CONFIRMADA' || estado === 'PENDIENTE',
     tieneResena: false,
     puedeResenar: false,
