@@ -201,6 +201,7 @@ const CITA_DETALLE: CitaConFoto = {
   notas: 'Degradado medio',
   canceladaEn: null,
   motivoCancelacion: null,
+  cancelacionTardia: false,
   urlFotoReferencia: null,
   cancelableHastaEn: null,
   anticipoPagado: null,

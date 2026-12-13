@@ -224,6 +224,7 @@ const CITA_CREADA: CitaConFoto = {
   },
   canceladaEn: null,
   motivoCancelacion: null,
+  cancelacionTardia: false,
   puedeCancelar: true,
   cancelableHastaEn: '2026-12-02T16:00:00.000Z',
   anticipoPagado: '0.00',

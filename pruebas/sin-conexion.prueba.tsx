@@ -184,6 +184,7 @@ const CITA_CLIENTE: CitaConFoto = {
   anticipoVenceEn: null,
   canceladaEn: null,
   motivoCancelacion: null,
+  cancelacionTardia: false,
   puedeCancelar: true,
   cancelableHastaEn: new Date(CITA_FUTURA_MS - 2 * 60 * 60 * 1000).toISOString(),
   anticipoPagado: null,

@@ -670,6 +670,10 @@ export const textos = {
     fechaCorta: (dia: string, mes: string) => `${dia} ${mes}`,
     etiquetaFecha: (estado: string, cuando: string) => `${estado}, ${cuando}`,
     reservarDeNuevo: 'Reservar de nuevo',
+    // E4B.L, D-80: la barbería canceló con menos de 2 horas; una cancelada no se reprograma (D-71).
+    canceladaTardia:
+      'La barbería canceló tu cita con poco aviso. Elige otra hora con el mismo servicio y barbero.',
+    elegirOtraHora: 'Elegir otra hora',
     calificaTuVisita: 'Califica tu visita',
     verTuResena: 'Ver tu reseña',
     noEncontradaTitulo: 'No encontramos esta cita',
