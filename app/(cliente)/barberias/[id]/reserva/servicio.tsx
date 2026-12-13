@@ -2,7 +2,7 @@
 // por cita (RES-01). Se elige uno (con su toque háptico) y Continuar abre el paso 2 con él. Desde
 // el asesor (RES-13) la reserva empieza en el paso 2 con el servicio ya elegido.
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -31,6 +31,21 @@ export default function ReservaServicio() {
   const barberia = useBarberia(estado.barberiaId);
   const [elegidoId, setElegidoId] = useState(estado.servicioId);
   const elegido = servicios.data?.find((servicio) => servicio.id === elegidoId);
+
+  // T8.59: si llega con servicio elegido (sin aviso de servicio no disponible), salta el paso 1
+  // reemplazando la ruta para que "Atrás" vuelva al detalle de la barbería.
+  const debeSaltarPaso = Boolean(estado.servicioId && !aviso);
+  useEffect(() => {
+    if (!debeSaltarPaso || !estado.servicioId) return;
+    router.replace(
+      rutaPaso('barbero', {
+        ...estado,
+        sinPasoServicio: true,
+      }),
+    );
+  }, [debeSaltarPaso, estado, router]);
+
+  if (debeSaltarPaso) return null;
 
   const continuar = () => {
     if (!elegido) return;
@@ -86,8 +101,10 @@ export default function ReservaServicio() {
                     <OpcionTarjeta
                       key={servicio.id}
                       titulo={servicio.nombre}
-                      detalle={t.detalle(servicio.descripcion, duracion)}
+                      detalle={servicio.descripcion?.trim() || undefined}
+                      lineasDetalle={2}
                       valor={tDetalle.precio(servicio.precio)}
+                      subvalor={duracion}
                       seleccionada={servicio.id === elegidoId}
                       alPresionar={() => setElegidoId(servicio.id)}
                       testID={`opcion-servicio-${servicio.id}`}

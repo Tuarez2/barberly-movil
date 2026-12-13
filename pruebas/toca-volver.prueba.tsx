@@ -202,7 +202,12 @@ describe('E4D.B, T10.7 (D-59, D-70): abrir TOCA_VOLVER desde push y bandeja', ()
     await waitFor(() =>
       expect(mockNavigate).toHaveBeenCalledWith({
         pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-        params: { id: BARBERIA_ID, servicioId: SERVICIO_ID, barberoId: BARBERO_ID },
+        params: {
+          id: BARBERIA_ID,
+          servicioId: SERVICIO_ID,
+          barberoId: BARBERO_ID,
+          sinPasoServicio: '1',
+        },
       }),
     );
   });
@@ -235,6 +240,7 @@ describe('E4D.B, T10.7 (D-59, D-70): abrir TOCA_VOLVER desde push y bandeja', ()
         params: {
           id: BARBERIA_ID,
           servicioId: SERVICIO_ID,
+          sinPasoServicio: '1',
           aviso: 'barbero-no-disponible',
         },
       }),
@@ -268,7 +274,12 @@ describe('E4D.B, T10.7 (D-59, D-70): abrir TOCA_VOLVER desde push y bandeja', ()
     await waitFor(() =>
       expect(mockPush).toHaveBeenCalledWith({
         pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-        params: { id: BARBERIA_ID, servicioId: SERVICIO_ID, barberoId: BARBERO_ID },
+        params: {
+          id: BARBERIA_ID,
+          servicioId: SERVICIO_ID,
+          barberoId: BARBERO_ID,
+          sinPasoServicio: '1',
+        },
       }),
     );
     expect(fetchSimulado).toHaveBeenCalledWith(

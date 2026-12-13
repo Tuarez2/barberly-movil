@@ -401,7 +401,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
             />
           }
         >
-          <ContactoBarberia telefono={telefono} />
+          <ContactoBarberia telefono={telefono} ocultarLlamar={Boolean(numero)} />
         </BarraInferior>
       );
     }
@@ -608,6 +608,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
               <BotonCircular
                 icono="ubicacion"
                 etiqueta={t.comoLlegar(cita.barberia.nombre)}
+                etiquetaVisible={t.etiquetaMapa}
                 alPresionar={comoLlegar}
                 testID="boton-como-llegar"
               />
@@ -615,6 +616,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                 <BotonCircular
                   icono="telefono"
                   etiqueta={t.llamarA(cita.barberia.nombre)}
+                  etiquetaVisible={t.etiquetaLlamar}
                   alPresionar={llamar}
                   testID="boton-llamar-barberia"
                 />
@@ -624,6 +626,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                 <BotonCircular
                   icono="calendario"
                   etiqueta={t.agregarAlCalendario}
+                  etiquetaVisible={t.etiquetaCalendario}
                   alPresionar={() => void agregarCalendario()}
                   testID="boton-agregar-calendario"
                 />

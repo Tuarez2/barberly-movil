@@ -1,4 +1,5 @@
 import { Pressable, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { textos } from '@/textos';
 import { espacios, radios, useTema } from '@/tema';
@@ -9,15 +10,15 @@ import { Icono } from './icono';
 interface PropiedadesBotonFavorita {
   esFavorita: boolean;
   alAlternar: () => void;
-  // Posición absoluta sobre una portada; sin ella, en línea.
+  // Posición absoluta sobre una portada respetando la zona segura superior; sin ella, en línea.
   flotante?: boolean;
   testID?: string;
 }
 
 const TAMANO = 40;
 
-// Corazón de favorita (BUS-09, D-58): "Agregar a favoritas" / "Quitar de favoritas". 40 px más el
-// hitSlop dan el área táctil de 44 pt.
+// Corazón de favorita (BUS-09, D-58, T8.58): "Agregar a favoritas" / "Quitar de favoritas".
+// 40 px más el hitSlop dan el área táctil de 44 pt.
 export function BotonFavorita({
   esFavorita,
   alAlternar,
@@ -25,6 +26,7 @@ export function BotonFavorita({
   testID,
 }: PropiedadesBotonFavorita) {
   const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
   return (
     <Pressable
       accessibilityRole="button"
@@ -40,7 +42,7 @@ export function BotonFavorita({
       style={[
         estilos.boton,
         { backgroundColor: colores.colorSuperficie },
-        flotante && estilos.flotante,
+        flotante && [estilos.flotante, { top: margenes.top + espacios.espacio2 }],
       ]}
       testID={testID}
     >
@@ -62,5 +64,5 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO,
   },
-  flotante: { position: 'absolute', right: espacios.espacio4, top: espacios.espacio3 },
+  flotante: { position: 'absolute', right: espacios.espacio4 },
 });

@@ -781,4 +781,64 @@ describe('D-80: bloqueo que espera la aprobación del dueño', () => {
     expect(await screen.findByTestId(`pendiente-${PENDIENTE.id}`)).toBeTruthy();
     expect(screen.getByText(textos.disponibilidad.pendiente)).toBeTruthy();
   });
+
+  it('T8.61: cuando modoBloqueos es APROBAR explica que queda pendiente y muestra explicación si "Hasta el cierre" está desactivado', async () => {
+    mockParametros = { fecha: '2026-11-30', desde: '11:00', hasta: '12:00' };
+    api((url, metodo) => {
+      if (url.pathname.endsWith(`/barberias/${BARBERIA_ID}`) && metodo === 'GET') {
+        return {
+          status: 200,
+          cuerpo: {
+            datos: {
+              id: BARBERIA_ID,
+              zonaHoraria: 'America/Guayaquil',
+              reglas: { modoBloqueos: 'APROBAR' },
+            },
+          },
+        };
+      }
+      if (url.pathname.endsWith('/agenda') && metodo === 'GET') {
+        return {
+          status: 200,
+          cuerpo: {
+            datos: {
+              dias: [
+                {
+                  fecha: '2026-11-30',
+                  totalCitas: 1,
+                  completadas: 0,
+                  ingresos: '0.00',
+                  citas: [
+                    {
+                      id: '00000000-0000-4000-8000-000000000088',
+                      estado: 'CONFIRMADA',
+                      iniciaEn: '2026-11-30T20:00:00.000Z',
+                      terminaEn: '2026-11-30T20:30:00.000Z',
+                      cliente: { nombre: 'Pedro', telefono: '+593991234567' },
+                      servicio: { id: 's1', nombre: 'Corte' },
+                    },
+                  ],
+                  bloqueos: [],
+                  huecos: [],
+                  jornada: { inicio: '09:00', fin: '18:00' },
+                },
+              ],
+            },
+          },
+        };
+      }
+      return null;
+    });
+
+    await renderConConsultas(<Bloquear />);
+    expect(await screen.findByTestId('motivo-cierre-deshabilitado')).toHaveTextContent(
+      textos.bloqueos.cierreConCitas,
+    );
+    expect(screen.getByTestId('nota-modo-bloqueo')).toHaveTextContent(
+      textos.bloqueos.notaPendiente,
+    );
+    expect(screen.getByTestId('boton-guardar-bloqueo')).toHaveTextContent(
+      textos.bloqueos.solicitarRango('11:00', '12:00'),
+    );
+  });
 });

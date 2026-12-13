@@ -22,6 +22,10 @@ const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
 let mockEnfocada = true;
+let mockCamaraListaAuto = true;
+let mockUltimoOnCameraReady: (() => void) | null = null;
+let mockMontajesCamara = 0;
+const mockRendersCamara: { facing?: string; flash?: string }[] = [];
 let mockPermiso: { granted: boolean; canAskAgain: boolean } | null = {
   granted: true,
   canAskAgain: true,
@@ -59,8 +63,16 @@ jest.mock('expo-camera', () => {
     facing?: string;
     flash?: string;
   }) {
+    mockRendersCamara.push({ facing: propiedades.facing, flash: propiedades.flash });
     React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
+    // T8.66: cuenta los montajes para comprobar que girar no monta otra CameraView.
+    React.useEffect(() => {
+      mockMontajesCamara += 1;
+    }, []);
+    React.useEffect(() => {
+      mockUltimoOnCameraReady = propiedades.onCameraReady ?? null;
+      if (mockCamaraListaAuto) propiedades.onCameraReady?.();
+    }, [propiedades]);
     // nativeID expone qué cámara está activa (frontal o trasera) a las pruebas.
     // accessibilityValue expone el modo del flash que recibe la cámara.
     return React.createElement(View, {
@@ -199,6 +211,7 @@ async function tomarSelfie() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockMontajesCamara = 0;
   mockBorrados.length = 0;
   mockEnfocada = true;
   mockPerfil = mockPerfilConConsentimiento;
@@ -700,7 +713,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
 describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
   const flashDeCamara = () => screen.getByTestId('camara-asesor').props.accessibilityValue?.text;
 
-  it('con la cámara frontal el flash es de pantalla y solo alterna apagado ↔ encendido', async () => {
+  it('con la cámara frontal el flash es propio: solo alterna apagado ↔ encendido y la cámara siempre recibe "off"', async () => {
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
@@ -711,8 +724,11 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
     await fireEvent.press(boton);
     expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
     expect(screen.getByLabelText('Flash: encendido')).toBeTruthy();
-    // expo-camera ilumina la pantalla y sube el brillo solo durante la captura.
-    expect(flashDeCamara()).toBe('screen');
+    // T8.66: el flash nativo "screen" ya no se usa; la pantalla se ilumina con un velo al capturar.
+    expect(flashDeCamara()).toBe('off');
+    expect(screen.getByTestId('boton-flash').props.accessibilityHint).toBe(
+      'Al tomar la foto, la pantalla se ilumina para alumbrar tu cara',
+    );
 
     // "Automático" no aplica: no se puede medir la luz con la pantalla.
     await fireEvent.press(screen.getByTestId('boton-flash'));
@@ -743,10 +759,185 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
     await fireEvent.press(screen.getByTestId('boton-flash'));
     expect(flashDeCamara()).toBe('off');
 
-    // Al volver a la frontal recupera su propio modo (encendido → pantalla).
+    // Al volver a la frontal recupera su propio modo (encendido) y la cámara sigue en "off".
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
     expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
-    expect(flashDeCamara()).toBe('screen');
+    expect(flashDeCamara()).toBe('off');
+  });
+
+  it('T8.66: girar varias veces no vuelve a montar la cámara: misma instancia, solo cambia facing', async () => {
+    await renderConConsultas(<Asesor />);
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+    const montajesIniciales = mockMontajesCamara;
+    expect(montajesIniciales).toBe(1);
+
+    const lados = ['back', 'front', 'back', 'front'];
+    for (const esperado of lados) {
+      await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+      expect(screen.getByTestId('camara-asesor').props.nativeID).toBe(esperado);
+    }
+
+    expect(mockMontajesCamara).toBe(montajesIniciales);
+  });
+
+  it('T8.66: ninguna combinación de lado y flash le pasa flash="screen" a la cámara', async () => {
+    mockRendersCamara.length = 0;
+    await renderConConsultas(<Asesor />);
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+
+    // Recorre frontal (apagado/encendido) y trasera (apagado/encendido/auto), girando entre ellas.
+    await fireEvent.press(screen.getByTestId('boton-flash')); // frontal encendido
+    for (let vuelta = 0; vuelta < 2; vuelta += 1) {
+      await fireEvent.press(screen.getByTestId('boton-girar-camara')); // trasera
+      for (let paso = 0; paso < 3; paso += 1) {
+        await fireEvent.press(screen.getByTestId('boton-flash'));
+      }
+      await fireEvent.press(screen.getByTestId('boton-girar-camara')); // frontal
+      await fireEvent.press(screen.getByTestId('boton-flash')); // alterna la frontal
+    }
+
+    expect(mockRendersCamara.length).toBeGreaterThan(10);
+    expect(mockRendersCamara.some((render) => render.flash === 'screen')).toBe(false);
+    expect(
+      mockRendersCamara
+        .filter((render) => render.facing === 'front')
+        .every((r) => r.flash === 'off'),
+    ).toBe(true);
+    expect(
+      mockRendersCamara
+        .filter((render) => render.facing === 'back')
+        .every((r) => ['off', 'on', 'auto'].includes(r.flash ?? '')),
+    ).toBe(true);
+  });
+
+  it('T8.66: al girar, camaraLista vuelve a false y onCameraReady la reactiva (no se captura antes)', async () => {
+    mockCamaraListaAuto = false;
+    try {
+      await renderConConsultas(<Asesor />);
+      expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+      await act(async () => mockUltimoOnCameraReady?.());
+
+      await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      expect(mockTomarFoto).not.toHaveBeenCalled();
+
+      await act(async () => mockUltimoOnCameraReady?.());
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+    } finally {
+      mockCamaraListaAuto = true;
+    }
+  });
+
+  describe('T8.66: flash de pantalla propio con la frontal (velo blanco)', () => {
+    const velo = () => screen.queryByTestId('velo-flash');
+    const pausa = (milisegundos: number) =>
+      act(async () => {
+        await new Promise((resolver) => setTimeout(resolver, milisegundos));
+      });
+    const mostrarVelo = () => act(async () => velo()?.props.onShow?.());
+
+    it('sin captura el velo no existe, ni siquiera con la frontal encendida', async () => {
+      await renderConConsultas(<Asesor />);
+      expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+      expect(velo()).toBeNull();
+
+      await fireEvent.press(screen.getByTestId('boton-flash'));
+      expect(velo()).toBeNull();
+    });
+
+    it('el velo aparece antes de takePictureAsync, la toma espera 150 ms desde onShow y el velo se quita después', async () => {
+      let veloAlTomar: boolean | null = null;
+      let instanteToma = 0;
+      mockTomarFoto.mockImplementationOnce(async () => {
+        veloAlTomar = velo() !== null;
+        instanteToma = Date.now();
+        return { uri: FOTO_CAMARA };
+      });
+      await renderConConsultas(<Asesor />);
+      await fireEvent.press(await screen.findByTestId('boton-flash'));
+
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      expect(await screen.findByTestId('velo-flash')).toBeTruthy();
+      expect(screen.getByTestId('velo-flash').props.navigationBarTranslucent).toBe(true);
+      expect(screen.getByTestId('velo-flash').props.statusBarTranslucent).toBe(true);
+      // El Modal todavía no se mostró (sin onShow): no se toma la foto aunque pase el tiempo.
+      await pausa(250);
+      expect(mockTomarFoto).not.toHaveBeenCalled();
+
+      const instanteVelo = Date.now();
+      await mostrarVelo();
+      expect(mockTomarFoto).not.toHaveBeenCalled();
+      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+
+      expect(veloAlTomar).toBe(true);
+      expect(instanteToma - instanteVelo).toBeGreaterThanOrEqual(140);
+      await waitFor(() => expect(velo()).toBeNull());
+    });
+
+    it('el velo se quita también si la toma falla', async () => {
+      mockTomarFoto.mockRejectedValueOnce(new Error('falló la cámara'));
+      await renderConConsultas(<Asesor />);
+      await fireEvent.press(await screen.findByTestId('boton-flash'));
+
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      await screen.findByTestId('velo-flash');
+      await mostrarVelo();
+
+      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(velo()).toBeNull());
+      expect(await screen.findByTestId('aviso-asesor')).toBeTruthy();
+    });
+
+    it('con la frontal apagada no hay velo y la toma es inmediata', async () => {
+      await renderConConsultas(<Asesor />);
+      await fireEvent.press(await screen.findByTestId('boton-capturar'));
+      expect(velo()).toBeNull();
+      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+    });
+
+    it('con la trasera (flash encendido) usa el flash nativo: no hay velo y la toma es inmediata', async () => {
+      await renderConConsultas(<Asesor />);
+      await fireEvent.press(await screen.findByTestId('boton-girar-camara'));
+      await fireEvent.press(screen.getByTestId('boton-flash'));
+      expect(flashDeCamara()).toBe('on');
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      expect(velo()).toBeNull();
+      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+    });
+
+    it('no deja girar la cámara mientras hay una captura en curso', async () => {
+      await renderConConsultas(<Asesor />);
+      await fireEvent.press(await screen.findByTestId('boton-flash'));
+
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      await screen.findByTestId('velo-flash');
+      await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+      expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('front');
+
+      await mostrarVelo();
+      await waitFor(() => expect(velo()).toBeNull());
+      await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+      expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
+    });
+
+    it('si pierde el foco durante la espera, el velo se quita y no se toma la foto', async () => {
+      const cliente = crearClienteConsultas();
+      const vista = await renderConConsultas(<Asesor />, cliente);
+      const conProveedor = () => (
+        <QueryClientProvider client={cliente}>
+          <Asesor />
+        </QueryClientProvider>
+      );
+      await fireEvent.press(await screen.findByTestId('boton-flash'));
+      await fireEvent.press(screen.getByTestId('boton-capturar'));
+      await screen.findByTestId('velo-flash');
+
+      mockEnfocada = false;
+      await vista.rerender(conProveedor());
+      expect(velo()).toBeNull();
+      mockEnfocada = true;
+    });
   });
 
   it('la cámara se desmonta al perder el foco y se vuelve a montar al regresar, lista para capturar', async () => {

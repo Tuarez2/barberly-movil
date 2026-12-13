@@ -21,6 +21,19 @@ export interface EstadoReserva {
   estilo?: CodigoEstiloCorte | null;
   // Modo reprogramar (E4D.C, RES-11, D-71): cita que el cliente está cambiando de hora/barbero.
   reprogramarCitaId?: string | null;
+  // Llegó con un servicio ya elegido (desde detalle, asesor o reservar de nuevo): el flujo pasa
+  // a 3 pasos y Atrás desde barbero vuelve al origen sin un paso 1 vacío (E4B.P, T8.59).
+  sinPasoServicio?: boolean;
+}
+
+export function progresoPaso(
+  pasoBase: 1 | 2 | 3 | 4,
+  sinPasoServicio?: boolean,
+): { paso: number; totalPasos: number } {
+  if (sinPasoServicio && pasoBase >= 2) {
+    return { paso: pasoBase - 1, totalPasos: TOTAL_PASOS - 1 };
+  }
+  return { paso: pasoBase, totalPasos: TOTAL_PASOS };
 }
 
 // Aviso que un paso muestra al llegar desde "Reservar de nuevo" (D-59): lo elegido ya no está.
@@ -57,6 +70,7 @@ export function useEstadoReserva(): EstadoReserva {
     consultaEstiloId?: string;
     estilo?: string;
     reprogramarCitaId?: string;
+    sinPasoServicio?: string;
   }>();
   const estiloCrudo = unico(parametros.estilo);
   return {
@@ -67,6 +81,7 @@ export function useEstadoReserva(): EstadoReserva {
     consultaEstiloId: unico(parametros.consultaEstiloId),
     estilo: estiloCrudo && esCodigoEstiloCorte(estiloCrudo) ? estiloCrudo : null,
     reprogramarCitaId: unico(parametros.reprogramarCitaId),
+    sinPasoServicio: unico(parametros.sinPasoServicio) === '1',
   };
 }
 
@@ -81,6 +96,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
     consultaEstiloId?: string;
     estilo?: CodigoEstiloCorte;
     reprogramarCitaId?: string;
+    sinPasoServicio?: '1';
     aviso?: AvisoReserva;
   } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
@@ -93,6 +109,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
   if (estado.barberoId) params.barberoId = estado.barberoId;
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;
   if (estado.reprogramarCitaId) params.reprogramarCitaId = estado.reprogramarCitaId;
+  if (estado.sinPasoServicio && paso !== 'servicio') params.sinPasoServicio = '1';
   if (aviso) params.aviso = aviso;
   return { pathname: RUTAS[paso], params };
 }

@@ -19,6 +19,7 @@ import { Icono, type NombreIcono } from '@/componentes/icono';
 import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { Segmentado } from '@/componentes/segmentado';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -38,6 +39,7 @@ import {
 } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
+import { formatearTelefono } from '@/utilidades/telefono';
 
 const t = textos.perfil;
 const tHoja = textos.perfil.hojaRetirar;
@@ -75,58 +77,23 @@ const OPCIONES_TEMA: readonly {
 ];
 
 function SelectorApariencia() {
-  const { colores, preferencia, cambiarPreferencia } = useTema();
+  const { preferencia, cambiarPreferencia } = useTema();
   return (
-    <View
-      accessibilityRole="radiogroup"
-      accessibilityLabel={t.apariencia.etiqueta}
-      style={estilos.selectorTema}
-      testID="selector-apariencia"
-    >
-      {OPCIONES_TEMA.map((opcion) => {
-        const seleccionada = preferencia === opcion.valor;
-        return (
-          <Pressable
-            key={opcion.valor}
-            accessibilityRole="radio"
-            accessibilityLabel={opcion.etiqueta}
-            accessibilityState={{ selected: seleccionada, checked: seleccionada }}
-            onPress={() => {
-              haptica.toque();
-              cambiarPreferencia(opcion.valor);
-            }}
-            style={[
-              estilos.opcionTema,
-              seleccionada
-                ? {
-                    backgroundColor: colores.colorFondo,
-                    borderColor: colores.colorTinta,
-                    borderWidth: 1.5,
-                  }
-                : {
-                    backgroundColor: colores.colorSuperficie,
-                    borderColor: colores.colorBorde,
-                    borderWidth: 1,
-                  },
-            ]}
-            testID={`tema-${opcion.valor}`}
-          >
-            <Icono
-              nombre={opcion.icono}
-              color={seleccionada ? colores.colorTinta : colores.colorTextoSecundario}
-              tamano={18}
-            />
-            <Text
-              style={[
-                seleccionada ? tipografia.textoChicoFuerte : tipografia.textoChico,
-                { color: seleccionada ? colores.colorTinta : colores.colorTextoSecundario },
-              ]}
-            >
-              {opcion.etiqueta}
-            </Text>
-          </Pressable>
-        );
-      })}
+    <View style={estilos.selectorTema}>
+      <Segmentado
+        opciones={OPCIONES_TEMA.map((opcion) => ({
+          clave: opcion.valor,
+          etiqueta: opcion.etiqueta,
+          icono: opcion.icono,
+          testID: `tema-${opcion.valor}`,
+        }))}
+        activa={preferencia}
+        alElegir={cambiarPreferencia}
+        etiquetaAccesible={t.apariencia.etiqueta}
+        rolGrupo="radiogroup"
+        anchoCompleto
+        testID="selector-apariencia"
+      />
     </View>
   );
 }
@@ -207,7 +174,7 @@ export default function Perfil() {
           },
         ]}
       >
-        {/* Tarjeta oscura superior (75:745) con filo rojo en la esquina superior derecha */}
+        {/* Tarjeta oscura superior (75:745) sin filo rojo decorativo (E4B.P, T8.60) */}
         <Entrada indice={0}>
           <View
             style={[
@@ -219,10 +186,6 @@ export default function Perfil() {
             ]}
             testID="cabecera-perfil"
           >
-            <View
-              aria-hidden
-              style={[estilos.filoRojo, { backgroundColor: paleta.claro.colorPrimario }]}
-            />
             <View style={estilos.filaCabecera}>
               <AvatarPerfil nombre={perfil.nombre} urlFoto={perfil.urlFoto} tamano={64} />
               <View style={estilos.datosCabecera}>
@@ -241,7 +204,7 @@ export default function Perfil() {
                   <Text
                     style={[tipografia.textoChico, { color: paleta.oscuro.colorTextoSecundario }]}
                   >
-                    {perfil.telefono}
+                    {formatearTelefono(perfil.telefono)}
                   </Text>
                 ) : null}
               </View>
@@ -249,9 +212,9 @@ export default function Perfil() {
           </View>
         </Entrada>
 
-        {/* CUENTA */}
+        {/* CUENTA: Editar perfil, Cambiar contraseña (si aplica), Notificaciones y Apariencia */}
         <Entrada indice={1}>
-          <GrupoPerfil titulo={t.secciones.cuenta}>
+          <GrupoPerfil titulo={t.secciones.cuenta} testID="seccion-cuenta">
             <FilaOpcion
               primera
               icono="usuario"
@@ -267,43 +230,23 @@ export default function Perfil() {
                 testID="boton-abrir-cambiar-clave"
               />
             ) : null}
-          </GrupoPerfil>
-        </Entrada>
-
-        {/* NOTIFICACIONES */}
-        <Entrada indice={2}>
-          <GrupoPerfil titulo={t.secciones.notificaciones}>
             <FilaOpcion
-              primera
               icono="campana"
               etiqueta={t.preferenciasNotificaciones}
               alPresionar={() => router.push(rutas.notificaciones)}
               testID="boton-abrir-preferencias-notificaciones"
             />
+            <View
+              style={[estilos.bloqueApariencia, { borderTopColor: colores.colorBorde }]}
+              testID="seccion-apariencia"
+            >
+              <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoSecundario }]}>
+                {t.secciones.apariencia}
+              </Text>
+              <SelectorApariencia />
+            </View>
           </GrupoPerfil>
         </Entrada>
-
-        {/* APARIENCIA (C3, D-79): Claro, Oscuro o Sistema guardado localmente en barberly.tema */}
-        <Entrada indice={2}>
-          <GrupoPerfil titulo={t.secciones.apariencia} testID="seccion-apariencia">
-            <SelectorApariencia />
-          </GrupoPerfil>
-        </Entrada>
-
-        {/* ASESOR DE ESTILO: solo retirar consentimiento si fue otorgado; sin historial IA-08 */}
-        {!esBarbero && perfil.consentimientoIaEn ? (
-          <Entrada indice={3}>
-            <GrupoPerfil titulo={t.secciones.asesor} testID="seccion-asesor">
-              <FilaOpcion
-                primera
-                icono="destello"
-                etiqueta={t.retirarConsentimiento}
-                alPresionar={abrirHoja}
-                testID="boton-abrir-retirar-consentimiento"
-              />
-            </GrupoPerfil>
-          </Entrada>
-        ) : null}
 
         {consentimiento.isSuccess && !perfil.consentimientoIaEn ? (
           <Aviso
@@ -314,7 +257,7 @@ export default function Perfil() {
         ) : null}
 
         {/* BARBERÍAS */}
-        <Entrada indice={4}>
+        <Entrada indice={2}>
           <GrupoPerfil titulo={t.secciones.barberias}>
             {esBarbero ? (
               <FilaOpcion
@@ -367,7 +310,7 @@ export default function Perfil() {
 
         {/* Resumen de membresías activas si pertenece a alguna barbería */}
         {perfil.membresias.length > 0 ? (
-          <Entrada indice={5}>
+          <Entrada indice={3}>
             <View
               style={[
                 estilos.tarjetaMembresias,
@@ -393,24 +336,20 @@ export default function Perfil() {
           </Entrada>
         ) : null}
 
-        {/* AYUDA */}
-        <Entrada indice={6}>
-          <GrupoPerfil titulo={t.secciones.ayuda}>
+        {/* PRIVACIDAD: Retirar consentimiento (si otorgado), Términos, Privacidad y Eliminar cuenta */}
+        <Entrada indice={4}>
+          <GrupoPerfil titulo={t.secciones.privacidad} testID="seccion-privacidad">
+            {!esBarbero && perfil.consentimientoIaEn ? (
+              <FilaOpcion
+                primera
+                icono="destello"
+                etiqueta={t.retirarConsentimiento}
+                alPresionar={abrirHoja}
+                testID="boton-abrir-retirar-consentimiento"
+              />
+            ) : null}
             <FilaOpcion
-              primera
-              icono="ayuda"
-              etiqueta={t.ayuda}
-              alPresionar={() => router.push(rutas.ayuda)}
-              testID="boton-abrir-ayuda"
-            />
-          </GrupoPerfil>
-        </Entrada>
-
-        {/* LEGAL (pantalla interna en la app, T5) */}
-        <Entrada indice={7}>
-          <GrupoPerfil titulo={t.secciones.legal} testID="seccion-legal">
-            <FilaOpcion
-              primera
+              primera={esBarbero || !perfil.consentimientoIaEn}
               icono="documento"
               etiqueta={t.terminos}
               alPresionar={() => router.push('/legal/terminos' as Href)}
@@ -422,12 +361,32 @@ export default function Perfil() {
               alPresionar={() => router.push('/legal/privacidad' as Href)}
               testID="boton-abrir-privacidad"
             />
+            <FilaOpcion
+              icono="basura"
+              peligro
+              etiqueta={t.eliminarCuenta}
+              alPresionar={() => router.push(rutas.eliminarCuenta)}
+              testID="boton-abrir-eliminar-cuenta"
+            />
+          </GrupoPerfil>
+        </Entrada>
+
+        {/* AYUDA */}
+        <Entrada indice={5}>
+          <GrupoPerfil titulo={t.secciones.ayuda}>
+            <FilaOpcion
+              primera
+              icono="ayuda"
+              etiqueta={t.ayuda}
+              alPresionar={() => router.push(rutas.ayuda)}
+              testID="boton-abrir-ayuda"
+            />
           </GrupoPerfil>
         </Entrada>
 
         {/* Tarjeta "¿Tienes una barbería?" (75:745) */}
         {hayPanel ? (
-          <Entrada indice={8}>
+          <Entrada indice={6}>
             <Pressable
               accessibilityRole="link"
               accessibilityLabel={`${t.tengoBarberiaTitulo} ${t.tengoBarberiaTexto}`}
@@ -461,7 +420,7 @@ export default function Perfil() {
         ) : null}
 
         {/* Cerrar sesión */}
-        <Entrada indice={9}>
+        <Entrada indice={7}>
           <Boton
             etiqueta={t.cerrarSesion}
             tipo="texto"
@@ -478,25 +437,6 @@ export default function Perfil() {
         >
           {t.version(versionApp)}
         </Text>
-
-        {/* Eliminar mi cuenta separado al final en rojo (75:745) */}
-        <View style={[estilos.zonaPeligro, { borderTopColor: colores.colorBorde }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.eliminarCuenta}
-            onPress={() => {
-              haptica.toque();
-              router.push(rutas.eliminarCuenta);
-            }}
-            style={({ pressed }) => [estilos.botonEliminar, pressed && { opacity: 0.7 }]}
-            testID="boton-abrir-eliminar-cuenta"
-          >
-            <Icono nombre="basura" color={colores.colorError} tamano={18} />
-            <Text style={[tipografia.textoChicoFuerte, { color: colores.colorError }]}>
-              {t.eliminarCuenta}
-            </Text>
-          </Pressable>
-        </View>
 
         <HojaInferior
           visible={hojaAbierta}
@@ -545,13 +485,6 @@ const estilos = StyleSheet.create({
     overflow: 'hidden',
     padding: espacios.espacio5,
   },
-  filoRojo: {
-    height: 4,
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    width: 84,
-  },
   filaCabecera: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -559,21 +492,14 @@ const estilos = StyleSheet.create({
   },
   datosCabecera: { flex: 1, gap: espacios.espacio1 },
   grupo: { gap: espacios.espacio2 },
-  selectorTema: {
-    flexDirection: 'row',
+  bloqueApariencia: {
+    borderTopWidth: 1,
     gap: espacios.espacio2,
-    padding: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio3,
   },
-  opcionTema: {
-    alignItems: 'center',
-    borderRadius: radios.radioBoton,
-    flex: 1,
-    flexDirection: 'row',
-    gap: espacios.espacioIcono,
-    justifyContent: 'center',
-    minHeight: espacios.espacio7,
-    paddingHorizontal: espacios.espacio2,
-    paddingVertical: espacios.espacio2,
+  selectorTema: {
+    width: '100%',
   },
   textoFlex: { flex: 1 },
   tarjetaMembresias: {
@@ -598,19 +524,5 @@ const estilos = StyleSheet.create({
     padding: espacios.espacio4,
   },
   version: { textAlign: 'center' },
-  zonaPeligro: {
-    alignItems: 'center',
-    borderTopWidth: 1,
-    marginTop: espacios.espacio2,
-    paddingTop: espacios.espacio4,
-  },
-  botonEliminar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-    justifyContent: 'center',
-    minHeight: espacios.espacio7,
-    paddingHorizontal: espacios.espacio4,
-  },
   cabeceraHoja: { gap: espacios.espacioIcono },
 });

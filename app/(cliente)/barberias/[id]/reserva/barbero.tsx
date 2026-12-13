@@ -16,7 +16,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Icono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
-import { rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
+import { progresoPaso, rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
   ListaOpciones,
@@ -50,10 +50,12 @@ export default function ReservaBarbero() {
   };
 
   const listo = servicio !== undefined && ofrecen.length > 0;
+  const progreso = progresoPaso(2, estado.sinPasoServicio);
 
   return (
     <PantallaPaso
-      paso={2}
+      paso={progreso.paso}
+      totalPasos={progreso.totalPasos}
       titulo={[t.titulo[0], { texto: t.titulo[1] }]}
       subtitulo={subtitulo ? { icono: 'tijera', texto: subtitulo } : undefined}
       hayEleccion={Boolean(estado.servicioId || hayEleccion)}
@@ -93,7 +95,6 @@ export default function ReservaBarbero() {
           if (ofrecen.length === 0) {
             return <VolverAElegir paso="servicio" texto={t.sinBarberos} testID="sin-barberos" />;
           }
-          const nombres = new Map(servicios.data?.map((s) => [s.id, s.nombre]));
           return (
             <>
               {aviso === 'barbero-no-disponible' ? (
@@ -119,9 +120,6 @@ export default function ReservaBarbero() {
                       key={barbero.id}
                       barbero={barbero}
                       estiloAsesor={estado.estilo ?? undefined}
-                      servicios={barbero.servicios
-                        .map((id) => nombres.get(id))
-                        .filter((nombre): nombre is string => nombre !== undefined)}
                       seleccionada={elegido === barbero.id}
                       alPresionar={() => setElegido(barbero.id)}
                     />
@@ -139,7 +137,6 @@ export default function ReservaBarbero() {
 interface PropiedadesOpcionBarbero {
   barbero: BarberoBarberia;
   estiloAsesor?: CodigoEstiloCorte;
-  servicios: string[];
   seleccionada: boolean;
   alPresionar: () => void;
 }
@@ -149,7 +146,6 @@ interface PropiedadesOpcionBarbero {
 function OpcionBarbero({
   barbero,
   estiloAsesor,
-  servicios,
   seleccionada,
   alPresionar,
 }: PropiedadesOpcionBarbero) {
@@ -176,7 +172,6 @@ function OpcionBarbero({
       meta={calificacion.texto}
       metaAtenuada={calificacion.esNueva}
       metaTestID="calificacion-barbero"
-      detalle={servicios.join(' · ') || undefined}
       inicial={barbero.urlFoto ? undefined : barbero.nombreVisible.trim().charAt(0).toUpperCase()}
       avatar={
         barbero.urlFoto ? (
@@ -253,14 +248,14 @@ function OpcionBarbero({
   );
 }
 
-// Círculo dorado con el destello (Figma 69:383).
+// Círculo con ícono de personas para "Cualquiera disponible" (el destello se reserva para la IA).
 function AvatarCualquiera() {
   const { colores } = useTema();
   return (
     <View
-      style={[StyleSheet.absoluteFill, estilos.centro, { backgroundColor: colores.colorAcento }]}
+      style={[StyleSheet.absoluteFill, estilos.centro, { backgroundColor: colores.colorFondo }]}
     >
-      <Icono nombre="destello" color={colores.colorTinta} tamano={22} />
+      <Icono nombre="usuarios" color={colores.colorTinta} tamano={22} />
     </View>
   );
 }

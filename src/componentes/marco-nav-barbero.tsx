@@ -11,9 +11,11 @@ import { espacios, useTema } from '@/tema';
 
 import { ALTO_NAV_BARBERO, NavBarbero, type SeccionBarbero } from './nav-barbero';
 
-const ALTO_VELO = 120;
-// Espacio que el contenido deja libre abajo para no quedar tapado por la navegación.
-export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 * 2;
+const ALTO_VELO_BASE = ALTO_NAV_BARBERO + espacios.espacio5 + espacios.espacio6;
+// Espacio que el contenido deja libre abajo para no quedar tapado por la barra flotante ni su
+// velo: alto de barra (68) + margen inferior (24) + holgura superior (48) = 140; cada pantalla
+// suma margenes.bottom (zona segura).
+export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 + espacios.espacio7;
 
 type PestanaBarbero = Exclude<SeccionBarbero, 'bloquear'>;
 const SECCIONES: readonly PestanaBarbero[] = ['hoy', 'semana', 'perfil'];
@@ -58,9 +60,11 @@ export function BarraNavBarbero({ state, emitter, navigateToTab }: BottomTabBarP
     });
   };
 
+  const altoVelo = margenes.bottom + ALTO_VELO_BASE;
+
   return (
-    <View pointerEvents="box-none" style={estilos.contenedor}>
-      <View pointerEvents="none" style={estilos.velo}>
+    <View pointerEvents="box-none" style={[estilos.contenedor, { height: altoVelo }]}>
+      <View pointerEvents="none" style={[estilos.velo, { height: altoVelo }]}>
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient id="velo-barbero" x1="0" y1="0" x2="0" y2="1">
@@ -80,7 +84,7 @@ export function BarraNavBarbero({ state, emitter, navigateToTab }: BottomTabBarP
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { bottom: 0, height: ALTO_VELO, left: 0, position: 'absolute', right: 0 },
-  velo: { bottom: 0, height: ALTO_VELO, left: 0, position: 'absolute', right: 0 },
+  contenedor: { bottom: 0, left: 0, position: 'absolute', right: 0 },
+  velo: { bottom: 0, left: 0, position: 'absolute', right: 0 },
   nav: { left: espacios.espacio5, position: 'absolute', right: espacios.espacio5 },
 });

@@ -6,6 +6,7 @@
 // - Un solo botón "Pruébatelo" para el estilo visible; aviso corto de 1 línea sobre el botón al
 //   fallar (el mismo botón reintenta, sin botón Reintentar aparte).
 // - Aviso orientativo al final en texto pequeño y botón fijo inferior dinámico según el estilo visible.
+import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -28,7 +29,7 @@ import {
   type RasgosConsultaEstilo,
   useGenerarPruebatelo,
 } from '@/api/asesor';
-import { ErrorApi } from '@/api/cliente';
+import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { descartarFotoAsesor, useFotoAsesor } from '@/asesor/foto-asesor';
 import { descartarFotoPruebateloReserva } from '@/asesor/foto-pruebatelo-reserva';
@@ -38,7 +39,7 @@ import {
   falloPruebateloDe,
   type PruebasRestantes,
   renovacionDe,
-  textoAgotadas,
+  textoUltimaPrueba,
 } from '@/asesor/pruebatelo';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -62,6 +63,11 @@ export interface SimulacionPruebatelo {
   tipoMime: string;
 }
 
+export interface FotoTrabajoRecomendacion {
+  id: string;
+  url: string;
+}
+
 export interface ElementoRecomendacion {
   clave: string;
   nombre: string;
@@ -70,6 +76,7 @@ export interface ElementoRecomendacion {
   estiloPruebatelo: CodigoEstiloCorte | null;
   precioDuracion?: string;
   barberosTexto?: string | null;
+  fotos?: readonly FotoTrabajoRecomendacion[];
   testID: string;
 }
 
@@ -120,7 +127,8 @@ function ContenidoRecomendaciones({
 
   const [indiceActivo, setIndiceActivo] = useState(0);
   const [analisisAbierto, setAnalisisAbierto] = useState(false);
-  const [descripcionesAbiertas, setDescripcionesAbiertas] = useState<Record<string, boolean>>({});
+  // T8.60: "Ver más" abierto por defecto; solo se guarda cuando el usuario colapsa una tarjeta.
+  const [descripcionesCerradas, setDescripcionesCerradas] = useState<Record<string, boolean>>({});
   const [simuladas, setSimuladas] = useState<Record<string, SimulacionPruebatelo>>({});
   const [restantes, setRestantes] = useState<PruebasRestantes | null>(null);
   const [fallo, setFallo] = useState<FalloPrueba | null>(null);
@@ -156,6 +164,12 @@ function ContenidoRecomendaciones({
   const total = elementos.length;
   const indiceSeguro = total > 0 ? Math.min(indiceActivo, total - 1) : 0;
   const actual = elementos[indiceSeguro];
+  // Con más de un estilo, se muestra un borde (peek) de la siguiente tarjeta.
+  const anchoTarjeta =
+    total > 1
+      ? Math.max(260, anchoVentana - espacios.espacio5 * 2 - espacios.espacio3)
+      : Math.max(260, anchoVentana - espacios.espacio4 * 2);
+  const pasoCarrusel = anchoTarjeta + espacios.espacio3;
 
   const volver = () => {
     haptica.toque();
@@ -207,15 +221,15 @@ function ContenidoRecomendaciones({
     anunciarPosicion(acotado);
     if (desplazarCarrusel) {
       carruselRef.current?.scrollTo({
-        x: acotado * anchoVentana,
+        x: acotado * pasoCarrusel,
         animated: !reducirMovimiento,
       });
     }
   };
 
   const alTerminarDeslizar = (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (anchoVentana <= 0) return;
-    const calculado = Math.round(evento.nativeEvent.contentOffset.x / anchoVentana);
+    if (pasoCarrusel <= 0) return;
+    const calculado = Math.round(evento.nativeEvent.contentOffset.x / pasoCarrusel);
     cambiarIndice(calculado, false);
   };
 
@@ -317,7 +331,7 @@ function ContenidoRecomendaciones({
             >
               {restantes.cantidad > 0
                 ? t.pruebasRestantes(restantes.cantidad)
-                : textoAgotadas(restantes.renuevaEn)}
+                : textoUltimaPrueba(restantes.renuevaEn)}
             </Text>
           ) : null}
           <Boton
@@ -432,53 +446,44 @@ function ContenidoRecomendaciones({
       <ScrollView contentContainerStyle={estilos.contenido}>
         <Entrada indice={0}>
           <View style={estilos.bloqueRasgos}>
-            <View style={estilos.filaChips} testID="chips-rasgos">
+            <View style={estilos.filaRasgos} testID="chips-rasgos">
               <View
                 accessible
                 accessibilityLabel={`${t.formaRostro}: ${rasgos.formaRostro}`}
-                style={[
-                  estilos.chipRasgo,
-                  {
-                    backgroundColor: colores.colorSuperficie,
-                    borderColor: colores.colorBorde,
-                  },
-                ]}
+                style={estilos.datoRasgo}
                 testID="chip-rasgo-rostro"
               >
-                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                  {t.chipRostro(rasgos.formaRostro)}
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.formaRostro}
+                </Text>
+                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                  {rasgos.formaRostro}
                 </Text>
               </View>
               <View
                 accessible
                 accessibilityLabel={`${t.tipoCabello}: ${rasgos.tipoCabello}`}
-                style={[
-                  estilos.chipRasgo,
-                  {
-                    backgroundColor: colores.colorSuperficie,
-                    borderColor: colores.colorBorde,
-                  },
-                ]}
+                style={estilos.datoRasgo}
                 testID="chip-rasgo-cabello"
               >
-                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                  {t.chipCabello(rasgos.tipoCabello)}
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.tipoCabello}
+                </Text>
+                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                  {rasgos.tipoCabello}
                 </Text>
               </View>
               <View
                 accessible
                 accessibilityLabel={`${t.largoCabello}: ${rasgos.largoCabello}`}
-                style={[
-                  estilos.chipRasgo,
-                  {
-                    backgroundColor: colores.colorSuperficie,
-                    borderColor: colores.colorBorde,
-                  },
-                ]}
+                style={estilos.datoRasgo}
                 testID="chip-rasgo-largo"
               >
-                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                  {t.chipLargo(rasgos.largoCabello)}
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.largoCabello}
+                </Text>
+                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                  {rasgos.largoCabello}
                 </Text>
               </View>
             </View>
@@ -519,100 +524,42 @@ function ContenidoRecomendaciones({
 
         <Entrada indice={1}>
           <View style={estilos.bloqueCarrusel}>
-            <View style={estilos.barraIndicador}>
-              <View style={estilos.ladoIzquierdoIndicador}>
-                {indiceSeguro === 0 ? (
-                  <View
-                    style={[
-                      estilos.etiquetaMejor,
-                      {
-                        backgroundColor: colores.colorSuperficie,
-                        borderColor: colores.colorAcento,
-                      },
-                    ]}
-                    testID="etiqueta-mejor-opcion"
-                  >
-                    <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={14} />
-                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}>
-                      {t.mejorOpcion}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <View style={estilos.controlesCarrusel}>
-                {total > 1 ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t.estiloAnterior}
-                    accessibilityState={{ disabled: indiceSeguro === 0 }}
-                    disabled={indiceSeguro === 0}
-                    onPress={() => cambiarIndice(indiceSeguro - 1, true)}
-                    style={[
-                      estilos.botonPasoCarrusel,
-                      {
-                        backgroundColor: colores.colorSuperficie,
-                        borderColor: colores.colorBorde,
-                      },
-                      indiceSeguro === 0 && estilos.deshabilitado,
-                    ]}
-                    testID="carrusel-anterior"
-                  >
-                    <Icono nombre="atras" color={colores.colorTinta} tamano={18} />
-                  </Pressable>
-                ) : null}
-                <Text
-                  accessible
-                  accessibilityLiveRegion="polite"
-                  accessibilityLabel={t.estiloPosicion(indiceSeguro + 1, total)}
+            {indiceSeguro === 0 ? (
+              <View style={estilos.barraIndicador}>
+                <View
                   style={[
-                    tipografia.detalleFuerte,
-                    estilos.numeros,
-                    { color: colores.colorTextoSecundario },
+                    estilos.etiquetaMejor,
+                    {
+                      backgroundColor: colores.colorSuperficie,
+                      borderColor: colores.colorAcento,
+                    },
                   ]}
-                  testID="indicador-carrusel"
+                  testID="etiqueta-mejor-opcion"
                 >
-                  {t.indicadorPagina(indiceSeguro + 1, total)}
-                </Text>
-                {total > 1 ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t.estiloSiguiente}
-                    accessibilityState={{ disabled: indiceSeguro === total - 1 }}
-                    disabled={indiceSeguro === total - 1}
-                    onPress={() => cambiarIndice(indiceSeguro + 1, true)}
-                    style={[
-                      estilos.botonPasoCarrusel,
-                      {
-                        backgroundColor: colores.colorSuperficie,
-                        borderColor: colores.colorBorde,
-                      },
-                      indiceSeguro === total - 1 && estilos.deshabilitado,
-                    ]}
-                    testID="carrusel-siguiente"
-                  >
-                    <Icono nombre="siguiente" color={colores.colorTinta} tamano={18} />
-                  </Pressable>
-                ) : null}
+                  <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={14} />
+                  <Text style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}>
+                    {t.mejorOpcion}
+                  </Text>
+                </View>
               </View>
-            </View>
+            ) : null}
 
             <ScrollView
               ref={carruselRef}
               horizontal
-              pagingEnabled
+              snapToInterval={pasoCarrusel}
+              snapToAlignment="start"
               decelerationRate="fast"
               showsHorizontalScrollIndicator={false}
               onMomentumScrollEnd={alTerminarDeslizar}
+              contentContainerStyle={estilos.carruselContenido}
               testID="carrusel-estilos"
             >
               {elementos.map((elemento, indice) => {
-                const descripcionAbierta = Boolean(descripcionesAbiertas[elemento.clave]);
+                const descripcionAbierta = !descripcionesCerradas[elemento.clave];
+                const fotosEstilo = elemento.fotos ?? [];
                 return (
-                  <View
-                    key={elemento.clave}
-                    style={[estilos.paginaCarrusel, { width: anchoVentana }]}
-                  >
+                  <View key={elemento.clave} style={{ width: anchoTarjeta }}>
                     <View
                       style={[
                         estilos.tarjetaEstilo,
@@ -631,12 +578,34 @@ function ContenidoRecomendaciones({
                         {elemento.nombre}
                       </Text>
                       <Text
-                        numberOfLines={2}
-                        ellipsizeMode="tail"
                         style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
                       >
                         {elemento.motivo}
                       </Text>
+                      {fotosEstilo.length > 0 ? (
+                        <View
+                          style={estilos.filaFotosEstilo}
+                          testID={`fotos-recomendacion-${elemento.clave}`}
+                        >
+                          {fotosEstilo.slice(0, 3).map((fotoEstilo) => (
+                            <Image
+                              key={fotoEstilo.id}
+                              accessible={false}
+                              source={{ uri: urlArchivo(fotoEstilo.url) }}
+                              cachePolicy="disk"
+                              contentFit="cover"
+                              style={[
+                                estilos.fotoEstilo,
+                                {
+                                  backgroundColor: colores.colorFondo,
+                                  borderColor: colores.colorBorde,
+                                },
+                              ]}
+                              testID={`foto-recomendacion-${fotoEstilo.id}`}
+                            />
+                          ))}
+                        </View>
+                      ) : null}
                       {elemento.precioDuracion ? (
                         <Text
                           style={[
@@ -662,12 +631,20 @@ function ContenidoRecomendaciones({
                       ) : null}
                       {elemento.descripcion ? (
                         <View style={estilos.bloqueVerMas}>
+                          {descripcionAbierta ? (
+                            <Text
+                              style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
+                              testID={`descripcion-${elemento.clave}`}
+                            >
+                              {elemento.descripcion}
+                            </Text>
+                          ) : null}
                           <Pressable
                             accessibilityRole="button"
                             accessibilityState={{ expanded: descripcionAbierta }}
                             onPress={() => {
                               haptica.toque();
-                              setDescripcionesAbiertas((previas) => ({
+                              setDescripcionesCerradas((previas) => ({
                                 ...previas,
                                 [elemento.clave]: !previas[elemento.clave],
                               }));
@@ -689,14 +666,6 @@ function ContenidoRecomendaciones({
                               tamano={16}
                             />
                           </Pressable>
-                          {descripcionAbierta ? (
-                            <Text
-                              style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
-                              testID={`descripcion-${elemento.clave}`}
-                            >
-                              {elemento.descripcion}
-                            </Text>
-                          ) : null}
                         </View>
                       ) : null}
                     </View>
@@ -706,10 +675,20 @@ function ContenidoRecomendaciones({
             </ScrollView>
 
             {total > 1 ? (
-              <View aria-hidden style={estilos.puntos}>
+              <View
+                accessibilityLabel={t.estiloPosicion(indiceSeguro + 1, total)}
+                style={estilos.puntos}
+                testID="puntos-carrusel"
+              >
                 {elementos.map((elemento, indice) => (
-                  <View
+                  <Pressable
                     key={elemento.clave}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.estiloPosicion(indice + 1, total)}
+                    accessibilityState={{ selected: indice === indiceSeguro }}
+                    hitSlop={espacios.espacio2}
+                    onPress={() => cambiarIndice(indice, true)}
+                    testID={`punto-carrusel-${indice}`}
                     style={[
                       estilos.punto,
                       {
@@ -783,16 +762,13 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio2,
     paddingHorizontal: espacios.espacio4,
   },
-  filaChips: {
+  filaRasgos: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: espacios.espacio2,
+    gap: espacios.espacio4,
   },
-  chipRasgo: {
-    borderRadius: radios.radioTotal,
-    borderWidth: 1,
-    paddingHorizontal: espacios.espacio3,
-    paddingVertical: espacios.espacioIcono,
+  datoRasgo: {
+    gap: 2,
   },
   bloqueAnalisis: { gap: espacios.espacio1 },
   botonDesplegable: {
@@ -804,14 +780,8 @@ const estilos = StyleSheet.create({
   },
   bloqueCarrusel: { gap: espacios.espacio3 },
   barraIndicador: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    alignItems: 'flex-start',
     paddingHorizontal: espacios.espacio4,
-  },
-  ladoIzquierdoIndicador: {
-    minHeight: espacios.espacio5 + espacios.espacio1,
-    justifyContent: 'center',
   },
   etiquetaMejor: {
     alignItems: 'center',
@@ -822,21 +792,21 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacioCompacto,
     paddingVertical: espacios.espacio1,
   },
-  controlesCarrusel: {
-    alignItems: 'center',
+  carruselContenido: {
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+  },
+  filaFotosEstilo: {
     flexDirection: 'row',
     gap: espacios.espacio2,
   },
-  botonPasoCarrusel: {
-    alignItems: 'center',
-    borderRadius: TAMANO_TACTIL / 2,
+  fotoEstilo: {
+    aspectRatio: 1,
+    borderRadius: radios.radioHora,
     borderWidth: 1,
-    height: TAMANO_TACTIL,
-    justifyContent: 'center',
-    width: TAMANO_TACTIL,
+    flex: 1,
+    maxWidth: 96,
   },
-  deshabilitado: { opacity: 0.4 },
-  paginaCarrusel: { paddingHorizontal: espacios.espacio4 },
   tarjetaEstilo: {
     borderRadius: radios.radioOpcion,
     borderWidth: 1.5,

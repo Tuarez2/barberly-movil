@@ -129,7 +129,7 @@ describe('E4B.H app: Reservar de nuevo', () => {
     await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-      params: { id: BARBERIA, servicioId: SERVICIO, barberoId: BARBERO },
+      params: { id: BARBERIA, servicioId: SERVICIO, barberoId: BARBERO, sinPasoServicio: '1' },
     });
   });
 
@@ -162,7 +162,12 @@ describe('E4B.H app: Reservar de nuevo', () => {
     await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
-      params: { id: BARBERIA, servicioId: SERVICIO, aviso: 'barbero-no-disponible' },
+      params: {
+        id: BARBERIA,
+        servicioId: SERVICIO,
+        sinPasoServicio: '1',
+        aviso: 'barbero-no-disponible',
+      },
     });
   });
 

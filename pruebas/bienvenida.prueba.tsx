@@ -22,15 +22,13 @@ describe('Fase 0: Bienvenida', () => {
     await renderConConsultas(<Bienvenida />);
 
     expect(screen.getByText('Reserva tu corte')).toBeTruthy();
+    expect(screen.getByText(/IA/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ya tengo cuenta' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '¿Ya tienes cuenta? Inicia sesión' })).toBeTruthy();
     expect(
-      screen.getByTestId('icono-correo-crear-cuenta', { includeHiddenElements: true }),
-    ).toBeTruthy();
-    expect(
-      screen.getByTestId('icono-correo-iniciar-sesion', { includeHiddenElements: true }),
-    ).toBeTruthy();
+      screen.queryByTestId('icono-correo-crear-cuenta', { includeHiddenElements: true }),
+    ).toBeNull();
     expect(screen.getByTestId('icono-google', { includeHiddenElements: true })).toBeTruthy();
   });
 
@@ -38,7 +36,7 @@ describe('Fase 0: Bienvenida', () => {
     await renderConConsultas(<Bienvenida />);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
-    await fireEvent.press(screen.getByRole('button', { name: 'Ya tengo cuenta' }));
+    await fireEvent.press(screen.getByRole('button', { name: '¿Ya tienes cuenta? Inicia sesión' }));
 
     expect(mockEmpujar.mock.calls).toEqual([['/registro'], ['/iniciar-sesion']]);
   });

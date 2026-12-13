@@ -222,24 +222,26 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
   });
 
-  it('T8.29: fuera de plazo con celular 0991234567 ofrece Llamar (tal cual) y WhatsApp (wa.me/593991234567)', async () => {
+  it('T8.29 y T8.59: fuera de plazo con celular 0991234567 ofrece WhatsApp abajo sin duplicar Llamar', async () => {
     const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
     const base = cita('CONFIRMADA', { puedeCancelar: false });
     await abrir({ ...base, barberia: { ...base.barberia, telefono: '0991234567' } });
 
     expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
     expect(screen.queryByText(/0991234567/)).toBeNull();
-    await fireEvent.press(screen.getByTestId('boton-llamar'));
+    expect(screen.queryByTestId('boton-llamar')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-llamar-barberia'));
     expect(abrirUrl).toHaveBeenLastCalledWith('tel:0991234567');
     await fireEvent.press(screen.getByTestId('boton-whatsapp'));
     expect(abrirUrl).toHaveBeenLastCalledWith('https://wa.me/593991234567');
   });
 
-  it('T8.29: fuera de plazo con un fijo (04…) ofrece Llamar pero no WhatsApp', async () => {
+  it('T8.29 y T8.59: fuera de plazo con un fijo (04…) usa el ícono de llamar sin duplicarlo ni mostrar WhatsApp', async () => {
     const base = cita('CONFIRMADA', { puedeCancelar: false });
     await abrir({ ...base, barberia: { ...base.barberia, telefono: '04 260 0000' } });
 
-    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    expect(screen.getByTestId('boton-llamar-barberia')).toBeTruthy();
+    expect(screen.queryByTestId('boton-llamar')).toBeNull();
     expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
   });
 });
@@ -351,7 +353,12 @@ describe('E4B.H app: Reservar de nuevo y reseña en el detalle', () => {
     await waitFor(() =>
       expect(mockEmpujar).toHaveBeenLastCalledWith({
         pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-        params: { id: BARBERIA_ID, servicioId: SERVICIO_ID, barberoId: BARBERO_ID },
+        params: {
+          id: BARBERIA_ID,
+          servicioId: SERVICIO_ID,
+          barberoId: BARBERO_ID,
+          sinPasoServicio: '1',
+        },
       }),
     );
   });

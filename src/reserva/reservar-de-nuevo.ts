@@ -57,7 +57,7 @@ export async function resolverRutaReservaDeNuevo(
   if (!servicios.some((servicio) => servicio.id === servicioId)) {
     return rutaPaso('servicio', base, 'servicio-no-disponible');
   }
-  const conServicio = { ...base, servicioId };
+  const conServicio = { ...base, servicioId, sinPasoServicio: true };
   const barbero = barberos.find((b) => b.id === barberoId);
   if (!barbero?.servicios.includes(servicioId)) {
     return rutaPaso('barbero', conServicio, 'barbero-no-disponible');

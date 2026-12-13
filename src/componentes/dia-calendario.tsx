@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -23,13 +23,12 @@ interface PropiedadesDiaCalendario {
 
 // Medidas del día en la tira semanal (App 2.0, Figma 57:148); el esqueleto usa las mismas.
 export const ANCHO_DIA = 47;
-export const ALTO_DIA = 79;
+export const ALTO_DIA = 72;
 export const OPACIDAD_BLOQUEADO = 0.55;
-const TAMANO_PUNTO = 6;
 
-// Día del calendario de la reserva (App 2.0): día de la semana, número en Fraunces y un punto (libre en
-// verde, elegido en rojo). D-26: baja a 0,97 con resorte firme y da un toque; con "reducir
-// movimiento" no escala.
+// Día de la tira semanal (Reserva y Bloquear, T8.58): día de la semana y número en Fraunces, sin
+// puntos de color (la disponibilidad se comunica atenuando los días sin cupo). D-26: baja a 0,97
+// con resorte firme y da un toque; con "reducir movimiento" no escala.
 export function DiaCalendario({
   diaSemana,
   dia,
@@ -54,13 +53,6 @@ export function DiaCalendario({
     ? colores.colorFondo
     : disponible
       ? colores.colorTinta
-      : colores.colorBorde;
-  const colorPunto = seleccionado
-    ? disponible
-      ? colores.colorPrimario
-      : colores.colorBorde
-    : disponible
-      ? colores.colorExito
       : colores.colorBorde;
 
   return (
@@ -87,7 +79,6 @@ export function DiaCalendario({
       >
         <Text style={[tipografia.ayuda, { color: colorSemana }]}>{diaSemana}</Text>
         <Text style={[tipografia.numeroDia, { color: colorNumero }]}>{dia}</Text>
-        <View style={[estilos.punto, { backgroundColor: colorPunto }]} />
       </Pressable>
     </Animated.View>
   );
@@ -104,5 +95,4 @@ const estilos = StyleSheet.create({
     width: ANCHO_DIA,
   },
   bloqueado: { opacity: OPACIDAD_BLOQUEADO },
-  punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
 });

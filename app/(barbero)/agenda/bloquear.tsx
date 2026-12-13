@@ -4,6 +4,7 @@
 // y barra visual del día, o el día completo. Debajo lista los próximos bloqueos con Quitar. Si hay
 // citas en el rango (HORARIO_OCUPADO), se listan las de `detalles` y se pide resolverlas antes.
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
@@ -45,6 +46,7 @@ import { ConZona } from '@/agenda/con-zona';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { HojaSelectorHora } from '@/agenda/hoja-selector-hora';
 import { ListaBloqueos } from '@/agenda/lista-bloqueos';
+import { claveBarberia, obtenerBarberia } from '@/api/barberias';
 import { useCancelarCitasPersonal } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
@@ -61,7 +63,7 @@ import { FilaDato } from '@/componentes/fila-dato';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { Pestanas } from '@/componentes/pestanas';
+import { Segmentado } from '@/componentes/segmentado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
@@ -203,6 +205,16 @@ function FormularioBloquear({
   const hasta = useWatch({ control, name: 'hasta' });
 
   const agendaDia = useAgenda(barberiaId, { fecha: fechaSeleccionada });
+  const barberia = useQuery({
+    queryKey: claveBarberia(barberiaId),
+    queryFn: () => obtenerBarberia(barberiaId),
+    retry: false,
+  });
+  const requiereAprobacion = Boolean(
+    barberia.data?.reglas &&
+    'modoBloqueos' in barberia.data.reglas &&
+    barberia.data.reglas.modoBloqueos === 'APROBAR',
+  );
   const dia = agendaDia.data?.dias.find((elemento) => elemento.fecha === fechaSeleccionada);
   const citasDia = useMemo(() => dia?.citas ?? [], [dia?.citas]);
   const jornada = dia?.jornada ?? null;
@@ -388,6 +400,20 @@ function FormularioBloquear({
       );
     }
 
+    const cierreDestino = hastaParaDuracion(
+      desde,
+      'cierre',
+      jornada,
+      citasDia,
+      fechaSeleccionada,
+      zona,
+    );
+    const cierreDeshabilitadoConCitas =
+      Boolean(desde) &&
+      cierreDestino === null &&
+      desde < jornada.fin &&
+      citasDia.some((cita) => cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA');
+
     return (
       <View style={estilos.bloqueHoras} testID="selector-rango">
         <View
@@ -403,21 +429,30 @@ function FormularioBloquear({
               haptica.toque();
               setSelectorAbierto('desde');
             }}
-            style={estilos.campoHora}
+            style={({ pressed }) => [
+              estilos.campoHora,
+              {
+                backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
+                borderColor: colores.colorBorde,
+              },
+            ]}
             testID="campo-desde"
           >
             <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
               {t.desde}
             </Text>
-            <Text
-              style={[
-                tipografia.cifra,
-                { color: desde ? colores.colorTinta : colores.colorTextoSecundario },
-              ]}
-              testID="valor-desde"
-            >
-              {desde || t.sinHora}
-            </Text>
+            <View style={estilos.filaValorHora}>
+              <Text
+                style={[
+                  tipografia.cifra,
+                  { color: desde ? colores.colorTinta : colores.colorTextoSecundario },
+                ]}
+                testID="valor-desde"
+              >
+                {desde || t.sinHora}
+              </Text>
+              <Icono nombre="abajo" color={colores.colorTextoSecundario} tamano={16} />
+            </View>
           </Pressable>
 
           <View style={estilos.flechaRango}>
@@ -433,21 +468,31 @@ function FormularioBloquear({
               haptica.toque();
               setSelectorAbierto('hasta');
             }}
-            style={[estilos.campoHora, !desde && estilos.deshabilitado]}
+            style={({ pressed }) => [
+              estilos.campoHora,
+              {
+                backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
+                borderColor: colores.colorBorde,
+              },
+              !desde && estilos.deshabilitado,
+            ]}
             testID="campo-hasta"
           >
             <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
               {t.hasta}
             </Text>
-            <Text
-              style={[
-                tipografia.cifra,
-                { color: hasta ? colores.colorTinta : colores.colorTextoSecundario },
-              ]}
-              testID="valor-hasta"
-            >
-              {hasta || t.sinHora}
-            </Text>
+            <View style={estilos.filaValorHora}>
+              <Text
+                style={[
+                  tipografia.cifra,
+                  { color: hasta ? colores.colorTinta : colores.colorTextoSecundario },
+                ]}
+                testID="valor-hasta"
+              >
+                {hasta || t.sinHora}
+              </Text>
+              <Icono nombre="abajo" color={colores.colorTextoSecundario} tamano={16} />
+            </View>
           </Pressable>
         </View>
 
@@ -514,6 +559,14 @@ function FormularioBloquear({
             );
           })}
         </View>
+        {cierreDeshabilitadoConCitas ? (
+          <Text
+            style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+            testID="motivo-cierre-deshabilitado"
+          >
+            {t.cierreConCitas}
+          </Text>
+        ) : null}
 
         <BarraDiaBloqueo
           jornada={jornada}
@@ -536,7 +589,13 @@ function FormularioBloquear({
     enBloque(hasta) &&
     hasta > desde;
   const etiquetaGuardar =
-    modo === 'rango' && rangoCompleto ? t.guardarRango(desde, hasta) : t.guardar;
+    modo === 'rango' && rangoCompleto
+      ? requiereAprobacion
+        ? t.solicitarRango(desde, hasta)
+        : t.guardarRango(desde, hasta)
+      : requiereAprobacion
+        ? t.solicitar
+        : t.guardar;
   const guardarDeshabilitado =
     !enLinea ||
     (modo === 'rango' && (sinJornadaEnRango || jornadaTerminadaSinRango || !rangoCompleto));
@@ -600,7 +659,7 @@ function FormularioBloquear({
                 control={control}
                 name="modo"
                 render={({ field }) => (
-                  <Pestanas<ModoBloqueo>
+                  <Segmentado<ModoBloqueo>
                     opciones={[
                       { clave: 'rango', etiqueta: t.modos.rango },
                       { clave: 'dia', etiqueta: t.modos.dia },
@@ -661,10 +720,20 @@ function FormularioBloquear({
                   />
                 )}
               />
-              <View style={estilos.nota}>
-                <Icono nombre="escudo" color={colores.colorTextoSecundario} tamano={TAMANO_NOTA} />
-                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                  {t.nota}
+              <View style={estilos.nota} testID="nota-modo-bloqueo">
+                <Icono
+                  nombre={requiereAprobacion ? 'reloj' : 'escudo'}
+                  color={colores.colorTextoSecundario}
+                  tamano={TAMANO_NOTA}
+                />
+                <Text
+                  style={[
+                    tipografia.ayuda,
+                    estilos.textoNota,
+                    { color: colores.colorTextoSecundario },
+                  ]}
+                >
+                  {requiereAprobacion ? t.notaPendiente : t.nota}
                 </Text>
               </View>
               {crear.isError ? (
@@ -809,12 +878,18 @@ const estilos = StyleSheet.create({
   campoHora: {
     alignItems: 'center',
     borderRadius: radios.radioBoton,
+    borderWidth: 1,
     flex: 1,
     gap: espacios.espacio1,
     justifyContent: 'center',
     minHeight: 68,
     paddingHorizontal: espacios.espacio3,
     paddingVertical: espacios.espacio2,
+  },
+  filaValorHora: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio1,
   },
   flechaRango: {
     alignItems: 'center',
@@ -837,6 +912,7 @@ const estilos = StyleSheet.create({
   deshabilitado: { opacity: 0.45 },
   dias: { gap: espacios.espacio2 },
   nota: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  textoNota: { flex: 1 },
   seccionBloqueos: { gap: espacios.espacio3, paddingTop: espacios.espacio2 },
   resumen: {
     borderRadius: radios.radioTarjeta,

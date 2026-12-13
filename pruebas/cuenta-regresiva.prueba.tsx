@@ -2,12 +2,16 @@
 // hacia abajo) y actualización en vivo con useAhoraVisible cada 60 s solo mientras la pantalla
 // está visible y al volver del segundo plano (también en TarjetaProximaCita de Mis citas).
 import { act, render, screen, within } from '@testing-library/react-native';
-import { NavigationContext } from 'expo-router/react-navigation';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import type { CitaResumida } from '@/api/contrato';
 import { TarjetaProximaCita } from '@/componentes/tarjeta-proxima-cita';
 import { cuentaRegresiva, TicketProximaCita } from '@/componentes/ticket-proxima-cita';
+
+let mockEnfocada = true;
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockEnfocada,
+}));
 
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
@@ -52,27 +56,40 @@ describe('T10.6: cuentaRegresiva (redondeo hacia abajo y umbrales exactos)', () 
     expect(cuentaRegresiva(sumarMs(BASE, -5 * MIN), BASE)).toEqual({
       numero: 'Ahora',
       unidad: '',
+      compacta: 'Ahora',
     });
-    expect(cuentaRegresiva(sumarMs(BASE, 0), BASE)).toEqual({ numero: 'Ahora', unidad: '' });
+    expect(cuentaRegresiva(sumarMs(BASE, 0), BASE)).toEqual({
+      numero: 'Ahora',
+      unidad: '',
+      compacta: 'Ahora',
+    });
     expect(cuentaRegresiva(sumarMs(BASE, 59_999), BASE)).toEqual({
       numero: 'Ahora',
       unidad: '',
+      compacta: 'Ahora',
     });
   });
 
   it('de 1 min a 59 min devuelve minutos hacia abajo', () => {
-    expect(cuentaRegresiva(sumarMs(BASE, 1 * MIN), BASE)).toEqual({ numero: '1', unidad: 'min' });
+    expect(cuentaRegresiva(sumarMs(BASE, 1 * MIN), BASE)).toEqual({
+      numero: '1',
+      unidad: 'min',
+      compacta: 'en 1 min',
+    });
     expect(cuentaRegresiva(sumarMs(BASE, 45 * MIN + 40_000), BASE)).toEqual({
       numero: '45',
       unidad: 'min',
+      compacta: 'en 45 min',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 59 * MIN), BASE)).toEqual({
       numero: '59',
       unidad: 'min',
+      compacta: 'en 59 min',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 59 * MIN + 59_000), BASE)).toEqual({
       numero: '59',
       unidad: 'min',
+      compacta: 'en 59 min',
     });
   });
 
@@ -80,18 +97,22 @@ describe('T10.6: cuentaRegresiva (redondeo hacia abajo y umbrales exactos)', () 
     expect(cuentaRegresiva(sumarMs(BASE, 60 * MIN), BASE)).toEqual({
       numero: '1',
       unidad: 'hora',
+      compacta: 'en 1 h',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 65 * MIN), BASE)).toEqual({
       numero: '1',
       unidad: 'hora',
+      compacta: 'en 1 h',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 2 * HORA + 40 * MIN), BASE)).toEqual({
       numero: '2',
       unidad: 'horas',
+      compacta: 'en 2 h',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 47 * HORA + 59 * MIN), BASE)).toEqual({
       numero: '47',
       unidad: 'horas',
+      compacta: 'en 47 h',
     });
   });
 
@@ -99,14 +120,17 @@ describe('T10.6: cuentaRegresiva (redondeo hacia abajo y umbrales exactos)', () 
     expect(cuentaRegresiva(sumarMs(BASE, 48 * HORA), BASE)).toEqual({
       numero: '2',
       unidad: 'días',
+      compacta: 'en 2 d',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 71 * HORA + 59 * MIN), BASE)).toEqual({
       numero: '2',
       unidad: 'días',
+      compacta: 'en 2 d',
     });
     expect(cuentaRegresiva(sumarMs(BASE, 72 * HORA), BASE)).toEqual({
       numero: '3',
       unidad: 'días',
+      compacta: 'en 3 d',
     });
   });
 });
@@ -127,58 +151,42 @@ describe('T10.6: actualización en vivo con useAhoraVisible', () => {
     await render(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
 
     const cuenta = () => within(screen.getByTestId('cuenta-regresiva'));
-    expect(cuenta().getByText('2')).toBeTruthy();
-    expect(cuenta().getByText('min')).toBeTruthy();
+    expect(cuenta().getByText('en 2 min')).toBeTruthy();
 
     await act(async () => {
       jest.advanceTimersByTime(60_000);
     });
-    expect(cuenta().getByText('1')).toBeTruthy();
-    expect(cuenta().getByText('min')).toBeTruthy();
+    expect(cuenta().getByText('en 1 min')).toBeTruthy();
 
     await act(async () => {
       jest.advanceTimersByTime(60_000);
     });
     expect(cuenta().getByText('Ahora')).toBeTruthy();
-    expect(cuenta().queryByText('min')).toBeNull();
     expect(screen.getByTestId('ticket-proxima-cita').props.accessibilityLabel).toContain(
       'Es ahora. Abrir la cita',
     );
   });
 
-  it('pausa el intervalo al perder foco en navegación y se pone al día al volver', async () => {
-    const oyentes = new Map<string, () => void>();
-    const navegacionFalsa = {
-      isFocused: () => true,
-      addListener: (evento: string, fn: () => void) => {
-        oyentes.set(evento, fn);
-        return () => oyentes.delete(evento);
-      },
-    };
+  it('pausa el intervalo al perder foco en navegación (useIsFocused) y se pone al día al volver', async () => {
+    mockEnfocada = true;
     const proxima = cita(sumarMs(BASE, 45 * 60_000));
-    await render(
-      <NavigationContext.Provider value={navegacionFalsa as never}>
-        <TicketProximaCita cita={proxima} alAbrir={jest.fn()} />
-      </NavigationContext.Provider>,
-    );
+    const vista = await render(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
 
     const cuenta = () => within(screen.getByTestId('cuenta-regresiva'));
-    expect(cuenta().getByText('45')).toBeTruthy();
+    expect(cuenta().getByText('en 45 min')).toBeTruthy();
 
-    // Sale de la pestaña: el intervalo se detiene y el texto no cambia mientras no es visible.
-    await act(async () => {
-      oyentes.get('blur')?.();
-    });
+    // Sale de la pestaña: useIsFocused() pasa a false y el intervalo se detiene.
+    mockEnfocada = false;
+    await vista.rerender(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
     await act(async () => {
       jest.advanceTimersByTime(5 * 60_000);
     });
-    expect(cuenta().getByText('45')).toBeTruthy();
+    expect(cuenta().getByText('en 45 min')).toBeTruthy();
 
     // Vuelve a enfocarse: se actualiza al instante a 40 min.
-    await act(async () => {
-      oyentes.get('focus')?.();
-    });
-    expect(cuenta().getByText('40')).toBeTruthy();
+    mockEnfocada = true;
+    await vista.rerender(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
+    expect(cuenta().getByText('en 40 min')).toBeTruthy();
   });
 
   it('se actualiza al instante cuando AppState vuelve a active (Ticket y TarjetaProximaCita)', async () => {

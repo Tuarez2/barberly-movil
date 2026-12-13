@@ -35,6 +35,7 @@ import {
   RotateCw,
   Scissors,
   Search,
+  Share2,
   Shield,
   Smartphone,
   Sparkles,
@@ -45,6 +46,7 @@ import {
   Trash2,
   TriangleAlert,
   User,
+  Users,
   X,
   Zap,
   ZapOff,
@@ -65,6 +67,7 @@ const ICONOS = {
   candado: Lock,
   cerrar: X,
   check: Check,
+  compartir: Share2,
   copiar: Copy,
   corazon: Heart,
   correo: Mail,
@@ -97,6 +100,7 @@ const ICONOS = {
   tijera: Scissors,
   ubicacion: MapPin,
   usuario: User,
+  usuarios: Users,
 } satisfies Record<string, LucideIcon>;
 
 export type NombreIcono = keyof typeof ICONOS;

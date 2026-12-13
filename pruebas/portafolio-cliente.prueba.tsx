@@ -298,6 +298,7 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
         servicioId: SERVICIO_ID,
         consultaEstiloId: 'c-1',
         estilo: 'fade',
+        sinPasoServicio: '1',
       },
     });
   });

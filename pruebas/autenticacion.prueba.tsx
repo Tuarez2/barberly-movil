@@ -182,11 +182,12 @@ describe('T1.28: Inicio de sesión con Firebase', () => {
     ).toBeTruthy();
   });
 
-  it('D-40: permite entrar con Google desde "Qué bueno verte"', async () => {
+  it('D-40: permite entrar con Google desde "Hola de nuevo"', async () => {
     jest.mocked(entrarConGoogle).mockResolvedValueOnce({ tipo: 'sesion', datos: sesion });
     await renderConConsultas(<IniciarSesion />);
 
-    expect(screen.getByTestId('icono-correo-entrar', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('Hola de nuevo')).toBeTruthy();
+    expect(screen.queryByTestId('icono-correo-entrar', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByTestId('icono-google', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(screen.getByRole('button', { name: 'Continuar con Google' }));
 

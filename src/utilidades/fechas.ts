@@ -162,16 +162,18 @@ export function cuandoLocal(iso: string, zona: string): { dia: string; hora: str
 }
 
 // Plazo límite de cancelación en Confirmar reserva (T9.13, RN-13): resta `minutosMinCancelacion` a
-// `iniciaEn` y lo expresa en la zona de la barbería, indicando si cae el mismo día local o antes.
+// `iniciaEn` y lo expresa en la zona de la barbería, indicando si cae el mismo día local o antes,
+// además de su fecha local AAAA-MM-DD para formateo relativo ("hoy", "mañana", E4B.P).
 export function limiteCancelacion(
   iniciaEn: string,
   minutosMinCancelacion: number,
   zona: string,
-): { mismoDia: boolean; dia: string; hora: string } {
+): { mismoDia: boolean; fecha: string; dia: string; hora: string } {
   const inicio = new Date(iniciaEn);
   const limite = new Date(inicio.getTime() - minutosMinCancelacion * MS_POR_MINUTO);
-  const mismoDia = fechaLocal(inicio, zona) === fechaLocal(limite, zona);
-  return { mismoDia, ...cuandoLocal(limite.toISOString(), zona) };
+  const fecha = fechaLocal(limite, zona);
+  const mismoDia = fechaLocal(inicio, zona) === fecha;
+  return { mismoDia, fecha, ...cuandoLocal(limite.toISOString(), zona) };
 }
 
 export function partesFecha(fecha: string): PartesFecha {
