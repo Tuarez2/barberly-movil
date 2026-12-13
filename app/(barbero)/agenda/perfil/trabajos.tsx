@@ -6,7 +6,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -28,7 +28,9 @@ import {
   type FotoPortafolio,
 } from '@/api/contrato';
 import {
+  analizarFotoPortafolio,
   nombreEstiloCorte,
+  TIEMPO_MAXIMO_ANALISIS_PORTAFOLIO_MS,
   useEliminarFotoPortafolio,
   usePortafolioBarbero,
   useSubirFotoPortafolio,
@@ -86,18 +88,84 @@ export default function MisTrabajos() {
   const [descripcion, setDescripcion] = useState('');
   const [consentimiento, setConsentimiento] = useState(false);
   const [errorSubida, setErrorSubida] = useState<string | null>(null);
+  const [analizandoFoto, setAnalizandoFoto] = useState(false);
+  const [rostroFrontalDetectado, setRostroFrontalDetectado] = useState(false);
   const temporalesRef = useRef<string[]>([]);
   const eligiendoRef = useRef(false);
+  const controladorAnalisisRef = useRef<AbortController | null>(null);
+  const temporizadorAnalisisRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const idAnalisisRef = useRef(0);
+  const estiloTocadoRef = useRef(false);
+  const descripcionTocadaRef = useRef(false);
+
+  const cancelarAnalisis = () => {
+    idAnalisisRef.current += 1;
+    if (temporizadorAnalisisRef.current) {
+      clearTimeout(temporizadorAnalisisRef.current);
+      temporizadorAnalisisRef.current = null;
+    }
+    if (controladorAnalisisRef.current) {
+      controladorAnalisisRef.current.abort();
+      controladorAnalisisRef.current = null;
+    }
+    setAnalizandoFoto(false);
+  };
+
+  useEffect(() => () => cancelarAnalisis(), []);
 
   const limpiarFormulario = () => {
+    cancelarAnalisis();
     borrarTemporales(temporalesRef.current);
     temporalesRef.current = [];
+    estiloTocadoRef.current = false;
+    descripcionTocadaRef.current = false;
     setUriElegida(null);
     setEstiloElegido(null);
     setDescripcion('');
     setConsentimiento(false);
     setErrorSubida(null);
+    setRostroFrontalDetectado(false);
     subida.reset();
+  };
+
+  const iniciarAnalisisFoto = (uriReducida: string) => {
+    cancelarAnalisis();
+    if (!enLinea || !barberiaId || !perfilId) return;
+    const idActual = idAnalisisRef.current;
+    const controlador = new AbortController();
+    controladorAnalisisRef.current = controlador;
+    setAnalizandoFoto(true);
+    // D-77: si la sugerencia tarda mas de 8 s, se cancela y el flujo sigue sin sugerencia.
+    temporizadorAnalisisRef.current = setTimeout(() => {
+      controlador.abort();
+    }, TIEMPO_MAXIMO_ANALISIS_PORTAFOLIO_MS);
+
+    void analizarFotoPortafolio(barberiaId, perfilId, uriReducida, controlador.signal)
+      .then((datos) => {
+        if (idAnalisisRef.current !== idActual || controlador.signal.aborted) return;
+        setRostroFrontalDetectado(datos.rostroFrontal);
+        if (datos.estilo && !estiloTocadoRef.current) {
+          setEstiloElegido(datos.estilo);
+        }
+        if (datos.descripcion && !descripcionTocadaRef.current) {
+          setDescripcion(datos.descripcion.slice(0, MAXIMO_DESCRIPCION));
+        }
+      })
+      .catch(() => {
+        // D-77, I1: si la IA falla, tarda o llega al limite, el flujo sigue como hoy sin bloquear.
+      })
+      .finally(() => {
+        if (temporizadorAnalisisRef.current) {
+          clearTimeout(temporizadorAnalisisRef.current);
+          temporizadorAnalisisRef.current = null;
+        }
+        if (controladorAnalisisRef.current === controlador) {
+          controladorAnalisisRef.current = null;
+        }
+        if (idAnalisisRef.current === idActual) {
+          setAnalizandoFoto(false);
+        }
+      });
   };
 
   const abrirHojaAgregar = () => {
@@ -144,10 +212,15 @@ export default function MisTrabajos() {
       if (!imagen) return;
       const previos = temporalesRef.current;
       const nuevosTemporales: string[] = [imagen.uri];
-      const { uri } = await comprimirFoto(imagen.uri, nuevosTemporales);
+      // D-76, D-77: copia reducida (~768 px JPEG sin metadatos) usada para el analisis y la subida.
+      const { uri } = await comprimirFoto(imagen.uri, nuevosTemporales, false);
       borrarTemporales(previos);
       temporalesRef.current = nuevosTemporales;
+      estiloTocadoRef.current = false;
+      descripcionTocadaRef.current = false;
+      setRostroFrontalDetectado(false);
       setUriElegida(uri);
+      iniciarAnalisisFoto(uri);
     } catch (error) {
       haptica.error();
       setErrorSubida(error instanceof ErrorApi ? mensajeDeError(error) : tAgregar.errorFoto);
@@ -166,6 +239,8 @@ export default function MisTrabajos() {
 
   const publicar = async () => {
     if (!puedePublicar || !uriElegida || !estiloElegido) return;
+    // D-77: la subida de la foto nunca espera a la IA; cancela el analisis si sigue en curso.
+    cancelarAnalisis();
     setErrorSubida(null);
     try {
       await subida.mutateAsync({
@@ -443,17 +518,38 @@ export default function MisTrabajos() {
             </View>
           ) : null}
 
+          {rostroFrontalDetectado ? (
+            <Aviso
+              tipo="informacion"
+              mensaje={tAgregar.avisoRostroFrontal}
+              testID="aviso-rostro-frontal-portafolio"
+            />
+          ) : null}
+
           <View style={estilos.bloque}>
-            <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
-              {tAgregar.estilo}
-            </Text>
+            <View style={estilos.filaEncabezadoEstilo}>
+              <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                {tAgregar.estilo}
+              </Text>
+              {analizandoFoto ? (
+                <Text
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="estado-analizando-portafolio"
+                >
+                  {tAgregar.analizandoFoto}
+                </Text>
+              ) : null}
+            </View>
             <View style={estilos.chipsEstilos}>
               {ESTILOS_CORTE.map((estilo) => (
                 <Chip
                   key={estilo.codigo}
                   etiqueta={estilo.nombre}
                   seleccionado={estiloElegido === estilo.codigo}
-                  alPresionar={() => setEstiloElegido(estilo.codigo)}
+                  alPresionar={() => {
+                    estiloTocadoRef.current = true;
+                    setEstiloElegido(estilo.codigo);
+                  }}
                   testID={`chip-estilo-${estilo.codigo}`}
                 />
               ))}
@@ -464,7 +560,10 @@ export default function MisTrabajos() {
             etiqueta={tAgregar.descripcion}
             placeholder={tAgregar.placeholderDescripcion}
             value={descripcion}
-            onChangeText={(texto) => setDescripcion(texto.slice(0, MAXIMO_DESCRIPCION))}
+            onChangeText={(texto) => {
+              descripcionTocadaRef.current = true;
+              setDescripcion(texto.slice(0, MAXIMO_DESCRIPCION));
+            }}
             maxLength={MAXIMO_DESCRIPCION}
             ayuda={tAgregar.contadorDescripcion(descripcion.length, MAXIMO_DESCRIPCION)}
             testID="campo-descripcion-portafolio"
@@ -615,6 +714,12 @@ const estilos = StyleSheet.create({
     width: 180,
   },
   bloque: { gap: espacios.espacio2 },
+  filaEncabezadoEstilo: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: espacios.espacio2,
+  },
   chipsEstilos: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
   filaConsentimiento: {
     alignItems: 'center',

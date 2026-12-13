@@ -1429,6 +1429,7 @@ export const textos = {
     hojaAgregar: {
       titulo: ['Agregar ', 'trabajo.'] as const,
       sugerenciaSinRostro: 'Mejor de lado o de espalda, sin rostro',
+      avisoRostroFrontal: 'Se ve la cara: mejor de lado o de espalda',
       elegirFoto: 'Foto del corte',
       camara: 'Cámara',
       galeria: 'Galería',
@@ -1436,6 +1437,7 @@ export const textos = {
       permisoCamaraDenegado: 'Activa el permiso de cámara en tu teléfono para tomar la foto.',
       errorFoto: 'No pudimos cargar esa imagen. Prueba con otra foto JPEG o PNG.',
       estilo: 'Estilo de corte',
+      analizandoFoto: 'Analizando foto…',
       descripcion: 'Descripción (opcional)',
       placeholderDescripcion: 'Ej. Fade bajo con textura en la parte superior',
       contadorDescripcion: (usados: number, maximo: number) => `${usados}/${maximo}`,
