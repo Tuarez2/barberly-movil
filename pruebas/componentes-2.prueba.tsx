@@ -85,7 +85,7 @@ describe('App 2.0: Campo (65:189)', () => {
     const campo = screen.getByLabelText('Correo electrónico');
     expect(campo.props.editable).toBe(false);
     expect(estiloPlano(screen.getByTestId('caja-campo'))).toMatchObject({ borderStyle: 'dashed' });
-    expect(screen.getByTestId('icono-escudo', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByTestId('icono-candado', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('muestra la ayuda cuando no hay error', async () => {
