@@ -1,7 +1,7 @@
 // Preferencias de notificaciones (NOT-07, RN-NOT-D, D-55, E4B.E).
 // Comparte implementación entre (cliente)/perfil/notificaciones y
 // (barbero)/agenda/perfil/notificaciones.
-import { ActivityIndicator, StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
   useActualizarPreferenciasNotificaciones,
@@ -9,6 +9,7 @@ import {
 } from '@/api/notificaciones';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { Esqueleto } from '@/componentes/esqueleto';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -70,15 +71,29 @@ export default function PantallaPreferenciasNotificaciones() {
           accessibilityRole="progressbar"
           style={[
             estilos.tarjeta,
-            estilos.cargando,
             { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
           ]}
           testID="preferencias-cargando"
         >
-          <ActivityIndicator color={colores.colorTinta} />
-          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-            {t.cargando}
-          </Text>
+          {OPCIONES.map((opcion, indice) => (
+            <View
+              key={opcion.clave}
+              style={[
+                estilos.fila,
+                indice > 0 && { borderTopColor: colores.colorBorde, borderTopWidth: 1 },
+              ]}
+            >
+              <View style={estilos.textos}>
+                <Esqueleto ancho="55%" alto={tipografia.cuerpoFuerte.lineHeight} />
+                <Esqueleto ancho="85%" alto={tipografia.textoChico.lineHeight} />
+              </View>
+              <Esqueleto
+                ancho={espacios.espacio7}
+                alto={espacios.espacio5}
+                radio={radios.radioTotal}
+              />
+            </View>
+          ))}
         </View>
       ) : consulta.isError ? (
         <View style={estilos.errorBloque}>
@@ -157,20 +172,14 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
   },
-  cargando: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    padding: espacios.espacio5,
-  },
   fila: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: espacios.espacio3,
     justifyContent: 'space-between',
-    minHeight: 64,
+    minHeight: espacios.espacio7 + espacios.espacio4,
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio3,
   },
-  textos: { flex: 1, gap: 2 },
+  textos: { flex: 1, gap: espacios.espacio1 },
 });
