@@ -12,7 +12,7 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -73,8 +73,15 @@ const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
 const CONSULTAS_MENSUALES = 5;
 type ModoFlash = 'off' | 'on' | 'auto';
-// Trasera: flash del teléfono con automático. Frontal: flash de pantalla de expo-camera
-// ('screen'), solo apagado o encendido porque no hay cómo medir la luz.
+// Flash de pantalla de la frontal: luz física, no tema. Debe ser blanco puro en claro y oscuro,
+// por eso es una constante propia y no un token de color.
+const BLANCO_FLASH = '#FFFFFF';
+// Tiempo que se espera, ya mostrado el velo, para que la cara se ilumine antes de tomar la foto.
+const TIEMPO_ILUMINAR_MS = 150;
+// Si onShow del Modal no llegara, se sigue igual pasado este tope para no dejar la captura colgada.
+const TOPE_VELO_MS = 1000;
+// Trasera: flash del teléfono con automático. Frontal: solo apagado o encendido (velo de pantalla
+// propio), porque no hay cómo medir la luz.
 const SIGUIENTE_FLASH_TRASERO: Record<ModoFlash, ModoFlash> = {
   off: 'on',
   on: 'auto',
@@ -136,19 +143,20 @@ function ContenidoAsesor({
   const consulta = barberiaId ? consultaBarberia : consultaApp;
   const [permiso, pedirPermiso] = useCameraPermissions();
   const camara = useRef<CameraView>(null);
-  // T8.66: lado y lista viven juntos para que cambiar de cámara reinicie lista=false en el
-  // mismo cambio de estado (primer render siempre con flash="off" hasta onCameraReady).
-  const [estadoCamara, setEstadoCamara] = useState<{
-    lado: 'front' | 'back';
-    lista: boolean;
-  }>({ lado: 'front', lista: false });
-  const lado = estadoCamara.lado;
-  const camaraLista = estadoCamara.lista;
-  // T8.35: un modo de flash por cámara. Con la frontal, "Encendido" usa la pantalla como flash.
+  const [lado, setLado] = useState<'front' | 'back'>('front');
+  // La cámara avisa con onCameraReady cuando termina de (re)conectarse; mientras tanto no se captura.
+  const [camaraLista, setCamaraLista] = useState(false);
+  // T8.35 / T8.66: un modo de flash por cámara. Trasera: flash del teléfono (off | on | auto).
+  // Frontal: flash de pantalla propio (velo blanco al capturar); a la cámara nunca se le pasa
+  // flash="screen" porque el nativo falla al cambiar de lado.
   const [flashTrasero, setFlashTrasero] = useState<ModoFlash>('off');
   const [flashFrontal, setFlashFrontal] = useState<ModoFlash>('off');
   const flash = lado === 'back' ? flashTrasero : flashFrontal;
   const [capturando, setCapturando] = useState(false);
+  // T8.66: el velo blanco solo existe mientras dura la captura con la frontal encendida.
+  const [veloFlash, setVeloFlash] = useState(false);
+  // Resuelve la espera de los 150 ms que arranca cuando el Modal del velo ya se mostró (onShow).
+  const alMostrarVelo = useRef<(() => void) | null>(null);
   const [fallaFoto, setFallaFoto] = useState(false);
   // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
   const [pose, setPose] = useState<PoseAsesor>('frente');
@@ -191,7 +199,8 @@ function ContenidoAsesor({
       setPose('frente');
       setFotos({});
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
-      setEstadoCamara((actual) => (actual.lista ? { ...actual, lista: false } : actual));
+      setCamaraLista(false);
+      setVeloFlash(false);
     }
   }
   useEffect(() => {
@@ -253,9 +262,8 @@ function ContenidoAsesor({
   const reiniciarIntento = () => {
     setPose('frente');
     setFotos({});
-    setEstadoCamara((actual) =>
-      actual.lado !== 'front' ? { lado: 'front', lista: false } : actual,
-    );
+    setCamaraLista(false);
+    setLado('front');
   };
 
   // RN-27: las fotos van de los archivos temporales a la API; el hook los borra en finally.
@@ -308,9 +316,8 @@ function ContenidoAsesor({
     setPose(siguiente);
     // La nuca casi siempre la toma otra persona con la cámara trasera.
     if (siguiente === 'nuca') {
-      setEstadoCamara((actual) =>
-        actual.lado !== 'back' ? { lado: 'back', lista: false } : actual,
-      );
+      setCamaraLista(false);
+      setLado('back');
     }
   };
 
@@ -352,6 +359,13 @@ function ContenidoAsesor({
     setCapturando(true);
     const numero = numeroIntento.current;
     try {
+      // T8.66: flash de pantalla propio con la frontal: velo blanco, esperar a que el Modal ya se
+      // haya mostrado (onShow) y 150 ms más para que la cara se ilumine; recién entonces se toma.
+      if (lado === 'front' && flashFrontal === 'on') {
+        setVeloFlash(true);
+        await esperarVeloVisible();
+        if (!montado.current || !camara.current) return;
+      }
       const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
       if (!foto?.uri) {
         setFallaFoto(true);
@@ -366,9 +380,25 @@ function ContenidoAsesor({
       setFallaFoto(true);
       haptica.error();
     } finally {
+      // El velo se quita apenas termina la toma, también si falló.
+      setVeloFlash(false);
       setCapturando(false);
     }
   };
+
+  // Espera a que el velo ya esté en pantalla (onShow del Modal) y luego TIEMPO_ILUMINAR_MS. Si
+  // onShow no llegara, TOPE_VELO_MS evita dejar la captura colgada.
+  const esperarVeloVisible = () =>
+    new Promise<void>((resolver) => {
+      let tope: ReturnType<typeof setTimeout> | undefined;
+      const iluminar = () => {
+        clearTimeout(tope);
+        alMostrarVelo.current = null;
+        setTimeout(resolver, TIEMPO_ILUMINAR_MS);
+      };
+      tope = setTimeout(iluminar, TOPE_VELO_MS);
+      alMostrarVelo.current = iluminar;
+    });
 
   const elegirGaleria = async () => {
     if (capturando || consulta.isPending || eligiendoGaleria.current) return;
@@ -718,29 +748,18 @@ function ContenidoAsesor({
           <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
             {conPermiso ? (
               <>
-                {/* T8.35 / T8.66: la cámara solo se monta con foco y con key={lado}; flash="off"
-                    hasta que onCameraReady confirme la cámara nueva. Trasera nunca recibe "screen". */}
+                {/* T8.35 / T8.66: una sola CameraView que solo cambia facing (montar otra en Android
+                    arranca antes de que la anterior suelte el hardware y deja la vista en negro).
+                    El flash nativo solo se usa con la trasera; con la frontal siempre "off" y el
+                    flash de pantalla es el velo blanco de abajo. */}
                 {enfocada ? (
                   <CameraView
-                    key={lado}
                     ref={camara}
                     accessibilityLabel={t.poses[pose].camara}
                     facing={lado}
-                    flash={
-                      !camaraLista
-                        ? 'off'
-                        : lado === 'back'
-                          ? flashTrasero
-                          : flashFrontal === 'on'
-                            ? 'screen'
-                            : 'off'
-                    }
+                    flash={lado === 'back' ? flashTrasero : 'off'}
                     mirror={lado === 'front'}
-                    onCameraReady={() =>
-                      setEstadoCamara((actual) =>
-                        actual.lista ? actual : { ...actual, lista: true },
-                      )
-                    }
+                    onCameraReady={() => setCamaraLista(true)}
                     style={StyleSheet.absoluteFill}
                     testID="camara-asesor"
                   />
@@ -770,6 +789,21 @@ function ContenidoAsesor({
                     {t.flash[flash]}
                   </Text>
                 </Pressable>
+                {/* T8.66: flash de pantalla de la frontal. Solo existe durante la captura. Modal para
+                    cubrir también barra de estado, de navegación y pestañas; sin animación (un fade
+                    retrasaría la iluminación y respeta "reducir movimiento" por construcción). */}
+                <Modal
+                  visible={veloFlash}
+                  transparent
+                  animationType="none"
+                  statusBarTranslucent
+                  navigationBarTranslucent
+                  onShow={() => alMostrarVelo.current?.()}
+                  onRequestClose={() => undefined}
+                  testID="velo-flash"
+                >
+                  <View style={estilos.veloFlash} />
+                </Modal>
               </>
             ) : (
               <View style={estilos.permiso} testID="asesor-permiso-camara">
@@ -864,14 +898,14 @@ function ContenidoAsesor({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.girarCamara}
-            accessibilityState={{ disabled: !conPermiso }}
-            disabled={!conPermiso}
+            accessibilityState={{ disabled: !conPermiso || capturando }}
+            disabled={!conPermiso || capturando}
             onPress={() => {
+              // T8.66: no se gira la cámara en medio de una captura (velo y toma en curso).
+              if (capturando) return;
               haptica.toque();
-              setEstadoCamara((actual) => ({
-                lado: actual.lado === 'front' ? 'back' : 'front',
-                lista: false,
-              }));
+              setCamaraLista(false);
+              setLado((actual) => (actual === 'front' ? 'back' : 'front'));
             }}
             style={[
               estilos.lateral,
@@ -1118,6 +1152,7 @@ function Muestra() {
 }
 
 const estilos = StyleSheet.create({
+  veloFlash: { flex: 1, backgroundColor: BLANCO_FLASH, opacity: 1 },
   pantalla: { flex: 1 },
   cabecera: {
     alignItems: 'center',
