@@ -140,6 +140,7 @@ function cita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     barbero: { id: '33333333-3333-4333-8333-333333333333', nombreVisible: 'Luis', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: true,
     tieneResena: false,
     puedeResenar: false,

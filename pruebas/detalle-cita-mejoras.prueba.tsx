@@ -62,6 +62,7 @@ function cita(estado: EstadoCita, cambios: Partial<CitaConFoto> = {}): CitaConFo
     barbero: { id: BARBERO_ID, nombreVisible: 'Andrés', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: true,
     cancelableHastaEn: '2026-12-01T13:30:00.000Z',
     anticipoPagado: null,

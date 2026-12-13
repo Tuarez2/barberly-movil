@@ -82,6 +82,7 @@ function crearCita(cambios: Partial<CitaConFoto> = {}): CitaConFoto {
     barbero: { id: 'p1', nombreVisible: 'Carlos', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: false,
     tieneResena: false,
     puedeResenar: true,

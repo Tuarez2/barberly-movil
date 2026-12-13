@@ -163,6 +163,7 @@ const CITA_DETALLE: CitaConFoto = {
   notas: null,
   canceladaEn: null,
   motivoCancelacion: null,
+  cancelacionTardia: false,
   urlFotoReferencia: null,
   cancelableHastaEn: null,
   anticipoPagado: null,

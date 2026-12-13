@@ -391,6 +391,8 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
     );
 
   const textoCancelada = textoDeCancelacion(cita, zona);
+  // E4B.L, D-80: la barbería canceló con menos de 2 horas.
+  const tardia = cancelada && cita.cancelacionTardia;
 
   const barra = () => {
     if (activa && fueraDePlazo) {
@@ -462,6 +464,8 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         nota={
           !enLinea ? (
             <NotaSinConexion />
+          ) : tardia ? (
+            <Aviso tipo="espera" mensaje={t.canceladaTardia} testID="aviso-cancelacion-tardia" />
           ) : cancelada && textoCancelada ? (
             <View style={estilos.politica} testID="nota-cancelada">
               <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
@@ -504,7 +508,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           ) : null}
           <View style={estilos.accionBarra}>
             <Boton
-              etiqueta={t.reservarDeNuevo}
+              etiqueta={tardia ? t.elegirOtraHora : t.reservarDeNuevo}
               unaLinea
               cargando={reserva.cargandoId === cita.id}
               deshabilitado={!enLinea}

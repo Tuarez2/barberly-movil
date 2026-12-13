@@ -221,6 +221,7 @@ function crearCitaPersonal(id: string, cambios: Partial<CitaPersonal> = {}): Cit
     barbero: { id: BARBERO_ID, nombreVisible: 'Andrés', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
+    cancelacionTardia: false,
     puedeCancelar: false,
     tieneResena: false,
     puedeResenar: false,
