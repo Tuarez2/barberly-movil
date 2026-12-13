@@ -9,11 +9,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
-import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { type TramoTitulo, TituloDestacado } from '@/componentes/titulo-destacado';
@@ -205,29 +206,31 @@ export function ContenidoConsultas({ consultas, cargando, children }: Propiedade
 
   if (noEncontrada) {
     return (
-      <View style={estilos.estado} testID="barberia-no-disponible">
-        <Aviso tipo="informacion" mensaje={textos.detalleBarberia.noDisponibleTitulo} />
-        <Boton etiqueta={textos.volver} tipo="secundario" alPresionar={volver} />
-      </View>
+      <EstadoVacio
+        icono="tienda"
+        mensaje={textos.detalleBarberia.noDisponibleTitulo}
+        etiquetaAccion={textos.volver}
+        alAccionar={volver}
+        tipoAccion="secundario"
+        testID="barberia-no-disponible"
+      />
     );
   }
 
   if (fallida) {
     return (
-      <View style={estilos.estado} testID="error-reserva">
-        <Aviso mensaje={mensajeDeError(fallida.error)} />
-        <Boton
-          etiqueta={textos.reserva.reintentar}
-          tipo="secundario"
-          cargando={consultas.some((c) => c.isFetching)}
-          alPresionar={() => {
-            void reintentarConRed(() =>
-              Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
-            );
-          }}
-          testID="boton-reintentar"
-        />
-      </View>
+      <EstadoError
+        mensaje={mensajeDeError(fallida.error)}
+        etiquetaReintentar={textos.reserva.reintentar}
+        cargando={consultas.some((c) => c.isFetching)}
+        alReintentar={() => {
+          void reintentarConRed(() =>
+            Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
+          );
+        }}
+        testID="error-reserva"
+        testIDReintentar="boton-reintentar"
+      />
     );
   }
 

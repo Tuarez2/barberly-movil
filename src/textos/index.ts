@@ -1136,11 +1136,18 @@ export const textos = {
     rol: { PROPIETARIO: 'Propietario', BARBERO: 'Barbero' },
     secciones: {
       cuenta: 'Cuenta',
+      apariencia: 'Apariencia',
       notificaciones: 'Notificaciones',
       asesor: 'Asesor de estilo',
       barberias: 'Barberías',
       ayuda: 'Ayuda',
       legal: 'Legal',
+    },
+    apariencia: {
+      etiqueta: 'Tema de la app',
+      claro: 'Claro',
+      oscuro: 'Oscuro',
+      sistema: 'Sistema',
     },
     editar: 'Editar perfil',
     cambiarClave: 'Cambiar contraseña',

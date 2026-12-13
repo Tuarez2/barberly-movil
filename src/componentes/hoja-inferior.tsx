@@ -19,7 +19,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { conAlfa, espacios, movimiento, radios, useTema } from '@/tema';
+import { conAlfa, espacios, movimiento, radios, sombras, useTema } from '@/tema';
 
 interface PropiedadesHojaInferior {
   visible: boolean;
@@ -151,6 +151,7 @@ export function HojaInferior({
 const estilos = StyleSheet.create({
   raiz: { flex: 1, justifyContent: 'flex-end' },
   hoja: {
+    ...sombras.sombraHoja,
     borderTopLeftRadius: radios.radioHoja,
     borderTopRightRadius: radios.radioHoja,
     gap: espacios.espacioOpcion,

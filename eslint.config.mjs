@@ -13,6 +13,19 @@ export default [
     rules: {
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-native',
+              importNames: ['ActivityIndicator'],
+              message:
+                'Usa Esqueleto o pulsación suave en lugar de ActivityIndicator (identidad-visual.md §6.1).',
+            },
+          ],
+        },
+      ],
     },
   },
   prettier,

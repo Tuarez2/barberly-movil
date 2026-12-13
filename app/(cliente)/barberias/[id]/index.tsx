@@ -42,11 +42,14 @@ import { BotonFavorita } from '@/componentes/boton-favorita';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaBarbero } from '@/componentes/fila-barbero';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { FilaServicio } from '@/componentes/fila-servicio';
 import { Icono } from '@/componentes/icono';
 import { ALTO_PESTANAS, Pestanas } from '@/componentes/pestanas';
+import { Tarjeta } from '@/componentes/tarjeta';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -130,34 +133,29 @@ export default function DetalleBarberia() {
   if (noEncontrada) {
     return marco(
       <Entrada>
-        <View style={estilos.estado} testID="barberia-no-disponible">
-          <Text
-            accessibilityRole="header"
-            style={[tipografia.titulo, { color: colores.colorTinta }]}
-          >
-            {t.noDisponibleTitulo}
-          </Text>
-          <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-            {t.noDisponible}
-          </Text>
-          <Boton etiqueta={textos.volver} tipo="secundario" alPresionar={volver} />
-        </View>
+        <EstadoVacio
+          icono="tienda"
+          titulo={t.noDisponibleTitulo}
+          mensaje={t.noDisponible}
+          etiquetaAccion={textos.volver}
+          alAccionar={volver}
+          tipoAccion="secundario"
+          testID="barberia-no-disponible"
+        />
       </Entrada>,
     );
   }
 
   if (fallida) {
     return marco(
-      <View style={estilos.estado} testID="error-detalle">
-        <Aviso mensaje={mensajeDeError(fallida.error)} />
-        <Boton
-          etiqueta={t.reintentar}
-          tipo="secundario"
-          cargando={consultas.some((c) => c.isFetching)}
-          alPresionar={reintentar}
-          testID="boton-reintentar"
-        />
-      </View>,
+      <EstadoError
+        mensaje={mensajeDeError(fallida.error)}
+        etiquetaReintentar={t.reintentar}
+        cargando={consultas.some((c) => c.isFetching)}
+        alReintentar={reintentar}
+        testID="error-detalle"
+        testIDReintentar="boton-reintentar"
+      />,
     );
   }
 
@@ -483,13 +481,7 @@ function Contenido({
           ) : pestana === 'resenas' ? (
             <View style={estilos.resenas} testID="seccion-resenas">
               {totalResumen > 0 ? (
-                <View
-                  style={[
-                    estilos.resumenResenas,
-                    { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-                  ]}
-                  testID="resumen-resenas"
-                >
+                <Tarjeta relleno="ninguno" estilo={estilos.resumenResenas} testID="resumen-resenas">
                   <Icono
                     nombre="estrella"
                     color={colores.colorAcentoTexto}
@@ -501,7 +493,7 @@ function Contenido({
                   >
                     {t.resumenResenas(promedioResumen, totalResumen)}
                   </Text>
-                </View>
+                </Tarjeta>
               ) : null}
               {consultaResenas.isPending ? (
                 <View
@@ -514,16 +506,14 @@ function Contenido({
                   <Esqueleto alto={84} radio={radios.radioTarjeta} />
                 </View>
               ) : consultaResenas.isError && resenas.length === 0 ? (
-                <View style={estilos.estado} testID="error-resenas">
-                  <Aviso mensaje={mensajeDeError(consultaResenas.error)} />
-                  <Boton
-                    etiqueta={t.reintentar}
-                    tipo="secundario"
-                    cargando={consultaResenas.isFetching}
-                    alPresionar={() => void consultaResenas.refetch()}
-                    testID="boton-reintentar-resenas"
-                  />
-                </View>
+                <EstadoError
+                  mensaje={mensajeDeError(consultaResenas.error)}
+                  etiquetaReintentar={t.reintentar}
+                  cargando={consultaResenas.isFetching}
+                  alReintentar={() => void consultaResenas.refetch()}
+                  testID="error-resenas"
+                  testIDReintentar="boton-reintentar-resenas"
+                />
               ) : resenas.length === 0 ? (
                 <Vacio texto={t.sinResenas} />
               ) : (
@@ -604,21 +594,12 @@ function Contenido({
 function AccesoAsesor({ alPresionar }: { alPresionar: () => void }) {
   const { colores } = useTema();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${t.asesor}. ${t.asesorDetalle}`}
-      accessibilityHint={textos.asesor.pistaBarberia}
-      onPress={() => {
-        haptica.toque();
-        alPresionar();
-      }}
-      style={({ pressed }) => [
-        estilos.asesor,
-        {
-          backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
-          borderColor: colores.colorBorde,
-        },
-      ]}
+    <Tarjeta
+      relleno="ninguno"
+      alPresionar={alPresionar}
+      etiquetaAccesible={`${t.asesor}. ${t.asesorDetalle}`}
+      pistaAccesible={textos.asesor.pistaBarberia}
+      estilo={estilos.asesor}
       testID="boton-abrir-asesor"
     >
       <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={22} />
@@ -629,7 +610,7 @@ function AccesoAsesor({ alPresionar }: { alPresionar: () => void }) {
         </Text>
       </View>
       <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={20} />
-    </Pressable>
+    </Tarjeta>
   );
 }
 
@@ -814,7 +795,6 @@ const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   contenido: { paddingBottom: espacios.espacio5 },
-  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
   portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
   corte: {
     height: CORTE.alto,
@@ -850,8 +830,6 @@ const estilos = StyleSheet.create({
   resenas: { gap: espacios.espacio3 },
   resumenResenas: {
     alignItems: 'center',
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacio2,
     paddingHorizontal: espacios.espacio4,
@@ -874,9 +852,9 @@ const estilos = StyleSheet.create({
     borderRadius: radios.radioTotal,
     borderWidth: 1,
     paddingHorizontal: espacios.espacio2,
-    paddingVertical: 2,
+    paddingVertical: espacios.espacio1,
   },
-  filaEstrellas: { alignItems: 'center', flexDirection: 'row', gap: 3 },
+  filaEstrellas: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio1 },
   servicioResena: { flexShrink: 1, marginLeft: espacios.espacio2 },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
@@ -884,15 +862,13 @@ const estilos = StyleSheet.create({
   horario: { gap: espacios.espacio5 },
   asesor: {
     alignItems: 'center',
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacio3,
     minHeight: TAMANO_ATRAS,
     paddingHorizontal: espacios.espacioOpcion,
     paddingVertical: espacios.espacio3,
   },
-  asesorTexto: { flex: 1, gap: espacios.espacio1 / 2 },
+  asesorTexto: { flex: 1, gap: espacios.espacio1 },
   cierres: { gap: espacios.espacio2 },
   separador: { borderTopWidth: 1 },
   filaSimple: { paddingVertical: espacios.espacio3 },

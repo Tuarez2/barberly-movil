@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import type { z } from 'zod';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
@@ -16,6 +16,7 @@ import { editarPerfil, quitarFotoPerfil, subirFotoPerfil } from '@/api/usuarios'
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { Esqueleto } from '@/componentes/esqueleto';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
@@ -197,7 +198,11 @@ function Formulario({
                 accessibilityLabel={mutacionSubirFoto.isPending ? t.subiendoFoto : t.quitandoFoto}
                 style={estilos.cargandoFoto}
               >
-                <ActivityIndicator color={colores.colorTinta} />
+                <Esqueleto
+                  ancho={espacios.espacio4}
+                  alto={espacios.espacio4}
+                  radio={radios.radioTotal}
+                />
                 <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
                   {mutacionSubirFoto.isPending ? t.subiendoFoto : t.quitandoFoto}
                 </Text>
@@ -315,7 +320,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacio4,
   },
-  infoFoto: { flex: 1, gap: 4 },
+  infoFoto: { flex: 1, gap: espacios.espacio1 },
   cargandoFoto: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
   accionesFoto: { flexDirection: 'row', gap: espacios.espacio2 },
   botonFotoFlex: { flex: 1 },

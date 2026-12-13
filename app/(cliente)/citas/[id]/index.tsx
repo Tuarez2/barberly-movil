@@ -40,6 +40,8 @@ import { ContactoBarberia } from '@/componentes/contacto-barberia';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { fechaCita, tonoEstadoCita, ZONA_CITAS } from '@/componentes/fila-cita';
@@ -47,6 +49,7 @@ import { FilaDato } from '@/componentes/fila-dato';
 import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
+import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
@@ -141,37 +144,28 @@ export default function DetalleCita() {
     if (noEncontrada) {
       return marco(
         <Entrada>
-          <View style={estilos.estado} testID="cita-no-encontrada">
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.titulo, { color: colores.colorTinta }]}
-            >
-              {t.noEncontradaTitulo}
-            </Text>
-            <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-              {mensajeDeError(consulta.error, MENSAJES_CITA)}
-            </Text>
-            <Boton
-              etiqueta={t.irMisCitas}
-              tipo="secundario"
-              alPresionar={() => router.replace(MIS_CITAS)}
-              testID="boton-mis-citas"
-            />
-          </View>
+          <EstadoVacio
+            icono="calendario"
+            titulo={t.noEncontradaTitulo}
+            mensaje={mensajeDeError(consulta.error, MENSAJES_CITA)}
+            etiquetaAccion={t.irMisCitas}
+            alAccionar={() => router.replace(MIS_CITAS)}
+            tipoAccion="secundario"
+            testID="cita-no-encontrada"
+            testIDAccion="boton-mis-citas"
+          />
         </Entrada>,
       );
     }
     return marco(
-      <View style={estilos.estado} testID="error-cita">
-        <Aviso mensaje={mensajeDeError(consulta.error, MENSAJES_CITA)} />
-        <Boton
-          etiqueta={t.reintentar}
-          tipo="secundario"
-          cargando={consulta.isFetching}
-          alPresionar={() => void reintentarConRed(() => consulta.refetch())}
-          testID="boton-reintentar"
-        />
-      </View>,
+      <EstadoError
+        mensaje={mensajeDeError(consulta.error, MENSAJES_CITA)}
+        etiquetaReintentar={t.reintentar}
+        cargando={consulta.isFetching}
+        alReintentar={() => void reintentarConRed(() => consulta.refetch())}
+        testID="error-cita"
+        testIDReintentar="boton-reintentar"
+      />,
     );
   }
 
@@ -569,13 +563,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           {avisoCancelar ? <Aviso mensaje={avisoCancelar} testID="aviso-cancelar" /> : null}
 
           <Entrada indice={1}>
-            <View
-              style={[
-                estilos.tarjeta,
-                estilos.datos,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-              ]}
-            >
+            <Tarjeta relleno="ninguno" estilo={[estilos.tarjeta, estilos.datos]}>
               <View
                 accessible
                 accessibilityLabel={t.etiquetaServicio(
@@ -600,17 +588,11 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                 etiqueta={t.precio}
                 valor={textos.detalleBarberia.precio(cita.precioReserva)}
               />
-            </View>
+            </Tarjeta>
           </Entrada>
 
           <Entrada indice={2}>
-            <View
-              style={[
-                estilos.tarjeta,
-                estilos.lugar,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-              ]}
-            >
+            <Tarjeta relleno="ninguno" estilo={[estilos.tarjeta, estilos.lugar]}>
               <View
                 accessible
                 accessibilityLabel={t.etiquetaLugar(cita.barberia.nombre, cita.barberia.direccion)}
@@ -646,7 +628,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                   testID="boton-agregar-calendario"
                 />
               ) : null}
-            </View>
+            </Tarjeta>
           </Entrada>
           {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
           {sinCalendario ? (
@@ -763,7 +745,6 @@ function FotoBarbero({ cita }: { cita: Cita }) {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
-  estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
   esqueleto: { gap: espacios.espacioOpcion, paddingTop: espacios.espacio4 },
   contenido: { paddingBottom: espacios.espacio5 },
   portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
@@ -791,7 +772,7 @@ const estilos = StyleSheet.create({
   },
   cabecera: { alignItems: 'flex-start', gap: espacios.espacioIcono },
   tachada: { textDecorationLine: 'line-through' },
-  tarjeta: { borderRadius: radios.radioOpcion, borderWidth: 1 },
+  tarjeta: { borderRadius: radios.radioOpcion },
   datos: {
     gap: espacios.espacioCompacto,
     paddingHorizontal: espacios.espacio4,
@@ -808,7 +789,7 @@ const estilos = StyleSheet.create({
     paddingRight: espacios.espacio3,
     paddingVertical: espacios.espacio3,
   },
-  textoLugar: { flex: 1, gap: 2 },
+  textoLugar: { flex: 1, gap: espacios.espacio1 },
   notas: { gap: espacios.espacio1, paddingLeft: espacios.espacio1 },
   fotoBarbero: { borderRadius: radios.radioTotal, height: TAMANO_FOTO, width: TAMANO_FOTO },
   inicial: { alignItems: 'center', borderWidth: 1, justifyContent: 'center' },

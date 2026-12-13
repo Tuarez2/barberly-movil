@@ -1,4 +1,4 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
@@ -6,6 +6,7 @@ import { espacios, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
+import { Esqueleto } from './esqueleto';
 import { EtiquetaEstado, type TonoEtiquetaEstado } from './etiqueta-estado';
 import { FilaPresionable } from './fila-presionable';
 
@@ -137,11 +138,13 @@ export function FilaCita({
               testID={`reservar-otra-vez-${cita.id}`}
             >
               {reservando ? (
-                <ActivityIndicator
-                  color={colores.colorTextoPrimario}
-                  size="small"
-                  testID={`cargando-reservar-${cita.id}`}
-                />
+                <View testID={`cargando-reservar-${cita.id}`}>
+                  <Esqueleto
+                    ancho={espacios.espacio7 * 2}
+                    alto={tipografia.detalleFuerte.lineHeight}
+                    radio={radios.radioChico}
+                  />
+                </View>
               ) : (
                 <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoPrimario }]}>
                   {t.reservarOtraVez}
