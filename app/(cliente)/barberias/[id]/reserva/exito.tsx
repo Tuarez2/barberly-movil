@@ -9,8 +9,8 @@
 // (CU-07 A6). Los recordatorios llegan con su tarea.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   FadeIn,
   useAnimatedStyle,
@@ -33,6 +33,7 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { ContenidoConsultas } from '@/reserva/pantalla-paso';
 import { textos } from '@/textos';
 import { espacios, ForzarModo, movimiento, radios, tipografia, useTema } from '@/tema';
+import { agregarAlCalendario } from '@/utilidades/calendario';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 
 const t = textos.reserva.exito;
@@ -70,10 +71,9 @@ function Contenido() {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const parametros = useLocalSearchParams<{ id: string; citaId: string; foto?: string }>();
+  const barberiaId = unico(parametros.id);
   const cita = useCitaEnCache(unico(parametros.citaId));
-  // La cita en caché queda congelada: la foto que se suba o quite aquí se sigue en este estado.
-  const [urlFoto, setUrlFoto] = useState(cita?.urlFotoReferencia ?? null);
-  const activa = cita?.estado === 'PENDIENTE' || cita?.estado === 'CONFIRMADA';
+  const falloFoto = unico(parametros.foto) === 'fallo';
 
   const citaId = unico(parametros.citaId);
   const volverExplorar = () => router.dismissTo(EXPLORAR);
@@ -124,23 +124,7 @@ function Contenido() {
         </Entrada>
         <View style={estilos.margen}>
           {cita ? (
-            <View style={estilos.cita}>
-              <TicketCita cita={cita} barberiaId={unico(parametros.id)} />
-              {activa ? (
-                <Entrada indice={3}>
-                  <FotoReferenciaGuardada
-                    citaId={cita.id}
-                    url={urlFoto}
-                    alCambiar={setUrlFoto}
-                    errorInicial={
-                      unico(parametros.foto) === 'fallo'
-                        ? textos.fotoReferencia.falloAlReservar
-                        : null
-                    }
-                  />
-                </Entrada>
-              ) : null}
-            </View>
+            <DetalleCitaConfirmada cita={cita} barberiaId={barberiaId} falloFoto={falloFoto} />
           ) : (
             <Aviso tipo="informacion" mensaje={t.sinDetalle} testID="aviso-sin-detalle" />
           )}
@@ -157,6 +141,113 @@ function Contenido() {
           />
         </View>
       </ScrollView>
+    </View>
+  );
+}
+
+function DetalleCitaConfirmada({
+  cita,
+  barberiaId,
+  falloFoto,
+}: {
+  cita: CitaEnCache;
+  barberiaId: string;
+  falloFoto: boolean;
+}) {
+  const { colores } = useTema();
+  const barberia = useBarberia(barberiaId);
+  // La cita en caché queda congelada: la foto que se suba o quite aquí se sigue en este estado.
+  const [urlFoto, setUrlFoto] = useState(cita.urlFotoReferencia ?? null);
+  const [sinCalendario, setSinCalendario] = useState(false);
+  const calendarioAbierto = useRef(false);
+  const activa = cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA';
+  const zona = barberia.data?.zonaHoraria ?? 'America/Guayaquil';
+
+  const agregarCalendario = async () => {
+    if (calendarioAbierto.current) return;
+    calendarioAbierto.current = true;
+    setSinCalendario(false);
+    try {
+      const resultado = await agregarAlCalendario({
+        titulo: textos.detalleCita.tituloEvento(cita.barberia.nombre),
+        inicia: cita.iniciaEn,
+        termina: cita.terminaEn,
+        zonaHoraria: zona,
+        ubicacion: barberia.data?.direccion ?? '',
+        notas: textos.detalleCita.notasEvento(cita.servicio.nombre, cita.barbero.nombreVisible),
+      });
+      if (resultado === 'no-disponible') setSinCalendario(true);
+    } finally {
+      calendarioAbierto.current = false;
+    }
+  };
+
+  const compartirCita = async () => {
+    const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
+    const cuando = t.cuando(
+      t.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto),
+      horaLocal(cita.iniciaEn, zona),
+    );
+    const direccion = barberia.data?.direccion ?? '';
+    // Solo barbería, fecha, hora y dirección: nunca datos del cliente (E4B.P, T8.59).
+    await Share.share({
+      message: t.mensajeCompartir(cita.barberia.nombre, cuando, direccion).trim(),
+    }).catch(() => undefined);
+  };
+
+  return (
+    <View style={estilos.cita}>
+      <TicketCita cita={cita} barberiaId={barberiaId} />
+      <Entrada indice={2}>
+        <View style={estilos.accionesTicket}>
+          <View style={estilos.accionTicket}>
+            <Boton
+              etiqueta={t.anadirCalendario}
+              tipo="secundario"
+              unaLinea
+              iconoIzquierdo={<Icono nombre="calendario" color={colores.colorTinta} tamano={18} />}
+              alPresionar={() => void agregarCalendario()}
+              testID="boton-calendario-exito"
+            />
+          </View>
+          <View style={estilos.accionTicket}>
+            <Boton
+              etiqueta={t.compartir}
+              tipo="secundario"
+              unaLinea
+              iconoIzquierdo={<Icono nombre="compartir" color={colores.colorTinta} tamano={18} />}
+              alPresionar={() => void compartirCita()}
+              testID="boton-compartir-exito"
+            />
+          </View>
+        </View>
+      </Entrada>
+      {sinCalendario ? (
+        <Aviso
+          tipo="informacion"
+          mensaje={textos.detalleCita.sinCalendario}
+          testID="aviso-sin-calendario-exito"
+        />
+      ) : null}
+      {activa ? (
+        urlFoto && !falloFoto ? (
+          <Text
+            style={[tipografia.ayuda, estilos.centro, { color: colores.colorTextoSecundario }]}
+            testID="foto-referencia-lista"
+          >
+            {t.fotoLista}
+          </Text>
+        ) : (
+          <Entrada indice={3}>
+            <FotoReferenciaGuardada
+              citaId={cita.id}
+              url={urlFoto}
+              alCambiar={setUrlFoto}
+              errorInicial={falloFoto ? textos.fotoReferencia.falloAlReservar : null}
+            />
+          </Entrada>
+        )
+      ) : null}
     </View>
   );
 }
@@ -296,6 +387,11 @@ const estilos = StyleSheet.create({
     gap: espacios.espacioCompacto,
     padding: espacios.espacio4,
   },
+  accionesTicket: {
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+  },
+  accionTicket: { flex: 1 },
   // Figma 70:580: "Ver mi cita" sobre "Volver a Explorar", 12 px entre ambos.
   acciones: {
     flex: 1,

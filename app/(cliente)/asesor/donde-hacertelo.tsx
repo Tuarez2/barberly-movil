@@ -66,6 +66,7 @@ export default function DondeHacertelo() {
         barberoId: null,
         consultaEstiloId,
         estilo: codigo ?? undefined,
+        sinPasoServicio: true,
       }),
     );
   };

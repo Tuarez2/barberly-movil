@@ -2,20 +2,21 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { ServicioBarberia } from '@/api/contrato';
 import { FilaPresionable } from '@/componentes/fila-presionable';
+import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
 
 interface PropiedadesFilaServicio {
   servicio: ServicioBarberia;
-  // Con él la fila es un botón: en el detalle abre la reserva con este servicio (BUS-10).
+  // Con él toda la fila es un botón: en el detalle abre la reserva con este servicio (BUS-10).
   alPresionar?: () => void;
   pista?: string;
-  // Texto de la acción a la derecha ("Reservar" en el detalle, 56:162).
+  // Opcional si alguna pantalla quiere texto explícito a la derecha; en el detalle va sin "Reservar".
   accion?: string;
 }
 
-// Servicio del catálogo (App 2.0, Figma 56:162, BUS-06): nombre, descripción corta, precio y
-// duración, y la acción si se pide.
+// Servicio del catálogo (App 2.0, Figma 56:162, BUS-06, E4B.P T8.59): nombre, descripción corta,
+// precio y duración; toda la fila es tocable sin repetir el botón rojo "Reservar".
 export function FilaServicio({ servicio, alPresionar, pista, accion }: PropiedadesFilaServicio) {
   const { colores } = useTema();
   const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
@@ -49,6 +50,8 @@ export function FilaServicio({ servicio, alPresionar, pista, accion }: Propiedad
         <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTextoPrimario }]}>
           {accion}
         </Text>
+      ) : alPresionar ? (
+        <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
       ) : null}
     </FilaPresionable>
   );

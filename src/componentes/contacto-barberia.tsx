@@ -19,12 +19,19 @@ export function tieneContactoBarberia(telefono: string): boolean {
   return numeroParaLlamar(telefono) !== null;
 }
 
-export function ContactoBarberia({ telefono }: { telefono: string }) {
+export function ContactoBarberia({
+  telefono,
+  ocultarLlamar = false,
+}: {
+  telefono: string;
+  ocultarLlamar?: boolean;
+}) {
   const { colores } = useTema();
   const [sinApp, setSinApp] = useState(false);
   const numero = numeroParaLlamar(telefono);
   const whatsapp = urlWhatsappBarberia(telefono);
-  if (!numero) return null;
+  const mostrarLlamar = Boolean(numero) && !ocultarLlamar;
+  if (!mostrarLlamar && !whatsapp) return null;
 
   const abrir = (url: string) => {
     setSinApp(false);
@@ -34,17 +41,19 @@ export function ContactoBarberia({ telefono }: { telefono: string }) {
   return (
     <View style={estilos.contenedor} testID="contacto-barberia">
       <View style={estilos.fila}>
-        <View style={estilos.accion}>
-          <Boton
-            etiqueta={t.llamar}
-            tipo="secundario"
-            iconoIzquierdo={
-              <Icono nombre="telefono" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-            }
-            alPresionar={() => abrir(`tel:${numero}`)}
-            testID="boton-llamar"
-          />
-        </View>
+        {mostrarLlamar && numero ? (
+          <View style={estilos.accion}>
+            <Boton
+              etiqueta={t.llamar}
+              tipo="secundario"
+              iconoIzquierdo={
+                <Icono nombre="telefono" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+              }
+              alPresionar={() => abrir(`tel:${numero}`)}
+              testID="boton-llamar"
+            />
+          </View>
+        ) : null}
         {whatsapp ? (
           <View style={estilos.accion}>
             <Boton

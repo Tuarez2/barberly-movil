@@ -1,20 +1,22 @@
 export const textos = {
   bienvenida: {
     lema: 'Reserva tu corte',
-    descripcion: 'Ve solo los horarios libres y reserva en menos de un minuto.',
+    descripcion: 'Descubre tu corte ideal con IA y reserva en tu barbería en menos de un minuto.',
     crearCuenta: 'Crear cuenta',
-    iniciarSesion: 'Ya tengo cuenta',
+    iniciarSesion: '¿Ya tienes cuenta? Inicia sesión',
     // D-40: acceso con la cuenta de Google, por Firebase.
     google: 'Continuar con Google',
   },
   inicioSesion: {
-    titulo: 'Qué bueno verte',
+    titulo: 'Hola de nuevo',
     subtitulo: 'Entra para ver tus citas y reservar en segundos.',
     correo: 'Correo',
     clave: 'Contraseña',
     pistaClave: 'Tu contraseña',
     entrar: 'Iniciar sesión',
     separadorGoogle: 'o',
+    sinCuentaPrefijo: '¿No tienes cuenta? ',
+    sinCuentaAccion: 'Crear cuenta',
     sinCuenta: '¿No tienes cuenta? Crear cuenta',
     olvideClave: '¿Olvidaste tu contraseña?',
   },
@@ -127,7 +129,7 @@ export const textos = {
     titulo: ['¿Qué corte\n', 'te ', 'haces ', 'hoy?'] as const,
     seccionBarberias: 'Barberías',
     buscar: 'Buscar barbería',
-    pistaBuscar: 'Escribe el nombre',
+    pistaBuscar: 'Busca barbería o servicio',
     filtros: 'Filtros',
     abiertaAhora: 'Abierta ahora',
     // `servicio` busca por nombre en cada barbería (busqueda.md, Duda 1): sugerencias fijas.
@@ -184,12 +186,15 @@ export const textos = {
       hoy: 'Hoy',
       manana: 'Mañana',
       ahora: 'Ahora',
+      enMinutos: (n: number) => `en ${n} min`,
+      enHoras: (n: number) => `en ${n} h`,
+      enDias: (n: number) => `en ${n} d`,
       minutos: 'min',
       cuando: (dia: string, hora: string) => `${dia}, ${hora}`,
       horas: (n: number) => (n === 1 ? 'hora' : 'horas'),
       dias: (n: number) => (n === 1 ? 'día' : 'días'),
       accesible: (cuando: string, detalle: string, falta: string) =>
-        `Próxima cita: ${cuando}, ${detalle}. Falta ${falta}. Abrir la cita`,
+        `Próxima cita: ${cuando}, ${detalle}. ${falta}. Abrir la cita`,
       accesibleAhora: (cuando: string, detalle: string) =>
         `Próxima cita: ${cuando}, ${detalle}. Es ahora. Abrir la cita`,
     },
@@ -229,8 +234,16 @@ export const textos = {
     desde: 'Desde',
     abiertoCierra: (hora: string) => `Abierto · cierra ${hora}`,
     abierto: 'Abierto',
+    cerradaAbreHoy: (hora: string) => `Cerrada · abre a las ${hora}`,
+    cerradaAbreManana: (hora: string) => `Cerrada · abre mañana ${hora}`,
+    cerradaAbreDia: (dia: string, hora: string) => `Cerrada · abre el ${dia} ${hora}`,
+    verMas: 'Ver más',
+    verMenos: 'Ver menos',
+    trabajosTitulo: 'Trabajos recientes',
     comoLlegar: 'Cómo llegar',
-    sinApp: 'No pudimos abrir Google Maps en tu teléfono.',
+    llamar: 'Llamar',
+    whatsapp: 'WhatsApp',
+    sinApp: 'No pudimos abrir esa aplicación en tu teléfono.',
     pestanas: {
       servicios: 'Servicios',
       barberos: 'Barberos',
@@ -522,10 +535,15 @@ export const textos = {
       confirmar: 'Confirmar cita',
       otraHora: 'Elegir otra hora',
       sinHora: 'Falta elegir la fecha y la hora.',
-      // Plazo de cancelación (RN-13, T9.13): nunca menciona "gratis".
+      // Plazo de cancelación (RN-13, T9.13, T8.59): fecha relativa sin mencionar "gratis".
+      puedesCancelarHoy: (hora: string) => `Puedes cancelar hasta hoy ${hora}.`,
+      puedesCancelarManana: (hora: string) => `Puedes cancelar hasta mañana ${hora}.`,
       puedesCancelarHora: (hora: string) => `Puedes cancelar hasta las ${hora}.`,
       puedesCancelarDiaHora: (dia: string, hora: string) =>
         `Puedes cancelar hasta el ${dia} a las ${hora}.`,
+      pagoEnBarberia: 'Pagas en la barbería al terminar tu corte.',
+      pagoConAnticipo: (monto: string, minutos: number) =>
+        `Requiere un anticipo de $${monto} (tienes ${minutos} min para pagarlo al confirmar).`,
     },
     exito: {
       // App 2.0 (70:566): "¡*Cita* lista!".
@@ -545,6 +563,11 @@ export const textos = {
         CANCELADA: 'Cancelada',
         AUSENTE: 'Ausente',
       },
+      anadirCalendario: 'Añadir al calendario',
+      compartir: 'Compartir',
+      mensajeCompartir: (barberia: string, cuando: string, direccion: string) =>
+        `Tengo cita en ${barberia} · ${cuando}\n${direccion}`,
+      fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
       verMiCita: 'Ver mi cita',
       volverExplorar: 'Volver a Explorar',
       // Sin la cita en la caché: el éxito no la pide; "Ver mi cita" abre su detalle.
@@ -631,6 +654,9 @@ export const textos = {
     etiquetaLugar: (barberia: string, direccion: string) => `${barberia}, ${direccion}`,
     comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     llamarA: (barberia: string) => `Llamar a ${barberia}`,
+    etiquetaMapa: 'Mapa',
+    etiquetaLlamar: 'Llamar',
+    etiquetaCalendario: 'Calendario',
     notas: 'Notas para tu barbero',
     cambiarHora: 'Cambiar hora',
     cancelar: 'Cancelar cita',

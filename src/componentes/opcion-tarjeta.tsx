@@ -17,7 +17,9 @@ interface PropiedadesOpcionTarjeta {
   metaAtenuada?: boolean;
   metaTestID?: string;
   detalle?: string;
+  lineasDetalle?: number;
   valor?: string;
+  subvalor?: string;
   // Inicial del avatar (barberos); sin ella no hay avatar.
   inicial?: string;
   // Reemplaza al avatar con la inicial: la foto del barbero o el icono de "Cualquiera disponible".
@@ -43,7 +45,9 @@ export function OpcionTarjeta({
   metaAtenuada = false,
   metaTestID,
   detalle,
+  lineasDetalle,
   valor,
+  subvalor,
   inicial,
   avatar,
   pie,
@@ -68,7 +72,7 @@ export function OpcionTarjeta({
     if (!reducir) escala.set(withSpring(valorEscala, movimiento.resorteFirme));
   };
 
-  const etiqueta = [titulo, meta, detalle, valor].filter(Boolean).join(', ');
+  const etiqueta = [titulo, meta, detalle, valor, subvalor].filter(Boolean).join(', ');
 
   return (
     <Animated.View style={estiloTarjeta}>
@@ -129,15 +133,31 @@ export function OpcionTarjeta({
               </Text>
             ) : null}
             {detalle ? (
-              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+              <Text
+                numberOfLines={lineasDetalle}
+                style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
+              >
                 {detalle}
               </Text>
             ) : null}
           </View>
-          {valor ? (
-            <Text style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}>
-              {valor}
-            </Text>
+          {valor || subvalor ? (
+            <View style={estilos.columnaValor}>
+              {valor ? (
+                <Text
+                  style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}
+                >
+                  {valor}
+                </Text>
+              ) : null}
+              {subvalor ? (
+                <Text
+                  style={[tipografia.ayuda, estilos.valor, { color: colores.colorTextoSecundario }]}
+                >
+                  {subvalor}
+                </Text>
+              ) : null}
+            </View>
           ) : null}
           <View
             style={[
@@ -180,6 +200,7 @@ const estilos = StyleSheet.create({
   },
   recorte: { overflow: 'hidden' },
   textos: { flex: 1, gap: 2 },
+  columnaValor: { alignItems: 'flex-end', gap: 2 },
   valor: { fontVariant: ['tabular-nums'] },
   radio: {
     alignItems: 'center',

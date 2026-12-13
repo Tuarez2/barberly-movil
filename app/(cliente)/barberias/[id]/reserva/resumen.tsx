@@ -47,7 +47,7 @@ import {
 } from '@/componentes/foto-referencia-cita';
 import { Icono } from '@/componentes/icono';
 import { Perforado } from '@/componentes/perforado';
-import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
+import { progresoPaso, rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
@@ -60,6 +60,7 @@ import {
   limiteCancelacion,
   mayuscula,
   partesFecha,
+  sumarDias,
 } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { generarUuid } from '@/utilidades/uuid';
@@ -137,8 +138,15 @@ export default function ReservaResumen() {
     );
   }
 
+  const progreso = progresoPaso(4, estado.sinPasoServicio);
+
   return (
-    <PantallaPaso paso={4} titulo={TITULO} testID="reserva-resumen">
+    <PantallaPaso
+      paso={progreso.paso}
+      totalPasos={progreso.totalPasos}
+      titulo={TITULO}
+      testID="reserva-resumen"
+    >
       <ContenidoConsultas consultas={consultas} cargando={tBarbero.cargando}>
         {() => {
           if (problema === 'servicio' || !servicio) {
@@ -315,17 +323,42 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const zona = barberia.zonaHoraria;
   const mensajesReglas = mensajesReglasBarberia(barberia);
   const limite = limiteCancelacion(iniciaEn, barberia.reglas.minutosMinCancelacion, zona);
-  const textoCancelacion = limite.mismoDia
-    ? t.puedesCancelarHora(limite.hora)
-    : t.puedesCancelarDiaHora(limite.dia, limite.hora);
+  const hoyLocal = fechaLocal(new Date(), zona);
+  const mananaLocal = sumarDias(hoyLocal, 1);
+  const textoCancelacion =
+    limite.fecha === hoyLocal
+      ? t.puedesCancelarHoy(limite.hora)
+      : limite.fecha === mananaLocal
+        ? t.puedesCancelarManana(limite.hora)
+        : t.puedesCancelarDiaHora(limite.dia, limite.hora);
+
+  const textoPago = (() => {
+    const reglas = barberia.reglas;
+    if (
+      'anticipoActivo' in reglas &&
+      reglas.anticipoActivo &&
+      reglas.montoAnticipo &&
+      !reglas.serviciosSinAnticipo.includes(servicio.id)
+    ) {
+      const monto =
+        reglas.tipoAnticipo === 'PORCENTAJE'
+          ? ((Number(servicio.precio) * Number(reglas.montoAnticipo)) / 100).toFixed(2)
+          : reglas.montoAnticipo;
+      return t.pagoConAnticipo(monto, reglas.minutosPagoAnticipo);
+    }
+    return t.pagoEnBarberia;
+  })();
+
   const termina = new Date(
     Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
   ).toISOString();
   const fecha = partesFecha(fechaLocal(new Date(iniciaEn), zona)).completa;
+  const progreso = progresoPaso(4, estado.sinPasoServicio);
 
   return (
     <PantallaPaso
-      paso={4}
+      paso={progreso.paso}
+      totalPasos={progreso.totalPasos}
       titulo={TITULO}
       testID="reserva-resumen"
       ocupado={mutacion.isPending || preparandoFoto || subirFoto.isPending}
@@ -383,6 +416,12 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         <Perforado />
         <View style={estilos.seccionTicket}>
           <FilaDato etiqueta={t.precio} valor={tDetalle.precio(servicio.precio)} destacado />
+          <Text
+            style={[tipografia.ayuda, estilos.lineaPago, { color: colores.colorTextoSecundario }]}
+            testID="linea-pago-reserva"
+          >
+            {textoPago}
+          </Text>
         </View>
       </View>
 
@@ -484,4 +523,5 @@ const estilos = StyleSheet.create({
   contador: { fontVariant: ['tabular-nums'] },
   politica: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   textoPolitica: { flexShrink: 1 },
+  lineaPago: { paddingBottom: espacios.espacio1 },
 });

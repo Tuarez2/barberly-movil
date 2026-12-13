@@ -51,14 +51,14 @@ export function BarraInferior({
               </Text>
             ) : null}
             <Text
-              numberOfLines={1}
+              numberOfLines={2}
               style={[tipografia.tituloEstado, { color: colores.colorTinta }]}
             >
               {valor}
             </Text>
           </View>
         ) : null}
-        <View style={estilos.accion}>{children}</View>
+        <View style={valor !== undefined ? estilos.accionConDato : estilos.accion}>{children}</View>
       </View>
     </View>
   );
@@ -74,6 +74,7 @@ const estilos = StyleSheet.create({
     paddingTop: espacios.espacio3,
   },
   fila: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio4 },
-  dato: { flexShrink: 1, maxWidth: '45%' },
+  dato: { flex: 1 },
   accion: { flex: 1 },
+  accionConDato: { flexShrink: 0, minWidth: 140 },
 });

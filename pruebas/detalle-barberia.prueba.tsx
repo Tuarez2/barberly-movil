@@ -194,7 +194,7 @@ describe('T2.13: Detalle de barbería', () => {
     const corte = within(screen.getByTestId(`fila-servicio-${CORTE.id}`));
     expect(corte.getByText('Corte')).toBeTruthy();
     expect(corte.getByText('$25.00 · 30 min')).toBeTruthy();
-    expect(corte.getByText('Reservar')).toBeTruthy();
+    expect(corte.queryByText('Reservar')).toBeNull();
     expect(corte.getByText('Corte a tijera y máquina')).toBeTruthy();
     expect(screen.getByLabelText('Barba, 20 min, $10.50')).toBeTruthy();
     // El precio desde es el del servicio más barato.
@@ -322,7 +322,7 @@ describe('T2.13: Detalle de barbería', () => {
 
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
-      params: { id: ID, servicioId: CORTE.id },
+      params: { id: ID, servicioId: CORTE.id, sinPasoServicio: '1' },
     });
   });
 });

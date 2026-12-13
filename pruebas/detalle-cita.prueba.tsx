@@ -161,14 +161,15 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(await screen.findByText('Cancelada el 30 nov · Me salió un viaje')).toBeTruthy();
   });
 
-  it('RN-13: fuera de plazo (puedeCancelar falso) no ofrece cancelar y ofrece llamar a la barbería', async () => {
+  it('RN-13: fuera de plazo (puedeCancelar falso) no ofrece cancelar y mantiene el ícono de llamar sin duplicar abajo', async () => {
     citaServidor = cita('CONFIRMADA', { puedeCancelar: false });
     await abrirDetalle();
 
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
     expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
-    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    expect(screen.getByTestId('boton-llamar-barberia')).toBeTruthy();
+    expect(screen.queryByTestId('boton-llamar')).toBeNull();
     expect(pedidosCancelar()).toHaveLength(0);
   });
 
@@ -181,8 +182,9 @@ describe('T3.9: detalle de la cita y cancelar', () => {
 
     expect(await screen.findByTestId('aviso-fuera-de-plazo')).toBeTruthy();
     expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
-    // T8.29: el número de `detalles` es un fijo: se llama, pero no hay WhatsApp.
-    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
+    // T8.29 + T8.59: el ícono de llamar ya está arriba; el número de `detalles` es fijo, sin WhatsApp ni Llamar duplicado.
+    expect(screen.getByTestId('boton-llamar-barberia')).toBeTruthy();
+    expect(screen.queryByTestId('boton-llamar')).toBeNull();
     expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.queryByText('mensaje crudo')).toBeNull();

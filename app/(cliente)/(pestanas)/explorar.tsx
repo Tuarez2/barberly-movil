@@ -411,7 +411,7 @@ export default function Explorar() {
                     }}
                     testID="ver-todas"
                   >
-                    <Text style={[tipografia.enlace, { color: colores.colorTextoPrimario }]}>
+                    <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>
                       {t.verTodas}
                     </Text>
                   </Pressable>

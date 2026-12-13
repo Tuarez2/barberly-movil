@@ -1,4 +1,4 @@
-// Bienvenida (54:18) con "Continuar con Google" (AUT-01, AUT-02, D-40).
+// Bienvenida (54:18, E4B.P T8.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
-import { Icono } from '@/componentes/icono';
 import { IconoGoogle } from '@/componentes/icono-google';
 import { LogoBarberly } from '@/componentes/logo-barberly';
 import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
@@ -15,7 +14,7 @@ import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 
-const ALTURA_FOTO = 380;
+const ALTURA_FOTO = 260;
 
 export default function Bienvenida() {
   const router = useRouter();
@@ -49,7 +48,7 @@ export default function Bienvenida() {
             {textos.bienvenida.lema}
           </Text>
         </Entrada>
-        <Entrada indice={3}>
+        <Entrada indice={2}>
           <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
             {textos.bienvenida.descripcion}
           </Text>
@@ -65,36 +64,14 @@ export default function Bienvenida() {
             testID="aviso-google"
           />
         ) : null}
-        <Entrada indice={4}>
+        <Entrada indice={3}>
           <Boton
             etiqueta={textos.bienvenida.crearCuenta}
-            iconoIzquierdo={
-              <Icono
-                nombre="correo"
-                color={colores.colorSobrePrimario}
-                tamano={18}
-                testID="icono-correo-crear-cuenta"
-              />
-            }
             alPresionar={() => router.push('/registro')}
+            testID="boton-crear-cuenta"
           />
         </Entrada>
-        <Entrada indice={5}>
-          <Boton
-            etiqueta={textos.bienvenida.iniciarSesion}
-            tipo="secundario"
-            iconoIzquierdo={
-              <Icono
-                nombre="correo"
-                color={colores.colorTinta}
-                tamano={18}
-                testID="icono-correo-iniciar-sesion"
-              />
-            }
-            alPresionar={() => router.push('/iniciar-sesion')}
-          />
-        </Entrada>
-        <Entrada indice={6}>
+        <Entrada indice={4}>
           <Boton
             etiqueta={textos.bienvenida.google}
             tipo="secundario"
@@ -104,23 +81,30 @@ export default function Bienvenida() {
             testID="boton-google"
           />
         </Entrada>
+        <Entrada indice={5}>
+          <Boton
+            etiqueta={textos.bienvenida.iniciarSesion}
+            tipo="texto"
+            alPresionar={() => router.push('/iniciar-sesion')}
+            testID="boton-ir-iniciar-sesion"
+          />
+        </Entrada>
       </View>
     </ScrollView>
   );
 }
 
 const estilos = StyleSheet.create({
-  pantalla: { flexGrow: 1 },
+  pantalla: { flexGrow: 1, justifyContent: 'space-between' },
   foto: { height: ALTURA_FOTO, width: '100%' },
   contenido: {
-    flex: 1,
-    gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
-    paddingTop: espacios.espacio5,
-  },
-  acciones: {
     gap: espacios.espacio2,
     paddingHorizontal: espacios.espacio4,
-    paddingTop: espacios.espacio5,
+    paddingTop: espacios.espacio4,
+  },
+  acciones: {
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio4,
   },
 });

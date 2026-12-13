@@ -3,14 +3,13 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
 import { esquemaCorreo } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
-import { Icono } from '@/componentes/icono';
 import { IconoGoogle } from '@/componentes/icono-google';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { CODIGOS_ACCESO, entrarConCorreo, entrarConGoogle } from '@/firebase/acceso';
@@ -18,6 +17,7 @@ import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 
 const esquemaFormulario = z.object({
   correo: esquemaCorreo,
@@ -91,36 +91,50 @@ export default function IniciarSesion() {
           />
         )}
       />
-      <Controller
-        control={control}
-        name="clave"
-        render={({ field, fieldState }) => (
-          <CampoTexto
-            etiqueta={textos.inicioSesion.clave}
-            icono="candado"
-            esClave
-            autoComplete="current-password"
-            textContentType="password"
-            placeholder={textos.inicioSesion.pistaClave}
-            value={field.value}
-            onChangeText={alEscribir(field.onChange)}
-            onBlur={field.onBlur}
-            onSubmitEditing={() => enviar()}
-            error={fieldState.error?.message}
-            testID="campo-clave"
-          />
-        )}
-      />
+      <View style={estilos.bloqueClave}>
+        <Controller
+          control={control}
+          name="clave"
+          render={({ field, fieldState }) => (
+            <CampoTexto
+              etiqueta={textos.inicioSesion.clave}
+              icono="candado"
+              esClave
+              autoComplete="current-password"
+              textContentType="password"
+              placeholder={textos.inicioSesion.pistaClave}
+              value={field.value}
+              onChangeText={alEscribir(field.onChange)}
+              onBlur={field.onBlur}
+              onSubmitEditing={() => enviar()}
+              error={fieldState.error?.message}
+              testID="campo-clave"
+            />
+          )}
+        />
+        <View style={estilos.olvideContenedor}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={textos.inicioSesion.olvideClave}
+            hitSlop={espacios.espacio2}
+            onPress={() => {
+              haptica.toque();
+              router.push({
+                pathname: '/recuperar-clave',
+                params: { correo: getValues('correo') },
+              });
+            }}
+            style={estilos.olvideEnlace}
+            testID="boton-olvide-clave"
+          >
+            <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
+              {textos.inicioSesion.olvideClave}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
       <Boton
         etiqueta={textos.inicioSesion.entrar}
-        iconoIzquierdo={
-          <Icono
-            nombre="correo"
-            color={colores.colorSobrePrimario}
-            tamano={18}
-            testID="icono-correo-entrar"
-          />
-        }
         cargando={mutacion.isPending}
         deshabilitado={enEspera || google.isPending}
         alPresionar={enviar}
@@ -128,7 +142,13 @@ export default function IniciarSesion() {
       />
       <View accessibilityElementsHidden style={estilos.separador}>
         <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
-        <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+        <Text
+          style={[
+            tipografia.textoChicoMedio,
+            estilos.textoSeparador,
+            { color: colores.colorTextoSecundario },
+          ]}
+        >
           {textos.inicioSesion.separadorGoogle}
         </Text>
         <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
@@ -155,31 +175,50 @@ export default function IniciarSesion() {
         alPresionar={() => google.mutate()}
         testID="boton-google"
       />
-      <Boton
-        etiqueta={textos.inicioSesion.olvideClave}
-        tipo="texto"
-        alPresionar={() =>
-          router.push({ pathname: '/recuperar-clave', params: { correo: getValues('correo') } })
-        }
-        testID="boton-olvide-clave"
-      />
-      <Boton
-        etiqueta={textos.inicioSesion.sinCuenta}
-        tipo="texto"
-        alPresionar={() => router.replace('/registro')}
-      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={textos.inicioSesion.sinCuenta}
+        hitSlop={espacios.espacio2}
+        onPress={() => {
+          haptica.toque();
+          router.replace('/registro');
+        }}
+        style={estilos.sinCuenta}
+        testID="boton-ir-registro"
+      >
+        <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+          {textos.inicioSesion.sinCuentaPrefijo}
+          <Text
+            style={[tipografia.textoChicoFuerte, estilos.subrayado, { color: colores.colorTinta }]}
+          >
+            {textos.inicioSesion.sinCuentaAccion}
+          </Text>
+        </Text>
+      </Pressable>
     </PantallaFormulario>
   );
 }
 
 const estilos = StyleSheet.create({
+  bloqueClave: { gap: espacios.espacio1 },
+  olvideContenedor: { alignItems: 'flex-end' },
+  olvideEnlace: { justifyContent: 'center', minHeight: 36, paddingVertical: espacios.espacio1 },
   separador: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: espacios.espacio2,
+    gap: espacios.espacio3,
+    paddingVertical: espacios.espacio1,
   },
+  textoSeparador: { paddingHorizontal: espacios.espacio1 },
   linea: {
     flex: 1,
     height: 1,
   },
+  sinCuenta: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingVertical: espacios.espacio2,
+  },
+  subrayado: { textDecorationLine: 'underline' },
 });

@@ -35,7 +35,7 @@ import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
+import { progresoPaso, rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
   MensajeVacio,
@@ -118,10 +118,12 @@ export default function ReservaFechaHora() {
     router.setParams({ barberoId: nuevo.id, ocupado: undefined });
   };
 
+  const progreso = progresoPaso(3, estado.sinPasoServicio);
+
   return (
     <PantallaPaso
-      paso={esReprogramar ? 1 : 3}
-      totalPasos={esReprogramar ? 2 : undefined}
+      paso={esReprogramar ? 1 : progreso.paso}
+      totalPasos={esReprogramar ? 2 : progreso.totalPasos}
       titulo={
         esReprogramar
           ? [tReprogramar.tituloFechaHora[0], { texto: tReprogramar.tituloFechaHora[1] }]

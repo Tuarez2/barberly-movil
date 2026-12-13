@@ -352,6 +352,7 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
         servicioId: 's-fade',
         consultaEstiloId: 'c-app-1',
         estilo: 'fade-bajo',
+        sinPasoServicio: '1',
       },
     });
   });
