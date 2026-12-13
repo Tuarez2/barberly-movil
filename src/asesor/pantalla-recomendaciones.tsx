@@ -809,7 +809,10 @@ const estilos = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: espacios.espacio4,
   },
-  ladoIzquierdoIndicador: { minHeight: 28, justifyContent: 'center' },
+  ladoIzquierdoIndicador: {
+    minHeight: espacios.espacio5 + espacios.espacio1,
+    justifyContent: 'center',
+  },
   etiquetaMejor: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,

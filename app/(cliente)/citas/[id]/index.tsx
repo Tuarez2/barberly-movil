@@ -808,7 +808,7 @@ const estilos = StyleSheet.create({
     paddingRight: espacios.espacio3,
     paddingVertical: espacios.espacio3,
   },
-  textoLugar: { flex: 1, gap: 2 },
+  textoLugar: { flex: 1, gap: espacios.espacio1 },
   notas: { gap: espacios.espacio1, paddingLeft: espacios.espacio1 },
   fotoBarbero: { borderRadius: radios.radioTotal, height: TAMANO_FOTO, width: TAMANO_FOTO },
   inicial: { alignItems: 'center', borderWidth: 1, justifyContent: 'center' },
