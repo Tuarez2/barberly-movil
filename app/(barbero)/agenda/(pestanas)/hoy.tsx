@@ -34,6 +34,8 @@ import { Boton } from '@/componentes/boton';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
@@ -152,57 +154,43 @@ function AgendaDia({
     }
     if (consulta.isError && !dia && enLinea) {
       return (
-        <View style={estilos.estado} testID="error-agenda">
-          <Aviso mensaje={mensajeDeError(consulta.error)} />
-          <Boton
-            etiqueta={t.reintentar}
-            tipo="secundario"
-            cargando={consulta.isFetching}
-            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
-            testID="boton-reintentar"
-          />
-        </View>
+        <EstadoError
+          mensaje={mensajeDeError(consulta.error)}
+          etiquetaReintentar={t.reintentar}
+          cargando={consulta.isFetching}
+          alReintentar={() => void reintentarConRed(() => consulta.refetch())}
+          testID="error-agenda"
+          testIDReintentar="boton-reintentar"
+        />
       );
     }
     if (!enLinea && !dia) {
       return (
-        <View style={estilos.vacio} testID="hoy-sin-conexion">
-          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-            {textos.sinConexion.mensaje}
-          </Text>
-        </View>
+        <EstadoVacio
+          icono="sinConexion"
+          mensaje={textos.sinConexion.mensaje}
+          testID="hoy-sin-conexion"
+        />
       );
     }
     if (citas.length === 0) {
       return (
         <Entrada indice={2}>
-          <View style={estilos.vacio} testID="sin-citas">
-            <View style={[estilos.ilustracion, { backgroundColor: colores.colorSuperficie }]}>
-              <Icono nombre="tijera" color={colores.colorAcento} tamano={TAMANO_TIJERA} />
-            </View>
-            <Text
-              accessibilityRole="header"
-              style={[estilos.tituloVacio, { color: colores.colorTinta }]}
-            >
-              {esHoy ? t.vacioTitulo : t.vacioDia}
-            </Text>
-            {fecha >= hoy ? (
-              <>
-                <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-                  {t.vacioTexto}
-                </Text>
-                <View style={estilos.botonVacio}>
-                  <Boton
-                    etiqueta={t.bloquearHorario}
-                    tipo="secundario"
-                    deshabilitado={!enLinea}
-                    alPresionar={() => router.push(rutaBloquear({ fecha }))}
-                    testID="boton-bloquear"
-                  />
-                </View>
-              </>
-            ) : null}
-          </View>
+          <EstadoVacio
+            ilustracion={
+              <View style={[estilos.ilustracion, { backgroundColor: colores.colorSuperficie }]}>
+                <Icono nombre="tijera" color={colores.colorAcento} tamano={TAMANO_TIJERA} />
+              </View>
+            }
+            titulo={esHoy ? t.vacioTitulo : t.vacioDia}
+            mensaje={fecha >= hoy ? t.vacioTexto : undefined}
+            etiquetaAccion={fecha >= hoy ? t.bloquearHorario : undefined}
+            alAccionar={fecha >= hoy ? () => router.push(rutaBloquear({ fecha })) : undefined}
+            tipoAccion="secundario"
+            deshabilitadoAccion={!enLinea}
+            testID="sin-citas"
+            testIDAccion="boton-bloquear"
+          />
         </Entrada>
       );
     }
@@ -415,8 +403,6 @@ const estilos = StyleSheet.create({
   },
   cifra: { fontVariant: ['tabular-nums'] },
   esqueletos: { gap: espacios.espacio3, paddingLeft: espacios.espacio7 + espacios.espacio2 },
-  estado: { gap: espacios.espacio4 },
-  vacio: { alignItems: 'center', gap: espacios.espacioCompacto, paddingTop: espacios.espacio6 },
   ilustracion: {
     alignItems: 'center',
     borderRadius: TAMANO_ILUSTRACION / 2,
@@ -424,7 +410,4 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_ILUSTRACION,
   },
-  tituloVacio: { ...tipografia.titulo, textAlign: 'center' },
-  textoVacio: { ...tipografia.cuerpoMedio, textAlign: 'center' },
-  botonVacio: { alignSelf: 'stretch', paddingTop: espacios.espacioCompacto },
 });

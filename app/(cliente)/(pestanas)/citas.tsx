@@ -17,6 +17,8 @@ import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { fechaCita, FilaCita, ZONA_CITAS } from '@/componentes/fila-cita';
 import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { Pestanas } from '@/componentes/pestanas';
@@ -143,65 +145,49 @@ export default function MisCitas() {
     if (consulta.isPending && consulta.fetchStatus !== 'paused') return esqueletos('esqueleto');
     if (consulta.isError && enLinea) {
       return (
-        <View style={estilos.estado} testID="error-mis-citas">
-          <Aviso mensaje={mensajeDeError(consulta.error)} />
-          <Boton
-            etiqueta={t.reintentar}
-            tipo="secundario"
-            cargando={consulta.isFetching}
-            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
-            testID="boton-reintentar"
-          />
-        </View>
+        <EstadoError
+          mensaje={mensajeDeError(consulta.error)}
+          etiquetaReintentar={t.reintentar}
+          cargando={consulta.isFetching}
+          alReintentar={() => void reintentarConRed(() => consulta.refetch())}
+          testID="error-mis-citas"
+          testIDReintentar="boton-reintentar"
+        />
       );
     }
     if (!enLinea && citas.length === 0) {
       return (
-        <View style={estilos.vacio} testID="mis-citas-sin-conexion">
-          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-            {textos.sinConexion.mensaje}
-          </Text>
-        </View>
+        <EstadoVacio
+          icono="sinConexion"
+          mensaje={textos.sinConexion.mensaje}
+          testID="mis-citas-sin-conexion"
+        />
       );
     }
     if (enProximas) {
       return (
         <Entrada>
-          <View style={estilos.vacio} testID="sin-citas">
-            <PosteBarbero />
-            <Text
-              accessibilityRole="header"
-              style={[estilos.tituloVacio, { color: colores.colorTinta }]}
-            >
-              {t.vacioTitulo}
-            </Text>
-            <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-              {t.vacioTexto}
-            </Text>
-            <View style={estilos.botonVacio}>
-              <Boton
-                etiqueta={t.explorar}
-                alPresionar={() => router.replace('/explorar')}
-                testID="boton-explorar"
-              />
-            </View>
-          </View>
+          <EstadoVacio
+            ilustracion={<PosteBarbero />}
+            titulo={t.vacioTitulo}
+            mensaje={t.vacioTexto}
+            etiquetaAccion={t.explorar}
+            alAccionar={() => router.replace('/explorar')}
+            tipoAccion="primario"
+            testID="sin-citas"
+            testIDAccion="boton-explorar"
+          />
         </Entrada>
       );
     }
     return (
       <Entrada>
-        <View style={estilos.vacio} testID="sin-historial">
-          <Text
-            accessibilityRole="header"
-            style={[estilos.tituloVacio, { color: colores.colorTinta }]}
-          >
-            {t.sinHistorialTitulo}
-          </Text>
-          <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-            {t.sinHistorial[filtro]}
-          </Text>
-        </View>
+        <EstadoVacio
+          icono="calendario"
+          titulo={t.sinHistorialTitulo}
+          mensaje={t.sinHistorial[filtro]}
+          testID="sin-historial"
+        />
       </Entrada>
     );
   };
@@ -386,12 +372,4 @@ const estilos = StyleSheet.create({
     paddingTop: espacios.espacio1,
   },
   linea: { flex: 1, height: StyleSheet.hairlineWidth },
-  vacio: {
-    alignItems: 'center',
-    gap: espacios.espacio2,
-    paddingTop: espacios.espacio7,
-  },
-  tituloVacio: { ...tipografia.tituloEstado, textAlign: 'center' },
-  textoVacio: { ...tipografia.cuerpoMedio, textAlign: 'center' },
-  botonVacio: { alignSelf: 'stretch', paddingTop: espacios.espacio5 },
 });

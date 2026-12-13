@@ -9,6 +9,7 @@ import { Icono } from './icono';
 interface PropiedadesEstadoError {
   mensaje: string;
   etiquetaReintentar?: string;
+  cargando?: boolean;
   alReintentar: () => void;
   testID?: string;
   testIDReintentar?: string;
@@ -22,6 +23,7 @@ const TAMANO_ICONO_BOTON = 18;
 export function EstadoError({
   mensaje,
   etiquetaReintentar = textos.sinConexion.reintentar,
+  cargando = false,
   alReintentar,
   testID,
   testIDReintentar,
@@ -30,7 +32,7 @@ export function EstadoError({
   const { colores } = useTema();
 
   return (
-    <View style={[estilos.contenedor, estilo]} testID={testID}>
+    <View style={estilo ? [estilos.contenedor, estilo] : estilos.contenedor} testID={testID}>
       <Icono nombre="sinConexion" color={colores.colorError} tamano={TAMANO_ICONO} />
       <Text
         accessibilityRole="alert"
@@ -43,6 +45,7 @@ export function EstadoError({
         <Boton
           etiqueta={etiquetaReintentar}
           tipo="secundario"
+          cargando={cargando}
           iconoIzquierdo={
             <Icono nombre="reintentar" color={colores.colorTinta} tamano={TAMANO_ICONO_BOTON} />
           }
@@ -60,6 +63,7 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio6,
+    width: '100%',
   },
   texto: {
     textAlign: 'center',
