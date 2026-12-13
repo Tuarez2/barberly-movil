@@ -1436,6 +1436,7 @@ export const textos = {
       permisoCamaraDenegado: 'Activa el permiso de cámara en tu teléfono para tomar la foto.',
       errorFoto: 'No pudimos cargar esa imagen. Prueba con otra foto JPEG o PNG.',
       estilo: 'Estilo de corte',
+      analizandoFoto: 'Analizando foto…',
       descripcion: 'Descripción (opcional)',
       placeholderDescripcion: 'Ej. Fade bajo con textura en la parte superior',
       contadorDescripcion: (usados: number, maximo: number) => `${usados}/${maximo}`,
