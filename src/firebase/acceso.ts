@@ -14,8 +14,6 @@ import {
   inMemoryPersistence,
   reauthenticateWithCredential,
   reload,
-  sendEmailVerification,
-  sendPasswordResetEmail,
   signInWithCredential,
   signInWithEmailAndPassword,
   signOut,
@@ -25,7 +23,11 @@ import {
 } from 'firebase/auth';
 import { TurboModuleRegistry } from 'react-native';
 
-import { canjearFirebase } from '@/api/autenticacion';
+import {
+  canjearFirebase,
+  solicitarCorreoVerificacion,
+  solicitarRecuperacionClave,
+} from '@/api/autenticacion';
 import { ErrorApi } from '@/api/cliente';
 import type { DatosSesionFirebase } from '@/api/contrato';
 import { nombreDispositivo } from '@/sesion/proveedor-sesion';
@@ -119,8 +121,10 @@ async function debeEnviarVerificacionEnLogin(correo: string): Promise<boolean> {
   return Date.now() - ultimo > INTERVALO_REENVIO_VERIFICACION_MS;
 }
 
+// D-81: la API genera el enlace con firebase-admin y envia el correo propio hacia /accion-cuenta.
 async function enviarVerificacionYRegistrar(usuario: User): Promise<void> {
-  await sendEmailVerification(usuario);
+  const idToken = await usuario.getIdToken();
+  await solicitarCorreoVerificacion(idToken);
   await registrarEnvioVerificacion(usuario.email ?? '');
 }
 
@@ -269,12 +273,18 @@ export async function abandonarVerificacion(): Promise<void> {
   await cerrarFirebase();
 }
 
-// AUT-07: Firebase envía el enlace para crear una contraseña nueva. La pantalla muestra el mismo
-// mensaje exista o no la cuenta; solo la falta de conexión y el límite de intentos se informan.
+// AUT-07, D-81: la API envia el correo propio hacia /accion-cuenta (202 neutro). La pantalla
+// muestra el mismo mensaje exista o no la cuenta; solo sin conexion y limite de intentos se avisan.
 export async function recuperarClave(correo: string): Promise<void> {
   try {
-    await sendPasswordResetEmail(obtenerAuth(), correo);
+    await solicitarRecuperacionClave(correo);
   } catch (error) {
+    if (
+      error instanceof ErrorApi &&
+      (error.codigo === 'SIN_CONEXION' || error.codigo === 'DEMASIADAS_SOLICITUDES')
+    ) {
+      throw error;
+    }
     const codigo = (error as { code?: unknown } | null)?.code;
     if (codigo === 'auth/network-request-failed' || codigo === 'auth/too-many-requests') {
       throw error;

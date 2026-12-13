@@ -2,7 +2,11 @@
 // simulan: se comprueba el canje del ID token, la verificación del correo y el cierre de Firebase.
 import { TurboModuleRegistry } from 'react-native';
 
-import { canjearFirebase } from '@/api/autenticacion';
+import {
+  canjearFirebase,
+  solicitarCorreoVerificacion,
+  solicitarRecuperacionClave,
+} from '@/api/autenticacion';
 import { ErrorApi } from '@/api/cliente';
 import {
   cambiarClaveConCorreo,
@@ -81,7 +85,11 @@ jest.mock('@react-native-google-signin/google-signin', () => ({
     typeof error === 'object' && error !== null && 'code' in error,
   statusCodes: { SIGN_IN_CANCELLED: 'SIGN_IN_CANCELLED', PLAY_SERVICES_NOT_AVAILABLE: 'PLAY' },
 }));
-jest.mock('@/api/autenticacion', () => ({ canjearFirebase: jest.fn() }));
+jest.mock('@/api/autenticacion', () => ({
+  canjearFirebase: jest.fn(),
+  solicitarCorreoVerificacion: jest.fn().mockResolvedValue(undefined),
+  solicitarRecuperacionClave: jest.fn().mockResolvedValue(undefined),
+}));
 jest.mock('@/sesion/proveedor-sesion', () => ({ nombreDispositivo: 'Pixel de prueba' }));
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -169,7 +177,8 @@ describe('T1.28: canje del ID token', () => {
     const resultado = await entrarConCorreo({ correo: 'ana@barberly.test', clave: 'Clave2026' });
 
     expect(resultado).toEqual({ tipo: 'verificar-correo', correo: 'ana@barberly.test' });
-    expect(auth.sendEmailVerification).toHaveBeenCalledWith(usuario);
+    expect(solicitarCorreoVerificacion).toHaveBeenCalledWith('id-token');
+    expect(auth.sendEmailVerification).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
   });
 
@@ -183,16 +192,18 @@ describe('T1.28: canje del ID token', () => {
     expect(auth.reload).toHaveBeenCalledWith(usuario);
     expect(usuario.getIdToken).toHaveBeenCalledWith(true);
     expect(resultado.tipo).toBe('sesion');
+    expect(solicitarCorreoVerificacion).not.toHaveBeenCalled();
     expect(auth.sendEmailVerification).not.toHaveBeenCalled();
   });
 
-  it('D-40: "Reenviar" vuelve a mandar el enlace al usuario pendiente', async () => {
+  it('D-40, D-81: "Reenviar" solicita un nuevo correo a la API con el ID token del usuario pendiente', async () => {
     const usuario = usuarioFalso();
     mockAuth.currentUser = usuario;
 
     await reenviarVerificacion();
 
-    expect(auth.sendEmailVerification).toHaveBeenCalledWith(usuario);
+    expect(solicitarCorreoVerificacion).toHaveBeenCalledWith('id-token');
+    expect(auth.sendEmailVerification).not.toHaveBeenCalled();
   });
 
   it('el registro envía 1 vez; iniciar sesión otra vez antes de 10 min no reenvía; tras 10 min o con Reenviar sí envía', async () => {
@@ -213,7 +224,7 @@ describe('T1.28: canje del ID token', () => {
         telefono: '+593991234567',
         clave: 'Clave2026',
       });
-      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(1);
+      expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(1);
       expect(mockAlmacenamientoSeguro.size).toBe(1);
       for (const clave of mockAlmacenamientoSeguro.keys()) {
         expect(clave).toMatch(/^[A-Za-z0-9._-]+$/);
@@ -234,12 +245,12 @@ describe('T1.28: canje del ID token', () => {
         tipo: 'verificar-correo',
         correo: 'nuevo+demo@barberly.test',
       });
-      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(1);
+      expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(1);
 
       // 3. Botón "Reenviar" antes de 10 min: SÍ envía y renueva la marca de tiempo.
       espiaAhora.mockReturnValue(tiempoBase + 6 * 60 * 1000);
       await reenviarVerificacion();
-      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(2);
+      expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(2);
 
       // 4. Inicio de sesión 8 minutos después del Reenviar (< 10 min desde Reenviar): NO reenvía.
       espiaAhora.mockReturnValue(tiempoBase + 14 * 60 * 1000);
@@ -248,7 +259,7 @@ describe('T1.28: canje del ID token', () => {
         .mocked(canjearFirebase)
         .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
       await entrarConCorreo({ correo: 'nuevo+demo@barberly.test', clave: 'Clave2026' });
-      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(2);
+      expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(2);
 
       // 5. Inicio de sesión más de 10 minutos después del último envío: SÍ reenvía.
       espiaAhora.mockReturnValue(tiempoBase + 16 * 60 * 1000 + 1);
@@ -257,7 +268,8 @@ describe('T1.28: canje del ID token', () => {
         .mocked(canjearFirebase)
         .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
       await entrarConCorreo({ correo: 'nuevo+demo@barberly.test', clave: 'Clave2026' });
-      expect(auth.sendEmailVerification).toHaveBeenCalledTimes(3);
+      expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(3);
+      expect(auth.sendEmailVerification).not.toHaveBeenCalled();
     } finally {
       espiaAhora.mockRestore();
     }
@@ -339,18 +351,36 @@ describe('T1.28: Continuar con Google', () => {
   });
 });
 
-describe('T1.28: recuperar la contraseña (AUT-07)', () => {
-  it('no revela si la cuenta existe', async () => {
-    auth.sendPasswordResetEmail.mockRejectedValueOnce({ code: 'auth/user-not-found' });
+describe('T1.28, D-81: recuperar la contraseña vía API propia (AUT-07)', () => {
+  it('llama a POST /autenticacion/recuperar-clave y no usa sendPasswordResetEmail', async () => {
+    await expect(recuperarClave('ana@barberly.test')).resolves.toBeUndefined();
+    expect(solicitarRecuperacionClave).toHaveBeenCalledWith('ana@barberly.test');
+    expect(auth.sendPasswordResetEmail).not.toHaveBeenCalled();
+  });
+
+  it('no revela si la cuenta existe ante errores internos', async () => {
+    jest
+      .mocked(solicitarRecuperacionClave)
+      .mockRejectedValueOnce(new ErrorApi('INTERNO', 500, 'x'));
 
     await expect(recuperarClave('nadie@barberly.test')).resolves.toBeUndefined();
   });
 
-  it('sin conexión sí avisa', async () => {
-    auth.sendPasswordResetEmail.mockRejectedValueOnce({ code: 'auth/network-request-failed' });
+  it('sin conexión y límite de intentos sí avisan', async () => {
+    jest
+      .mocked(solicitarRecuperacionClave)
+      .mockRejectedValueOnce(new ErrorApi('SIN_CONEXION', 0, 'x'));
 
     await expect(recuperarClave('ana@barberly.test')).rejects.toMatchObject({
-      code: 'auth/network-request-failed',
+      codigo: 'SIN_CONEXION',
+    });
+
+    jest
+      .mocked(solicitarRecuperacionClave)
+      .mockRejectedValueOnce(new ErrorApi('DEMASIADAS_SOLICITUDES', 429, 'x'));
+
+    await expect(recuperarClave('ana@barberly.test')).rejects.toMatchObject({
+      codigo: 'DEMASIADAS_SOLICITUDES',
     });
   });
 });
