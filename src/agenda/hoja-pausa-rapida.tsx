@@ -205,7 +205,7 @@ export function HojaPausaRapida({
       <View style={estilos.acciones}>
         <NotaSinConexion />
         <Boton
-          etiqueta={t.confirmar}
+          etiqueta={t.confirmarConDuracion(duracion)}
           cargando={crear.isPending}
           deshabilitado={!enLinea || pausa.fueraDeJornada}
           alPresionar={confirmar}

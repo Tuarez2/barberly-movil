@@ -774,7 +774,7 @@ export const textos = {
     vacioDia: 'No hay citas este día',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
     bloquearHorario: 'Bloquear horario',
-    pausa: 'Pausa',
+    pausa: 'Tomar pausa',
     registrarCita: 'Registrar cita',
     pistaRegistrarCita: 'Registra una cita para un cliente',
     semana: {
@@ -785,7 +785,7 @@ export const textos = {
         total === 0 ? 'Sin citas' : total === 1 ? '1 cita' : `${total} citas`,
       cerrado: 'Cerrado',
       horario: (inicio: string, fin: string) => `${inicio}–${fin}`,
-      porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)} %`,
+      porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)}%`,
       sinDato: '—',
       ingresosEtiqueta: 'ganado',
       ingresosValor: (ingresos: string) => `$${ingresos}`,
@@ -1023,8 +1023,14 @@ export const textos = {
     placeholderMotivo: 'Por ejemplo: cita médica',
     placeholderMotivoDia: 'Por ejemplo: vacaciones',
     nota: 'Los clientes no podrán reservar en ese horario.',
+    notaPendiente:
+      'Quedará pendiente de aprobación del propietario. El horario se aparta mientras tanto.',
+    cierreConCitas:
+      '«Hasta el cierre» no está disponible porque ya tienes una cita más tarde ese día.',
     guardar: 'Guardar bloqueo',
     guardarRango: (desde: string, hasta: string) => `Bloquear ${desde} – ${hasta}`,
+    solicitar: 'Solicitar bloqueo',
+    solicitarRango: (desde: string, hasta: string) => `Solicitar ${desde} – ${hasta}`,
     verBloqueos: 'Ver mis bloqueos',
     errores: {
       hora: 'Usa el formato HH:MM, por ejemplo 16:00.',
@@ -1083,6 +1089,7 @@ export const textos = {
           ? 'No puedes pausar en este horario porque choca con esta cita:'
           : 'No puedes pausar en este horario porque choca con estas citas:',
       confirmar: 'Confirmar pausa',
+      confirmarConDuracion: (minutos: number) => `Tomar pausa · ${minutos} min`,
       cerrar: 'Cancelar',
       creada: (desde: string, hasta: string) => `Pausa creada de ${desde} a ${hasta}.`,
       porAprobar: (desde: string, hasta: string) =>

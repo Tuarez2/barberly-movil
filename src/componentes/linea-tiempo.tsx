@@ -44,8 +44,8 @@ const ALTO_MINIMO = 44;
 // Mínimo visible para pintar un hueco compacto (< 30 min) sin pisar tarjetas vecinas.
 const ALTO_MINIMO_COMPACTO = 16;
 const MINUTOS_HUECO_COMPACTO = 30;
-// Con menos alto (p. ej. citas de 30 min = 44 px), el bloque usa distribución compacta para mostrar
-// nombre + servicio y duración en una sola línea truncada sin desbordar.
+// Con menos alto (p. ej. citas de 30 min = 50 px), el bloque usa distribución compacta para mostrar
+// nombre + servicio y duración en dos líneas legibles sin cortarse.
 const ALTO_CON_SERVICIO = 60;
 const TAMANO_PUNTO_ESTADO = 8;
 const ALTO_TEXTO_HORA = 16;
@@ -53,7 +53,7 @@ const ALTO_TEXTO_HORA = 16;
 const DISTANCIA_AHORA = 20;
 const PUNTO_AHORA = 12;
 const GROSOR_AHORA = 2;
-const ALFA_ESTADO = 0.22;
+const ALFA_ESTADO = 0.14;
 const ALFA_PASADO = 0.05;
 const OPACIDAD_HORA_PASADA = 0.45;
 const OPACIDAD_BLOQUE_PASADO = 0.6;
@@ -368,12 +368,8 @@ function BloqueCita({
     : cita.estado === 'PENDIENTE' || cita.estado === 'AUSENTE'
       ? t.estados[cita.estado]
       : null;
-  const colorNombre = destacada
-    ? colores.colorSobrePrimario
-    : cerrada
-      ? colores.colorTextoSecundario
-      : colores.colorTinta;
-  const colorServicio = destacada ? colores.colorSobrePrimario : colores.colorTextoSecundario;
+  const colorNombre = cerrada ? colores.colorTextoSecundario : colores.colorTinta;
+  const colorServicio = colores.colorTextoSecundario;
 
   return (
     <Pressable
@@ -398,8 +394,10 @@ function BloqueCita({
         compacta && estilos.contenidoCompacto,
         destacada
           ? {
-              backgroundColor: pressed ? colores.colorPrimarioPresionado : colores.colorPrimario,
-              borderColor: colores.colorPrimario,
+              backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
+              borderColor: colores.colorBorde,
+              borderLeftColor: colores.colorPrimario,
+              borderLeftWidth: 4,
             }
           : {
               backgroundColor: pressed ? colores.colorBorde : colores.colorSuperficie,
@@ -413,11 +411,7 @@ function BloqueCita({
           <View
             accessibilityElementsHidden
             importantForAccessibility="no"
-            style={[
-              estilos.puntoEstado,
-              { backgroundColor: colorPunto },
-              destacada && { borderColor: colores.colorSobrePrimario, borderWidth: 1 },
-            ]}
+            style={[estilos.puntoEstado, { backgroundColor: colorPunto }]}
             testID={`punto-estado-${cita.id}`}
           />
           <Text
@@ -447,13 +441,13 @@ function BloqueCita({
         <View
           style={[
             estilos.estado,
-            destacada && { backgroundColor: conAlfa(colores.colorSobrePrimario, ALFA_ESTADO) },
+            destacada && { backgroundColor: conAlfa(colores.colorPrimario, ALFA_ESTADO) },
           ]}
         >
           <Text
             style={[
               tipografia.bloqueFecha,
-              { color: destacada ? colores.colorSobrePrimario : colores.colorTextoSecundario },
+              { color: destacada ? colores.colorTextoPrimario : colores.colorTextoSecundario },
             ]}
           >
             {etiquetaEstado}
@@ -547,6 +541,7 @@ const estilos = StyleSheet.create({
   tachado: { textDecorationLine: 'line-through' },
   estado: {
     borderRadius: radios.radioChico,
+    flexShrink: 0,
     paddingHorizontal: espacios.espacio2,
     paddingVertical: 3,
   },

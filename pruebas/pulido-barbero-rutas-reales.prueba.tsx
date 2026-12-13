@@ -603,14 +603,12 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
     expect(haptica.exito).toHaveBeenCalled();
   });
 
-  it('Tu semana: destaca "Por atender" sobre las otras métricas y no muestra ingresos', async () => {
+  it('Tu semana: muestra citas, ocupación y ganado en una sola fila', async () => {
     await montarApp('/agenda/semana');
 
-    const porAtender = await screen.findByTestId('resumen-semana-por-atender');
-    expect(porAtender.props.accessibilityLabel).toBe('2 por atender');
-    expect(screen.getByTestId('resumen-semana-citas')).toBeTruthy();
+    expect(await screen.findByTestId('resumen-semana-citas')).toBeTruthy();
     expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-hechas')).toBeTruthy();
-    expect(screen.queryByText(/ingresos/i)).toBeNull();
+    expect(screen.getByTestId('resumen-semana-ganado')).toBeTruthy();
+    expect(screen.queryByTestId('resumen-semana-por-atender')).toBeNull();
   });
 });

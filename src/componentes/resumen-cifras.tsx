@@ -37,7 +37,11 @@ export function ResumenCifras({ cifras, testID }: PropiedadesResumenCifras) {
           style={[estilos.tarjeta, { backgroundColor: colores.colorSuperficie }]}
           testID={testID ? `${testID}-${cifra.clave}` : undefined}
         >
-          <Text numberOfLines={1} style={[estilos.valor, { color: color[cifra.tono ?? 'tinta'] }]}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[estilos.valor, { color: color[cifra.tono ?? 'tinta'] }]}
+          >
             {cifra.valor}
           </Text>
           <Text
