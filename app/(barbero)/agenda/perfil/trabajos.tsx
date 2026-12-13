@@ -89,6 +89,7 @@ export default function MisTrabajos() {
   const [consentimiento, setConsentimiento] = useState(false);
   const [errorSubida, setErrorSubida] = useState<string | null>(null);
   const [analizandoFoto, setAnalizandoFoto] = useState(false);
+  const [rostroFrontalDetectado, setRostroFrontalDetectado] = useState(false);
   const temporalesRef = useRef<string[]>([]);
   const eligiendoRef = useRef(false);
   const controladorAnalisisRef = useRef<AbortController | null>(null);
@@ -123,6 +124,7 @@ export default function MisTrabajos() {
     setDescripcion('');
     setConsentimiento(false);
     setErrorSubida(null);
+    setRostroFrontalDetectado(false);
     subida.reset();
   };
 
@@ -141,6 +143,7 @@ export default function MisTrabajos() {
     void analizarFotoPortafolio(barberiaId, perfilId, uriReducida, controlador.signal)
       .then((datos) => {
         if (idAnalisisRef.current !== idActual || controlador.signal.aborted) return;
+        setRostroFrontalDetectado(datos.rostroFrontal);
         if (datos.estilo && !estiloTocadoRef.current) {
           setEstiloElegido(datos.estilo);
         }
@@ -215,6 +218,7 @@ export default function MisTrabajos() {
       temporalesRef.current = nuevosTemporales;
       estiloTocadoRef.current = false;
       descripcionTocadaRef.current = false;
+      setRostroFrontalDetectado(false);
       setUriElegida(uri);
       iniciarAnalisisFoto(uri);
     } catch (error) {
@@ -512,6 +516,14 @@ export default function MisTrabajos() {
                 style={StyleSheet.absoluteFill}
               />
             </View>
+          ) : null}
+
+          {rostroFrontalDetectado ? (
+            <Aviso
+              tipo="informacion"
+              mensaje={tAgregar.avisoRostroFrontal}
+              testID="aviso-rostro-frontal-portafolio"
+            />
           ) : null}
 
           <View style={estilos.bloque}>
