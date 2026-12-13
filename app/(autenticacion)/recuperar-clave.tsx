@@ -1,5 +1,5 @@
-// Recuperar contraseña (AUT-07, D-40). Sin nodo en Figma: se arma con los componentes base. Firebase
-// envía el enlace con sendPasswordResetEmail y la pantalla muestra el mismo mensaje exista o no la
+// Recuperar contraseña (AUT-07, D-40, D-81). Sin nodo en Figma: se arma con los componentes base.
+// Solicita el enlace a POST /autenticacion/recuperar-clave y muestra el mismo mensaje exista o no la
 // cuenta; solo la falta de conexión y el límite de intentos se informan como error.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation } from '@tanstack/react-query';
