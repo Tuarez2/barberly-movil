@@ -136,12 +136,18 @@ function ContenidoAsesor({
   const consulta = barberiaId ? consultaBarberia : consultaApp;
   const [permiso, pedirPermiso] = useCameraPermissions();
   const camara = useRef<CameraView>(null);
-  const [lado, setLado] = useState<'front' | 'back'>('front');
+  // T8.66: lado y lista viven juntos para que cambiar de cámara reinicie lista=false en el
+  // mismo cambio de estado (primer render siempre con flash="off" hasta onCameraReady).
+  const [estadoCamara, setEstadoCamara] = useState<{
+    lado: 'front' | 'back';
+    lista: boolean;
+  }>({ lado: 'front', lista: false });
+  const lado = estadoCamara.lado;
+  const camaraLista = estadoCamara.lista;
   // T8.35: un modo de flash por cámara. Con la frontal, "Encendido" usa la pantalla como flash.
   const [flashTrasero, setFlashTrasero] = useState<ModoFlash>('off');
   const [flashFrontal, setFlashFrontal] = useState<ModoFlash>('off');
   const flash = lado === 'back' ? flashTrasero : flashFrontal;
-  const [camaraLista, setCamaraLista] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const [fallaFoto, setFallaFoto] = useState(false);
   // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
@@ -185,7 +191,7 @@ function ContenidoAsesor({
       setPose('frente');
       setFotos({});
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
-      setCamaraLista(false);
+      setEstadoCamara((actual) => (actual.lista ? { ...actual, lista: false } : actual));
     }
   }
   useEffect(() => {
@@ -247,10 +253,9 @@ function ContenidoAsesor({
   const reiniciarIntento = () => {
     setPose('frente');
     setFotos({});
-    if (lado !== 'front') {
-      setCamaraLista(false);
-      setLado('front');
-    }
+    setEstadoCamara((actual) =>
+      actual.lado !== 'front' ? { lado: 'front', lista: false } : actual,
+    );
   };
 
   // RN-27: las fotos van de los archivos temporales a la API; el hook los borra en finally.
@@ -302,9 +307,10 @@ function ContenidoAsesor({
   const pasarA = (siguiente: PoseAsesor) => {
     setPose(siguiente);
     // La nuca casi siempre la toma otra persona con la cámara trasera.
-    if (siguiente === 'nuca' && lado !== 'back') {
-      setCamaraLista(false);
-      setLado('back');
+    if (siguiente === 'nuca') {
+      setEstadoCamara((actual) =>
+        actual.lado !== 'back' ? { lado: 'back', lista: false } : actual,
+      );
     }
   };
 
@@ -712,16 +718,29 @@ function ContenidoAsesor({
           <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
             {conPermiso ? (
               <>
-                {/* T8.35: la cámara solo se monta con la pantalla enfocada; al volver de otra
-                    pantalla se monta de nuevo en lugar de quedar en negro. */}
+                {/* T8.35 / T8.66: la cámara solo se monta con foco y con key={lado}; flash="off"
+                    hasta que onCameraReady confirme la cámara nueva. Trasera nunca recibe "screen". */}
                 {enfocada ? (
                   <CameraView
+                    key={lado}
                     ref={camara}
                     accessibilityLabel={t.poses[pose].camara}
                     facing={lado}
-                    flash={lado === 'back' ? flash : flash === 'on' ? 'screen' : 'off'}
+                    flash={
+                      !camaraLista
+                        ? 'off'
+                        : lado === 'back'
+                          ? flashTrasero
+                          : flashFrontal === 'on'
+                            ? 'screen'
+                            : 'off'
+                    }
                     mirror={lado === 'front'}
-                    onCameraReady={() => setCamaraLista(true)}
+                    onCameraReady={() =>
+                      setEstadoCamara((actual) =>
+                        actual.lista ? actual : { ...actual, lista: true },
+                      )
+                    }
                     style={StyleSheet.absoluteFill}
                     testID="camara-asesor"
                   />
@@ -849,8 +868,10 @@ function ContenidoAsesor({
             disabled={!conPermiso}
             onPress={() => {
               haptica.toque();
-              setCamaraLista(false);
-              setLado((actual) => (actual === 'front' ? 'back' : 'front'));
+              setEstadoCamara((actual) => ({
+                lado: actual.lado === 'front' ? 'back' : 'front',
+                lista: false,
+              }));
             }}
             style={[
               estilos.lateral,

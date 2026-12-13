@@ -18,6 +18,7 @@ interface PropiedadesSegmentado<Clave extends string> {
   alElegir: (clave: Clave) => void;
   etiquetaAccesible?: string;
   rolGrupo?: 'tablist' | 'radiogroup';
+  anchoCompleto?: boolean;
   prefijoTestID?: string;
   testID?: string;
 }
@@ -25,15 +26,16 @@ interface PropiedadesSegmentado<Clave extends string> {
 export const ALTO_SEGMENTADO = 44;
 const TAMANO_ICONO = 16;
 
-// Control segmentado único de Barlis (identidad-visual.md §4, E4B.P T8.58): superficie con borde
-// sutil y opción activa en tinta con texto/ícono en fondo. Usado en Detalle de barbería, Mis
-// citas, Apariencia y Bloquear (Rango / Día completo).
+// Control segmentado único de Barlis (identidad-visual.md §4, E4B.P T8.58/T8.66): superficie con
+// borde sutil y opción activa en tinta con texto/ícono en fondo. Usado en Detalle de barbería,
+// Mis citas, Apariencia y Bloquear (Rango / Día completo).
 export function Segmentado<Clave extends string>({
   opciones,
   activa,
   alElegir,
   etiquetaAccesible,
   rolGrupo = 'tablist',
+  anchoCompleto = false,
   prefijoTestID = 'pestana-',
   testID,
 }: PropiedadesSegmentado<Clave>) {
@@ -46,6 +48,7 @@ export function Segmentado<Clave extends string>({
       accessibilityLabel={etiquetaAccesible}
       style={[
         estilos.barra,
+        anchoCompleto && estilos.anchoCompleto,
         { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
       ]}
       testID={testID}
@@ -92,6 +95,7 @@ const estilos = StyleSheet.create({
     minHeight: ALTO_SEGMENTADO,
     padding: espacios.espacio1,
   },
+  anchoCompleto: { width: '100%' },
   celda: { flex: 1 },
   opcion: {
     alignItems: 'center',

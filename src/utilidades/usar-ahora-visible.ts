@@ -1,9 +1,9 @@
-// Reloj vivo para cuentas regresivas (T10.6): solo corre mientras la pantalla está enfocada y la
-// app en primer plano. Se actualiza de inmediato al recuperar foco o volver del segundo plano.
-// En pruebas aisladas sin NavigationContainer se asume enfocada; con `ahoraFijo` no registra
-// temporizadores ni oyentes.
-import { NavigationContext } from 'expo-router/react-navigation';
-import { useContext, useEffect, useState } from 'react';
+// Reloj vivo para cuentas regresivas (T10.6, E4B.P T8.66): solo corre mientras la pantalla está
+// enfocada y la app en primer plano. Usa useIsFocused() (sin llamar isFocused() durante el render)
+// y se actualiza de inmediato al recuperar foco o volver del segundo plano. En pruebas aisladas sin
+// árbol de rutas se asume enfocada; con `ahoraFijo` no registra temporizadores ni oyentes.
+import { useIsFocused } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
 export const INTERVALO_MINUTO_MS = 60_000;
@@ -12,28 +12,27 @@ function esEstadoActivo(estado: AppStateStatus | string | null | undefined): boo
   return estado !== 'background' && estado !== 'inactive';
 }
 
+function useEnfocada(): boolean {
+  try {
+    return useIsFocused();
+  } catch {
+    return true;
+  }
+}
+
 export function useAhoraVisible(intervaloMs = INTERVALO_MINUTO_MS, ahoraFijo?: Date): Date {
-  const navegacion = useContext(NavigationContext);
+  const enfocada = useEnfocada();
+  const enfocadaAntes = useRef(enfocada);
   const [ahora, setAhora] = useState(() => ahoraFijo ?? new Date());
-  const [enfocada, setEnfocada] = useState(() =>
-    navegacion && typeof navegacion.isFocused === 'function' ? navegacion.isFocused() : true,
-  );
   const [appActiva, setAppActiva] = useState(() => esEstadoActivo(AppState.currentState));
 
   useEffect(() => {
-    if (ahoraFijo || !navegacion || typeof navegacion.addListener !== 'function') return;
-    const quitarFoco = navegacion.addListener('focus', () => {
-      setEnfocada(true);
+    const estabaEnfocada = enfocadaAntes.current;
+    enfocadaAntes.current = enfocada;
+    if (!ahoraFijo && !estabaEnfocada && enfocada) {
       setAhora(new Date());
-    });
-    const quitarDesenfoque = navegacion.addListener('blur', () => {
-      setEnfocada(false);
-    });
-    return () => {
-      quitarFoco();
-      quitarDesenfoque();
-    };
-  }, [ahoraFijo, navegacion]);
+    }
+  }, [ahoraFijo, enfocada]);
 
   useEffect(() => {
     if (ahoraFijo) return;

@@ -22,6 +22,9 @@ const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
 let mockEnfocada = true;
+let mockCamaraListaAuto = true;
+let mockUltimoOnCameraReady: (() => void) | null = null;
+const mockRendersCamara: { facing?: string; flash?: string }[] = [];
 let mockPermiso: { granted: boolean; canAskAgain: boolean } | null = {
   granted: true,
   canAskAgain: true,
@@ -59,8 +62,12 @@ jest.mock('expo-camera', () => {
     facing?: string;
     flash?: string;
   }) {
+    mockRendersCamara.push({ facing: propiedades.facing, flash: propiedades.flash });
     React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
+    React.useEffect(() => {
+      mockUltimoOnCameraReady = propiedades.onCameraReady ?? null;
+      if (mockCamaraListaAuto) propiedades.onCameraReady?.();
+    }, [propiedades]);
     // nativeID expone qué cámara está activa (frontal o trasera) a las pruebas.
     // accessibilityValue expone el modo del flash que recibe la cámara.
     return React.createElement(View, {
@@ -747,6 +754,48 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
     expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
     expect(flashDeCamara()).toBe('screen');
+  });
+
+  it('T8.66: con flash frontal encendido, al girar a trasera y volver a frontal el render inmediato va con flash="off" hasta onCameraReady y trasera nunca recibe "screen"', async () => {
+    mockRendersCamara.length = 0;
+    mockCamaraListaAuto = true;
+    await renderConConsultas(<Asesor />);
+    expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
+
+    // Enciende flash frontal ('screen') con cámara frontal ya lista.
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    expect(flashDeCamara()).toBe('screen');
+
+    // Control manual de onCameraReady para verificar el primer render inmediato tras girar.
+    mockCamaraListaAuto = false;
+    mockRendersCamara.length = 0;
+
+    try {
+      await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+      // Primer render inmediato de la cámara trasera: nunca recibe 'screen'.
+      expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
+      expect(flashDeCamara()).toBe('off');
+      expect(mockRendersCamara.some((r) => r.facing === 'back' && r.flash === 'screen')).toBe(
+        false,
+      );
+
+      // Tras onCameraReady en trasera sigue sin 'screen'.
+      await act(async () => mockUltimoOnCameraReady?.());
+      expect(flashDeCamara()).toBe('off');
+
+      // Al volver a frontal con flash frontal en 'on', el render inmediato sale con 'off' antes de onCameraReady.
+      mockRendersCamara.length = 0;
+      await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+      expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('front');
+      expect(flashDeCamara()).toBe('off');
+      expect(mockRendersCamara[0]).toEqual({ facing: 'front', flash: 'off' });
+
+      // Solo cuando onCameraReady confirma la cámara frontal aplica 'screen'.
+      await act(async () => mockUltimoOnCameraReady?.());
+      expect(flashDeCamara()).toBe('screen');
+    } finally {
+      mockCamaraListaAuto = true;
+    }
   });
 
   it('la cámara se desmonta al perder el foco y se vuelve a montar al regresar, lista para capturar', async () => {
