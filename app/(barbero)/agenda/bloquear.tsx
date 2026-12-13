@@ -61,7 +61,7 @@ import { FilaDato } from '@/componentes/fila-dato';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { Pestanas } from '@/componentes/pestanas';
+import { Segmentado } from '@/componentes/segmentado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
@@ -600,7 +600,7 @@ function FormularioBloquear({
                 control={control}
                 name="modo"
                 render={({ field }) => (
-                  <Pestanas<ModoBloqueo>
+                  <Segmentado<ModoBloqueo>
                     opciones={[
                       { clave: 'rango', etiqueta: t.modos.rango },
                       { clave: 'dia', etiqueta: t.modos.dia },

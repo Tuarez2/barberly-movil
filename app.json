@@ -98,7 +98,8 @@
           }
         }
       ],
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "./plugins/sin-resaltado-autocompletar"
     ],
     "experiments": {
       "typedRoutes": true,

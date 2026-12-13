@@ -45,12 +45,14 @@ export async function listarResenasBarberia(
     `/barberias/${encodeURIComponent(barberiaId)}/resenas?${consulta}`,
     { autenticado: true },
   );
-  const meta = (respuesta.meta as unknown as MetaResenas | undefined) ?? {
+  const meta: MetaResenas = (respuesta.meta as unknown as MetaResenas | undefined) ?? {
     pagina,
     limite,
     total: respuesta.datos.length,
     promedio: '0.00',
     totalResenas: respuesta.datos.length,
+    distribucion: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 0 },
+    porBarbero: [],
   };
   return { datos: respuesta.datos, meta };
 }

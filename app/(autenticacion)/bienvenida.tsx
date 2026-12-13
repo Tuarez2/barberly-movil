@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
 import { IconoGoogle } from '@/componentes/icono-google';
@@ -42,8 +41,7 @@ export default function Bienvenida() {
         <Entrada indice={0}>
           <LogoBarberly />
         </Entrada>
-        <CorteDiagonal ancho={96} retraso={160} />
-        <Entrada indice={2}>
+        <Entrada indice={1}>
           <Text
             accessibilityRole="header"
             style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
