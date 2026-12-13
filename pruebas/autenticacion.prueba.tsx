@@ -1,6 +1,7 @@
 // HU-AUT-01, HU-AUT-02 y AUT-07 en la app con Firebase (T1.28, D-40). El acceso a Firebase
 // (src/firebase/acceso.ts) se simula; sus detalles se prueban en acceso-firebase.prueba.tsx.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
@@ -9,6 +10,7 @@ import {
   comprobarVerificacion,
   entrarConCorreo,
   entrarConGoogle,
+  hayVerificacionPendiente,
   olvidarRegistroPendiente,
   recuperarClave,
   reenviarVerificacion,
@@ -57,6 +59,7 @@ jest.mock('@/firebase/acceso', () => ({
   registrarConCorreo: jest.fn(),
   entrarConGoogle: jest.fn(),
   comprobarVerificacion: jest.fn(),
+  hayVerificacionPendiente: jest.fn(() => true),
   reenviarVerificacion: jest.fn(),
   abandonarVerificacion: jest.fn(),
   recuperarClave: jest.fn(),
@@ -332,6 +335,113 @@ describe('T1.28: Verifica tu correo', () => {
     await fireEvent.press(screen.getByTestId('boton-reenviar'));
 
     expect(await screen.findByTestId('aviso-reenviado')).toBeTruthy();
+  });
+
+  describe('T8.70 (D-81): autocomprobación al volver al primer plano', () => {
+    function capturarListenerAppState() {
+      let alCambiar: ((estado: AppStateStatus) => void) | null = null;
+      const remover = jest.fn();
+      const espia = jest.spyOn(AppState, 'addEventListener').mockImplementation((tipo, cb) => {
+        if (tipo === 'change') alCambiar = cb;
+        return { remove: remover } as ReturnType<typeof AppState.addEventListener>;
+      });
+      return {
+        emitir: async (estado: AppStateStatus) => {
+          await act(async () => {
+            alCambiar?.(estado);
+          });
+        },
+        espia,
+        remover,
+      };
+    }
+
+    it('al volver de background a active comprueba sola la verificación y entra', async () => {
+      const appState = capturarListenerAppState();
+      jest.mocked(comprobarVerificacion).mockResolvedValueOnce({ tipo: 'sesion', datos: sesion });
+      try {
+        await renderConConsultas(<VerificarCorreo />);
+
+        await appState.emitir('background');
+        await appState.emitir('active');
+
+        await waitFor(() => expect(comprobarVerificacion).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(mockEntrar).toHaveBeenCalledWith(sesion));
+        expect(mockReemplazar).toHaveBeenCalledWith('/');
+      } finally {
+        appState.espia.mockRestore();
+      }
+    });
+
+    it('si al volver al primer plano sigue sin verificar, no muestra error ni reenvía correo', async () => {
+      const appState = capturarListenerAppState();
+      jest
+        .mocked(comprobarVerificacion)
+        .mockResolvedValueOnce({ tipo: 'verificar-correo', correo: 'ana@barberly.test' });
+      try {
+        await renderConConsultas(<VerificarCorreo />);
+
+        await appState.emitir('background');
+        await appState.emitir('active');
+
+        await waitFor(() => expect(comprobarVerificacion).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.getByTestId('boton-ya-verifique')).toBeEnabled());
+        expect(screen.queryByTestId('aviso-sin-verificar')).toBeNull();
+        expect(screen.queryByTestId('aviso-verificar-correo')).toBeNull();
+        expect(reenviarVerificacion).not.toHaveBeenCalled();
+      } finally {
+        appState.espia.mockRestore();
+      }
+    });
+
+    it('respeta el intervalo mínimo de 5 s entre comprobaciones automáticas', async () => {
+      const appState = capturarListenerAppState();
+      const ahora = jest.spyOn(Date, 'now');
+      ahora.mockReturnValue(20_000);
+      jest
+        .mocked(comprobarVerificacion)
+        .mockResolvedValue({ tipo: 'verificar-correo', correo: 'ana@barberly.test' });
+      try {
+        await renderConConsultas(<VerificarCorreo />);
+
+        // Primera vuelta: comprueba.
+        await appState.emitir('background');
+        await appState.emitir('active');
+        await waitFor(() => expect(comprobarVerificacion).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.getByTestId('boton-ya-verifique')).toBeEnabled());
+
+        // 2 segundos después: ignorado por cooldown.
+        ahora.mockReturnValue(22_000);
+        await appState.emitir('inactive');
+        await appState.emitir('active');
+        expect(comprobarVerificacion).toHaveBeenCalledTimes(1);
+
+        // 5 segundos después: vuelve a comprobar.
+        ahora.mockReturnValue(25_000);
+        await appState.emitir('background');
+        await appState.emitir('active');
+        await waitFor(() => expect(comprobarVerificacion).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(screen.getByTestId('boton-ya-verifique')).toBeEnabled());
+      } finally {
+        ahora.mockRestore();
+        appState.espia.mockRestore();
+      }
+    });
+
+    it('no intenta comprobar si no hay usuario pendiente en Firebase', async () => {
+      const appState = capturarListenerAppState();
+      jest.mocked(hayVerificacionPendiente).mockReturnValueOnce(false);
+      try {
+        await renderConConsultas(<VerificarCorreo />);
+
+        await appState.emitir('background');
+        await appState.emitir('active');
+
+        expect(comprobarVerificacion).not.toHaveBeenCalled();
+      } finally {
+        appState.espia.mockRestore();
+      }
+    });
   });
 });
 

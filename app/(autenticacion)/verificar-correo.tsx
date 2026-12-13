@@ -1,10 +1,11 @@
-// Verifica tu correo (D-40). Sin nodo en Figma: se arma con los componentes base. Llega tras un
-// CORREO_NO_VERIFICADO del canje; el usuario de Firebase sigue en memoria para "Ya verifiqué"
-// (reload + ID token nuevo + canje) y para "Reenviar correo".
+// Verifica tu correo (D-40, D-81). Sin nodo en Figma: se arma con los componentes base. Llega tras
+// un CORREO_NO_VERIFICADO del canje; el usuario de Firebase sigue en memoria para "Ya verifiqué"
+// (reload + ID token nuevo + canje), para la autocomprobación al volver al primer plano (AppState
+// con intervalo mínimo de 5 s y en silencio si sigue sin verificar) y para "Reenviar correo".
 import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Text } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, Text } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -12,6 +13,7 @@ import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import {
   abandonarVerificacion,
   comprobarVerificacion,
+  hayVerificacionPendiente,
   reenviarVerificacion,
 } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
@@ -22,11 +24,16 @@ import { haptica } from '@/utilidades/haptica';
 
 const t = textos.verificarCorreo;
 
+export const INTERVALO_AUTO_COMPROBACION_MS = 5_000;
+
 export default function VerificarCorreo() {
   const router = useRouter();
   const { colores } = useTema();
   const { correo } = useLocalSearchParams<{ correo?: string }>();
   const [sinVerificar, setSinVerificar] = useState(false);
+  const esAutomaticaRef = useRef(false);
+  const ultimaComprobacionRef = useRef(0);
+  const estadoAppRef = useRef<string>(AppState.currentState ?? 'active');
 
   const reenvio = useMutation({
     mutationFn: reenviarVerificacion,
@@ -35,10 +42,38 @@ export default function VerificarCorreo() {
   });
   const comprobacion = useAcceso(comprobarVerificacion, {
     alFaltarVerificacion: () => {
+      if (esAutomaticaRef.current) return;
       haptica.error();
       setSinVerificar(true);
     },
   });
+
+  const ocupado = comprobacion.isPending || reenvio.isPending;
+  const ocupadoRef = useRef(ocupado);
+  const mutarComprobacionRef = useRef(comprobacion.mutate);
+  useEffect(() => {
+    ocupadoRef.current = ocupado;
+    mutarComprobacionRef.current = comprobacion.mutate;
+  }, [comprobacion.mutate, ocupado]);
+
+  // D-81: al volver la app al primer plano comprueba sola (reload + getIdToken(true)) con cooldown
+  // de 5 s y sin mostrar aviso ni vibración si todavía falta verificar.
+  useEffect(() => {
+    const suscripcion = AppState.addEventListener('change', (siguiente) => {
+      const anterior = estadoAppRef.current;
+      estadoAppRef.current = siguiente;
+      if (siguiente !== 'active' || (anterior !== 'background' && anterior !== 'inactive')) {
+        return;
+      }
+      if (ocupadoRef.current || !hayVerificacionPendiente()) return;
+      const ahora = Date.now();
+      if (ahora - ultimaComprobacionRef.current < INTERVALO_AUTO_COMPROBACION_MS) return;
+      ultimaComprobacionRef.current = ahora;
+      esAutomaticaRef.current = true;
+      mutarComprobacionRef.current();
+    });
+    return () => suscripcion?.remove();
+  }, []);
 
   const ultimoError = comprobacion.error ?? reenvio.error;
   const aviso = ultimoError ? (
@@ -66,6 +101,8 @@ export default function VerificarCorreo() {
         etiqueta={t.yaVerifique}
         cargando={comprobacion.isPending}
         alPresionar={() => {
+          ultimaComprobacionRef.current = Date.now();
+          esAutomaticaRef.current = false;
           setSinVerificar(false);
           reenvio.reset();
           comprobacion.mutate();
@@ -86,6 +123,7 @@ export default function VerificarCorreo() {
       <Boton
         etiqueta={t.otraCuenta}
         tipo="texto"
+        deshabilitado={ocupado}
         alPresionar={async () => {
           await abandonarVerificacion();
           router.replace('/iniciar-sesion');
