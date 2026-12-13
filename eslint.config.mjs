@@ -1,5 +1,23 @@
 import expo from 'eslint-config-expo/flat.js';
 import prettier from 'eslint-config-prettier';
+import reactNativeA11y from 'eslint-plugin-react-native-a11y';
+
+// T8.73: reglas de accesibilidad de React Native (basic + android) en modo aviso (warn).
+// Se desactiva has-accessibility-hint porque genera ruido sobre cada accessibilityLabel autosuficiente.
+const reglasA11yRnAviso = Object.fromEntries(
+  Object.entries({
+    ...(reactNativeA11y.configs?.basic?.rules ?? {}),
+    ...(reactNativeA11y.configs?.android?.rules ?? {}),
+  }).map(([regla, configuracion]) => {
+    if (regla === 'react-native-a11y/has-accessibility-hint') return [regla, 'off'];
+    if (Array.isArray(configuracion)) return [regla, ['warn', ...configuracion.slice(1)]];
+    return [regla, configuracion === 'off' || configuracion === 0 ? 'off' : 'warn'];
+  }),
+);
+
+const reglasA11yRnApagadas = Object.fromEntries(
+  Object.keys(reglasA11yRnAviso).map((regla) => [regla, 'off']),
+);
 
 const ignorados = {
   ignores: ['**/node_modules/', '**/dist/', '**/.expo/', '**/coverage/', 'android/', 'ios/'],
@@ -10,7 +28,9 @@ export default [
   ...expo,
   {
     files: ['**/*.ts', '**/*.tsx'],
+    plugins: { 'react-native-a11y': reactNativeA11y },
     rules: {
+      ...reglasA11yRnAviso,
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
       'no-restricted-imports': [
@@ -46,6 +66,7 @@ export default [
   {
     files: ['pruebas/**/*.ts', 'pruebas/**/*.tsx'],
     rules: {
+      ...reglasA11yRnApagadas,
       'no-restricted-syntax': 'off',
     },
   },
