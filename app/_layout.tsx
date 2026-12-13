@@ -23,12 +23,20 @@ import {
 import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
 import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
 import { ProveedorSesion } from '@/sesion/proveedor-sesion';
-import { useTema } from '@/tema';
+import { ProveedorTema, useTema } from '@/tema';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function LayoutRaiz() {
-  const { modo, colores } = useTema();
+  return (
+    <ProveedorTema>
+      <ContenidoLayout />
+    </ProveedorTema>
+  );
+}
+
+function ContenidoLayout() {
+  const { modo, colores, listo: temaListo } = useTema();
   const [clienteConsultas] = useState(crearClienteConsultas);
   const [persister] = useState(() => crearPersisterCache());
   const [fuentesListas, errorFuentes] = useFonts({
@@ -51,7 +59,7 @@ export default function LayoutRaiz() {
     [persister],
   );
 
-  const listo = fuentesListas || errorFuentes !== null;
+  const listo = (fuentesListas || errorFuentes !== null) && temaListo;
 
   useEffect(() => {
     if (listo) SplashScreen.hideAsync();

@@ -78,6 +78,19 @@ describe('T1.13: enlaces desde el Perfil', () => {
     expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/editar');
     expect(EditarPerfilBarbero).toBe(EditarPerfil);
   });
+
+  it('C3 (T8.54): Perfil muestra el selector de Apariencia con Claro, Oscuro y Sistema', async () => {
+    mockSegmentos = ['(cliente)', 'perfil'];
+    await renderConConsultas(<Perfil />);
+
+    expect(screen.getByTestId('seccion-apariencia')).toBeTruthy();
+    expect(screen.getByTestId('tema-claro')).toBeTruthy();
+    expect(screen.getByTestId('tema-oscuro')).toBeTruthy();
+    expect(screen.getByTestId('tema-sistema').props.accessibilityState).toMatchObject({
+      selected: true,
+      checked: true,
+    });
+  });
 });
 
 describe('T1.13: Editar perfil', () => {
