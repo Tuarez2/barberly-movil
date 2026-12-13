@@ -1,6 +1,6 @@
 import { type ComponentRef, type Ref, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, FadeOut, useReducedMotion } from 'react-native-reanimated';
 
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -119,7 +119,7 @@ export function CampoTexto({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={claveVisible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
-            hitSlop={8}
+            hitSlop={espacios.espacio2}
             onPress={() => setClaveVisible((visible) => !visible)}
             style={estilos.mostrar}
             testID={entrada.testID ? `${entrada.testID}-ojo` : 'boton-ojo-clave'}
@@ -135,8 +135,12 @@ export function CampoTexto({
       {error ? (
         <Animated.View
           accessibilityLiveRegion="polite"
-          entering={reducir ? undefined : FadeInDown.duration(movimiento.duracionRapida)}
-          exiting={reducir ? undefined : FadeOut.duration(movimiento.duracionRapida)}
+          entering={
+            reducir
+              ? FadeIn.duration(movimiento.duracionRapida)
+              : FadeInDown.duration(movimiento.duracionRapida)
+          }
+          exiting={FadeOut.duration(movimiento.duracionRapida)}
           style={estilos.ayuda}
         >
           <Icono nombre="alerta" color={colores.colorError} tamano={TAMANO_ICONO_ALERTA} />
@@ -169,8 +173,8 @@ const estilos = StyleSheet.create({
   mostrar: {
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    minWidth: 48,
+    minHeight: espacios.espacio7,
+    minWidth: espacios.espacio7,
   },
   ayuda: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   textoAyuda: { flexShrink: 1 },
