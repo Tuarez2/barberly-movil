@@ -1,6 +1,6 @@
 // Bloqueos del barbero (T4.8; AGE-08, AGE-09, RN-26, HU-AGE-03, D-42). POST, GET y DELETE
 // /barberias/:id/bloqueos. Tras crear o borrar se invalidan la agenda y la lista de bloqueos. Día
-// completo = de medianoche a medianoche locales (D-42). Las horas se leen en ZONA_AGENDA.
+// completo = de medianoche a medianoche locales (D-42). Las horas se leen en la zonaHoraria de la barbería (T8.45: sin zona por defecto).
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { Href } from 'expo-router';
 import { z } from 'zod';
@@ -10,7 +10,7 @@ import { ErrorApi, pedir } from '@/api/cliente';
 import type { Bloqueo, CitaAgenda, CrearBloqueo, JornadaAgenda } from '@/api/contrato';
 import { fechaLocal, horaLocal, partesFecha, rangoLocal, sumarDias } from '@/utilidades/fechas';
 
-import { esActiva, horaDeMinutos, minutosDeHora, minutosEnDia, ZONA_AGENDA } from './agenda';
+import { esActiva, horaDeMinutos, minutosDeHora, minutosEnDia } from './agenda';
 
 // GET /bloqueos admite hasta 50 por página (como las demás listas).
 export const LIMITE_BLOQUEOS = 50;
@@ -41,7 +41,7 @@ export function calcularPausaRapida(
   duracionMinutos: number,
   jornada: JornadaAgenda | null,
   fecha: string,
-  zona = ZONA_AGENDA,
+  zona: string,
 ): CalculoPausaRapida {
   const inicioMs = Math.ceil(ahora.getTime() / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
   const finMs = inicioMs + duracionMinutos * MILISEGUNDOS_MINUTO;
@@ -148,7 +148,7 @@ export interface TramoDia {
 export function tramosCitasActivas(
   citas: readonly CitaAgenda[],
   fecha: string,
-  zona = ZONA_AGENDA,
+  zona: string,
 ): TramoDia[] {
   return citas
     .filter(esActiva)
@@ -178,7 +178,7 @@ export function horaHastaSugerida(
   jornada: JornadaAgenda,
   citas: readonly CitaAgenda[],
   fecha: string,
-  zona = ZONA_AGENDA,
+  zona: string,
 ): string {
   return hastaParaDuracion(desde, 60, jornada, citas, fecha, zona) ?? '';
 }
@@ -191,7 +191,7 @@ export function hastaParaDuracion(
   jornada: JornadaAgenda,
   citas: readonly CitaAgenda[],
   fecha: string,
-  zona = ZONA_AGENDA,
+  zona: string,
 ): string | null {
   if (!desde || !esHoraValida(desde)) return null;
   const disponiblesHasta = horasHastaJornada(jornada);
@@ -218,14 +218,14 @@ export function rangoInicialBloqueo({
   ahora,
   jornada,
   citas,
-  zona = ZONA_AGENDA,
+  zona,
 }: {
   fecha: string;
   hoy: string;
   ahora: Date;
   jornada: JornadaAgenda | null;
   citas: readonly CitaAgenda[];
-  zona?: string;
+  zona: string;
 }): RangoInicialBloqueo {
   if (!jornada) return { desde: '', hasta: '', jornadaTerminada: false };
   const disponiblesDesde = horasDesdeJornada(jornada);
@@ -257,7 +257,7 @@ export function horaDesdeOcupadaPorCitas(
   hora: string,
   citas: readonly CitaAgenda[],
   fecha: string,
-  zona = ZONA_AGENDA,
+  zona: string,
 ): boolean {
   const inicio = minutosDeHora(hora);
   const fin = inicio + BLOQUE_MINUTOS;
@@ -273,7 +273,7 @@ export function horaHastaDeshabilitada(
   desde: string,
   citas: readonly CitaAgenda[],
   fecha: string,
-  zona = ZONA_AGENDA,
+  zona: string,
 ): boolean {
   if (!desde || !esHoraValida(desde)) return true;
   const inicio = minutosDeHora(desde);
@@ -291,7 +291,7 @@ export function descripcionBloqueo(
     diaCompleto: (fecha: string) => string;
     cuando: (fecha: string, desde: string, hasta: string) => string;
   },
-  zona = ZONA_AGENDA,
+  zona: string,
 ): string {
   const fecha = fechaCorta(fechaLocal(new Date(bloqueo.iniciaEn), zona));
   if (esDiaCompleto(bloqueo, zona)) {
@@ -308,7 +308,7 @@ export function descripcionBloqueo(
 
 // Instante UTC (ISO) de una fecha y hora locales de `zona`. Se corrige el desfase de la zona en
 // ese instante (dos pasadas por si cae junto a un cambio de horario).
-export function instanteLocal(fecha: string, hora: string, zona = ZONA_AGENDA): string {
+export function instanteLocal(fecha: string, hora: string, zona: string): string {
   const [anio, mes, dia] = fecha.split('-').map(Number) as [number, number, number];
   const [horas, minutos] = hora.split(':').map(Number) as [number, number];
   const deseado = Date.UTC(anio, mes - 1, dia, horas, minutos);
@@ -336,7 +336,7 @@ export interface FormularioBloqueo {
 }
 
 // Cuerpo del POST: el barbero omite `barberoId` (la API toma el suyo). Motivo vacío: se omite.
-export function cuerpoBloqueo(formulario: FormularioBloqueo, zona = ZONA_AGENDA): CrearBloqueo {
+export function cuerpoBloqueo(formulario: FormularioBloqueo, zona: string): CrearBloqueo {
   const motivo = formulario.motivo.trim();
   const [iniciaEn, terminaEn] =
     formulario.modo === 'dia'
@@ -352,10 +352,7 @@ export function cuerpoBloqueo(formulario: FormularioBloqueo, zona = ZONA_AGENDA)
 }
 
 // Un bloqueo es de día completo si empieza y termina a medianoche local (D-42).
-export function esDiaCompleto(
-  bloqueo: Pick<Bloqueo, 'iniciaEn' | 'terminaEn'>,
-  zona = ZONA_AGENDA,
-) {
+export function esDiaCompleto(bloqueo: Pick<Bloqueo, 'iniciaEn' | 'terminaEn'>, zona: string) {
   return (
     horaLocal(bloqueo.iniciaEn, zona) === '00:00' &&
     horaLocal(bloqueo.terminaEn, zona) === '00:00' &&

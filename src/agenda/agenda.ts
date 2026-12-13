@@ -11,8 +11,8 @@ import { pedir } from '@/api/cliente';
 import type { Agenda, Bloqueo, CitaAgenda, DiaAgenda, HuecoAgenda } from '@/api/contrato';
 import { fechaLocal, horaLocal, sumarDias } from '@/utilidades/fechas';
 
-// La agenda no trae la zona horaria de la barbería: se muestra en la de Ecuador, como Mis citas.
-export const ZONA_AGENDA = 'America/Guayaquil';
+// Sin zona por defecto (T8.45, D-42): cada pantalla pasa la zonaHoraria de la barbería (ConZona o
+// cita.barberia.zonaHoraria).
 export const INTERVALO_AGENDA = 30_000;
 
 const MINUTOS_DIA = 1440;
@@ -81,7 +81,7 @@ export function esFechaValida(fecha: unknown): fecha is string {
   return typeof fecha === 'string' && FORMATO_FECHA.test(fecha);
 }
 
-export function hoyLocal(ahora: Date, zona = ZONA_AGENDA): string {
+export function hoyLocal(ahora: Date, zona: string): string {
   return fechaLocal(ahora, zona);
 }
 
@@ -97,7 +97,7 @@ export function semanaDe(fecha: string): { desde: string; hasta: string } {
 }
 
 // Minutos desde la medianoche local de `fecha`: 0 si el instante cae antes y 1440 si cae después.
-export function minutosEnDia(iso: string, fecha: string, zona = ZONA_AGENDA): number {
+export function minutosEnDia(iso: string, fecha: string, zona: string): number {
   const instante = new Date(iso);
   const dia = fechaLocal(instante, zona);
   if (dia < fecha) return 0;
@@ -214,7 +214,7 @@ export function huecosLibres(
   huecos: HuecoAgenda[] | null,
   fecha: string,
   ahora: Date,
-  zona = ZONA_AGENDA,
+  zona: string,
   ocupados: readonly Tramo[] = [],
 ): Tramo[] {
   const hoy = hoyLocal(ahora, zona);
@@ -232,7 +232,7 @@ export function huecosLibres(
   return depurarHuecosLibres(recortados, ocupados);
 }
 
-export function tramoBloqueo(bloqueo: Bloqueo, fecha: string, zona = ZONA_AGENDA): Tramo {
+export function tramoBloqueo(bloqueo: Bloqueo, fecha: string, zona: string): Tramo {
   return {
     inicio: minutosEnDia(bloqueo.iniciaEn, fecha, zona),
     fin: minutosEnDia(bloqueo.terminaEn, fecha, zona),

@@ -6,8 +6,9 @@ import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { hoyLocal, useAhora, ZONA_AGENDA } from '@/agenda/agenda';
+import { hoyLocal, useAhora } from '@/agenda/agenda';
 import { fechaCorta, rutaBloquear } from '@/agenda/bloqueos';
+import { ConZona } from '@/agenda/con-zona';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { DIAS, horarioDeBarbero, resumenDia, rutaEditarDia } from '@/agenda/horarios';
 import { ListaBloqueos } from '@/agenda/lista-bloqueos';
@@ -36,37 +37,41 @@ export default function Disponibilidad() {
   const { activa, puedeEditarHorario } = useSesion();
   // El layout ya exige una membresía BARBERO elegida (AUT-09).
   if (!activa) return <PantallaCarga />;
+  // T8.45: fechas y horas en la zonaHoraria de la barbería; sin ella, carga o error (sin suponerla).
   return (
-    <ContenidoDisponibilidad
-      barberiaId={activa.barberia.id}
-      barberoId={activa.barberoId}
-      puedeEditarHorario={puedeEditarHorario}
-    />
+    <ConZona barberiaId={activa.barberia.id}>
+      {(zona) => (
+        <ContenidoDisponibilidad
+          barberiaId={activa.barberia.id}
+          barberoId={activa.barberoId}
+          puedeEditarHorario={puedeEditarHorario}
+          zona={zona}
+        />
+      )}
+    </ConZona>
   );
 }
 
-function cuandoCitaAfectada(cita: CitaAfectada): string {
-  const fecha = fechaCorta(fechaLocal(new Date(cita.iniciaEn), ZONA_AGENDA));
-  return t.cuando(
-    fecha,
-    horaLocal(cita.iniciaEn, ZONA_AGENDA),
-    horaLocal(cita.terminaEn, ZONA_AGENDA),
-  );
+function cuandoCitaAfectada(cita: CitaAfectada, zona: string): string {
+  const fecha = fechaCorta(fechaLocal(new Date(cita.iniciaEn), zona));
+  return t.cuando(fecha, horaLocal(cita.iniciaEn, zona), horaLocal(cita.terminaEn, zona));
 }
 
 function ContenidoDisponibilidad({
   barberiaId,
   barberoId,
   puedeEditarHorario,
+  zona,
 }: {
   barberiaId: string;
   barberoId: string | null;
   puedeEditarHorario: boolean;
+  zona: string;
 }) {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const hoy = hoyLocal(useAhora());
+  const hoy = hoyLocal(useAhora(), zona);
   const consultaHorarios = useHorariosBarbero(barberiaId);
   const resultadoHorario = useResultadoHorario(barberiaId).data;
 
@@ -208,7 +213,7 @@ function ContenidoDisponibilidad({
               <Pressable
                 key={cita.id}
                 accessibilityRole="button"
-                accessibilityLabel={`${cuandoCitaAfectada(cita)}, ${cita.servicio.nombre}`}
+                accessibilityLabel={`${cuandoCitaAfectada(cita, zona)}, ${cita.servicio.nombre}`}
                 onPress={() => {
                   haptica.toque();
                   router.push({
@@ -227,7 +232,7 @@ function ContenidoDisponibilidad({
                       { color: colores.colorTinta },
                     ]}
                   >
-                    {cuandoCitaAfectada(cita)}
+                    {cuandoCitaAfectada(cita, zona)}
                   </Text>
                   <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
                     {cita.servicio.nombre}
@@ -255,7 +260,7 @@ function ContenidoDisponibilidad({
         >
           {t.bloqueos}
         </Text>
-        <ListaBloqueos barberiaId={barberiaId} barberoId={barberoId} desde={hoy} />
+        <ListaBloqueos barberiaId={barberiaId} barberoId={barberoId} desde={hoy} zona={zona} />
       </ScrollView>
       <View style={[estilos.pie, { paddingBottom: margenes.bottom + espacios.espacio4 }]}>
         <Boton

@@ -80,6 +80,7 @@ async function dobleToque(boton: ReturnType<typeof screen.getByTestId>) {
 }
 
 type Respuesta = { status: number; cuerpo?: unknown };
+let zonaBarberia = 'America/Guayaquil';
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 let respuestaPatch: Respuesta = { status: 200, cuerpo: { datos: {} } };
 let dias: DiaAgenda[] = [];
@@ -93,9 +94,18 @@ beforeEach(() => {
   respuestaPatch = { status: 200, cuerpo: { datos: {} } };
   // La agenda trae primero el día de Luis: la pantalla las ordena de la más antigua a la más nueva.
   dias = [dia('2026-11-25', [LUIS]), dia('2026-11-24', [ANA]), dia('2026-11-29', [RECIENTE])];
+  zonaBarberia = 'America/Guayaquil';
   fetchSimulado.mockReset();
   fetchSimulado.mockImplementation(async (url, init) => {
     const metodo = init.method ?? 'GET';
+    // T8.45: ConZona pide la barbería para su zonaHoraria.
+    if (/^\/api\/v1\/barberias\/[^/]+$/.test(new URL(url).pathname)) {
+      return {
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ datos: { zonaHoraria: zonaBarberia } }),
+      } as unknown as Response;
+    }
     const { status, cuerpo }: Respuesta =
       metodo === 'PATCH'
         ? respuestaPatch
@@ -137,8 +147,10 @@ describe('T4.7: Citas sin cerrar (79:1421)', () => {
     await renderConConsultas(<CitasSinCerrar />);
 
     expect(await screen.findByTestId('aviso-sin-cerrar')).toBeTruthy();
-    const [[url]] = llamadas('GET') as [[string, RequestInit]];
-    const pedido = new URL(url);
+    // T8.45: antes va GET /barberias/:id (zonaHoraria); la agenda es el único otro GET.
+    const agenda = llamadas('GET').filter(([url]) => url.includes('/agenda'));
+    expect(agenda).toHaveLength(1);
+    const pedido = new URL(agenda[0]![0]);
     expect(pedido.pathname).toBe(`/api/v1/barberias/${BARBERIA_ID}/agenda`);
     expect(pedido.searchParams.get('desde')).toBe('2026-10-31');
     expect(pedido.searchParams.get('hasta')).toBe('2026-11-30');
@@ -218,5 +230,13 @@ describe('T4.7: Citas sin cerrar (79:1421)', () => {
     expect(await screen.findByTestId('sin-citas-sin-cerrar')).toBeTruthy();
     expect(screen.getByText(t.vacioTexto)).toBeTruthy();
     expect(screen.queryByTestId('aviso-sin-cerrar')).toBeNull();
+  });
+
+  it('T8.45: fecha y hora en la zonaHoraria de la barbería, no una fija', async () => {
+    zonaBarberia = 'America/Mexico_City'; // UTC-6: una hora antes que Guayaquil
+    await renderConConsultas(<CitasSinCerrar />);
+
+    expect(await screen.findByText('Mar 24 nov · 16:00')).toBeTruthy();
+    expect(screen.queryByText('Mar 24 nov · 17:00')).toBeNull();
   });
 });

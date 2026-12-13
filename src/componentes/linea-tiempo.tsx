@@ -21,7 +21,6 @@ import {
   nombreCorto,
   type Tramo,
   tramoBloqueo,
-  ZONA_AGENDA,
 } from '@/agenda/agenda';
 import type { Bloqueo, CitaAgenda, EstadoCita, JornadaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
@@ -71,7 +70,7 @@ interface PropiedadesLineaTiempo {
   ahora: Date | null;
   // Jornada efectiva del barbero para arrancar en su apertura y llegar hasta el cierre.
   jornada?: JornadaAgenda | null;
-  zona?: string;
+  zona: string;
   alPresionarLibre: (tramo: Tramo) => void;
   // Abre el detalle de la cita (T4.7).
   alPresionarCita?: (cita: CitaAgenda) => void;
@@ -122,7 +121,7 @@ export function LineaTiempo({
   destacada,
   ahora,
   jornada = null,
-  zona = ZONA_AGENDA,
+  zona,
   alPresionarLibre,
   alPresionarCita,
   alPosicionAhora,
