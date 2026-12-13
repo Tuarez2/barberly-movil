@@ -180,11 +180,18 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.queryByTestId('boton-perfil')).toBeNull();
     expect(screen.getByLabelText('3 citas')).toBeTruthy();
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
-    expect(screen.getByLabelText('2 por atender')).toBeTruthy();
+    expect(screen.getByLabelText('$0.00 ganado')).toBeTruthy();
+    expect(screen.queryByTestId('ganancias-dia')).toBeNull();
+    expect(screen.getByText('Tomar pausa')).toBeTruthy();
 
-    // AGE-06: la de las 09:45 está en curso a las 10:00.
+    // AGE-06 + T8.61: la de las 09:45 está en curso sobre superficie con borde izquierdo rojo.
     const destacada = screen.getByTestId(`cita-destacada-${EN_CURSO.id}`);
     expect(destacada.props.accessibilityLabel).toContain(textos.agenda.enCurso);
+    expect(StyleSheet.flatten(destacada.props.style)).toMatchObject({
+      backgroundColor: colores.claro.colorSuperficie,
+      borderLeftColor: colores.claro.colorPrimario,
+      borderLeftWidth: 4,
+    });
     expect(screen.getByTestId(`cita-${HECHA.id}`)).toBeTruthy();
     expect(screen.getByTestId(`cita-${PENDIENTE.id}`).props.accessibilityLabel).toContain(
       'Pendiente',
@@ -240,7 +247,7 @@ describe('T4.6: Hoy del barbero', () => {
     );
   });
 
-  it('AGE-11, RN-20: con citas sin cerrar de los últimos 31 días ofrece abrirlas', async () => {
+  it('AGE-11, RN-20 y T8.61: con citas sin cerrar de los últimos 31 días abre la primera cita sin cerrar', async () => {
     const vieja = cita(6, 'CONFIRMADA', '2026-11-20T15:00:00Z', { pendienteDeCierre: true });
     api([dia('2026-11-20', { totalCitas: 1, citas: [vieja] }), dia('2026-11-30')]);
     await renderConConsultas(<Hoy />);
@@ -252,7 +259,10 @@ describe('T4.6: Hoy del barbero', () => {
     expect(rango?.searchParams.get('hasta')).toBe('2026-11-30');
 
     await fireEvent.press(acceso);
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/citas-sin-cerrar');
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/citas/[id]',
+      params: { id: vieja.id },
+    });
   });
 
   it('sin citas: muestra el estado vacío y el botón para bloquear', async () => {
@@ -281,16 +291,17 @@ describe('T4.6: Hoy del barbero', () => {
     expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy');
   });
 
-  it('E4D.A, T10.3: muestra ganancias del día en plural ("Hoy: 6 cortes · $30.00")', async () => {
+  it('E4D.A, T10.3 y T8.61: muestra ganado en la fila única de cifras sin tarjeta duplicada', async () => {
     api([dia('2026-11-30', { totalCitas: 6, completadas: 6, ingresos: '30.00', citas: [HECHA] })]);
     await renderConConsultas(<Hoy />);
-    expect(await screen.findByText('Hoy: 6 cortes · $30.00')).toBeTruthy();
+    expect(await screen.findByLabelText('$30.00 ganado')).toBeTruthy();
+    expect(screen.queryByTestId('ganancias-dia')).toBeNull();
   });
 
-  it('E4D.A, T10.3: muestra ganancias del día en singular ("Hoy: 1 corte · $10.00")', async () => {
+  it('E4D.A, T10.3 y T8.61: muestra "$10.00" ganado para un corte completado', async () => {
     api([dia('2026-11-30', { totalCitas: 1, completadas: 1, ingresos: '10.00', citas: [HECHA] })]);
     await renderConConsultas(<Hoy />);
-    expect(await screen.findByText('Hoy: 1 corte · $10.00')).toBeTruthy();
+    expect(await screen.findByLabelText('$10.00 ganado')).toBeTruthy();
   });
 });
 
@@ -321,20 +332,21 @@ describe('T4.6: Semana del barbero', () => {
     expect(screen.getByText('30 de noviembre al 6 de diciembre')).toBeTruthy();
     expect(screen.getByTestId('titulo-semana').props.accessibilityLabel).toBe('Tu semana.');
     expect(screen.getByLabelText('2 citas')).toBeTruthy();
-    expect(screen.getByLabelText('1 hechas')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-por-atender')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-ingresos').props.accessibilityLabel).toBe(
-      '$30.00 ganados esta semana',
-    );
+    expect(screen.getByLabelText('$30.00 ganado')).toBeTruthy();
+    expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
     expect(screen.getByText('$30.00')).toBeTruthy();
+    // El horario habitual (09:00–17:00) se omite cuando coincide con el de la mayoría de días.
     expect(screen.getByTestId('dia-2026-11-30').props.accessibilityLabel).toBe(
-      'lunes, 30 de noviembre, 09:00–17:00, 2 citas, 20 % de ocupación',
+      'lunes, 30 de noviembre, 2 citas, 20% de ocupación',
     );
     expect(screen.getByTestId('dia-2026-12-01').props.accessibilityLabel).toContain('Sin citas');
     expect(screen.getByTestId('dia-2026-12-06').props.accessibilityLabel).toBe(
       'domingo, 6 de diciembre, Cerrado',
     );
-    expect(screen.getByText(textos.agenda.semana.sinCerrar(1))).toBeTruthy();
+    const avisoSinCerrar = screen.getByTestId('acceso-sin-cerrar-semana');
+    expect(avisoSinCerrar.props.accessibilityLabel).toBe(textos.agenda.semana.sinCerrar(1));
+    await fireEvent.press(avisoSinCerrar);
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/citas-sin-cerrar');
   });
 
   it('Panel, zona horaria: con el teléfono en Asia/Tokyo, la cita de las 23:50 de la barbería cae en su día de la semana', async () => {
@@ -698,9 +710,13 @@ describe('Pulido Hoy/Día y Tu semana', () => {
     expect(colorPuntoEstadoCita('AUSENTE', colores.claro)).toBe(colores.claro.colorAcento);
   });
 
-  it('Tu semana destaca "Por atender" sobre las otras métricas y no agrega ingresos', async () => {
+  it('T8.61: Tu semana muestra las tres cifras (citas, ocupación, ganado) en una sola fila', async () => {
     api([
-      dia('2026-11-30', { totalCitas: 3, citas: [HECHA, EN_CURSO, PENDIENTE, CANCELADA] }),
+      dia('2026-11-30', {
+        totalCitas: 3,
+        ingresos: '24.00',
+        citas: [HECHA, EN_CURSO, PENDIENTE, CANCELADA],
+      }),
       dia('2026-12-01'),
       dia('2026-12-02'),
       dia('2026-12-03'),
@@ -710,15 +726,10 @@ describe('Pulido Hoy/Día y Tu semana', () => {
     ]);
     await renderConConsultas(<Semana />);
 
-    // EN_CURSO (termina 15:30 > 15:00) y PENDIENTE (termina 16:45 > 15:00) => 2 por atender.
-    await waitFor(() =>
-      expect(screen.getByTestId('resumen-semana-por-atender').props.accessibilityLabel).toBe(
-        '2 por atender',
-      ),
-    );
+    await waitFor(() => expect(screen.getByTestId('resumen-semana-ganado')).toBeTruthy());
     expect(screen.getByTestId('resumen-semana-citas')).toBeTruthy();
     expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-hechas')).toBeTruthy();
-    expect(screen.queryByText(/ingresos/i)).toBeNull();
+    expect(screen.getByLabelText('$24.00 ganado')).toBeTruthy();
+    expect(screen.queryByTestId('resumen-semana-por-atender')).toBeNull();
   });
 });

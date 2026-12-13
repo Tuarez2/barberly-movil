@@ -5,7 +5,7 @@
 // (77:1120) no lista citas sueltas.
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConZona } from '@/agenda/con-zona';
@@ -19,6 +19,7 @@ import {
   useAhora,
 } from '@/agenda/agenda';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
+import type { DiaAgenda } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Entrada } from '@/componentes/entrada';
@@ -34,7 +35,7 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { partesFecha } from '@/utilidades/fechas';
 
 const t = textos.agenda;
@@ -42,8 +43,40 @@ const tSemana = textos.agenda.semana;
 
 const DIAS_SEMANA = 7;
 const ALTO_ESQUELETO_FILA = 58;
-const ALFA_DESTACADO = 0.12;
-const ALFA_BORDE_DESTACADO = 0.45;
+
+// Horario habitual (moda) de la semana: el horario del día solo se muestra cuando difiere de este.
+function horarioHabitualSemana(dias: readonly DiaAgenda[]): string | null {
+  const conteos = new Map<string, number>();
+  for (const dia of dias) {
+    if (!dia.jornada) continue;
+    const clave = tSemana.horario(dia.jornada.inicio, dia.jornada.fin);
+    conteos.set(clave, (conteos.get(clave) ?? 0) + 1);
+  }
+  let mejor: string | null = null;
+  let maximo = 0;
+  for (const [clave, total] of conteos.entries()) {
+    if (total > maximo) {
+      maximo = total;
+      mejor = clave;
+    }
+  }
+  return mejor;
+}
+
+function primeraCitaSinCerrarSemana(dias: readonly DiaAgenda[], ahora: Date): string | null {
+  const ahoraMs = ahora.getTime();
+  for (const dia of dias) {
+    for (const cita of dia.citas) {
+      if (
+        (cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA') &&
+        Date.parse(cita.terminaEn) <= ahoraMs
+      ) {
+        return cita.id;
+      }
+    }
+  }
+  return null;
+}
 
 export default function Semana() {
   const { activa } = useSesion();
@@ -80,6 +113,8 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
   const dias = consulta.data?.dias ?? [];
   const resumen = resumenSemana(dias, ahora);
   const ingresosSemana = consulta.data?.ingresos ?? '0.00';
+  const horarioHabitual = horarioHabitualSemana(dias);
+  const primeraSinCerrarId = primeraCitaSinCerrarSemana(dias, ahora);
 
   const contenido = () => {
     if (consulta.isPending && consulta.fetchStatus !== 'paused') {
@@ -120,16 +155,36 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
     return (
       <View style={estilos.lista}>
         {resumen.sinCerrar > 0 ? (
-          <Aviso
-            tipo="espera"
-            mensaje={tSemana.sinCerrar(resumen.sinCerrar)}
-            testID="aviso-sin-cerrar"
-          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={tSemana.sinCerrar(resumen.sinCerrar)}
+            accessibilityHint={t.pistaSinCerrar}
+            onPress={() =>
+              primeraSinCerrarId
+                ? router.push({
+                    pathname: '/(barbero)/agenda/citas/[id]',
+                    params: { id: primeraSinCerrarId },
+                  })
+                : router.push('/(barbero)/agenda/citas-sin-cerrar')
+            }
+            testID="acceso-sin-cerrar-semana"
+          >
+            <Aviso
+              tipo="espera"
+              mensaje={tSemana.sinCerrar(resumen.sinCerrar)}
+              testID="aviso-sin-cerrar"
+            />
+          </Pressable>
         ) : null}
         {dias.map((dia, indice) => {
           const ocupacion = fraccionOcupada(ocupacionDia(dia));
           const cerrado = dia.jornada === null && dia.totalCitas === 0;
-          const horario = dia.jornada ? tSemana.horario(dia.jornada.inicio, dia.jornada.fin) : null;
+          const horarioDia = dia.jornada
+            ? tSemana.horario(dia.jornada.inicio, dia.jornada.fin)
+            : null;
+          // T8.61: solo mostrar el horario del día cuando difiere del habitual de la semana.
+          const horarioVisible =
+            horarioDia && horarioHabitual && horarioDia !== horarioHabitual ? horarioDia : null;
           const texto = cerrado ? tSemana.cerrado : tSemana.citas(dia.totalCitas);
           const partes = partesFecha(dia.fecha);
           return (
@@ -137,7 +192,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
               key={dia.fecha}
               diaSemana={partes.diaSemana}
               dia={partes.dia}
-              horario={horario}
+              horario={horarioVisible}
               texto={texto}
               ocupacion={cerrado ? null : (ocupacion ?? 0)}
               esHoy={dia.fecha === hoy}
@@ -145,7 +200,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
                 partes.completa,
                 texto,
                 cerrado || ocupacion === null ? '' : tSemana.porcentaje(ocupacion),
-                horario,
+                horarioVisible,
               )}
               pista={tSemana.pistaDia}
               indice={indice}
@@ -197,79 +252,31 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
         </Entrada>
         <BandaSinConexion actualizadoEn={consulta.dataUpdatedAt} zona={zona} />
         <Entrada indice={1}>
-          <View style={estilos.resumenBloque}>
-            <View style={estilos.filaDestacada}>
-              <View
-                accessible
-                accessibilityLabel={t.etiquetaResumen(
-                  String(resumen.porAtender),
-                  t.resumen.porAtender,
-                )}
-                style={[
-                  estilos.destacadoPorAtender,
-                  {
-                    backgroundColor: conAlfa(colores.colorAcento, ALFA_DESTACADO),
-                    borderColor: conAlfa(colores.colorAcento, ALFA_BORDE_DESTACADO),
-                  },
-                ]}
-                testID="resumen-semana-por-atender"
-              >
-                <Text style={[estilos.valorDestacado, { color: colores.colorAcentoTexto }]}>
-                  {String(resumen.porAtender)}
-                </Text>
-                <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-                  {t.resumen.porAtender}
-                </Text>
-              </View>
-              <View
-                accessible
-                accessibilityLabel={tSemana.etiquetaIngresos(ingresosSemana)}
-                style={[
-                  estilos.destacadoPorAtender,
-                  {
-                    backgroundColor: conAlfa(colores.colorExito, ALFA_DESTACADO),
-                    borderColor: conAlfa(colores.colorExito, ALFA_BORDE_DESTACADO),
-                  },
-                ]}
-                testID="resumen-semana-ingresos"
-              >
-                <Text
-                  numberOfLines={1}
-                  adjustsFontSizeToFit
-                  style={[estilos.valorDestacado, { color: colores.colorExito }]}
-                >
-                  {tSemana.ingresosValor(ingresosSemana)}
-                </Text>
-                <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-                  {tSemana.ingresosEtiqueta}
-                </Text>
-              </View>
-            </View>
-            <ResumenCifras
-              testID="resumen-semana"
-              cifras={[
-                {
-                  clave: 'citas',
-                  valor: String(resumen.citas),
-                  texto: t.resumen.citas(resumen.citas),
-                },
-                {
-                  clave: 'ocupacion',
-                  valor:
-                    resumen.ocupacion === null
-                      ? tSemana.sinDato
-                      : tSemana.porcentaje(resumen.ocupacion),
-                  texto: t.resumen.ocupacion,
-                  tono: 'exito',
-                },
-                {
-                  clave: 'hechas',
-                  valor: String(resumen.hechas),
-                  texto: t.resumen.hechas,
-                },
-              ]}
-            />
-          </View>
+          <ResumenCifras
+            testID="resumen-semana"
+            cifras={[
+              {
+                clave: 'citas',
+                valor: String(resumen.citas),
+                texto: t.resumen.citas(resumen.citas),
+              },
+              {
+                clave: 'ocupacion',
+                valor:
+                  resumen.ocupacion === null
+                    ? tSemana.sinDato
+                    : tSemana.porcentaje(resumen.ocupacion),
+                texto: t.resumen.ocupacion,
+                tono: 'exito',
+              },
+              {
+                clave: 'ganado',
+                valor: tSemana.ingresosValor(ingresosSemana),
+                texto: tSemana.ingresosEtiqueta,
+                tono: 'acento',
+              },
+            ]}
+          />
         </Entrada>
         {contenido()}
         {consulta.isRefetchError && consulta.data ? (
@@ -285,19 +292,5 @@ const estilos = StyleSheet.create({
   contenido: { flexGrow: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   cabecera: { gap: espacios.espacio1 },
   titulo: tipografia.tituloCita,
-  resumenBloque: { gap: espacios.espacio2 },
-  filaDestacada: { flexDirection: 'row', gap: espacios.espacio2 },
-  destacadoPorAtender: {
-    alignItems: 'baseline',
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    flex: 1,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio3,
-    paddingVertical: espacios.espacio3,
-  },
-  valorDestacado: { ...tipografia.tituloPantalla, fontVariant: ['tabular-nums'] },
   lista: { gap: espacios.espacio2 },
 });

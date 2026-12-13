@@ -98,8 +98,10 @@ function AgendaDia({
   const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
   const esHoy = fecha === hoy;
   const consulta = useAgenda(barberiaId, { fecha });
-  // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna.
-  const sinCerrar = useCitasSinCerrar(barberiaId, hoy).citas.length;
+  // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna; abre la primera cita sin cerrar.
+  const consultaSinCerrar = useCitasSinCerrar(barberiaId, hoy);
+  const sinCerrar = consultaSinCerrar.citas.length;
+  const primeraSinCerrar = consultaSinCerrar.citas[0];
 
   // D-73 (T10.17): cuando Hoy carga con conexión, precarga la agenda de mañana para que quede guardada.
   useEffect(() => {
@@ -128,11 +130,7 @@ function AgendaDia({
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
   const resumen = resumenDia(dia, ahora);
-  const cortesHechos = dia?.completadas ?? resumen.hechas;
   const ingresosDia = dia?.ingresos ?? '0.00';
-  const textoGanancias = esHoy
-    ? t.gananciasHoy(cortesHechos, ingresosDia)
-    : t.gananciasDia(cortesHechos, ingresosDia);
   const partes = partesFecha(fecha);
   const [diaSemana = ''] = partes.completa.split(',');
   const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
@@ -279,50 +277,42 @@ function AgendaDia({
           </Entrada>
         )}
         <Entrada indice={1}>
-          <View style={estilos.resumenBloque}>
-            <ResumenCifras
-              testID="resumen-dia"
-              cifras={[
-                {
-                  clave: 'citas',
-                  valor: String(resumen.citas),
-                  texto: t.resumen.citas(resumen.citas),
-                },
-                {
-                  clave: 'hechas',
-                  valor: String(resumen.hechas),
-                  texto: t.resumen.hechas,
-                  tono: 'exito',
-                },
-                {
-                  clave: 'por-atender',
-                  valor: String(resumen.porAtender),
-                  texto: t.resumen.porAtender,
-                  tono: 'acento',
-                },
-              ]}
-            />
-            <View
-              accessible
-              accessibilityLabel={textoGanancias}
-              style={[
-                estilos.ganancias,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-              ]}
-              testID="ganancias-dia"
-            >
-              <Text style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTinta }]}>
-                {textoGanancias}
-              </Text>
-            </View>
-          </View>
+          <ResumenCifras
+            testID="resumen-dia"
+            cifras={[
+              {
+                clave: 'citas',
+                valor: String(resumen.citas),
+                texto: t.resumen.citas(resumen.citas),
+              },
+              {
+                clave: 'hechas',
+                valor: String(resumen.hechas),
+                texto: t.resumen.hechas,
+                tono: 'exito',
+              },
+              {
+                clave: 'ganado',
+                valor: t.semana.ingresosValor(ingresosDia),
+                texto: t.semana.ingresosEtiqueta,
+                tono: 'acento',
+              },
+            ]}
+          />
         </Entrada>
         {sinCerrar > 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.sinCerrar(sinCerrar)}
             accessibilityHint={t.pistaSinCerrar}
-            onPress={() => router.push('/(barbero)/agenda/citas-sin-cerrar')}
+            onPress={() =>
+              primeraSinCerrar
+                ? router.push({
+                    pathname: '/(barbero)/agenda/citas/[id]',
+                    params: { id: primeraSinCerrar.id },
+                  })
+                : router.push('/(barbero)/agenda/citas-sin-cerrar')
+            }
             testID="acceso-sin-cerrar"
           >
             <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />
@@ -335,6 +325,7 @@ function AgendaDia({
                 <Boton
                   etiqueta={t.registrarCita}
                   tipo="secundario"
+                  unaLinea
                   deshabilitado={!enLinea}
                   alPresionar={() =>
                     router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
@@ -343,10 +334,11 @@ function AgendaDia({
                 />
               </View>
               {esHoy ? (
-                <View style={estilos.accionPausa}>
+                <View style={estilos.accionDia}>
                   <Boton
                     etiqueta={t.pausa}
                     tipo="secundario"
+                    unaLinea
                     deshabilitado={!enLinea}
                     alPresionar={() => setPausaAbierta(true)}
                     testID="boton-pausa-rapida"
@@ -390,18 +382,9 @@ const estilos = StyleSheet.create({
   saludo: { flex: 1, gap: espacios.espacio1 },
   titulo: tipografia.tituloCita,
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
-  resumenBloque: { gap: espacios.espacio2 },
   bloqueAccionesDia: { gap: espacios.espacio2 },
   accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
   accionDia: { flex: 1 },
-  accionPausa: { minWidth: espacios.espacio7 * 2 + espacios.espacio3 },
-  ganancias: {
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacio2,
-  },
-  cifra: { fontVariant: ['tabular-nums'] },
   esqueletos: { gap: espacios.espacio3, paddingLeft: espacios.espacio7 + espacios.espacio2 },
   ilustracion: {
     alignItems: 'center',
