@@ -68,3 +68,37 @@ bash .claude/scripts/verificar.sh frontend
 ```
 
 También puedes correr en `frontend/`: `npm run formato && npx prettier --check .`, `npm run lint`, `npm run typecheck` y `npm run test`.
+
+## Capturas UX con Maestro (Android por USB)
+
+Los flujos en `.maestro/capturas/` (`acceso.yaml`, `cliente.yaml` y `barbero.yaml`, D-25) recorren las pantallas de la app contra un teléfono Android conectado por USB con la build de desarrollo (`app.barlis`) y Metro corriendo, y guardan los PNG en `.maestro/salida/` (ignorado por Git). No agregan dependencias npm.
+
+### Requisitos externos (fuera de npm)
+
+- **Java (JDK 17 o superior):** `java -version`
+- **Android Platform Tools (`adb`):** `adb devices` debe mostrar tu teléfono en estado `device` (con Depuración USB activa).
+- **Maestro CLI:** instala con `curl -Ls "https://get.maestro.mobile.dev" | bash` y verifica con `maestro --version`.
+
+### Ejecución
+
+1. Levanta la API en local y Metro (`npx expo start --dev-client`), y abre la build de desarrollo **Barlis** en el teléfono.
+2. Corre los flujos pasando las credenciales de los usuarios de semilla con `-e` (nunca leyendo `.env`):
+
+```bash
+mkdir -p .maestro/salida
+
+maestro test .maestro/capturas/acceso.yaml \
+  --test-output-dir .maestro/salida
+
+maestro test .maestro/capturas/cliente.yaml \
+  -e AUDITORIA_CLIENTE_CORREO=cliente@ejemplo.com \
+  -e AUDITORIA_CLIENTE_CLAVE=tu_clave_de_prueba \
+  --test-output-dir .maestro/salida
+
+maestro test .maestro/capturas/barbero.yaml \
+  -e AUDITORIA_BARBERO_CORREO=barbero@ejemplo.com \
+  -e AUDITORIA_BARBERO_CLAVE=tu_clave_de_prueba \
+  --test-output-dir .maestro/salida
+```
+
+**Privacidad (RN-27):** todos los flujos niegan explícitamente el permiso de cámara (`camera: deny`) y verifican que `camara-asesor` no sea visible antes de tomar captura; del Asesor solo se captura el estado de consentimiento o permiso, nunca la cámara ni el rostro.

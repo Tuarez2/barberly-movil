@@ -1,0 +1,44 @@
+# Flujo Maestro: pantallas de acceso sin sesión (E4B.R, T8.75, D-25).
+# Requisitos: build de desarrollo (app.barlis) instalada en dispositivo Android por USB y Metro corriendo.
+appId: app.barlis
+---
+- launchApp:
+    clearState: true
+    permissions:
+      camera: deny
+      notifications: deny
+
+- extendedWaitUntil:
+    visible:
+      id: 'boton-ir-iniciar-sesion'
+    timeout: 15000
+- takeScreenshot: 'acceso-01-bienvenida'
+
+- tapOn:
+    id: 'boton-ir-iniciar-sesion'
+- extendedWaitUntil:
+    visible:
+      id: 'boton-iniciar-sesion'
+    timeout: 10000
+- takeScreenshot: 'acceso-02-iniciar-sesion'
+
+- tapOn:
+    id: 'boton-olvide-clave'
+- extendedWaitUntil:
+    visible:
+      id: 'boton-enviar-enlace'
+    timeout: 10000
+- takeScreenshot: 'acceso-03-recuperar-clave'
+
+- back
+- extendedWaitUntil:
+    visible:
+      id: 'boton-ir-registro'
+    timeout: 10000
+- tapOn:
+    id: 'boton-ir-registro'
+- extendedWaitUntil:
+    visible:
+      id: 'boton-registro'
+    timeout: 10000
+- takeScreenshot: 'acceso-04-registro'
