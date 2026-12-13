@@ -188,10 +188,11 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
 
     await renderConConsultas(<Perfil />);
 
+    expect(screen.getByTestId('seccion-cuenta')).toBeTruthy();
     expect(screen.getByTestId('boton-abrir-cambiar-clave')).toBeTruthy();
     expect(screen.getByTestId('badge-invitaciones')).toBeTruthy();
-    expect(screen.getByTestId('seccion-asesor')).toBeTruthy();
-    expect(screen.getByTestId('seccion-legal')).toBeTruthy();
+    expect(screen.getByTestId('seccion-privacidad')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-retirar-consentimiento')).toBeTruthy();
     expect(screen.getByTestId('tarjeta-tengo-barberia')).toBeTruthy();
     expect(screen.getByTestId('boton-abrir-eliminar-cuenta')).toBeTruthy();
     expect(screen.queryByText(/Historial de recomendaciones/i)).toBeNull();
@@ -200,9 +201,9 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
     expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil/cambiar-clave');
   });
 
-  it('muestra Legal dentro de la app siempre y oculta ¿Tienes una barbería? cuando falta EXPO_PUBLIC_URL_PANEL', async () => {
+  it('muestra Privacidad dentro de la app siempre y oculta ¿Tienes una barbería? cuando falta EXPO_PUBLIC_URL_PANEL', async () => {
     await renderConConsultas(<Perfil />);
-    expect(screen.getByTestId('seccion-legal')).toBeTruthy();
+    expect(screen.getByTestId('seccion-privacidad')).toBeTruthy();
     expect(screen.queryByTestId('tarjeta-tengo-barberia')).toBeNull();
     expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
 
@@ -219,7 +220,7 @@ describe('T8.14 (E4B.E): Editar perfil y foto privada', () => {
     mockPerfil = crearPerfil();
   });
 
-  it('comprime, sube foto desde galería, muestra imagen y limpia temporales', async () => {
+  it('comprime, sube foto desde galería abriendo hoja inferior, muestra imagen y limpia temporales', async () => {
     jest.mocked(ImagePicker.launchImageLibraryAsync).mockResolvedValueOnce({
       canceled: false,
       assets: [{ uri: 'file:///tmp/elegida.jpg', width: 800, height: 800 }],
@@ -229,7 +230,10 @@ describe('T8.14 (E4B.E): Editar perfil y foto privada', () => {
     });
 
     await renderConConsultas(<EditarPerfil />);
-    await fireEvent.press(screen.getByTestId('boton-elegir-foto-perfil'));
+    expect(screen.getByText('Tu barbero ve tu nombre y teléfono en tus citas.')).toBeTruthy();
+    expect(screen.getByTestId('icono-candado', { includeHiddenElements: true })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-cambiar-foto-perfil'));
+    await fireEvent.press(await screen.findByTestId('boton-elegir-foto-perfil'));
 
     await waitFor(() => expect(subirFotoPerfil).toHaveBeenCalled());
     expect(jest.mocked(subirFotoPerfil).mock.calls[0]?.[0]).toBe(
@@ -238,7 +242,8 @@ describe('T8.14 (E4B.E): Editar perfil y foto privada', () => {
     expect(comprimirFoto).toHaveBeenCalled();
     expect(borrarTemporales).toHaveBeenCalled();
     expect(await screen.findByTestId('avatar-editar-imagen')).toBeTruthy();
-    expect(screen.getByTestId('boton-quitar-foto-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-cambiar-foto-perfil'));
+    expect(await screen.findByTestId('boton-quitar-foto-perfil')).toBeTruthy();
   });
 
   it('quita la foto existente y llama a DELETE /usuarios/yo/foto', async () => {
@@ -248,7 +253,8 @@ describe('T8.14 (E4B.E): Editar perfil y foto privada', () => {
     jest.mocked(quitarFotoPerfil).mockResolvedValueOnce(undefined);
 
     await renderConConsultas(<EditarPerfil />);
-    await fireEvent.press(screen.getByTestId('boton-quitar-foto-perfil'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-foto-perfil'));
+    await fireEvent.press(await screen.findByTestId('boton-quitar-foto-perfil'));
 
     await waitFor(() => expect(quitarFotoPerfil).toHaveBeenCalled());
     expect(await screen.findByTestId('avatar-editar-iniciales')).toBeTruthy();
@@ -260,7 +266,8 @@ describe('T8.14 (E4B.E): Editar perfil y foto privada', () => {
     } as never);
 
     await renderConConsultas(<EditarPerfil />);
-    await fireEvent.press(screen.getByTestId('boton-tomar-foto-perfil'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-foto-perfil'));
+    await fireEvent.press(await screen.findByTestId('boton-tomar-foto-perfil'));
 
     expect(await screen.findByTestId('aviso-foto-perfil')).toBeTruthy();
     expect(subirFotoPerfil).not.toHaveBeenCalled();

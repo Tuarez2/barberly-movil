@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
@@ -17,8 +17,11 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { HojaInferior } from '@/componentes/hoja-inferior';
+import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -71,13 +74,19 @@ function Formulario({
   const { colores } = useTema();
   const clienteConsultas = useQueryClient();
   const [urlFotoLocal, setUrlFotoLocal] = useState<string | null>(urlFoto);
+  const [hojaFotoAbierta, setHojaFotoAbierta] = useState(false);
   const [avisoFoto, setAvisoFoto] = useState<{
     tipo: 'error' | 'informacion';
     texto: string;
   } | null>(null);
   const eligiendoFoto = useRef(false);
 
-  const { control, handleSubmit, setError } = useForm<Entrada, unknown, Salida>({
+  const {
+    control,
+    handleSubmit,
+    setError,
+    formState: { isDirty },
+  } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaFormularioPerfil),
     defaultValues: { nombre, telefono },
   });
@@ -188,7 +197,7 @@ function Formulario({
 
   return (
     <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
-      {/* Foto de perfil privada (AUT-05, D-56) */}
+      {/* Foto de perfil privada (AUT-05, D-56, T8.60): tocar abre la hoja de opciones */}
       <View
         style={[
           estilos.tarjetaFoto,
@@ -196,7 +205,17 @@ function Formulario({
         ]}
         testID="seccion-foto-perfil"
       >
-        <View style={estilos.filaFoto}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t.cambiarFoto}
+          disabled={fotoOcupada}
+          onPress={() => {
+            haptica.toque();
+            setHojaFotoAbierta(true);
+          }}
+          style={({ pressed }) => [estilos.filaFoto, pressed && estilos.presionado]}
+          testID="boton-cambiar-foto-perfil"
+        >
           <AvatarPerfil nombre={nombre} urlFoto={urlFotoLocal} tamano={76} testID="avatar-editar" />
           <View style={estilos.infoFoto}>
             <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
@@ -223,44 +242,58 @@ function Formulario({
               </Text>
             )}
           </View>
-        </View>
-        <View style={estilos.accionesFoto}>
-          <View style={estilos.botonFotoFlex}>
-            <Boton
-              etiqueta={t.elegirGaleria}
-              tipo="secundario"
-              deshabilitado={fotoOcupada}
-              alPresionar={() => void seleccionarFoto('galeria')}
-              testID="boton-elegir-foto-perfil"
-            />
-          </View>
-          <View style={estilos.botonFotoFlex}>
-            <Boton
-              etiqueta={t.tomarFoto}
-              tipo="secundario"
-              deshabilitado={fotoOcupada}
-              alPresionar={() => void seleccionarFoto('camara')}
-              testID="boton-tomar-foto-perfil"
-            />
-          </View>
-        </View>
+          <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
+        </Pressable>
+        {avisoFoto ? (
+          <Aviso tipo={avisoFoto.tipo} mensaje={avisoFoto.texto} testID="aviso-foto-perfil" />
+        ) : null}
+      </View>
+
+      <HojaInferior
+        visible={hojaFotoAbierta}
+        alCerrar={() => setHojaFotoAbierta(false)}
+        etiquetaCerrar={textos.volver}
+        testID="hoja-foto-perfil"
+      >
+        <TituloDestacado
+          tramos={[t.hojaFotoTitulo[0], { texto: t.hojaFotoTitulo[1] }]}
+          estilo={tipografia.tituloHoja}
+        />
+        <Boton
+          etiqueta={t.elegirGaleria}
+          tipo="secundario"
+          deshabilitado={fotoOcupada}
+          alPresionar={() => {
+            setHojaFotoAbierta(false);
+            void seleccionarFoto('galeria');
+          }}
+          testID="boton-elegir-foto-perfil"
+        />
+        <Boton
+          etiqueta={t.tomarFoto}
+          tipo="secundario"
+          deshabilitado={fotoOcupada}
+          alPresionar={() => {
+            setHojaFotoAbierta(false);
+            void seleccionarFoto('camara');
+          }}
+          testID="boton-tomar-foto-perfil"
+        />
         {urlFotoLocal ? (
           <Boton
             etiqueta={t.quitarFoto}
-            tipo="texto"
+            tipo="peligro"
             deshabilitado={fotoOcupada}
             cargando={mutacionQuitarFoto.isPending}
             alPresionar={() => {
+              setHojaFotoAbierta(false);
               setAvisoFoto(null);
               mutacionQuitarFoto.mutate();
             }}
             testID="boton-quitar-foto-perfil"
           />
         ) : null}
-        {avisoFoto ? (
-          <Aviso tipo={avisoFoto.tipo} mensaje={avisoFoto.texto} testID="aviso-foto-perfil" />
-        ) : null}
-      </View>
+      </HojaInferior>
 
       {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-editar-perfil" /> : null}
       <Controller
@@ -313,6 +346,7 @@ function Formulario({
       />
       <Boton
         etiqueta={t.guardar}
+        deshabilitado={!isDirty}
         cargando={mutacion.isPending}
         alPresionar={enviar}
         testID="boton-guardar-perfil"
@@ -333,8 +367,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacio4,
   },
+  presionado: { opacity: 0.72 },
   infoFoto: { flex: 1, gap: espacios.espacio1 },
   cargandoFoto: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
-  accionesFoto: { flexDirection: 'row', gap: espacios.espacio2 },
-  botonFotoFlex: { flex: 1 },
 });

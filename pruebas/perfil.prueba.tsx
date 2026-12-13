@@ -144,6 +144,8 @@ describe('T1.13: Editar perfil', () => {
       );
     await renderConConsultas(<EditarPerfil />);
 
+    expect(screen.getByTestId('boton-guardar-perfil')).toBeDisabled();
+    await escribir('campo-nombre', 'Ana Lucía');
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
     expect(await screen.findByText('El teléfono debe tener de 7 a 15 dígitos')).toBeTruthy();
@@ -159,6 +161,7 @@ describe('T1.13: Editar perfil', () => {
       );
     await renderConConsultas(<EditarPerfil />);
 
+    await escribir('campo-nombre', 'Ana Lucía');
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
     expect(await screen.findByTestId('aviso-editar-perfil')).toBeTruthy();
@@ -170,6 +173,7 @@ describe('T1.13: Editar perfil', () => {
     jest.mocked(editarPerfil).mockRejectedValueOnce(new ErrorApi('SIN_CONEXION', 0, 'x'));
     await renderConConsultas(<EditarPerfil />);
 
+    await escribir('campo-nombre', 'Ana Lucía');
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
     expect(

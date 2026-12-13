@@ -110,7 +110,7 @@ export function CampoTexto({
         />
         {bloqueado ? (
           <Icono
-            nombre="escudo"
+            nombre="candado"
             color={colores.colorTextoSecundario}
             tamano={TAMANO_ICONO_ESCUDO}
           />

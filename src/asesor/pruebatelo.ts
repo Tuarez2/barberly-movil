@@ -26,6 +26,10 @@ export function textoAgotadas(renuevaEn: string | null): string {
     : t.pruebasAgotadasSinHora;
 }
 
+export function textoUltimaPrueba(renuevaEn: string | null): string {
+  return renuevaEn ? t.ultimaPrueba(diaMesLocal(renuevaEn, ZONA_LIMITE_IA)) : t.ultimaPruebaSinHora;
+}
+
 export function renovacionDe(error: unknown): string | null {
   if (!(error instanceof ErrorApi)) return null;
   const detalles = error.detalles as { renuevaEn?: unknown } | undefined;

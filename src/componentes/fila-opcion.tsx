@@ -16,6 +16,7 @@ interface PropiedadesFilaOpcion {
   contador?: number;
   testIDContador?: string;
   externo?: boolean;
+  peligro?: boolean;
   derecha?: ReactNode;
   mostrarFlecha?: boolean;
   etiquetaAccesible?: string;
@@ -38,6 +39,7 @@ export function FilaOpcion({
   contador = 0,
   testIDContador,
   externo = false,
+  peligro = false,
   derecha,
   mostrarFlecha,
   etiquetaAccesible,
@@ -45,15 +47,16 @@ export function FilaOpcion({
 }: PropiedadesFilaOpcion) {
   const { colores } = useTema();
   const conFlecha = mostrarFlecha ?? Boolean(alPresionar);
+  const colorPrincipal = peligro ? colores.colorError : colores.colorTinta;
   const bordeSuperior = !primera
     ? { borderTopColor: colores.colorBorde, borderTopWidth: 1 }
     : undefined;
 
   const contenido = (
     <>
-      {icono ? <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} /> : null}
+      {icono ? <Icono nombre={icono} color={colorPrincipal} tamano={TAMANO_ICONO} /> : null}
       <View style={estilos.textos}>
-        <Text style={[tipografia.cuerpo, { color: colores.colorTinta }]}>{etiqueta}</Text>
+        <Text style={[tipografia.cuerpo, { color: colorPrincipal }]}>{etiqueta}</Text>
         {descripcion ? (
           <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
             {descripcion}
