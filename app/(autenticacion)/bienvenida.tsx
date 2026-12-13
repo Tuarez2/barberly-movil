@@ -1,4 +1,4 @@
-// Bienvenida (54:18, E4B.P T8.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
+// Bienvenida (54:18, E4B.P T8.59/T8.66) con "Continuar con Google" (AUT-01, AUT-02, D-40).
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,30 +29,33 @@ export default function Bienvenida() {
       contentContainerStyle={estilos.pantalla}
       style={{ backgroundColor: colores.colorFondo }}
     >
-      <Image
-        accessibilityElementsHidden
-        importantForAccessibility="no"
-        resizeMode="cover"
-        source={require('@/assets/imagenes/foto-portada.jpg')}
-        style={estilos.foto}
-      />
-      <View style={estilos.contenido}>
-        <Entrada indice={0}>
-          <LogoBarberly />
-        </Entrada>
-        <Entrada indice={1}>
-          <Text
-            accessibilityRole="header"
-            style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
-          >
-            {textos.bienvenida.lema}
-          </Text>
-        </Entrada>
-        <Entrada indice={2}>
-          <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-            {textos.bienvenida.descripcion}
-          </Text>
-        </Entrada>
+      {/* T8.66: foto y bloque de marca/texto juntos arriba para evitar huecos vacíos en teléfonos altos. */}
+      <View style={estilos.superior}>
+        <Image
+          accessibilityElementsHidden
+          importantForAccessibility="no"
+          resizeMode="cover"
+          source={require('@/assets/imagenes/foto-portada.jpg')}
+          style={estilos.foto}
+        />
+        <View style={estilos.contenido}>
+          <Entrada indice={0}>
+            <LogoBarberly />
+          </Entrada>
+          <Entrada indice={1}>
+            <Text
+              accessibilityRole="header"
+              style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
+            >
+              {textos.bienvenida.lema}
+            </Text>
+          </Entrada>
+          <Entrada indice={2}>
+            <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
+              {textos.bienvenida.descripcion}
+            </Text>
+          </Entrada>
+        </View>
       </View>
       <View style={[estilos.acciones, { paddingBottom: espacios.espacio5 + margenes.bottom }]}>
         {google.isError ? (
@@ -96,15 +99,15 @@ export default function Bienvenida() {
 
 const estilos = StyleSheet.create({
   pantalla: { flexGrow: 1, justifyContent: 'space-between' },
+  superior: { gap: espacios.espacio4 },
   foto: { height: ALTURA_FOTO, width: '100%' },
   contenido: {
     gap: espacios.espacio2,
     paddingHorizontal: espacios.espacio4,
-    paddingTop: espacios.espacio4,
   },
   acciones: {
     gap: espacios.espacio3,
     paddingHorizontal: espacios.espacio4,
-    paddingTop: espacios.espacio4,
+    paddingTop: espacios.espacio5,
   },
 });

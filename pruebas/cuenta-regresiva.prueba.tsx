@@ -2,12 +2,16 @@
 // hacia abajo) y actualización en vivo con useAhoraVisible cada 60 s solo mientras la pantalla
 // está visible y al volver del segundo plano (también en TarjetaProximaCita de Mis citas).
 import { act, render, screen, within } from '@testing-library/react-native';
-import { NavigationContext } from 'expo-router/react-navigation';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import type { CitaResumida } from '@/api/contrato';
 import { TarjetaProximaCita } from '@/componentes/tarjeta-proxima-cita';
 import { cuentaRegresiva, TicketProximaCita } from '@/componentes/ticket-proxima-cita';
+
+let mockEnfocada = true;
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockEnfocada,
+}));
 
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
@@ -163,38 +167,25 @@ describe('T10.6: actualización en vivo con useAhoraVisible', () => {
     );
   });
 
-  it('pausa el intervalo al perder foco en navegación y se pone al día al volver', async () => {
-    const oyentes = new Map<string, () => void>();
-    const navegacionFalsa = {
-      isFocused: () => true,
-      addListener: (evento: string, fn: () => void) => {
-        oyentes.set(evento, fn);
-        return () => oyentes.delete(evento);
-      },
-    };
+  it('pausa el intervalo al perder foco en navegación (useIsFocused) y se pone al día al volver', async () => {
+    mockEnfocada = true;
     const proxima = cita(sumarMs(BASE, 45 * 60_000));
-    await render(
-      <NavigationContext.Provider value={navegacionFalsa as never}>
-        <TicketProximaCita cita={proxima} alAbrir={jest.fn()} />
-      </NavigationContext.Provider>,
-    );
+    const vista = await render(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
 
     const cuenta = () => within(screen.getByTestId('cuenta-regresiva'));
     expect(cuenta().getByText('en 45 min')).toBeTruthy();
 
-    // Sale de la pestaña: el intervalo se detiene y el texto no cambia mientras no es visible.
-    await act(async () => {
-      oyentes.get('blur')?.();
-    });
+    // Sale de la pestaña: useIsFocused() pasa a false y el intervalo se detiene.
+    mockEnfocada = false;
+    await vista.rerender(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
     await act(async () => {
       jest.advanceTimersByTime(5 * 60_000);
     });
     expect(cuenta().getByText('en 45 min')).toBeTruthy();
 
     // Vuelve a enfocarse: se actualiza al instante a 40 min.
-    await act(async () => {
-      oyentes.get('focus')?.();
-    });
+    mockEnfocada = true;
+    await vista.rerender(<TicketProximaCita cita={proxima} alAbrir={jest.fn()} />);
     expect(cuenta().getByText('en 40 min')).toBeTruthy();
   });
 

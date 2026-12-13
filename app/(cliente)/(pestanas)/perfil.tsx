@@ -91,6 +91,7 @@ function SelectorApariencia() {
         alElegir={cambiarPreferencia}
         etiquetaAccesible={t.apariencia.etiqueta}
         rolGrupo="radiogroup"
+        anchoCompleto
         testID="selector-apariencia"
       />
     </View>
@@ -498,8 +499,7 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacio3,
   },
   selectorTema: {
-    flexDirection: 'row',
-    gap: espacios.espacio2,
+    width: '100%',
   },
   textoFlex: { flex: 1 },
   tarjetaMembresias: {

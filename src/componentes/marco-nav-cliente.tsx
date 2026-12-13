@@ -9,9 +9,11 @@ import { espacios, useTema } from '@/tema';
 
 import { ALTO_NAV_FLOTANTE, NavFlotante, type SeccionCliente } from './nav-flotante';
 
-const ALTO_VELO = 130;
-// Espacio que el contenido deja libre abajo para no quedar tapado por la navegación.
-export const MARGEN_NAV_FLOTANTE = ALTO_NAV_FLOTANTE + espacios.espacio5 * 2;
+const ALTO_VELO_BASE = ALTO_NAV_FLOTANTE + espacios.espacio5 + espacios.espacio6;
+// Espacio que el contenido deja libre abajo para no quedar tapado por la barra flotante ni su
+// velo: alto de barra (68) + margen inferior (24) + holgura superior (48) = 140; cada pantalla
+// suma margenes.bottom (zona segura).
+export const MARGEN_NAV_FLOTANTE = ALTO_NAV_FLOTANTE + espacios.espacio5 + espacios.espacio7;
 
 const SECCIONES: readonly SeccionCliente[] = ['explorar', 'citas', 'asesor', 'perfil'];
 
@@ -49,9 +51,11 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
     });
   };
 
+  const altoVelo = margenes.bottom + ALTO_VELO_BASE;
+
   return (
-    <View pointerEvents="box-none" style={estilos.contenedor}>
-      <View pointerEvents="none" style={estilos.velo}>
+    <View pointerEvents="box-none" style={[estilos.contenedor, { height: altoVelo }]}>
+      <View pointerEvents="none" style={[estilos.velo, { height: altoVelo }]}>
         <Svg width="100%" height="100%">
           <Defs>
             <LinearGradient id="velo" x1="0" y1="0" x2="0" y2="1">
@@ -71,7 +75,7 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { bottom: 0, height: ALTO_VELO, left: 0, position: 'absolute', right: 0 },
-  velo: { bottom: 0, height: ALTO_VELO, left: 0, position: 'absolute', right: 0 },
+  contenedor: { bottom: 0, left: 0, position: 'absolute', right: 0 },
+  velo: { bottom: 0, left: 0, position: 'absolute', right: 0 },
   nav: { left: espacios.espacio5, position: 'absolute', right: espacios.espacio5 },
 });

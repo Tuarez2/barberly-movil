@@ -1,10 +1,12 @@
 // T1.13: editar el perfil en la app (AUT-05). Cambiar la contraseña se retiró con D-40.
 import { QueryClient } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
+import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 
 import EditarPerfilBarbero from '../app/(barbero)/agenda/perfil/editar';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
@@ -79,17 +81,27 @@ describe('T1.13: enlaces desde el Perfil', () => {
     expect(EditarPerfilBarbero).toBe(EditarPerfil);
   });
 
-  it('C3 (T8.54): Perfil muestra el selector de Apariencia con Claro, Oscuro y Sistema', async () => {
+  it('C3 (T8.54, T8.66): Perfil muestra el selector de Apariencia a todo el ancho con Claro, Oscuro y Sistema y margen inferior sobre la barra flotante', async () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     await renderConConsultas(<Perfil />);
 
     expect(screen.getByTestId('seccion-apariencia')).toBeTruthy();
+    const selector = screen.getByTestId('selector-apariencia');
+    expect(StyleSheet.flatten(selector.props.style)).toMatchObject({ width: '100%' });
+    expect(within(selector).getByText('Claro')).toBeTruthy();
+    expect(within(selector).getByText('Oscuro')).toBeTruthy();
+    expect(within(selector).getByText('Sistema')).toBeTruthy();
     expect(screen.getByTestId('tema-claro')).toBeTruthy();
     expect(screen.getByTestId('tema-oscuro')).toBeTruthy();
     expect(screen.getByTestId('tema-sistema').props.accessibilityState).toMatchObject({
       selected: true,
       checked: true,
     });
+
+    const scroll = screen.getByTestId('pantalla-perfil');
+    expect(
+      StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom,
+    ).toBeGreaterThanOrEqual(MARGEN_NAV_FLOTANTE);
   });
 });
 
