@@ -1429,6 +1429,7 @@ export const textos = {
     hojaAgregar: {
       titulo: ['Agregar ', 'trabajo.'] as const,
       sugerenciaSinRostro: 'Mejor de lado o de espalda, sin rostro',
+      avisoRostroFrontal: 'Se ve la cara: mejor de lado o de espalda',
       elegirFoto: 'Foto del corte',
       camara: 'Cámara',
       galeria: 'Galería',

@@ -374,3 +374,84 @@ describe('T8.47 (E4B.M, D-77): Sugerencia con IA en Mis trabajos', () => {
     expect(senalAnalisis?.aborted).toBe(true);
   });
 });
+
+describe('T8.48 (E4B.M, D-77): Aviso de rostro frontal en Mis trabajos', () => {
+  it('muestra "Se ve la cara: mejor de lado o de espalda" sin bloquear y manteniendo el consentimiento obligatorio', async () => {
+    (pedir as jest.Mock).mockImplementation(
+      async (ruta: string, opciones?: { metodo?: string }) => {
+        if (opciones?.metodo === 'POST' && ruta.endsWith('/portafolio/analizar')) {
+          return {
+            datos: {
+              estilo: null,
+              descripcion: null,
+              rostroFrontal: true,
+            },
+          };
+        }
+        if (opciones?.metodo === 'POST' && ruta.includes('/portafolio')) {
+          return { datos: FOTO_1 };
+        }
+        return { datos: [FOTO_1, FOTO_2], meta: { total: 2, siguienteCursor: null } };
+      },
+    );
+
+    await renderConConsultas(<MisTrabajos />);
+    expect(await screen.findByText('2 de 30')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-agregar-trabajo'));
+    await fireEvent.press(screen.getByTestId('boton-foto-galeria'));
+
+    expect(await screen.findByText('Se ve la cara: mejor de lado o de espalda')).toBeTruthy();
+
+    // Con estilo pero sin consentimiento, publicar sigue bloqueado por el consentimiento obligatorio.
+    await fireEvent.press(screen.getByTestId('chip-estilo-fade'));
+    expect(screen.getByTestId('boton-publicar-trabajo').props.accessibilityState?.disabled).toBe(
+      true,
+    );
+
+    // Con consentimiento marcado, el aviso de rostro no bloquea la publicacion.
+    await fireEvent.press(screen.getByTestId('casilla-consentimiento-portafolio'));
+    expect(screen.getByTestId('boton-publicar-trabajo').props.accessibilityState?.disabled).toBe(
+      false,
+    );
+    await fireEvent.press(screen.getByTestId('boton-publicar-trabajo'));
+
+    await waitFor(() => {
+      expect(pedir).toHaveBeenCalledWith(
+        `/barberias/${BARBERIA_ID}/barberos/${PERFIL_ID}/portafolio`,
+        expect.objectContaining({ metodo: 'POST', autenticado: true }),
+      );
+    });
+  });
+
+  it('limpia el aviso de rostro si el barbero elige otra foto sin rostro frontal', async () => {
+    let llamadasAnalisis = 0;
+    (pedir as jest.Mock).mockImplementation(
+      async (ruta: string, opciones?: { metodo?: string }) => {
+        if (opciones?.metodo === 'POST' && ruta.endsWith('/portafolio/analizar')) {
+          llamadasAnalisis += 1;
+          return {
+            datos: {
+              estilo: 'fade',
+              descripcion: 'Fade limpio.',
+              rostroFrontal: llamadasAnalisis === 1,
+            },
+          };
+        }
+        return { datos: [FOTO_1, FOTO_2], meta: { total: 2, siguienteCursor: null } };
+      },
+    );
+
+    await renderConConsultas(<MisTrabajos />);
+    expect(await screen.findByText('2 de 30')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-agregar-trabajo'));
+    await fireEvent.press(screen.getByTestId('boton-foto-galeria'));
+    expect(await screen.findByTestId('aviso-rostro-frontal-portafolio')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-foto-galeria'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('aviso-rostro-frontal-portafolio')).toBeNull();
+    });
+  });
+});
