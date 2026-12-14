@@ -34,6 +34,7 @@ import { FichaEstilo } from '@/componentes/ficha-estilo';
 import { tonoEstadoCita } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
 import { MarcaClienteChip } from '@/componentes/marca-cliente';
+import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
@@ -201,6 +202,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [hojaServicioAbierta, setHojaServicioAbierta] = useState(false);
   const [avisoAccion, setAvisoAccion] = useState<string | null>(null);
   const [avisoApp, setAvisoApp] = useState<string | null>(null);
 
@@ -498,6 +500,15 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
             {cita.estado === 'CANCELADA' && cita.motivoCancelacion ? (
               <FilaDato etiqueta={t.motivoCancelacion} valor={cita.motivoCancelacion} />
             ) : null}
+            {cita.estado === 'CONFIRMADA' ? (
+              <Boton
+                etiqueta={t.cambiarServicio}
+                tipo="texto"
+                deshabilitado={!enLinea || ocupada}
+                alPresionar={() => setHojaServicioAbierta(true)}
+                testID="boton-cambiar-servicio"
+              />
+            ) : null}
           </View>
         </Entrada>
 
@@ -513,6 +524,17 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
       </ScrollView>
 
       {barra()}
+
+      <HojaCambiarServicio
+        visible={hojaServicioAbierta}
+        citaId={cita.id}
+        barberiaId={cita.barberia.id}
+        barberoId={cita.barbero.id}
+        servicioActualId={cita.servicio.id}
+        anticipoPagado={anticipo}
+        alCambiar={() => avisoBreve.mostrar(textos.agenda.avisosBreves.servicioCambiado)}
+        alCerrar={() => setHojaServicioAbierta(false)}
+      />
 
       <HojaCancelarCitas
         visible={hojaAbierta}

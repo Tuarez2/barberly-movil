@@ -32,6 +32,7 @@ import {
   MAXIMO_MOTIVO_CANCELACION,
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -47,6 +48,7 @@ import { PortadaVacia } from '@/componentes/fila-barberia';
 import { fechaCita, tonoEstadoCita, ZONA_CITAS } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
 import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
+import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { Tarjeta } from '@/componentes/tarjeta';
@@ -237,6 +239,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const enLinea = useEnLinea();
+  const avisoBreve = useAvisoBreve();
   const clienteConsultas = useQueryClient();
   const barberia = {
     data: clienteConsultas.getQueryData<Partial<CitaConFoto['barberia']>>(
@@ -254,6 +257,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [hojaServicioAbierta, setHojaServicioAbierta] = useState(false);
   // CANCELACION_TARDIA al intentar cancelar: el plazo venció con la pantalla abierta.
   const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
   const [avisoCancelar, setAvisoCancelar] = useState<string | null>(null);
@@ -273,6 +277,8 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   const limiteMs = cita.cancelableHastaEn ? Date.parse(cita.cancelableHastaEn) : null;
   const vencido = limiteMs !== null && limiteMs <= ahora;
   const fueraDePlazo = activa && (!cita.puedeCancelar || telefonoTardio !== null || vencido);
+  // O6 (D-83, Ajuste A): solo con la cita CONFIRMADA y dentro del plazo de cancelación.
+  const puedeCambiarServicio = cita.estado === 'CONFIRMADA' && !fueraDePlazo;
   const telefono = (telefonoTardio ?? cita.barberia.telefono).trim();
   const plazo = activa && cita.puedeCancelar && cita.cancelableHastaEn;
 
@@ -588,6 +594,18 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
                 etiqueta={t.precio}
                 valor={textos.detalleBarberia.precio(cita.precioReserva)}
               />
+              {puedeCambiarServicio ? (
+                <>
+                  <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
+                  <Boton
+                    etiqueta={t.cambiarServicio.boton}
+                    tipo="texto"
+                    deshabilitado={!enLinea}
+                    alPresionar={() => setHojaServicioAbierta(true)}
+                    testID="boton-cambiar-servicio"
+                  />
+                </>
+              ) : null}
             </Tarjeta>
           </Entrada>
 
@@ -663,6 +681,19 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
       </ScrollView>
 
       {barra()}
+
+      <HojaCambiarServicio
+        visible={hojaServicioAbierta}
+        citaId={cita.id}
+        barberiaId={cita.barberia.id}
+        barberoId={cita.barbero.id}
+        servicioActualId={cita.servicio.id}
+        anticipoPagado={cita.anticipoPagado ?? null}
+        puedeReprogramar
+        alReprogramar={abrirReprogramar}
+        alCambiar={() => avisoBreve.mostrar(t.cambiarServicio.avisoExito)}
+        alCerrar={() => setHojaServicioAbierta(false)}
+      />
 
       <HojaInferior
         visible={hojaAbierta}
