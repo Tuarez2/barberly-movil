@@ -76,7 +76,13 @@ export function CasillaTerminos({
           </View>
         </Pressable>
         <View style={estilos.textoContenedor}>
-          <Pressable disabled={deshabilitado} onPress={alternar}>
+          <Pressable
+            accessibilityRole="checkbox"
+            accessibilityLabel={t.etiquetaCasilla}
+            accessibilityState={{ checked: marcado, disabled: deshabilitado }}
+            disabled={deshabilitado}
+            onPress={alternar}
+          >
             <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
               {t.etiquetaCasilla}
             </Text>
