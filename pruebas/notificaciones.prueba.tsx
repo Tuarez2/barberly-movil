@@ -714,16 +714,15 @@ describe('E4B.L, D-80: el aviso tocado se marca leído y abre su destino', () =>
     await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith(`/citas/${CITA}`));
   });
 
+  // D-84: el push de BLOQUEO_POR_APROBAR no lleva notificacionId (su fila es de la bandeja del
+  // panel y se marca allí); la app no intenta marcarla.
   it('BLOQUEO_POR_APROBAR abre el panel en Feriados y cierres con EXPO_PUBLIC_URL_PANEL', async () => {
     process.env.EXPO_PUBLIC_URL_PANEL = 'https://panel.barberly.test/';
-    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
-      respuestaCon({
-        tipo: 'BLOQUEO_POR_APROBAR',
-        barberiaId: BARBERIA,
-        bloqueoId: BLOQUEO,
-        notificacionId: NOTIFICACION,
-      }),
-    );
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(
+        respuestaCon({ tipo: 'BLOQUEO_POR_APROBAR', barberiaId: BARBERIA, bloqueoId: BLOQUEO }),
+      );
     await renderConSesion(<Sesion />);
 
     await waitFor(() =>
@@ -731,27 +730,24 @@ describe('E4B.L, D-80: el aviso tocado se marca leído y abre su destino', () =>
         'https://panel.barberly.test/horarios/cierres',
       ),
     );
-    expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+    expect(marcarNotificacionLeida).not.toHaveBeenCalled();
     expect(mockNavegar).not.toHaveBeenCalled();
   });
 
-  it('T10.48 (D-84): push BLOQUEO_POR_APROBAR sin EXPO_PUBLIC_URL_PANEL se marca leído y muestra el aviso del panel web', async () => {
+  it('T10.48 (D-84): push BLOQUEO_POR_APROBAR sin EXPO_PUBLIC_URL_PANEL muestra el aviso del panel web', async () => {
     const anunciar = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => undefined);
     try {
-      jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
-        respuestaCon({
-          tipo: 'BLOQUEO_POR_APROBAR',
-          barberiaId: BARBERIA,
-          bloqueoId: BLOQUEO,
-          notificacionId: NOTIFICACION,
-        }),
-      );
+      jest
+        .mocked(Notifications.useLastNotificationResponse)
+        .mockReturnValue(
+          respuestaCon({ tipo: 'BLOQUEO_POR_APROBAR', barberiaId: BARBERIA, bloqueoId: BLOQUEO }),
+        );
       await renderConSesion(<Sesion />);
 
       await waitFor(() => expect(anunciar).toHaveBeenCalledWith(textos.avisoPanel));
-      expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+      expect(marcarNotificacionLeida).not.toHaveBeenCalled();
       expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
       expect(mockNavegar).not.toHaveBeenCalled();
     } finally {
@@ -766,14 +762,11 @@ describe('E4B.L, D-80: el aviso tocado se marca leído y abre su destino', () =>
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => undefined);
     try {
-      jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
-        respuestaCon({
-          tipo: 'BLOQUEO_CREADO',
-          barberiaId: BARBERIA,
-          bloqueoId: BLOQUEO,
-          notificacionId: NOTIFICACION,
-        }),
-      );
+      jest
+        .mocked(Notifications.useLastNotificationResponse)
+        .mockReturnValue(
+          respuestaCon({ tipo: 'BLOQUEO_POR_APROBAR', barberiaId: BARBERIA, bloqueoId: BLOQUEO }),
+        );
       await renderConSesion(<Sesion />);
 
       await waitFor(() => expect(anunciar).toHaveBeenCalledWith(textos.avisoPanel));
