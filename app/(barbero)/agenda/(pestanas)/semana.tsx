@@ -19,7 +19,7 @@ import {
   useAhora,
 } from '@/agenda/agenda';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
-import type { DiaAgenda } from '@/api/contrato';
+import { type DiaAgenda, type MarcaCliente, MARCAS_CLIENTE } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Entrada } from '@/componentes/entrada';
@@ -61,6 +61,14 @@ function horarioHabitualSemana(dias: readonly DiaAgenda[]): string | null {
     }
   }
   return mejor;
+}
+
+function marcaPrioritariaDia(dia: DiaAgenda): MarcaCliente | null {
+  const presentes = new Set<MarcaCliente>();
+  for (const cita of dia.citas) {
+    if (cita.estado !== 'CANCELADA' && cita.marcaCliente) presentes.add(cita.marcaCliente);
+  }
+  return MARCAS_CLIENTE.find((m) => presentes.has(m)) ?? null;
 }
 
 function primeraCitaSinCerrarSemana(dias: readonly DiaAgenda[], ahora: Date): string | null {
@@ -204,6 +212,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
               )}
               pista={tSemana.pistaDia}
               indice={indice}
+              marcaDestacada={marcaPrioritariaDia(dia)}
               alPresionar={() =>
                 router.push({ pathname: '/agenda/hoy', params: { fecha: dia.fecha } })
               }

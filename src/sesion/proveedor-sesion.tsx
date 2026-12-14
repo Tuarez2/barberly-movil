@@ -14,6 +14,7 @@ import {
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import { limpiarDestinoPendiente } from './destino-pendiente';
 import { CLAVE_PERFIL } from '@/api/claves-sesion';
 import {
   ErrorApi,
@@ -318,6 +319,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     const tokenRenovacion = await almacenSesion.tokenRenovacion();
     if (tokenRenovacion) await cerrarSesion(tokenRenovacion).catch(() => undefined);
     fijarUsuarioCache(null);
+    limpiarDestinoPendiente();
     renovacionPendienteRef.current = false;
     fijarRenovacionPendiente(false);
     await almacenSesion.limpiar();

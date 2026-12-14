@@ -754,6 +754,12 @@ export const textos = {
     enCurso: 'En curso',
     proxima: 'Próxima',
     estados: { PENDIENTE: 'Pendiente', AUSENTE: 'Ausente' },
+    marcasCliente: {
+      PRIMERA_VISITA: 'Primera visita',
+      FRECUENTE: 'Frecuente',
+      AUSENCIAS: 'Ausencias',
+      VOLVIO: 'Volvió',
+    },
     cliente: 'Cliente',
     servicio: (servicio: string, minutos: number) => `${servicio} · ${minutos} min`,
     etiquetaCita: (
