@@ -42,6 +42,7 @@ jest.mock('expo-router', () => {
   return {
     Redirect: ({ href }: { href: string }) => <TextoMock>{`redirige a ${href}`}</TextoMock>,
     Stack: () => <TextoMock>pila</TextoMock>,
+    usePathname: () => '/',
     useFocusEffect: jest.fn(),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
     useSegments: () => ['(cliente)', 'perfil'],
