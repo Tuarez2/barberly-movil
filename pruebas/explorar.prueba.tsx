@@ -46,6 +46,8 @@ function barberia(numero: number, cambios: Partial<BarberiaListada> = {}): Barbe
     direccion: `Av. Principal ${numero}`,
     urlPortada: null,
     abierta: false,
+    visibleParaClientes: true,
+    fechaRegresoEn: null,
     calificacionPromedio: '0.00',
     totalResenas: 0,
     esFavorita: false,

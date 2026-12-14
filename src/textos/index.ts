@@ -164,6 +164,7 @@ export const textos = {
     aplicarFiltros: 'Ver resultados',
     cerrarFiltros: 'Cerrar filtros',
     libreHoyHora: (hora: string) => `Libre hoy ${hora}`,
+    cerradaTemporalmente: 'Cerrada temporalmente',
     distancia: (km: number) => `${km.toFixed(1).replace('.', ',')} km`,
     agregarFavorita: 'Agregar a favoritas',
     quitarFavorita: 'Quitar de favoritas',
@@ -235,6 +236,13 @@ export const textos = {
     desde: 'Desde',
     abiertoCierra: (hora: string) => `Abierto · cierra ${hora}`,
     abierto: 'Abierto',
+    cerradaTemporalmente: 'Cerrada temporalmente',
+    cerradaTemporalmenteEstadoRegreso: (fecha: string) =>
+      `Cerrada temporalmente · regresa ${fecha}`,
+    cerradaTemporalmenteMensaje:
+      'Cerrada temporalmente. Esta barbería no recibe citas nuevas por ahora; si ya tienes una cita agendada, sigue en pie.',
+    cerradaTemporalmenteRegreso: (fecha: string) =>
+      `Cerrada temporalmente. Regresa el ${fecha}. No recibe citas nuevas por ahora; si ya tienes una cita agendada, sigue en pie.`,
     cerradaAbreHoy: (hora: string) => `Cerrada · abre a las ${hora}`,
     cerradaAbreManana: (hora: string) => `Cerrada · abre mañana ${hora}`,
     cerradaAbreDia: (dia: string, hora: string) => `Cerrada · abre el ${dia} ${hora}`,

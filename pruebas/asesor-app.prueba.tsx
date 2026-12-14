@@ -170,6 +170,8 @@ const OPCION_CENTRO: BarberiaPorEstilo = {
     direccion: 'Av. 9 de Octubre 100',
     urlPortada: null,
     abierta: true,
+    visibleParaClientes: true,
+    fechaRegresoEn: null,
     calificacionPromedio: '0.00',
     totalResenas: 0,
     esFavorita: false,

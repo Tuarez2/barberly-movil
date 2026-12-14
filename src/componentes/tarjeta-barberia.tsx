@@ -57,10 +57,16 @@ export function TarjetaBarberia({
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
-  const libre = barberia.proximoHorarioHoy
-    ? textos.explorar.libreHoyHora(horaLocal(barberia.proximoHorarioHoy, barberia.zonaHoraria))
-    : null;
-  const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
+  const pausada = !barberia.visibleParaClientes;
+  const libre =
+    !pausada && barberia.proximoHorarioHoy
+      ? textos.explorar.libreHoyHora(horaLocal(barberia.proximoHorarioHoy, barberia.zonaHoraria))
+      : null;
+  const estado = pausada
+    ? textos.explorar.cerradaTemporalmente
+    : barberia.abierta
+      ? textos.explorar.abierta
+      : textos.explorar.cerrada;
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
   const etiquetaFavorita = barberia.esFavorita
     ? textos.explorar.quitarFavorita
@@ -114,7 +120,9 @@ export function TarjetaBarberia({
                 estilos.punto,
                 {
                   backgroundColor:
-                    libre || barberia.abierta ? colores.colorExito : colores.colorTextoSecundario,
+                    !pausada && (libre || barberia.abierta)
+                      ? colores.colorExito
+                      : colores.colorTextoSecundario,
                 },
               ]}
             />

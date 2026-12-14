@@ -3,7 +3,7 @@
 import type { CierreBarberia, HorarioBarberia } from '@/api/contrato';
 import { textos } from '@/textos';
 
-import { diferenciaDias, fechaLocal, horaLocal, sumarDias } from './fechas';
+import { diaMesLocal, diferenciaDias, fechaLocal, horaLocal, sumarDias } from './fechas';
 
 type Intervalo = [number, number];
 
@@ -65,6 +65,8 @@ export interface DatosAperturaBarberia {
   horarios: readonly HorarioBarberia[];
   cierres: readonly CierreBarberia[];
   zonaHoraria: string;
+  visibleParaClientes?: boolean;
+  fechaRegresoEn?: string | null;
 }
 
 export function proximaAperturaBarberia(
@@ -129,6 +131,13 @@ export function estadoAperturaBarberia(
   barberia: DatosAperturaBarberia,
   ahora: Date = new Date(),
 ): string {
+  if (barberia.visibleParaClientes === false) {
+    return barberia.fechaRegresoEn
+      ? textos.detalleBarberia.cerradaTemporalmenteEstadoRegreso(
+          diaMesLocal(barberia.fechaRegresoEn, barberia.zonaHoraria),
+        )
+      : textos.detalleBarberia.cerradaTemporalmente;
+  }
   if (barberia.abierta) {
     return barberia.cierraA
       ? textos.detalleBarberia.abiertoCierra(barberia.cierraA)
