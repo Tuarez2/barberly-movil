@@ -8,7 +8,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { type DocumentoLegal, textosLegal, type TipoDocumentoLegal } from '@/textos/legal';
@@ -75,7 +74,6 @@ export default function PantallaLegal() {
       >
         {documento.titulo}
       </Text>
-      <CorteDiagonal ancho={72} retraso={80} />
       <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
         {documento.subtitulo}
       </Text>

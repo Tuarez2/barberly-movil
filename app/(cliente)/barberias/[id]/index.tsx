@@ -553,6 +553,12 @@ function Contenido({
                   haptica.toque();
                   alElegirPestana('resenas');
                 }}
+                hitSlop={{
+                  top: espacios.espacioIcono,
+                  bottom: espacios.espacioIcono,
+                  left: espacios.espacio1,
+                  right: espacios.espacio1,
+                }}
                 testID="calificacion-barberia-detalle"
                 style={({ pressed }) => [estilos.botonCalificacion, pressed && estilos.presionado]}
               >
@@ -876,6 +882,7 @@ function AccionChica({
         haptica.toque();
         alPresionar();
       }}
+      hitSlop={espacios.espacio1}
       testID={testID}
       style={({ pressed }) => [
         estilos.accionChica,

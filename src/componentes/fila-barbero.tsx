@@ -104,6 +104,12 @@ export function FilaBarbero({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${textos.portafolio.verTrabajos(barbero.totalTrabajos ?? 0)}, ${barbero.nombreVisible}`}
+            hitSlop={{
+              top: espacios.espacioIcono,
+              bottom: espacios.espacioIcono,
+              left: espacios.espacio1,
+              right: espacios.espacio1,
+            }}
             onPress={() => {
               haptica.toque();
               alVerTrabajos();
