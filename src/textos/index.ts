@@ -11,6 +11,7 @@ export const textos = {
     titulo: 'Hola de nuevo',
     subtitulo: 'Entra para ver tus citas y reservar en segundos.',
     correo: 'Correo',
+    pistaCorreo: 'tu@correo.com',
     clave: 'Contraseña',
     pistaClave: 'Tu contraseña',
     entrar: 'Iniciar sesión',
