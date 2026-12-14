@@ -295,9 +295,15 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     await fireEvent.press(await screen.findByTestId('boton-confirmar'));
     await waitFor(() => expect(envios()).toHaveLength(1));
 
-    for (const testID of ['boton-cerrar-reserva', 'boton-volver']) {
-      expect(screen.getByTestId(testID).props.accessibilityState).toMatchObject({ disabled: true });
-    }
+    // T10.47: el envío sale antes de que se pinte el estado "enviando"; se espera el disabled en
+    // vez de leerlo en el mismo tick (bajo carga la lectura inmediata fallaba de forma intermitente).
+    await waitFor(() => {
+      for (const testID of ['boton-cerrar-reserva', 'boton-volver']) {
+        expect(screen.getByTestId(testID).props.accessibilityState).toMatchObject({
+          disabled: true,
+        });
+      }
+    });
     await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
     expect(screen.queryByText(textos.reserva.salir.confirmar)).toBeNull();
 
