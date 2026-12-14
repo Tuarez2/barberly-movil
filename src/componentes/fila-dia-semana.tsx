@@ -8,10 +8,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import type { MarcaCliente } from '@/api/contrato';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 
 import { FilaPresionable } from './fila-presionable';
 import { Icono } from './icono';
+import { MarcaClienteChip } from './marca-cliente';
 
 // Medidas de la fila (77:1135): fecha de 36 px y barra de ocupación de 8 px.
 const ANCHO_FECHA = 36;
@@ -32,6 +34,8 @@ interface PropiedadesFilaDiaSemana {
   etiqueta: string;
   pista: string;
   indice: number;
+  // Marca de cliente más prioritaria del día (E4D.G, D-82); opcional.
+  marcaDestacada?: MarcaCliente | null;
   alPresionar: () => void;
   testID?: string;
 }
@@ -48,6 +52,7 @@ export function FilaDiaSemana({
   etiqueta,
   pista,
   indice,
+  marcaDestacada = null,
   alPresionar,
   testID,
 }: PropiedadesFilaDiaSemana) {
@@ -122,6 +127,12 @@ export function FilaDiaSemana({
             ]}
           />
         </View>
+        {marcaDestacada ? (
+          <MarcaClienteChip
+            marca={marcaDestacada}
+            testID={testID ? `marca-${testID}` : undefined}
+          />
+        ) : null}
       </View>
       <Text
         style={[
