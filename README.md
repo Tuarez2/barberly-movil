@@ -71,7 +71,9 @@ También puedes correr en `frontend/`: `npm run formato && npx prettier --check 
 
 ## Capturas UX con Maestro (Android por USB)
 
-Los flujos en `.maestro/capturas/` (`acceso.yaml`, `cliente.yaml` y `barbero.yaml`, D-25) recorren las pantallas de la app contra un teléfono Android conectado por USB con la build de desarrollo (`app.barlis`) y Metro corriendo, y guardan los PNG en `.maestro/salida/` (ignorado por Git). No agregan dependencias npm.
+Los flujos en `.maestro/capturas/` (`acceso.yaml`, `cliente.yaml` y `barbero.yaml`, D-25) recorren las pantallas de la app contra un teléfono Android conectado por USB (`app.barlis`) y guardan los PNG en `.maestro/salida/` (ignorado por Git). No agregan dependencias npm.
+
+**Forma recomendada (build `preview`):** compila e instala una APK con el perfil `preview` (`npx eas-cli@latest build --profile preview --platform android`), que trae el bundle JS empaquetado y **no depende de Metro** ni del selector de `expo-dev-client`.
 
 ### Requisitos externos (fuera de npm)
 
@@ -81,21 +83,32 @@ Los flujos en `.maestro/capturas/` (`acceso.yaml`, `cliente.yaml` y `barbero.yam
 
 ### Ejecución
 
-1. Levanta la API en local y Metro (`npx expo start --dev-client`), y abre la build de desarrollo **Barlis** en el teléfono.
-2. Corre los flujos pasando las credenciales de los usuarios de semilla con `-e` (nunca leyendo `.env`):
+1. Si usas **build de desarrollo** (`expo-dev-client`), levanta la API y Metro (`npx expo start --dev-client`), expón los puertos por USB con `adb reverse` y abre la app con el esquema `barlis://` (si tu build usa el esquema del slug, prueba `exp+barberly://`):
+
+```bash
+adb reverse tcp:8081 tcp:8081
+# Si tu API corre en localhost del computador:
+adb reverse tcp:3000 tcp:3000
+```
+
+2. Corre los flujos pasando la URL de Metro (solo necesaria si `expo-dev-client` muestra el selector) y las credenciales de los usuarios de semilla con `-e` (nunca leyendo `.env`):
 
 ```bash
 mkdir -p .maestro/salida
+AUDITORIA_URL_METRO="barlis://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081"
 
 maestro test .maestro/capturas/acceso.yaml \
+  -e AUDITORIA_URL_METRO="$AUDITORIA_URL_METRO" \
   --test-output-dir .maestro/salida
 
 maestro test .maestro/capturas/cliente.yaml \
+  -e AUDITORIA_URL_METRO="$AUDITORIA_URL_METRO" \
   -e AUDITORIA_CLIENTE_CORREO=cliente@ejemplo.com \
   -e AUDITORIA_CLIENTE_CLAVE=tu_clave_de_prueba \
   --test-output-dir .maestro/salida
 
 maestro test .maestro/capturas/barbero.yaml \
+  -e AUDITORIA_URL_METRO="$AUDITORIA_URL_METRO" \
   -e AUDITORIA_BARBERO_CORREO=barbero@ejemplo.com \
   -e AUDITORIA_BARBERO_CLAVE=tu_clave_de_prueba \
   --test-output-dir .maestro/salida

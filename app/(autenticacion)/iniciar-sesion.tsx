@@ -82,7 +82,7 @@ export default function IniciarSesion() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
-            placeholder="tu@correo.com"
+            placeholder={textos.inicioSesion.pistaCorreo}
             value={field.value}
             onChangeText={alEscribir(field.onChange)}
             onBlur={field.onBlur}

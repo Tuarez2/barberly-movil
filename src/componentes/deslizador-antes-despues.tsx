@@ -142,9 +142,6 @@ export function DeslizadorAntesDespues({
             accessibilityLabel={textos.etiqueta}
             accessibilityHint={textos.pista}
             accessibilityValue={{
-              min: 0,
-              max: 100,
-              now: porcentaje,
               text: textos.valor(porcentaje),
             }}
             accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}

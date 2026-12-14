@@ -1,17 +1,28 @@
-# Flujo Maestro: pantallas de acceso sin sesión (E4B.R, T8.75, D-25).
+# Flujo Maestro: pantallas de acceso sin sesión (E4B.R, T8.75, T8.81, D-25).
 # Requisitos: build de desarrollo (app.barlis) instalada en dispositivo Android por USB y Metro corriendo.
+#
+# Variable de entorno requerida (pasar con -e de Maestro):
+#   - AUDITORIA_URL_METRO: enlace del dev client (p. ej. barlis://expo-development-client/?url=http%3A%2F%2F192.168.0.10%3A8081)
 appId: app.barlis
 ---
 - launchApp:
-    clearState: true
+    clearState: false
+    stopApp: false
     permissions:
       camera: deny
       notifications: deny
 
+# T8.81: si expo-dev-client muestra el selector de servidor, conectar directo a Metro vía openLink.
+- runFlow:
+    when:
+      visible: '(Development servers|Enter URL manually)'
+    commands:
+      - openLink: ${AUDITORIA_URL_METRO}
+
 - extendedWaitUntil:
     visible:
       id: 'boton-ir-iniciar-sesion'
-    timeout: 15000
+    timeout: 30000
 - takeScreenshot: 'acceso-01-bienvenida'
 
 - tapOn:

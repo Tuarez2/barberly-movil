@@ -364,6 +364,7 @@ export default function MisTrabajos() {
                   accessibilityRole="button"
                   accessibilityLabel={t.borrarEtiqueta(nombreEstilo)}
                   disabled={!enLinea || borrado.isPending}
+                  hitSlop={espacios.espacio1}
                   onPress={() => {
                     haptica.toque();
                     setFotoABorrar(item);
@@ -626,6 +627,7 @@ export default function MisTrabajos() {
           </Text>
           <Boton
             etiqueta={tBorrar.confirmar}
+            tipo="peligro"
             cargando={borrado.isPending}
             alPresionar={() => void confirmarBorrado()}
             testID="boton-confirmar-borrar-foto"
@@ -686,7 +688,7 @@ const estilos = StyleSheet.create({
   marcoFoto: { aspectRatio: 1, position: 'relative', width: '100%' },
   botonBorrar: {
     alignItems: 'center',
-    borderRadius: 24,
+    borderRadius: radios.radioPestana,
     height: 44,
     justifyContent: 'center',
     position: 'absolute',

@@ -32,7 +32,6 @@ import { AnalisisAsesor } from '@/componentes/analisis-asesor';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
-import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono, type NombreIcono } from '@/componentes/icono';
@@ -1101,9 +1100,6 @@ function EstadoAsesor({
                 tamano={44}
               />
             </View>
-            <View style={estilos.corte}>
-              <CorteDiagonal ancho={64} />
-            </View>
           </View>
         </Entrada>
       }
@@ -1339,6 +1335,5 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_CIRCULO,
   },
-  corte: { position: 'absolute', right: -espacios.espacio5, top: espacios.espacio3 },
   centrado: { textAlign: 'center' },
 });
