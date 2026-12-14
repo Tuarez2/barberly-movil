@@ -393,7 +393,7 @@ const estilos = StyleSheet.create({
   },
   circuloVacio: {
     alignItems: 'center',
-    borderRadius: 32,
+    borderRadius: radios.radioNav,
     height: 64,
     justifyContent: 'center',
     width: 64,

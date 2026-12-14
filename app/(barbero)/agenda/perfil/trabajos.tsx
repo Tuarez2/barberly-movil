@@ -688,7 +688,7 @@ const estilos = StyleSheet.create({
   marcoFoto: { aspectRatio: 1, position: 'relative', width: '100%' },
   botonBorrar: {
     alignItems: 'center',
-    borderRadius: 24,
+    borderRadius: radios.radioPestana,
     height: 44,
     justifyContent: 'center',
     position: 'absolute',

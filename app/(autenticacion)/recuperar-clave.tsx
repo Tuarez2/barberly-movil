@@ -66,7 +66,7 @@ export default function RecuperarClave() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
-            placeholder="tu@correo.com"
+            placeholder={textos.inicioSesion.pistaCorreo}
             value={field.value}
             onChangeText={field.onChange}
             onBlur={field.onBlur}

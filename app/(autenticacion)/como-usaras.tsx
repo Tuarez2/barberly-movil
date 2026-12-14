@@ -147,7 +147,7 @@ const estilos = StyleSheet.create({
   },
   burbuja: {
     alignItems: 'center',
-    borderRadius: 22,
+    borderRadius: radios.radioTicket,
     height: 44,
     justifyContent: 'center',
     width: 44,
