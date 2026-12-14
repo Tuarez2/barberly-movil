@@ -122,6 +122,8 @@ describe('D-26: componentes base', () => {
             direccion: 'Av. Amazonas 100',
             urlPortada: null,
             abierta: true,
+            visibleParaClientes: true,
+            fechaRegresoEn: null,
             calificacionPromedio: '0.00',
             totalResenas: 0,
             esFavorita: false,

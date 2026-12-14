@@ -124,6 +124,8 @@ const BARBERIA: DetalleBarberia = {
   telefono: '042345678',
   urlPortada: null,
   abierta: true,
+  visibleParaClientes: true,
+  fechaRegresoEn: null,
   cierraA: '18:00',
   calificacionPromedio: '4.80',
   totalResenas: 12,

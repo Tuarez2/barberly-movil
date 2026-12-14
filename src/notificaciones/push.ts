@@ -20,7 +20,7 @@ import { esFechaLocalValida } from '@/utilidades/fechas';
 // El push suma además `notificacionId` (E4B.L): su fila en la bandeja, para marcarla leída.
 export type DatosAviso =
   | {
-      tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'RECORDATORIO_CITA';
+      tipo: 'CITA_CREADA' | 'CITA_CANCELADA' | 'CITA_SERVICIO_CAMBIADO' | 'RECORDATORIO_CITA';
       citaId: string;
     }
   | {
@@ -164,7 +164,12 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
   if (typeof datos !== 'object' || datos === null) return false;
   const registro = datos as Record<string, unknown>;
   const { tipo } = registro;
-  if (tipo === 'CITA_CREADA' || tipo === 'CITA_CANCELADA' || tipo === 'RECORDATORIO_CITA') {
+  if (
+    tipo === 'CITA_CREADA' ||
+    tipo === 'CITA_CANCELADA' ||
+    tipo === 'CITA_SERVICIO_CAMBIADO' ||
+    tipo === 'RECORDATORIO_CITA'
+  ) {
     return typeof registro.citaId === 'string' && registro.citaId.length > 0;
   }
   if (tipo === 'HORARIO_LIBERADO') {
@@ -210,7 +215,13 @@ export function abreElPanel(datos: unknown): boolean {
 // E4B.L: la cita que abre el aviso, para comprobar que sigue existiendo antes de navegar.
 export function citaDeAviso(datos: unknown, comoBarbero: boolean): string | null {
   if (!esDatosAviso(datos)) return null;
-  if (datos.tipo === 'CITA_CREADA' || datos.tipo === 'CITA_CANCELADA') return datos.citaId;
+  if (
+    datos.tipo === 'CITA_CREADA' ||
+    datos.tipo === 'CITA_CANCELADA' ||
+    datos.tipo === 'CITA_SERVICIO_CAMBIADO'
+  ) {
+    return datos.citaId;
+  }
   if (datos.tipo === 'RECORDATORIO_CITA') return datos.citaId;
   if (datos.tipo === 'RESENA_SOLICITADA' && !comoBarbero) return datos.citaId;
   return null;
@@ -233,7 +244,11 @@ export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | nul
   if (!esDatosAviso(datos)) return null;
   if (datos.tipo === 'BLOQUEO_CREADO' || datos.tipo === 'BLOQUEO_POR_APROBAR') return null;
   if (comoBarbero) {
-    if (datos.tipo === 'CITA_CREADA' || datos.tipo === 'CITA_CANCELADA') {
+    if (
+      datos.tipo === 'CITA_CREADA' ||
+      datos.tipo === 'CITA_CANCELADA' ||
+      datos.tipo === 'CITA_SERVICIO_CAMBIADO'
+    ) {
       return `/agenda/citas/${encodeURIComponent(datos.citaId)}`;
     }
     if (datos.tipo === 'RECORDATORIO_CITA') {
