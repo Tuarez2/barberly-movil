@@ -21,6 +21,7 @@ import type {
   CitaPersonal,
   CitaResumida,
   EntradaCambiarEstadoCita,
+  EntradaCambiarServicioCita,
   EntradaCancelarCita,
   EntradaCrearCita,
   EntradaReprogramarCita,
@@ -273,6 +274,70 @@ export function useReprogramarCita() {
       if (error instanceof ErrorApi && CODIGOS_RECHAZO_REPROGRAMAR.has(error.codigo)) {
         void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
         void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+        void clienteConsultas.invalidateQueries({
+          queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
+        });
+      }
+    },
+  });
+}
+
+// Cambiar servicio de una cita (O6, E4D.H, D-83, RN-CS-A, RN-CS-B): solo en estado CONFIRMADA.
+export async function cambiarServicioCita(
+  id: string,
+  entrada: EntradaCambiarServicioCita,
+): Promise<Cita> {
+  const { datos } = await pedir<Cita>(`${rutaCita(id)}/servicio`, {
+    metodo: 'PATCH',
+    cuerpo: entrada,
+    autenticado: true,
+  });
+  return datos;
+}
+
+const CODIGOS_RECHAZO_CAMBIAR_SERVICIO = new Set([
+  ...CODIGOS_RECHAZO_REPROGRAMAR,
+  'ANTICIPO_SUPERA_PRECIO',
+  'BARBERIA_PAUSADA',
+]);
+
+export function useCambiarServicioCita() {
+  const clienteConsultas = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      entrada,
+    }: {
+      id: string;
+      barberiaId: string;
+      entrada: EntradaCambiarServicioCita;
+    }) => cambiarServicioCita(id, entrada),
+    onSuccess: (cita, { barberiaId }) => {
+      clienteConsultas.setQueryData<CitaEnCache>(claveCita(cita.id), (anterior) =>
+        anterior
+          ? {
+              ...anterior,
+              ...cita,
+              barberia: { ...anterior.barberia, ...cita.barberia },
+            }
+          : cita,
+      );
+      void clienteConsultas.invalidateQueries({ queryKey: claveCita(cita.id) });
+      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+      void clienteConsultas.invalidateQueries({
+        queryKey: [...claveBarberia(barberiaId), 'agenda'],
+      });
+      void clienteConsultas.invalidateQueries({
+        queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
+      });
+    },
+    onError: (error, { id, barberiaId }) => {
+      if (error instanceof ErrorApi && CODIGOS_RECHAZO_CAMBIAR_SERVICIO.has(error.codigo)) {
+        void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
+        void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+        void clienteConsultas.invalidateQueries({
+          queryKey: [...claveBarberia(barberiaId), 'agenda'],
+        });
         void clienteConsultas.invalidateQueries({
           queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
         });
