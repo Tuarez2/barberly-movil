@@ -62,15 +62,14 @@ describe('DeslizadorAntesDespues (IA-10, RN-27)', () => {
 
   it('es ajustable: parte de la mitad y sube o baja de a 10 % sin pasar de 0 a 100', async () => {
     const marco = await pintar();
-    expect(marco.props.accessibilityValue).toMatchObject({ min: 0, max: 100, now: 50 });
+    expect(marco.props.accessibilityValue).toEqual({ text: TEXTOS_DESLIZADOR.valor(50) });
     expect(marco.props.accessibilityActions).toEqual([
       { name: 'increment' },
       { name: 'decrement' },
     ]);
 
     await fireEvent(marco, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-    expect(screen.getByRole('adjustable').props.accessibilityValue).toMatchObject({
-      now: 60,
+    expect(screen.getByRole('adjustable').props.accessibilityValue).toEqual({
       text: TEXTOS_DESLIZADOR.valor(60),
     });
 
@@ -79,7 +78,9 @@ describe('DeslizadorAntesDespues (IA-10, RN-27)', () => {
         nativeEvent: { actionName: 'decrement' },
       });
     }
-    expect(screen.getByRole('adjustable').props.accessibilityValue.now).toBe(0);
+    expect(screen.getByRole('adjustable').props.accessibilityValue).toEqual({
+      text: TEXTOS_DESLIZADOR.valor(0),
+    });
     expect(haptica.toque).not.toHaveBeenCalled();
   });
 
@@ -88,6 +89,8 @@ describe('DeslizadorAntesDespues (IA-10, RN-27)', () => {
     const marco = await pintar(95);
 
     await fireEvent(marco, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-    expect(screen.getByRole('adjustable').props.accessibilityValue.now).toBe(100);
+    expect(screen.getByRole('adjustable').props.accessibilityValue).toEqual({
+      text: TEXTOS_DESLIZADOR.valor(100),
+    });
   });
 });
