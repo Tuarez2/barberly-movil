@@ -115,6 +115,8 @@ const BARBERIA_LISTADA: BarberiaListada = {
   direccion: 'Av. Amazonas 123',
   urlPortada: null,
   abierta: true,
+  visibleParaClientes: true,
+  fechaRegresoEn: null,
   calificacionPromedio: '4.50',
   totalResenas: 4,
   esFavorita: false,

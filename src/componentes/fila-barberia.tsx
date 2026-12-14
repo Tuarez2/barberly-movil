@@ -62,7 +62,12 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
-  const estado = barberia.abierta ? textos.explorar.abierta : textos.explorar.cerrada;
+  const pausada = !barberia.visibleParaClientes;
+  const estado = pausada
+    ? textos.explorar.cerradaTemporalmente
+    : barberia.abierta
+      ? textos.explorar.abierta
+      : textos.explorar.cerrada;
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
@@ -114,7 +119,10 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
             >
               {barberia.nombre}
             </Text>
-            <EtiquetaEstado texto={estado} tono={barberia.abierta ? 'exito' : 'neutro'} />
+            <EtiquetaEstado
+              texto={estado}
+              tono={!pausada && barberia.abierta ? 'exito' : 'neutro'}
+            />
           </View>
           <Text
             testID="calificacion-barberia"

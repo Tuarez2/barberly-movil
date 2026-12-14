@@ -46,6 +46,8 @@ const BARBERIA_BASE: DetalleBarberia = {
   telefono: '+593991234567',
   urlPortada: null,
   abierta: true,
+  visibleParaClientes: true,
+  fechaRegresoEn: null,
   calificacionPromedio: '4.80',
   totalResenas: 12,
   cierraA: '20:00',

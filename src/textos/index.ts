@@ -164,6 +164,7 @@ export const textos = {
     aplicarFiltros: 'Ver resultados',
     cerrarFiltros: 'Cerrar filtros',
     libreHoyHora: (hora: string) => `Libre hoy ${hora}`,
+    cerradaTemporalmente: 'Cerrada temporalmente',
     distancia: (km: number) => `${km.toFixed(1).replace('.', ',')} km`,
     agregarFavorita: 'Agregar a favoritas',
     quitarFavorita: 'Quitar de favoritas',
@@ -235,6 +236,13 @@ export const textos = {
     desde: 'Desde',
     abiertoCierra: (hora: string) => `Abierto · cierra ${hora}`,
     abierto: 'Abierto',
+    cerradaTemporalmente: 'Cerrada temporalmente',
+    cerradaTemporalmenteEstadoRegreso: (fecha: string) =>
+      `Cerrada temporalmente · regresa ${fecha}`,
+    cerradaTemporalmenteMensaje:
+      'Cerrada temporalmente. Esta barbería no recibe citas nuevas por ahora; si ya tienes una cita agendada, sigue en pie.',
+    cerradaTemporalmenteRegreso: (fecha: string) =>
+      `Cerrada temporalmente. Regresa el ${fecha}. No recibe citas nuevas por ahora; si ya tienes una cita agendada, sigue en pie.`,
     cerradaAbreHoy: (hora: string) => `Cerrada · abre a las ${hora}`,
     cerradaAbreManana: (hora: string) => `Cerrada · abre mañana ${hora}`,
     cerradaAbreDia: (dia: string, hora: string) => `Cerrada · abre el ${dia} ${hora}`,
@@ -714,6 +722,40 @@ export const textos = {
     // Plazo (D-59): "Puedes cancelar hasta el mar 1 dic a las 08:30."
     puedesCancelarHasta: (dia: string, hora: string) =>
       `Puedes cancelar hasta el ${dia} a las ${hora}.`,
+    // Cambiar servicio (O6, E4D.H, D-83, RN-CS-A, RN-CS-B).
+    cambiarServicio: {
+      boton: 'Cambiar servicio',
+      titulo: ['Cambiar el ', 'servicio.'] as const,
+      subtitulo:
+        'Elige otro servicio que ofrezca tu barbero. El precio y la duración se actualizan al confirmar.',
+      subtituloPersonal:
+        'Elige otro servicio ofrecido por este barbero. El precio y la duración se actualizan al confirmar.',
+      cargando: 'Cargando servicios disponibles',
+      reintentar: 'Reintentar',
+      sinOpciones: 'Este barbero no tiene otros servicios disponibles.',
+      actual: 'Actual',
+      anticipoSupera: (anticipo: string) => `El anticipo pagado ($${anticipo}) supera este precio.`,
+      anticipoNota: (anticipo: string) =>
+        `Tu anticipo de $${anticipo} se descuenta del nuevo precio sin cobrarte otro anticipo.`,
+      anticipoNotaPersonal: (anticipo: string) =>
+        `El anticipo pagado de $${anticipo} se descuenta del nuevo precio.`,
+      confirmar: 'Confirmar cambio',
+      cancelar: 'Cerrar',
+      reprogramar: 'Reprogramar cita',
+      noCabeCliente:
+        'Este servicio dura más y no cabe en tu horario actual. Puedes reprogramar tu cita para elegir otra hora.',
+      noCabePersonal:
+        'Este servicio no cabe en el horario actual porque choca con otra cita o cierre.',
+      avisoExito: 'Servicio actualizado.',
+      mensajes: {
+        CANCELACION_TARDIA: 'Ya pasó el plazo para cambiar el servicio. Llama a la barbería.',
+        TRANSICION_INVALIDA: 'Solo puedes cambiar el servicio cuando la cita está confirmada.',
+        SERVICIO_NO_OFRECIDO: 'Este barbero no ofrece el servicio elegido.',
+        RECURSO_INACTIVO: 'Este servicio ya no está disponible.',
+        ANTICIPO_SUPERA_PRECIO: 'El anticipo pagado supera el precio del servicio elegido.',
+        NO_ENCONTRADO: 'No encontramos esta cita o el servicio.',
+      } as Record<string, string>,
+    },
     // Agregar al calendario (D-59): evento "Cita en <barbería>".
     agregarAlCalendario: 'Agregar al calendario',
     tituloEvento: (barberia: string) => `Cita en ${barberia}`,
@@ -819,6 +861,7 @@ export const textos = {
       citaCompletada: 'Cita completada.',
       citaAusente: 'Cita marcada como ausente.',
       citaCancelada: 'Cita cancelada.',
+      servicioCambiado: 'Servicio actualizado.',
       horarioBloqueado: 'Horario bloqueado.',
       // D-80: la barbería pide aprobación; el horario queda apartado mientras tanto.
       bloqueoPorAprobar: 'Enviamos tu bloqueo al dueño para que lo apruebe.',
@@ -884,6 +927,7 @@ export const textos = {
     cargandoFicha: 'Cargando la ficha de estilo',
     errorFicha: 'No pudimos cargar la ficha de estilo.',
     completar: 'Completar',
+    cambiarServicio: 'Cambiar servicio',
     marcarAusente: 'Marcar ausente',
     cancelar: 'Cancelar cita',
     completarDesde: (hora: string) => `Podrás completarla desde las ${hora}.`,

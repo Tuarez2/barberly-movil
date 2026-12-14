@@ -60,7 +60,7 @@ import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { estadoAperturaBarberia } from '@/utilidades/apertura';
 import { numeroParaLlamar, urlWhatsappBarberia } from '@/utilidades/contacto-barberia';
-import { rangoLocal } from '@/utilidades/fechas';
+import { diaMesLocal, rangoLocal } from '@/utilidades/fechas';
 import { urlComoLlegar } from '@/utilidades/mapas';
 import { formatearTelefono } from '@/utilidades/telefono';
 
@@ -346,18 +346,20 @@ function PantallaDetalle({
           ) : null}
         </View>
       ) : null}
-      <BarraInferior
-        etiqueta={desde ? t.desde : undefined}
-        valor={desde ? t.precio(desde) : undefined}
-        nota={!enLinea ? <NotaSinConexion /> : undefined}
-      >
-        <Boton
-          etiqueta={t.reservar}
-          deshabilitado={!enLinea}
-          alPresionar={alReservar}
-          testID="boton-reservar"
-        />
-      </BarraInferior>
+      {barberia.visibleParaClientes ? (
+        <BarraInferior
+          etiqueta={desde ? t.desde : undefined}
+          valor={desde ? t.precio(desde) : undefined}
+          nota={!enLinea ? <NotaSinConexion /> : undefined}
+        >
+          <Boton
+            etiqueta={t.reservar}
+            deshabilitado={!enLinea}
+            alPresionar={alReservar}
+            testID="boton-reservar"
+          />
+        </BarraInferior>
+      ) : null}
     </View>
   );
 }
@@ -435,7 +437,13 @@ function Contenido({
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
+  const pausada = !barberia.visibleParaClientes;
   const estado = estadoAperturaBarberia(barberia);
+  const avisoPausada = pausada
+    ? barberia.fechaRegresoEn
+      ? t.cerradaTemporalmenteRegreso(diaMesLocal(barberia.fechaRegresoEn, barberia.zonaHoraria))
+      : t.cerradaTemporalmenteMensaje
+    : null;
   const [sinApp, setSinApp] = useState(false);
   const [descripcionExpandida, setDescripcionExpandida] = useState(false);
   const [descripcionTrunca, setDescripcionTrunca] = useState(false);
@@ -502,6 +510,9 @@ function Contenido({
 
       <View style={estilos.cuerpo}>
         {aviso}
+        {avisoPausada ? (
+          <Aviso tipo="espera" mensaje={avisoPausada} testID="aviso-barberia-pausada" />
+        ) : null}
         {errorFavorita ? (
           <Aviso
             mensaje={mensajeDeError(errorFavorita, {
@@ -518,9 +529,10 @@ function Contenido({
                 style={[
                   estilos.punto,
                   {
-                    backgroundColor: barberia.abierta
-                      ? colores.colorExito
-                      : colores.colorTextoSecundario,
+                    backgroundColor:
+                      !pausada && barberia.abierta
+                        ? colores.colorExito
+                        : colores.colorTextoSecundario,
                   },
                 ]}
               />
@@ -699,9 +711,11 @@ function Contenido({
           </Entrada>
         ) : null}
 
-        <Entrada indice={1}>
-          <AccesoAsesor alPresionar={alAbrirAsesor} />
-        </Entrada>
+        {!pausada ? (
+          <Entrada indice={1}>
+            <AccesoAsesor alPresionar={alAbrirAsesor} />
+          </Entrada>
+        ) : null}
 
         <View onLayout={alMedirPestanas}>
           <Entrada indice={1}>
@@ -725,8 +739,8 @@ function Contenido({
                   <Separada key={servicio.id}>
                     <FilaServicio
                       servicio={servicio}
-                      pista={t.pistaServicio}
-                      alPresionar={() => alReservarServicio(servicio.id)}
+                      pista={pausada ? undefined : t.pistaServicio}
+                      alPresionar={pausada ? undefined : () => alReservarServicio(servicio.id)}
                     />
                   </Separada>
                 ))

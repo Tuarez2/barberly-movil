@@ -179,6 +179,8 @@ const DETALLE: DetalleBarberia = {
   telefono: '0991234567',
   urlPortada: null,
   abierta: true,
+  visibleParaClientes: true,
+  fechaRegresoEn: null,
   calificacionPromedio: '4.90',
   totalResenas: 12,
   cierraA: null,

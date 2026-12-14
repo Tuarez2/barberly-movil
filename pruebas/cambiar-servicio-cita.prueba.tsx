@@ -1,0 +1,353 @@
+// E4D.H (T10.41, O6, D-83, RN-CS-A, RN-CS-B, RN-36):
+// Cambiar el servicio de una cita CONFIRMADA desde la app del cliente (con aviso y botón a
+// reprogramar si no cabe, y oculto en PENDIENTE o fuera de plazo) y desde la app del barbero
+// (permitido incluso ya iniciada, oculto en PENDIENTE y estados finales).
+import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+
+import type {
+  BarberoBarberia,
+  CitaConFoto,
+  CitaPersonal,
+  EstadoCita,
+  FichaEstilo,
+  ServicioBarberia,
+} from '@/api/contrato';
+
+import DetalleCitaBarbero from '../app/(barbero)/agenda/citas/[id]';
+import DetalleCitaCliente from '../app/(cliente)/citas/[id]';
+import { renderConConsultas } from './utilidades';
+
+const CITA_ID = '00000000-0000-4000-8000-000000000001';
+const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
+const BARBERO_ID = '00000000-0000-4000-8000-0000000000a1';
+const SERVICIO_CORTE_ID = '00000000-0000-4000-8000-000000000051';
+const SERVICIO_COMBO_ID = '00000000-0000-4000-8000-000000000052';
+const SERVICIO_BARATO_ID = '00000000-0000-4000-8000-000000000053';
+const SERVICIO_OTRO_BARBERO_ID = '00000000-0000-4000-8000-000000000054';
+
+const mockEmpujar = jest.fn();
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000001' }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: () => true,
+  }),
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+
+const SERVICIOS: ServicioBarberia[] = [
+  {
+    id: SERVICIO_CORTE_ID,
+    nombre: 'Corte clásico',
+    descripcion: null,
+    precio: '12.00',
+    duracionMinutos: 30,
+  },
+  {
+    id: SERVICIO_COMBO_ID,
+    nombre: 'Corte y barba',
+    descripcion: null,
+    precio: '20.00',
+    duracionMinutos: 60,
+  },
+  {
+    id: SERVICIO_BARATO_ID,
+    nombre: 'Perfilado rápido',
+    descripcion: null,
+    precio: '4.00',
+    duracionMinutos: 15,
+  },
+  {
+    id: SERVICIO_OTRO_BARBERO_ID,
+    nombre: 'Tinte completo',
+    descripcion: null,
+    precio: '35.00',
+    duracionMinutos: 90,
+  },
+];
+
+const BARBEROS: BarberoBarberia[] = [
+  {
+    id: BARBERO_ID,
+    nombreVisible: 'Carlos',
+    urlFoto: null,
+    // No ofrece SERVICIO_OTRO_BARBERO_ID.
+    servicios: [SERVICIO_CORTE_ID, SERVICIO_COMBO_ID, SERVICIO_BARATO_ID],
+    calificacionPromedio: '4.80',
+    totalResenas: 8,
+    totalTrabajos: 0,
+    miniaturasPortafolio: [],
+  },
+];
+
+const FICHA: FichaEstilo = {
+  citaId: CITA_ID,
+  notas: null,
+  urlFotoReferencia: null,
+  ultimoServicio: null,
+};
+
+function citaCliente(estado: EstadoCita, cambios: Partial<CitaConFoto> = {}): CitaConFoto {
+  const futura = new Date(Date.now() + 24 * 60 * 60_000);
+  const fin = new Date(futura.getTime() + 30 * 60_000);
+  const limite = new Date(futura.getTime() - 2 * 60 * 60_000);
+  return {
+    id: CITA_ID,
+    estado,
+    iniciaEn: futura.toISOString(),
+    terminaEn: fin.toISOString(),
+    duracionReserva: 30,
+    precioReserva: '12.00',
+    notas: null,
+    anticipoVenceEn: null,
+    barberia: {
+      id: BARBERIA_ID,
+      nombre: 'Barbería Urdesa',
+      direccion: 'Av. Víctor Emilio Estrada 123',
+      telefono: '+593991234567',
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+      latitud: null,
+      longitud: null,
+    },
+    servicio: { id: SERVICIO_CORTE_ID, nombre: 'Corte clásico' },
+    barbero: { id: BARBERO_ID, nombreVisible: 'Carlos', urlFoto: null },
+    puedeCancelar: estado === 'CONFIRMADA' || estado === 'PENDIENTE',
+    cancelableHastaEn: limite.toISOString(),
+    canceladaEn: null,
+    motivoCancelacion: null,
+    cancelacionTardia: false,
+    urlFotoReferencia: null,
+    tieneResena: false,
+    puedeResenar: false,
+    resena: null,
+    anticipoPagado: '6.00',
+    ...cambios,
+  };
+}
+
+function citaBarbero(estado: EstadoCita, cambios: Partial<CitaPersonal> = {}): CitaPersonal {
+  const iniciada = new Date(Date.now() - 10 * 60_000);
+  const fin = new Date(iniciada.getTime() + 30 * 60_000);
+  return {
+    id: CITA_ID,
+    estado,
+    iniciaEn: iniciada.toISOString(),
+    terminaEn: fin.toISOString(),
+    duracionReserva: 30,
+    precioReserva: '12.00',
+    notas: null,
+    anticipoVenceEn: null,
+    barberia: {
+      id: BARBERIA_ID,
+      nombre: 'Barbería Urdesa',
+      direccion: 'Av. Víctor Emilio Estrada 123',
+      telefono: '+593991234567',
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+      latitud: null,
+      longitud: null,
+    },
+    servicio: { id: SERVICIO_CORTE_ID, nombre: 'Corte clásico' },
+    barbero: { id: BARBERO_ID, nombreVisible: 'Carlos', urlFoto: null },
+    puedeCancelar: false,
+    cancelableHastaEn: null,
+    canceladaEn: null,
+    motivoCancelacion: null,
+    cancelacionTardia: false,
+    cliente: { nombre: 'Andrés', telefono: '+593991112233' },
+    pendienteDeCierre: false,
+    urlFotoReferencia: null,
+    tieneResena: false,
+    puedeResenar: false,
+    resena: null,
+    montoSugerido: estado === 'CONFIRMADA' ? '6.00' : null,
+    anticipoPagado: '6.00',
+    pago: null,
+    marcaCliente: null,
+    ...cambios,
+  };
+}
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  it('RN-CS-A / RN-36 (Cliente): lista solo servicios del barbero, bloquea los menores al anticipo y envía PATCH /citas/:id/servicio', async () => {
+    let citaActual = citaCliente('CONFIRMADA');
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      const metodo = opciones?.method ?? 'GET';
+      if (ruta.endsWith('/servicios')) {
+        return respuesta(200, { datos: SERVICIOS, meta: { total: SERVICIOS.length } });
+      }
+      if (ruta.endsWith('/barberos')) {
+        return respuesta(200, { datos: BARBEROS, meta: { total: BARBEROS.length } });
+      }
+      if (metodo === 'PATCH' && ruta.endsWith(`/citas/${CITA_ID}/servicio`)) {
+        citaActual = {
+          ...citaActual,
+          servicio: { id: SERVICIO_COMBO_ID, nombre: 'Corte y barba' },
+          precioReserva: '20.00',
+          duracionReserva: 60,
+        };
+        return respuesta(200, { datos: citaActual });
+      }
+      return respuesta(200, { datos: citaActual });
+    });
+
+    await renderConConsultas(<DetalleCitaCliente />);
+    const botonAbrir = await screen.findByTestId('boton-cambiar-servicio');
+    await fireEvent.press(botonAbrir);
+
+    expect(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`)).toBeTruthy();
+    // Excluye el servicio que el barbero no ofrece.
+    expect(screen.queryByTestId(`opcion-servicio-${SERVICIO_OTRO_BARBERO_ID}`)).toBeNull();
+    // Bloquea el servicio actual y el servicio más barato que el anticipo ($6.00 > $4.00).
+    expect(
+      screen.getByTestId(`opcion-servicio-${SERVICIO_CORTE_ID}`).props.accessibilityState.disabled,
+    ).toBe(true);
+    expect(
+      screen.getByTestId(`opcion-servicio-${SERVICIO_BARATO_ID}`).props.accessibilityState.disabled,
+    ).toBe(true);
+    expect(screen.getByText(/El anticipo pagado \(\$6\.00\) supera este precio/)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Corte y barba')).toBeTruthy();
+    });
+    const llamadaPatch = fetchSimulado.mock.calls.find(
+      ([url, opciones]) =>
+        opciones?.method === 'PATCH' &&
+        new URL(url).pathname.endsWith(`/citas/${CITA_ID}/servicio`),
+    );
+    expect(llamadaPatch).toBeDefined();
+    expect(JSON.parse(String(llamadaPatch?.[1]?.body))).toEqual({ servicioId: SERVICIO_COMBO_ID });
+  });
+
+  it('O6 (Cliente): si el servicio no cabe (HORARIO_OCUPADO), muestra aviso y botón directo a Reprogramar', async () => {
+    const citaActual = citaCliente('CONFIRMADA', { anticipoPagado: null });
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      const metodo = opciones?.method ?? 'GET';
+      if (ruta.endsWith('/servicios')) {
+        return respuesta(200, { datos: SERVICIOS, meta: { total: SERVICIOS.length } });
+      }
+      if (ruta.endsWith('/barberos')) {
+        return respuesta(200, { datos: BARBEROS, meta: { total: BARBEROS.length } });
+      }
+      if (metodo === 'PATCH' && ruta.endsWith(`/citas/${CITA_ID}/servicio`)) {
+        return respuesta(409, {
+          error: { codigo: 'HORARIO_OCUPADO', mensaje: 'Choca con otra cita' },
+        });
+      }
+      return respuesta(200, { datos: citaActual });
+    });
+
+    await renderConConsultas(<DetalleCitaCliente />);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-servicio'));
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
+
+    expect(await screen.findByTestId('aviso-cambiar-servicio')).toHaveTextContent(
+      /no cabe en tu horario actual/i,
+    );
+    const botonReprogramar = await screen.findByTestId('boton-ir-reprogramar');
+    await fireEvent.press(botonReprogramar);
+
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: {
+        id: BARBERIA_ID,
+        servicioId: SERVICIO_CORTE_ID,
+        barberoId: BARBERO_ID,
+        reprogramarCitaId: CITA_ID,
+      },
+    });
+  });
+
+  it('D-83 (Ajuste A, Cliente): oculta Cambiar servicio en cita PENDIENTE', async () => {
+    fetchSimulado.mockResolvedValue(respuesta(200, { datos: citaCliente('PENDIENTE') }));
+    await renderConConsultas(<DetalleCitaCliente />);
+    await screen.findByText('Corte clásico');
+    expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+  });
+
+  it('D-83 (Cliente): oculta Cambiar servicio cuando la cita está fuera de plazo', async () => {
+    fetchSimulado.mockResolvedValue(
+      respuesta(200, { datos: citaCliente('CONFIRMADA', { puedeCancelar: false }) }),
+    );
+    await renderConConsultas(<DetalleCitaCliente />);
+    await screen.findByText('Corte clásico');
+    expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+  });
+
+  it('RN-CS-B (Barbero): permite cambiar servicio en cita CONFIRMADA ya iniciada', async () => {
+    let citaActual = citaBarbero('CONFIRMADA');
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      const metodo = opciones?.method ?? 'GET';
+      if (ruta.endsWith('/ficha-estilo')) return respuesta(200, { datos: FICHA });
+      if (ruta.endsWith('/servicios')) {
+        return respuesta(200, { datos: SERVICIOS, meta: { total: SERVICIOS.length } });
+      }
+      if (ruta.endsWith('/barberos')) {
+        return respuesta(200, { datos: BARBEROS, meta: { total: BARBEROS.length } });
+      }
+      if (metodo === 'PATCH' && ruta.endsWith(`/citas/${CITA_ID}/servicio`)) {
+        citaActual = {
+          ...citaActual,
+          servicio: { id: SERVICIO_COMBO_ID, nombre: 'Corte y barba' },
+          precioReserva: '20.00',
+          duracionReserva: 60,
+          montoSugerido: '14.00',
+        };
+        return respuesta(200, { datos: citaActual });
+      }
+      return respuesta(200, { datos: citaActual });
+    });
+
+    await renderConConsultas(<DetalleCitaBarbero />);
+    const botonAbrir = await screen.findByTestId('boton-cambiar-servicio');
+    await fireEvent.press(botonAbrir);
+
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Corte y barba')).toBeTruthy();
+    });
+  });
+
+  it('D-83 (Ajuste A, Barbero): oculta Cambiar servicio en cita PENDIENTE', async () => {
+    fetchSimulado.mockImplementation(async (url) => {
+      const ruta = new URL(url).pathname;
+      if (ruta.endsWith('/ficha-estilo')) return respuesta(200, { datos: FICHA });
+      return respuesta(200, { datos: citaBarbero('PENDIENTE') });
+    });
+    await renderConConsultas(<DetalleCitaBarbero />);
+    await screen.findByText('Corte clásico');
+    expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+  });
+});
