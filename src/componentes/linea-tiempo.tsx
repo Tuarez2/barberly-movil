@@ -30,6 +30,7 @@ import { haptica } from '@/utilidades/haptica';
 
 import { Entrada } from './entrada';
 import { Icono } from './icono';
+import { MarcaClienteChip } from './marca-cliente';
 
 const t = textos.agenda;
 const tEstados = textos.reserva.exito.estados;
@@ -371,17 +372,23 @@ function BloqueCita({
   const colorNombre = cerrada ? colores.colorTextoSecundario : colores.colorTinta;
   const colorServicio = colores.colorTextoSecundario;
 
+  const marcaTexto = cita.marcaCliente ? t.marcasCliente[cita.marcaCliente] : null;
+  const etiquetaAccesibleBase = t.etiquetaCita(
+    desde,
+    hasta,
+    nombre,
+    detalle,
+    etiquetaEstado ?? tEstados[cita.estado],
+  );
+  const etiquetaAccesible = marcaTexto
+    ? `${etiquetaAccesibleBase}. ${marcaTexto}`
+    : etiquetaAccesibleBase;
+
   return (
     <Pressable
       accessible
       accessibilityRole={alPresionar ? 'button' : undefined}
-      accessibilityLabel={t.etiquetaCita(
-        desde,
-        hasta,
-        nombre,
-        detalle,
-        etiquetaEstado ?? tEstados[cita.estado],
-      )}
+      accessibilityLabel={etiquetaAccesible}
       accessibilityHint={alPresionar ? t.pistaCita : undefined}
       disabled={!alPresionar}
       onPress={() => {
@@ -425,6 +432,9 @@ function BloqueCita({
           >
             {nombre}
           </Text>
+          {cita.marcaCliente ? (
+            <MarcaClienteChip marca={cita.marcaCliente} testID={`marca-cita-${cita.id}`} />
+          ) : null}
         </View>
         <Text
           numberOfLines={1}

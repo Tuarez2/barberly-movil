@@ -1,11 +1,12 @@
 // Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Una cuenta
 // sin teléfono pasa antes por Completa tu perfil (D-40) y un primer registro que no eligió en
 // "¿Cómo usarás Barlis?" vuelve a esa pantalla (D-53).
-import { Redirect } from 'expo-router';
+import { type Href, Redirect } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/componentes/boton';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { consumirDestinoPendiente } from '@/sesion/destino-pendiente';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { rutaInicial } from '@/sesion/rol';
 import { textos } from '@/textos';
@@ -28,6 +29,11 @@ export default function Inicio() {
     return <Redirect href="/como-usaras" />;
   }
   if (estado === 'con-sesion' && activa !== undefined) {
+    // D-82: si llegó por deep link barlis://barberias/:id sin sesión, volver a esa barbería.
+    if (activa === null) {
+      const pendiente = consumirDestinoPendiente();
+      if (pendiente) return <Redirect href={pendiente as Href} />;
+    }
     return <Redirect href={rutaInicial(activa)} />;
   }
 

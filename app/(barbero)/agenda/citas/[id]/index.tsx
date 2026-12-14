@@ -33,6 +33,7 @@ import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { FichaEstilo } from '@/componentes/ficha-estilo';
 import { tonoEstadoCita } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
+import { MarcaClienteChip } from '@/componentes/marca-cliente';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
@@ -372,11 +373,16 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
 
         <Entrada indice={0}>
           <View style={estilos.cabecera}>
-            <EtiquetaEstado
-              texto={tEstados[cita.estado]}
-              tono={tonoEstadoCita(cita.estado)}
-              conPunto={false}
-            />
+            <View style={estilos.filaEtiquetas}>
+              <EtiquetaEstado
+                texto={tEstados[cita.estado]}
+                tono={tonoEstadoCita(cita.estado)}
+                conPunto={false}
+              />
+              {cita.marcaCliente ? (
+                <MarcaClienteChip marca={cita.marcaCliente} testID="marca-cliente-detalle" />
+              ) : null}
+            </View>
             <Text
               accessibilityRole="header"
               style={[tipografia.tituloCita, { color: colores.colorTinta }]}
@@ -546,6 +552,12 @@ const estilos = StyleSheet.create({
     width: TAMANO_ATRAS,
   },
   cabecera: { alignItems: 'flex-start', gap: espacios.espacioIcono },
+  filaEtiquetas: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+  },
   enCurso: {
     alignItems: 'center',
     borderRadius: radios.radioHora,
