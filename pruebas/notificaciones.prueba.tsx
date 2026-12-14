@@ -735,20 +735,52 @@ describe('E4B.L, D-80: el aviso tocado se marca leído y abre su destino', () =>
     expect(mockNavegar).not.toHaveBeenCalled();
   });
 
-  it('sin EXPO_PUBLIC_URL_PANEL, el aviso de bloqueo solo se marca leído', async () => {
-    jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
-      respuestaCon({
-        tipo: 'BLOQUEO_CREADO',
-        barberiaId: BARBERIA,
-        bloqueoId: BLOQUEO,
-        notificacionId: NOTIFICACION,
-      }),
-    );
-    await renderConSesion(<Sesion />);
+  it('T10.48 (D-84): push BLOQUEO_POR_APROBAR sin EXPO_PUBLIC_URL_PANEL se marca leído y muestra el aviso del panel web', async () => {
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+        respuestaCon({
+          tipo: 'BLOQUEO_POR_APROBAR',
+          barberiaId: BARBERIA,
+          bloqueoId: BLOQUEO,
+          notificacionId: NOTIFICACION,
+        }),
+      );
+      await renderConSesion(<Sesion />);
 
-    await waitFor(() => expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION));
-    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
-    expect(mockNavegar).not.toHaveBeenCalled();
+      await waitFor(() => expect(anunciar).toHaveBeenCalledWith(textos.avisoPanel));
+      expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+      expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
+      expect(mockNavegar).not.toHaveBeenCalled();
+    } finally {
+      anunciar.mockRestore();
+    }
+  });
+
+  it('T10.48 (D-84): si el navegador no abre el panel, muestra el aviso del panel web', async () => {
+    process.env.EXPO_PUBLIC_URL_PANEL = 'https://panel.barberly.test';
+    jest.mocked(WebBrowser.openBrowserAsync).mockRejectedValueOnce(new Error('sin navegador'));
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      jest.mocked(Notifications.useLastNotificationResponse).mockReturnValue(
+        respuestaCon({
+          tipo: 'BLOQUEO_CREADO',
+          barberiaId: BARBERIA,
+          bloqueoId: BLOQUEO,
+          notificacionId: NOTIFICACION,
+        }),
+      );
+      await renderConSesion(<Sesion />);
+
+      await waitFor(() => expect(anunciar).toHaveBeenCalledWith(textos.avisoPanel));
+      expect(mockNavegar).not.toHaveBeenCalled();
+    } finally {
+      anunciar.mockRestore();
+    }
   });
 
   it('BLOQUEO_RECHAZADO con sesión de barbero abre su agenda', async () => {

@@ -1,6 +1,6 @@
 // Abre el destino de un aviso tocado, desde el push o la bandeja (E4B.L, D-80).
 // - Avisos de bloqueo al propietario: el panel web en Feriados y cierres; sin EXPO_PUBLIC_URL_PANEL
-//   no abre nada (el aviso ya se marcó leído).
+//   muestra el aviso de que la gestión vive en el panel web (el aviso ya se marcó leído, D-84).
 // - Citas: antes de navegar se pide la cita; si responde NO_ENCONTRADO, no navega y muestra un aviso
 //   corto. Otros errores (sin conexión) navegan igual: la pantalla los muestra con su reintento.
 import type { QueryClient } from '@tanstack/react-query';
@@ -50,7 +50,10 @@ export async function abrirDestinoAviso(
   { clienteConsultas, navegar, avisar }: OpcionesAbrirAviso,
 ): Promise<void> {
   if (abreElPanel(datos)) {
-    await abrirEnlacePanel(RUTA_PANEL_BLOQUEOS).catch(() => false);
+    // T10.48 (D-84): sin EXPO_PUBLIC_URL_PANEL (o si el navegador no abre) se muestra el aviso
+    // existente de que la gestión vive en el panel web, nunca silencio ni una pantalla rota.
+    const abierto = await abrirEnlacePanel(RUTA_PANEL_BLOQUEOS).catch(() => false);
+    if (!abierto) avisar(textos.avisoPanel);
     return;
   }
   const destino = destinoDeAviso(datos, comoBarbero);
