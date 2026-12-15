@@ -5,20 +5,38 @@
 // calificación, reseñas ni favoritos: esas partes del diseño no se muestran.
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Linking,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  useNativeGesture,
+  usePanGesture,
+  useSimultaneousGestures,
+} from 'react-native-gesture-handler';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedReaction,
+  useAnimatedScrollHandler,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -53,6 +71,13 @@ import { FilaServicio } from '@/componentes/fila-servicio';
 import { Icono } from '@/componentes/icono';
 import { ALTO_SEGMENTADO, Segmentado } from '@/componentes/segmentado';
 import { Tarjeta } from '@/componentes/tarjeta';
+import { PortadaExpandida } from '@/explorar/portada-expandida';
+import {
+  ALTO_PORTADA,
+  entradaPortada,
+  leerMarcoPortada,
+  type MarcoPortada,
+} from '@/explorar/transicion-portada';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -64,15 +89,9 @@ import { diaMesLocal, rangoLocal } from '@/utilidades/fechas';
 import { urlComoLlegar } from '@/utilidades/mapas';
 import { formatearTelefono } from '@/utilidades/telefono';
 
-const ALTO_PORTADA = 290;
-const UMBRAL_CABECERA_FIJA = ALTO_PORTADA - 96;
 const ALTO_FILA_CABECERA_FIJA = 56;
 const TAMANO_ATRAS = 44;
 const TAMANO_PUNTO = 8;
-// Corte de 9° que baja de izquierda a derecha sobre la portada (Figma 56:190) y su filo rojo
-// (56:192, uno de los tres usos del corte, identidad visual §6).
-const CORTE = { alto: 80, ancho: 400, izquierda: -20, arriba: 261, giro: '9deg' } as const;
-const FILO = { ancho: 140, arriba: 230 } as const;
 // La semana empieza el lunes; diaSemana 0 es el domingo (busqueda.md, Modelo).
 const ORDEN_DIAS = [1, 2, 3, 4, 5, 6, 0];
 const t = textos.detalleBarberia;
@@ -84,7 +103,7 @@ const PESTANAS = (Object.keys(t.pestanas) as Pestana[]).map((clave) => ({
 }));
 
 export default function DetalleBarberia() {
-  const parametros = useLocalSearchParams<{ id: string }>();
+  const parametros = useLocalSearchParams<{ id: string; origenPortada?: string }>();
   const id = String(parametros.id);
   const router = useRouter();
   const { colores } = useTema();
@@ -185,6 +204,7 @@ export default function DetalleBarberia() {
   return (
     <PantallaDetalle
       barberia={detalle.data}
+      origenPortada={leerMarcoPortada(parametros.origenPortada)}
       servicios={servicios.data}
       barberos={barberos.data}
       desde={desde}
@@ -215,6 +235,7 @@ export default function DetalleBarberia() {
 
 interface PropiedadesPantallaDetalle {
   barberia: Detalle;
+  origenPortada: MarcoPortada | null;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
   desde: string | null;
@@ -231,6 +252,7 @@ interface PropiedadesPantallaDetalle {
 
 function PantallaDetalle({
   barberia,
+  origenPortada,
   servicios,
   barberos,
   desde,
@@ -248,21 +270,92 @@ function PantallaDetalle({
   const margenes = useSafeAreaInsets();
   const favorita = useAlternarFavorita();
   const [pestana, setPestana] = useState<Pestana>('servicios');
-  const [scrollY, setScrollY] = useState(0);
-  const [yPestanas, setYPestanas] = useState<number | null>(null);
+  const reducir = useReducedMotion();
+  const scrollY = useSharedValue(0);
+  const tironAndroid = useSharedValue(0);
+  const inicioEnPortada = useSharedValue(false);
+  const yPestanas = useSharedValue(Number.POSITIVE_INFINITY);
+  const [cabeceras, setCabeceras] = useState(0);
+  const [expandida, setExpandida] = useState(false);
+  const fundido = useSharedValue(0);
+  const terminarExpansion = useCallback(() => setExpandida(true), []);
+  const expandiendo =
+    !reducir &&
+    !expandida &&
+    entradaPortada.modo === 'expansion' &&
+    origenPortada &&
+    barberia.urlPortada;
 
   const altoCabeceraCompacta = margenes.top + ALTO_FILA_CABECERA_FIJA;
-  const mostrarCabeceraFija = scrollY >= UMBRAL_CABECERA_FIJA;
-  const mostrarPestanasFijas = yPestanas !== null && scrollY >= yPestanas - altoCabeceraCompacta;
+  const alDesplazar = useAnimatedScrollHandler((evento) => {
+    scrollY.set(evento.contentOffset.y);
+  });
+  // Android no informa posiciones negativas al tirar al inicio del ScrollView.
+  const gestoScroll = useNativeGesture();
+  const gestoEstirar = usePanGesture({
+    enabled: Platform.OS === 'android' && !reducir && Boolean(barberia.urlPortada),
+    activeOffsetY: espacios.espacio2,
+    failOffsetX: [-espacios.espacio3, espacios.espacio3],
+    onBegin: () => {
+      'worklet';
+      inicioEnPortada.set(scrollY.get() <= 0);
+    },
+    onUpdate: ({ translationY }) => {
+      'worklet';
+      if (inicioEnPortada.get() && scrollY.get() <= 0) {
+        tironAndroid.set(Math.min(Math.max(translationY, 0) * 0.4, espacios.espacio7));
+      } else {
+        tironAndroid.set(0);
+      }
+    },
+    onFinalize: () => {
+      'worklet';
+      tironAndroid.set(withTiming(0, { duration: movimiento.duracionRapida }));
+    },
+  });
+  const gestosPortada = useSimultaneousGestures(gestoScroll, gestoEstirar);
+  useAnimatedReaction(
+    () =>
+      scrollY.get() >= ALTO_PORTADA
+        ? scrollY.get() >= yPestanas.get() - altoCabeceraCompacta
+          ? 2
+          : 1
+        : 0,
+    (visible, previo) => {
+      if (visible !== previo) scheduleOnRN(setCabeceras, visible);
+    },
+    [altoCabeceraCompacta],
+  );
 
-  const alDesplazar = (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
-    setScrollY(evento.nativeEvent.contentOffset.y);
-  };
+  useEffect(() => {
+    if (!reducir && entradaPortada.modo === 'fundido') {
+      fundido.set(withTiming(1, { duration: movimiento.duracionBase }));
+    }
+  }, [fundido, reducir]);
 
-  const alMedirPestanas = (evento: LayoutChangeEvent) => {
-    // Coordenada Y relativa al contenedor cuerpo + altura aproximada de la portada
-    setYPestanas(ALTO_PORTADA - espacios.espacio5 + evento.nativeEvent.layout.y);
-  };
+  const estiloEstirar = useAnimatedStyle(() => ({
+    transform: [{ translateY: reducir ? 0 : Math.min(scrollY.get(), 0) }],
+  }));
+  const estiloFoto = useAnimatedStyle(() => {
+    const y = reducir ? 0 : scrollY.get();
+    const avance = reducir || entradaPortada.modo !== 'fundido' ? 1 : fundido.get();
+    const tiron = reducir ? 0 : Math.max(-y, tironAndroid.get(), 0);
+    const escala = 1 + Math.min(tiron, ALTO_PORTADA) / ALTO_PORTADA;
+    return {
+      opacity: avance,
+      transform: [
+        { translateY: Math.max(y, 0) * 0.5 },
+        {
+          scale:
+            escala *
+            (movimiento.escalaEntradaPortada + (1 - movimiento.escalaEntradaPortada) * avance),
+        },
+      ],
+    };
+  });
+
+  const alMedirPestanas = (evento: LayoutChangeEvent) =>
+    yPestanas.set(ALTO_PORTADA + evento.nativeEvent.layout.y);
 
   const alternarFavorita = () =>
     favorita.mutate(
@@ -271,41 +364,54 @@ function PantallaDetalle({
     );
 
   return (
-    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
-      <ScrollView
-        testID="detalle-barberia"
-        onScroll={alDesplazar}
-        scrollEventThrottle={16}
-        refreshControl={
-          <RefreshControl
-            refreshing={refrescando}
-            onRefresh={alRefrescar}
-            colors={[colores.colorPrimario]}
-            tintColor={colores.colorPrimario}
-            progressBackgroundColor={colores.colorSuperficie}
-            progressViewOffset={margenes.top}
+    <GestureHandlerRootView style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <GestureDetector gesture={gestosPortada}>
+        <Animated.ScrollView
+          testID="detalle-barberia"
+          onScroll={alDesplazar}
+          scrollEventThrottle={16}
+          refreshControl={
+            <RefreshControl
+              refreshing={refrescando}
+              onRefresh={alRefrescar}
+              colors={[colores.colorPrimario]}
+              tintColor={colores.colorPrimario}
+              progressBackgroundColor={colores.colorSuperficie}
+              progressViewOffset={margenes.top}
+            />
+          }
+          contentContainerStyle={estilos.contenido}
+        >
+          <Contenido
+            barberia={barberia}
+            servicios={servicios}
+            barberos={barberos}
+            pestana={pestana}
+            alElegirPestana={setPestana}
+            alMedirPestanas={alMedirPestanas}
+            estiloEstirar={estiloEstirar}
+            estiloFoto={estiloFoto}
+            alAlternarFavorita={alternarFavorita}
+            errorFavorita={favorita.isError ? favorita.error : null}
+            aviso={aviso}
+            alVolver={alVolver}
+            alReservarServicio={alReservarServicio}
+            alAbrirAsesor={alAbrirAsesor}
+            alVerTrabajos={alVerTrabajos}
           />
-        }
-        contentContainerStyle={estilos.contenido}
-      >
-        <Contenido
-          barberia={barberia}
-          servicios={servicios}
-          barberos={barberos}
-          pestana={pestana}
-          alElegirPestana={setPestana}
-          alMedirPestanas={alMedirPestanas}
-          alAlternarFavorita={alternarFavorita}
-          errorFavorita={favorita.isError ? favorita.error : null}
-          aviso={aviso}
-          alVolver={alVolver}
-          alReservarServicio={alReservarServicio}
-          alAbrirAsesor={alAbrirAsesor}
-          alVerTrabajos={alVerTrabajos}
+        </Animated.ScrollView>
+      </GestureDetector>
+      {expandiendo && origenPortada && barberia.urlPortada ? (
+        <PortadaExpandida
+          origen={origenPortada}
+          url={barberia.urlPortada}
+          alTerminar={terminarExpansion}
         />
-      </ScrollView>
-      {mostrarCabeceraFija ? (
-        <View
+      ) : null}
+      {cabeceras > 0 ? (
+        <Animated.View
+          entering={reducir ? undefined : FadeIn.duration(movimiento.duracionRapida)}
+          exiting={reducir ? undefined : FadeOut.duration(movimiento.duracionRapida)}
           style={[
             estilos.cabeceraFija,
             {
@@ -334,7 +440,7 @@ function PantallaDetalle({
               testID="boton-favorita-fijo"
             />
           </View>
-          {mostrarPestanasFijas ? (
+          {cabeceras > 1 ? (
             <View style={estilos.pestanasFijas} testID="pestanas-fijas-barberia">
               <Segmentado
                 opciones={PESTANAS}
@@ -344,7 +450,7 @@ function PantallaDetalle({
               />
             </View>
           ) : null}
-        </View>
+        </Animated.View>
       ) : null}
       {barberia.visibleParaClientes ? (
         <BarraInferior
@@ -360,7 +466,7 @@ function PantallaDetalle({
           />
         </BarraInferior>
       ) : null}
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -410,6 +516,8 @@ interface PropiedadesContenido {
   pestana: Pestana;
   alElegirPestana: (pestana: Pestana) => void;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
+  estiloEstirar: ReturnType<typeof useAnimatedStyle>;
+  estiloFoto: ReturnType<typeof useAnimatedStyle>;
   alAlternarFavorita: () => void;
   errorFavorita: unknown;
   aviso: ReactNode;
@@ -426,6 +534,8 @@ function Contenido({
   pestana,
   alElegirPestana,
   alMedirPestanas,
+  estiloEstirar,
+  estiloFoto,
   alAlternarFavorita,
   errorFavorita,
   aviso,
@@ -435,7 +545,7 @@ function Contenido({
   alVerTrabajos,
 }: PropiedadesContenido) {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
+  const { width: anchoPantalla } = useWindowDimensions();
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const pausada = !barberia.visibleParaClientes;
   const estado = estadoAperturaBarberia(barberia);
@@ -481,23 +591,59 @@ function Contenido({
 
   return (
     <>
-      <View style={estilos.portada}>
+      <Animated.View
+        style={[estilos.portada, { backgroundColor: colores.colorSuperficie }, estiloEstirar]}
+      >
+        <Animated.View style={[StyleSheet.absoluteFill, estiloFoto]}>
+          {barberia.urlPortada ? (
+            <Image
+              accessible={false}
+              source={{ uri: urlArchivo(barberia.urlPortada) }}
+              cachePolicy="disk"
+              contentFit="cover"
+              style={StyleSheet.absoluteFill}
+              testID="portada-barberia"
+            />
+          ) : (
+            <PortadaVacia alto={ALTO_PORTADA} nombre={barberia.nombre} />
+          )}
+        </Animated.View>
         {barberia.urlPortada ? (
-          <Image
-            accessible={false}
-            source={{ uri: urlArchivo(barberia.urlPortada) }}
-            cachePolicy="disk"
-            contentFit="cover"
-            transition={reducir ? 0 : movimiento.duracionBase}
-            style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
-            testID="portada-barberia"
-          />
-        ) : (
-          <PortadaVacia alto={ALTO_PORTADA} nombre={barberia.nombre} />
-        )}
-        <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
-        <View style={estilos.filo}>
-          <CorteDiagonal ancho={FILO.ancho} retraso={movimiento.duracionRapida} sentido="baja" />
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <Svg width="100%" height="100%" accessible={false}>
+              <Defs>
+                <LinearGradient id="velo-portada-detalle" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={colores.colorVelo} stopOpacity={0.35} />
+                  <Stop offset="0.44" stopColor={colores.colorVelo} stopOpacity={0.18} />
+                  <Stop offset="1" stopColor={colores.colorVelo} stopOpacity={0.94} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#velo-portada-detalle)" />
+            </Svg>
+          </View>
+        ) : null}
+        <View style={estilos.tituloPortada} pointerEvents="none">
+          <Text
+            accessibilityRole="header"
+            adjustsFontSizeToFit
+            numberOfLines={2}
+            minimumFontScale={0.48}
+            style={[
+              tipografia.nombrePortada,
+              {
+                color: barberia.urlPortada ? colores.colorSobrePrimario : colores.colorTinta,
+              },
+            ]}
+          >
+            {barberia.nombre}
+          </Text>
+          <View style={estilos.filo} pointerEvents="none">
+            <CorteDiagonal
+              ancho={anchoPantalla * 0.86}
+              retraso={movimiento.duracionBase}
+              sentido="baja"
+            />
+          </View>
         </View>
         <BotonAtras alPresionar={alVolver} flotante />
         <BotonFavorita
@@ -506,7 +652,7 @@ function Contenido({
           alAlternar={alAlternarFavorita}
           testID="boton-favorita"
         />
-      </View>
+      </Animated.View>
 
       <View style={estilos.cuerpo}>
         {aviso}
@@ -541,16 +687,6 @@ function Contenido({
               </Text>
             </View>
             <View style={estilos.filaNombreCalificacion}>
-              <Text
-                accessibilityRole="header"
-                style={[
-                  tipografia.tituloDetalle,
-                  estilos.nombreDetalle,
-                  { color: colores.colorTinta },
-                ]}
-              >
-                {barberia.nombre}
-              </Text>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -731,21 +867,20 @@ function Contenido({
         {/* La clave hace que el contenido de cada pestaña entre de nuevo (D-26). */}
         <Entrada key={pestana} indice={2}>
           {pestana === 'servicios' ? (
-            <Lista testID="seccion-servicios">
+            <View style={{ gap: espacios.espacio3 }} testID="seccion-servicios">
               {servicios.length === 0 ? (
                 <Vacio texto={t.sinServicios} />
               ) : (
                 servicios.map((servicio) => (
-                  <Separada key={servicio.id}>
-                    <FilaServicio
-                      servicio={servicio}
-                      pista={pausada ? undefined : t.pistaServicio}
-                      alPresionar={pausada ? undefined : () => alReservarServicio(servicio.id)}
-                    />
-                  </Separada>
+                  <FilaServicio
+                    key={servicio.id}
+                    servicio={servicio}
+                    pista={pausada ? undefined : t.pistaServicio}
+                    alPresionar={pausada ? undefined : () => alReservarServicio(servicio.id)}
+                  />
                 ))
               )}
-            </Lista>
+            </View>
           ) : pestana === 'barberos' ? (
             <Lista testID="seccion-barberos">
               {barberos.length === 0 ? (
@@ -1135,15 +1270,18 @@ const estilos = StyleSheet.create({
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   contenido: { paddingBottom: espacios.espacio5 },
   portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
-  corte: {
-    height: CORTE.alto,
-    left: CORTE.izquierda,
+  tituloPortada: {
     position: 'absolute',
-    top: CORTE.arriba,
-    transform: [{ rotate: CORTE.giro }],
-    width: CORTE.ancho,
+    left: espacios.espacio5,
+    right: espacios.espacio5,
+    bottom: espacios.espacio5,
   },
-  filo: { left: 0, position: 'absolute', top: FILO.arriba },
+  filo: {
+    position: 'absolute',
+    left: -espacios.espacio3,
+    right: 0,
+    top: '55%',
+  },
   atras: {
     alignItems: 'center',
     borderRadius: TAMANO_ATRAS / 2,
@@ -1154,7 +1292,7 @@ const estilos = StyleSheet.create({
   atrasFlotante: { left: espacios.espacio4, position: 'absolute' },
   cuerpo: {
     gap: espacios.espacio4,
-    marginTop: -espacios.espacio5,
+    paddingTop: espacios.espacio4,
     paddingHorizontal: espacios.espacio5,
   },
   cuerpoEsqueleto: { marginTop: espacios.espacio4 },
@@ -1165,7 +1303,6 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio2,
     justifyContent: 'space-between',
   },
-  nombreDetalle: { flex: 1 },
   botonCalificacion: {
     minHeight: 36,
     justifyContent: 'center',

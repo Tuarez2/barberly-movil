@@ -81,16 +81,6 @@ jest.mock('expo-image', () => {
     Image: (props: Record<string, unknown>) => <View {...props} />,
   };
 });
-jest.mock('react-native-gesture-handler', () => ({
-  GestureDetector: ({ children }: { children: unknown }) => children,
-  Gesture: {
-    Pan: () => ({
-      activeOffsetX: () => ({
-        onStart: () => ({ onUpdate: () => ({}) }),
-      }),
-    }),
-  },
-}));
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     push: mockEmpujar,
@@ -390,8 +380,9 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
     });
   });
 
-  it('Hoy del barbero: muestra agenda guardada con banda y deshabilita Registrar cita y Pausa', async () => {
-    const fechaHoy = hoyLocal(new Date(), 'America/Guayaquil');
+  it('Hoy del barbero: muestra agenda guardada con banda y deshabilita Completar', async () => {
+    const ahora = Date.now();
+    const fechaHoy = hoyLocal(new Date(ahora), 'America/Guayaquil');
     const cliente = crearClienteConsultas();
     const horaDatos = Date.parse('2026-12-06T14:05:00.000Z'); // 09:05 en Guayaquil
     const agendaHoy: Agenda = {
@@ -412,8 +403,8 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
             {
               id: CITA_ID,
               estado: 'CONFIRMADA',
-              iniciaEn: `${fechaHoy}T16:00:00.000Z`,
-              terminaEn: `${fechaHoy}T16:30:00.000Z`,
+              iniciaEn: new Date(ahora - 60_000).toISOString(),
+              terminaEn: new Date(ahora + 29 * 60_000).toISOString(),
               pendienteDeCierre: false,
               cliente: { nombre: 'Luis Mora', telefono: null },
               servicio: { id: SERVICIO_ID, nombre: 'Corte clásico' },
@@ -436,13 +427,7 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
     );
     expect(screen.getByTestId('contenedor-linea-tiempo')).toBeTruthy();
     expect(screen.queryByTestId('error-agenda')).toBeNull();
-    expect(screen.getByTestId('boton-registrar-cita').props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
-    expect(screen.getByTestId('boton-pausa-rapida').props.accessibilityState).toMatchObject({
-      disabled: true,
-    });
-    expect(screen.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Completar' })).toBeDisabled();
   });
 
   it('Detalle de cita del barbero: deshabilita Completar y Ausente sin conexión y deja Llamar activo', async () => {

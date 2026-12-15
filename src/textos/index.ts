@@ -597,6 +597,7 @@ export const textos = {
       compartir: 'Compartir',
       mensajeCompartir: (barberia: string, cuando: string, direccion: string) =>
         `Tengo cita en ${barberia} · ${cuando}\n${direccion}`,
+      sello: 'RESERVADO',
       fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
       verMiCita: 'Ver mi cita',
       volverExplorar: 'Volver a Explorar',
@@ -813,6 +814,24 @@ export const textos = {
   // Agenda del barbero (App 2.0: Hoy 60:151, sin citas 77:1047 y Semana 77:1120; AGE-01 a AGE-03,
   // AGE-06, AGE-11, HU-AGE-01).
   agenda: {
+    premium: {
+      ahora: 'Ahora',
+      siguiente: 'Siguiente',
+      restante: (reloj: string) => `Quedan ${reloj}`,
+      empiezaEn: (reloj: string) => `En ${reloj}`,
+      completar: 'Completar',
+      llamar: 'Llamar',
+      ficha: 'Ficha',
+      ausente: 'Ausente',
+      confirmarAusente: '¿Marcar como ausente?',
+      confirmarAusenteMensaje: (nombre: string) => `Se registrará la ausencia de ${nombre}.`,
+      sinMarcador: 'No pudimos abrir el marcador en tu teléfono.',
+      agregar: 'Agregar a la agenda',
+      acciones: 'Acciones de agenda',
+      cerrarAcciones: 'Cerrar acciones de agenda',
+      pausa: 'Pausa rápida',
+      progreso: (hechas: number, total: number) => `${hechas} de ${total} citas completadas`,
+    },
     // "Hoy, *Andrés*"
     titulo: (nombre: string) => ['Hoy, ', nombre] as const,
     // Otro día abierto desde Semana: "Lunes, *23.*"

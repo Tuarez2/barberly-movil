@@ -1,10 +1,11 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { ServicioBarberia } from '@/api/contrato';
+import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { FilaPresionable } from '@/componentes/fila-presionable';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
-import { espacios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 
 interface PropiedadesFilaServicio {
   servicio: ServicioBarberia;
@@ -28,41 +29,50 @@ export function FilaServicio({ servicio, alPresionar, pista, accion }: Propiedad
       pista={pista}
       alPresionar={alPresionar}
       testID={`fila-servicio-${servicio.id}`}
-      estilo={estilos.fila}
+      estilo={[
+        estilos.tarjeta,
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+      ]}
     >
-      <View style={estilos.datos}>
-        <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-          {servicio.nombre}
-        </Text>
-        {servicio.descripcion ? (
-          <Text
-            numberOfLines={2}
-            style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
-          >
-            {servicio.descripcion}
+      <FotoTarjeta urls={[servicio.urlMiniatura]} testID={`foto-servicio-${servicio.id}`} />
+      <View style={estilos.fila}>
+        <View style={estilos.datos}>
+          <Text style={[tipografia.titulo, { color: colores.colorTinta }]}>{servicio.nombre}</Text>
+          {servicio.descripcion ? (
+            <Text
+              numberOfLines={2}
+              style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
+            >
+              {servicio.descripcion}
+            </Text>
+          ) : null}
+          <Text style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTinta }]}>
+            {textos.detalleBarberia.precioDuracion(precio, duracion)}
           </Text>
+        </View>
+        {accion ? (
+          <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTextoPrimario }]}>
+            {accion}
+          </Text>
+        ) : alPresionar ? (
+          <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
         ) : null}
-        <Text style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTinta }]}>
-          {textos.detalleBarberia.precioDuracion(precio, duracion)}
-        </Text>
       </View>
-      {accion ? (
-        <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTextoPrimario }]}>
-          {accion}
-        </Text>
-      ) : alPresionar ? (
-        <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
-      ) : null}
     </FilaPresionable>
   );
 }
 
 const estilos = StyleSheet.create({
+  tarjeta: {
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    padding: espacios.espacio3,
+    gap: espacios.espacio3,
+  },
   fila: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: espacios.espacio3,
-    paddingVertical: espacios.espacio3,
   },
   datos: { flex: 1 },
   cifra: { fontVariant: ['tabular-nums'] },

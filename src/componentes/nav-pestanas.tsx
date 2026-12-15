@@ -20,6 +20,7 @@ export interface Pestana<Seccion extends string> {
   etiqueta: string;
   // Texto corto visible bajo el ícono cuando la etiqueta accesible es más larga (ej. "Bloquear").
   etiquetaCorta?: string;
+  soloIcono?: boolean;
   icono: NombreIcono;
   // Una acción en lugar de una sección (Bloquear horario): nunca queda activa.
   esAccion?: boolean;
@@ -121,17 +122,19 @@ function ItemPestana<Seccion extends string>({
           tamano={TAMANO_ICONO}
         />
       </View>
-      <Text
-        numberOfLines={1}
-        ellipsizeMode="tail"
-        style={[
-          esActiva ? tipografia.ayudaFuerte : tipografia.ayuda,
-          estilos.etiqueta,
-          { color: esActiva ? colorTextoActivo : colorInactivo },
-        ]}
-      >
-        {pestana.etiquetaCorta ?? pestana.etiqueta}
-      </Text>
+      {pestana.soloIcono ? null : (
+        <Text
+          numberOfLines={1}
+          ellipsizeMode="tail"
+          style={[
+            esActiva ? tipografia.ayudaFuerte : tipografia.ayuda,
+            estilos.etiqueta,
+            { color: esActiva ? colorTextoActivo : colorInactivo },
+          ]}
+        >
+          {pestana.etiquetaCorta ?? pestana.etiqueta}
+        </Text>
+      )}
     </Pressable>
   );
 }

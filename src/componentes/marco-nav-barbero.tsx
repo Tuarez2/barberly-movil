@@ -1,14 +1,20 @@
 // Barra de pestañas real del barbero para Expo Router Tabs (App 2.0, NavBarbero 77:1022; T8.2):
-// Hoy, Semana y Perfil son pestañas reales; Bloquear horario abre encima en el Stack sin la barra.
+// Hoy, Semana y Perfil son pestañas reales; El botón + abre las acciones de agenda.
 import { useRouter } from 'expo-router';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { esFechaValida } from '@/agenda/agenda';
 import { rutaBloquear } from '@/agenda/bloqueos';
-import { espacios, useTema } from '@/tema';
+import { useEnLinea } from '@/api/conexion';
+import { textos } from '@/textos';
+import { espacios, tipografia, useTema } from '@/tema';
 
+import { FilaOpcion } from './fila-opcion';
+import { HojaInferior } from './hoja-inferior';
 import { ALTO_NAV_BARBERO, NavBarbero, type SeccionBarbero } from './nav-barbero';
 
 const ALTO_VELO_BASE = ALTO_NAV_BARBERO + espacios.espacio5 + espacios.espacio6;
@@ -17,7 +23,7 @@ const ALTO_VELO_BASE = ALTO_NAV_BARBERO + espacios.espacio5 + espacios.espacio6;
 // suma margenes.bottom (zona segura).
 export const MARGEN_NAV_BARBERO = ALTO_NAV_BARBERO + espacios.espacio5 + espacios.espacio7;
 
-type PestanaBarbero = Exclude<SeccionBarbero, 'bloquear'>;
+type PestanaBarbero = Exclude<SeccionBarbero, 'agregar'>;
 const SECCIONES: readonly PestanaBarbero[] = ['hoy', 'semana', 'perfil'];
 
 function esPestanaBarbero(nombre: string | undefined): nombre is PestanaBarbero {
@@ -28,12 +34,16 @@ export function BarraNavBarbero({ state, emitter, navigateToTab }: BottomTabBarP
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
+  const [agregando, setAgregando] = useState(false);
+  const parametros = state.routes[state.index]?.params as { fecha?: unknown } | undefined;
+  const fecha = esFechaValida(parametros?.fecha) ? parametros.fecha : undefined;
   const nombreActivo = state.routes[state.index]?.name;
   const seccion: PestanaBarbero = esPestanaBarbero(nombreActivo) ? nombreActivo : 'hoy';
 
   const alElegir = (destino: SeccionBarbero) => {
-    if (destino === 'bloquear') {
-      router.push(rutaBloquear());
+    if (destino === 'agregar') {
+      setAgregando(true);
       return;
     }
     const ruta = state.routes.find((item) => item.name === destino);
@@ -50,7 +60,7 @@ export function BarraNavBarbero({ state, emitter, navigateToTab }: BottomTabBarP
 
   // Emitir tabPress en la pestaña activa permite que useScrollToTop suba su lista al inicio.
   const alReelegir = (destino: SeccionBarbero) => {
-    if (destino === 'bloquear') return;
+    if (destino === 'agregar') return;
     const ruta = state.routes.find((item) => item.name === destino);
     if (!ruta) return;
     emitter.emit({
@@ -79,6 +89,64 @@ export function BarraNavBarbero({ state, emitter, navigateToTab }: BottomTabBarP
       <View style={[estilos.nav, { bottom: margenes.bottom + espacios.espacio5 }]}>
         <NavBarbero seccion={seccion} alElegir={alElegir} alReelegir={alReelegir} />
       </View>
+      {agregando ? (
+        <HojaInferior
+          visible
+          alCerrar={() => setAgregando(false)}
+          etiquetaCerrar={textos.agenda.premium.cerrarAcciones}
+          testID="hoja-acciones-agenda"
+        >
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.tituloHoja, { color: colores.colorTinta }]}
+          >
+            {textos.agenda.premium.acciones}
+          </Text>
+          <FilaOpcion
+            primera
+            icono="calendario"
+            etiqueta={textos.agenda.registrarCita}
+            alPresionar={
+              enLinea
+                ? () => {
+                    setAgregando(false);
+                    router.push({
+                      pathname: '/(barbero)/agenda/citas/nueva',
+                      params: fecha ? { fecha } : {},
+                    });
+                  }
+                : undefined
+            }
+          />
+          <FilaOpcion
+            icono="reloj"
+            etiqueta={textos.agenda.premium.pausa}
+            alPresionar={
+              enLinea
+                ? () => {
+                    setAgregando(false);
+                    router.navigate({
+                      pathname: '/(barbero)/agenda/(pestanas)/hoy',
+                      params: { pausa: String(Date.now()) },
+                    });
+                  }
+                : undefined
+            }
+          />
+          <FilaOpcion
+            icono="candado"
+            etiqueta={textos.agenda.bloquearHorario}
+            alPresionar={
+              enLinea
+                ? () => {
+                    setAgregando(false);
+                    router.push(rutaBloquear(fecha ? { fecha } : {}));
+                  }
+                : undefined
+            }
+          />
+        </HojaInferior>
+      ) : null}
     </View>
   );
 }

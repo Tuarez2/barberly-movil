@@ -22,6 +22,8 @@ import {
   type Tramo,
   tramoBloqueo,
 } from '@/agenda/agenda';
+import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
+import { DeslizarCita } from '@/agenda/deslizar-cita';
 import type { Bloqueo, CitaAgenda, EstadoCita, JornadaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
 import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -74,8 +76,7 @@ interface PropiedadesLineaTiempo {
   alPresionarLibre: (tramo: Tramo) => void;
   // Abre el detalle de la cita (T4.7).
   alPresionarCita?: (cita: CitaAgenda) => void;
-  // Posición Y (px dentro de LineaTiempo) de la hora actual, para auto-scroll en Hoy.
-  alPosicionAhora?: (yAhora: number) => void;
+  alAccionarCita?: (cita: CitaAgenda, accion: AccionCita) => void;
 }
 
 interface Rango {
@@ -124,7 +125,7 @@ export function LineaTiempo({
   zona,
   alPresionarLibre,
   alPresionarCita,
-  alPosicionAhora,
+  alAccionarCita,
 }: PropiedadesLineaTiempo) {
   const { colores } = useTema();
   const tramosCitas = citas.map((cita) => ({
@@ -159,11 +160,6 @@ export function LineaTiempo({
     minutoAhora !== null
       ? Math.min(Math.max(minutoAhora, rango.inicio * 60), rango.fin * 60)
       : null;
-  const yAhora = topePasado !== null ? y(topePasado) : null;
-
-  useEffect(() => {
-    if (yAhora !== null) alPosicionAhora?.(yAhora);
-  }, [alPosicionAhora, yAhora]);
   const bloque = (tramo: Tramo) => ({
     top: y(tramo.inicio) + SEPARACION,
     height: Math.max((tramo.fin - tramo.inicio) * PX_MINUTO - SEPARACION * 2, ALTO_MINIMO),
@@ -319,16 +315,24 @@ export function LineaTiempo({
       {tramosCitas.map((tramo) => {
         const medidas = bloque(tramo);
         const esDestacada = destacada?.id === tramo.cita.id;
+        const accionar =
+          ahora && alAccionarCita && puedeCerrarCita(tramo.cita, ahora)
+            ? (accion: AccionCita) => alAccionarCita(tramo.cita, accion)
+            : undefined;
+        const tarjeta = (
+          <BloqueCita
+            cita={tramo.cita}
+            desde={horaDeMinutos(tramo.inicio)}
+            hasta={horaDeMinutos(tramo.fin)}
+            compacta={medidas.height < ALTO_CON_SERVICIO}
+            destacada={esDestacada ? destacada : null}
+            alPresionar={alPresionarCita ? () => alPresionarCita(tramo.cita) : undefined}
+            alAccionar={accionar}
+          />
+        );
         return (
           <Entrada key={tramo.cita.id} indice={indice++} estilo={[estilos.bloque, medidas]}>
-            <BloqueCita
-              cita={tramo.cita}
-              desde={horaDeMinutos(tramo.inicio)}
-              hasta={horaDeMinutos(tramo.fin)}
-              compacta={medidas.height < ALTO_CON_SERVICIO}
-              destacada={esDestacada ? destacada : null}
-              alPresionar={alPresionarCita ? () => alPresionarCita(tramo.cita) : undefined}
-            />
+            {accionar ? <DeslizarCita alAccionar={accionar}>{tarjeta}</DeslizarCita> : tarjeta}
           </Entrada>
         );
       })}
@@ -347,6 +351,7 @@ interface PropiedadesBloqueCita {
   compacta: boolean;
   destacada: CitaDestacada | null;
   alPresionar?: () => void;
+  alAccionar?: (accion: AccionCita) => void;
 }
 
 // Una cita (60:180 a 60:202). Muestra siempre servicio + duración y un punto de color por estado
@@ -360,6 +365,7 @@ function BloqueCita({
   compacta,
   destacada,
   alPresionar,
+  alAccionar,
 }: PropiedadesBloqueCita) {
   const { colores } = useTema();
   const cerrada = cita.estado === 'COMPLETADA' || cita.estado === 'AUSENTE';
@@ -398,6 +404,20 @@ function BloqueCita({
       accessibilityRole={alPresionar ? 'button' : undefined}
       accessibilityLabel={etiquetaAccesible}
       accessibilityHint={alPresionar ? t.pistaCita : undefined}
+      accessibilityActions={
+        alAccionar
+          ? [
+              { name: 'completar', label: t.premium.completar },
+              { name: 'ausente', label: t.premium.ausente },
+            ]
+          : undefined
+      }
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === 'completar' || nativeEvent.actionName === 'ausente') {
+          haptica.toque();
+          alAccionar?.(nativeEvent.actionName);
+        }
+      }}
       disabled={!alPresionar}
       onPress={() => {
         haptica.toque();
