@@ -669,6 +669,29 @@ export const textos = {
   },
   // Detalle de una cita (App 2.0: 72:590, hoja 72:641, fuera de plazo 72:696 y cancelada 72:751;
   // RES-09, RES-10, RN-13, HU-RES-02).
+  devolucion: {
+    estados: {
+      EN_REVERSO: 'Procesando devolución',
+      PENDIENTE: 'Reembolso pendiente',
+      MARCADA: 'Reembolso enviado',
+      RECIBIDA: 'Reembolso recibido',
+      RECLAMADA: 'Reembolso reclamado',
+      REVERTIDA: 'Anticipo devuelto',
+      VENCIDA: 'Reembolso vencido',
+    },
+    monto: (monto: string) => `Monto: $${monto}`,
+    plazo: (fecha: string) => `Plazo de la barbería: ${fecha}`,
+    cobrado: (fecha: string) => `Anticipo cobrado el ${fecha}`,
+    cancelada: (fecha: string) => `Cita cancelada el ${fecha}`,
+    politica: (fecha: string, texto: string) => `Aceptaste la política el ${fecha}. ${texto}`,
+    evento: (estado: string, fecha: string) => `${estado} · ${fecha}`,
+    comprobante: (numero: string) => ` · Comprobante ${numero}`,
+    automatico: ' · Cerrado por falta de respuesta',
+    responderHasta: (fecha: string) => `Puedes responder hasta el ${fecha}.`,
+    recibi: 'Lo recibí',
+    noRecibi: 'No lo recibí',
+    errores: { TRANSICION_INVALIDA: 'La devolución cambió. Revisa el estado actualizado.' },
+  },
   detalleCita: {
     cargando: 'Cargando tu cita',
     reintentar: 'Reintentar',
