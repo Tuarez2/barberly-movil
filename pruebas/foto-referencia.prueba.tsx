@@ -1,6 +1,6 @@
 // T4.11 en la app: foto de referencia opcional de la cita (RES-14, RN-31, CU-07 A6, D-38). Resumen
-// (70:410) la sube tras crear la cita; Cita lista (70:556) y Detalle (72:590) la suben, cambian y
-// quitan con PUT y DELETE /citas/:id/foto-referencia. Se simulan la galería, la compresión y fetch;
+// (70:410) la sube tras crear la cita. Detalle (72:590) la gestiona con PUT y DELETE, y Cita lista
+// (70:556) informa si falló. Se simulan la galería, la compresión y fetch;
 // los archivos temporales deben borrarse siempre (la imagen no se guarda en el teléfono).
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
@@ -23,6 +23,7 @@ const URL_FOTO = 'https://almacen.prueba/citas/66/referencia.jpg?firma=1';
 const URL_FOTO_NUEVA = 'https://almacen.prueba/citas/66/referencia.jpg?firma=2';
 
 const mockReemplazar = jest.fn();
+const mockEmpujar = jest.fn();
 const mockGaleria = jest.fn();
 const mockBorrados: string[] = [];
 let mockParametros: Record<string, string> = {};
@@ -31,7 +32,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({ getParent: () => undefined }),
   useRouter: () => ({
-    push: jest.fn(),
+    push: mockEmpujar,
     back: jest.fn(),
     replace: mockReemplazar,
     dismissTo: jest.fn(),
@@ -375,15 +376,13 @@ describe('Cita lista (70:556)', () => {
     return renderConConsultas(<ReservaExito />, cliente);
   }
 
-  it('CU-07 A6: con la subida fallida en el Resumen avisa y permite reintentar', async () => {
+  it('RES-14: muestra el aviso de subida fallida y remite al detalle de la cita', async () => {
     await abrirExito({ foto: 'fallo' });
 
     expect(await screen.findByText(t.falloAlReservar)).toBeTruthy();
-    await fireEvent.press(screen.getByRole('button', { name: t.agregar }));
-
-    expect(await screen.findByTestId('foto-referencia-con-foto')).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText(t.falloAlReservar)).toBeNull());
-    await waitFor(() => expect(uriMiniatura()).toBe(URL_FOTO_NUEVA));
-    expect(pedidos('PUT')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: t.agregar })).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-ver-mi-cita'));
+    expect(mockEmpujar).toHaveBeenCalledWith(`/citas/${CITA_ID}`);
+    expect(pedidos('PUT')).toHaveLength(0);
   });
 });

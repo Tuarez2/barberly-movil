@@ -1,5 +1,5 @@
 // Línea de tiempo del día del barbero (App 2.0, 60:167; AGE-01, AGE-06, HU-AGE-01): una fila por
-// hora, las citas y los bloqueos a su altura, los huecos libres punteados para bloquearlos y la
+// hora, las citas y los bloqueos a su altura, los huecos libres compactos para bloquearlos y la
 // línea de "ahora". La cita en curso, o la siguiente, va en rojo barbero (la calcula la app).
 // D-26: los bloques entran en cascada y la línea de "ahora" se desliza al avanzar la hora.
 import { useEffect } from 'react';
@@ -44,7 +44,7 @@ const SEPARACION = 2;
 const ALTO_MINIMO = 44;
 // Mínimo visible para pintar un hueco compacto (< 30 min) sin pisar tarjetas vecinas.
 const ALTO_MINIMO_COMPACTO = 16;
-const MINUTOS_HUECO_COMPACTO = 30;
+const ALTO_HUECO_LARGO = ALTO_MINIMO + SEPARACION * 2;
 // Con menos alto (p. ej. citas de 30 min = 50 px), el bloque usa distribución compacta para mostrar
 // nombre + servicio y duración en dos líneas legibles sin cortarse.
 const ALTO_CON_SERVICIO = 60;
@@ -58,7 +58,6 @@ const ALFA_ESTADO = 0.14;
 const ALFA_PASADO = 0.05;
 const OPACIDAD_HORA_PASADA = 0.45;
 const OPACIDAD_BLOQUE_PASADO = 0.6;
-const BORDE_LIBRE = 1.5;
 const HORA_INICIAL = 8;
 
 interface PropiedadesLineaTiempo {
@@ -144,7 +143,18 @@ export function LineaTiempo({
     : null;
   const minutoAhora = ahora ? minutosEnDia(ahora.toISOString(), fecha, zona) : null;
   const rango = rangoHoras([...tramosOcupados, ...libresVisibles], minutoAhora, tramoJornada);
-  const y = (minutos: number) => (minutos - rango.inicio * 60) * PX_MINUTO + MARGEN_VERTICAL;
+  const comprimidos = libresVisibles.flatMap((tramo) => {
+    const alto = (tramo.fin - tramo.inicio) * PX_MINUTO;
+    return alto > ALTO_HUECO_LARGO ? [{ ...tramo, reduccion: alto - ALTO_HUECO_LARGO }] : [];
+  });
+  // En los huecos largos se comprime la escala, manteniendo el orden de las citas y del marcador.
+  const y = (minutos: number) => {
+    const reduccion = comprimidos.reduce((total, tramo) => {
+      const transcurrido = Math.min(Math.max(minutos - tramo.inicio, 0), tramo.fin - tramo.inicio);
+      return total + (transcurrido / (tramo.fin - tramo.inicio)) * tramo.reduccion;
+    }, 0);
+    return (minutos - rango.inicio * 60) * PX_MINUTO + MARGEN_VERTICAL - reduccion;
+  };
   const topePasado =
     minutoAhora !== null
       ? Math.min(Math.max(minutoAhora, rango.inicio * 60), rango.fin * 60)
@@ -163,7 +173,7 @@ export function LineaTiempo({
   // para que nunca se dibuje encima de otra tarjeta.
   const medidaLibre = (tramo: Tramo): { top: number; height: number; compacto: boolean } | null => {
     const topBase = y(tramo.inicio) + SEPARACION;
-    const altoNatural = (tramo.fin - tramo.inicio) * PX_MINUTO - SEPARACION * 2;
+    const altoNatural = y(tramo.fin) - y(tramo.inicio) - SEPARACION * 2;
     const techoVisual = medidasOcupados
       .filter((otro) => otro.fin <= tramo.inicio)
       .reduce((maximo, otro) => Math.max(maximo, otro.top + otro.height + SEPARACION * 2), topBase);
@@ -171,10 +181,7 @@ export function LineaTiempo({
       .filter((otro) => otro.inicio >= tramo.fin)
       .reduce((minimo, otro) => Math.min(minimo, otro.top - SEPARACION * 2), Infinity);
     const disponible = pisoVisual - techoVisual;
-    const corto = tramo.fin - tramo.inicio < MINUTOS_HUECO_COMPACTO;
-    const height = corto
-      ? Math.min(altoNatural, disponible)
-      : Math.min(Math.max(altoNatural, ALTO_MINIMO), disponible);
+    const height = Math.min(altoNatural, disponible);
     if (height < ALTO_MINIMO_COMPACTO) return null;
     return { top: techoVisual, height, compacto: height < ALTO_MINIMO };
   };
@@ -199,6 +206,8 @@ export function LineaTiempo({
       ) : null}
 
       {horas.map((hora) => {
+        if (comprimidos.some((tramo) => hora * 60 > tramo.inicio && hora * 60 < tramo.fin))
+          return null;
         const oculta = minutoAhora !== null && Math.abs(minutoAhora - hora * 60) < DISTANCIA_AHORA;
         const pasada = minutoAhora !== null && hora * 60 < minutoAhora;
         const etiquetaHora = horaDeMinutos(hora * 60);
@@ -288,7 +297,6 @@ export function LineaTiempo({
                 estilos.libre,
                 medidas.compacto && estilos.libreCompacto,
                 {
-                  borderColor: colores.colorAcento,
                   backgroundColor: pressed ? conAlfa(colores.colorAcento, 0.12) : undefined,
                 },
               ]}
@@ -531,8 +539,6 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacio1,
   },
   libre: {
-    borderStyle: 'dashed',
-    borderWidth: BORDE_LIBRE,
     justifyContent: 'center',
     paddingHorizontal: espacios.espacio3,
   },

@@ -4,9 +4,7 @@
 // estado. El ticket usa solo la cita que dejó POST /citas en la caché (sin ella, un aviso propio):
 // el detalle completo lo pide GET /citas/:id en /citas/<id>, que abre "Ver mi cita" (T3.9). Ambos
 // botones (y el atrás de Android) cierran toda la pila de la reserva; desde el detalle, atrás vuelve
-// a Explorar. Bajo el ticket, la foto de referencia (T4.11, RES-14, RN-31): la que subió el Resumen o
-// una nueva; si la subida del Resumen falló (`foto=fallo`), la cita sigue válida y se avisa aquí
-// (CU-07 A6). Los recordatorios llegan con su tarea.
+// a Explorar. Si la foto de referencia no se pudo subir en el Resumen, aquí solo se informa.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,7 +25,6 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
-import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { ContenidoConsultas } from '@/reserva/pantalla-paso';
@@ -156,11 +153,8 @@ function DetalleCitaConfirmada({
 }) {
   const { colores } = useTema();
   const barberia = useBarberia(barberiaId);
-  // La cita en caché queda congelada: la foto que se suba o quite aquí se sigue en este estado.
-  const [urlFoto, setUrlFoto] = useState(cita.urlFotoReferencia ?? null);
   const [sinCalendario, setSinCalendario] = useState(false);
   const calendarioAbierto = useRef(false);
-  const activa = cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA';
   const zona = barberia.data?.zonaHoraria ?? 'America/Guayaquil';
 
   const agregarCalendario = async () => {
@@ -229,24 +223,15 @@ function DetalleCitaConfirmada({
           testID="aviso-sin-calendario-exito"
         />
       ) : null}
-      {activa ? (
-        urlFoto && !falloFoto ? (
-          <Text
-            style={[tipografia.ayuda, estilos.centro, { color: colores.colorTextoSecundario }]}
-            testID="foto-referencia-lista"
-          >
-            {t.fotoLista}
-          </Text>
-        ) : (
-          <Entrada indice={3}>
-            <FotoReferenciaGuardada
-              citaId={cita.id}
-              url={urlFoto}
-              alCambiar={setUrlFoto}
-              errorInicial={falloFoto ? textos.fotoReferencia.falloAlReservar : null}
-            />
-          </Entrada>
-        )
+      {falloFoto ? (
+        <Aviso tipo="informacion" mensaje={textos.fotoReferencia.falloAlReservar} />
+      ) : cita.urlFotoReferencia ? (
+        <Text
+          style={[tipografia.ayuda, estilos.centro, { color: colores.colorTextoSecundario }]}
+          testID="foto-referencia-lista"
+        >
+          {t.fotoLista}
+        </Text>
       ) : null}
     </View>
   );
