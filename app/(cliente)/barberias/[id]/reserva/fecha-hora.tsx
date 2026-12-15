@@ -499,7 +499,7 @@ function ElegirFechaHora({
         consulta={horarios}
         zona={zona}
         barberoId={barberoId}
-        ocultarListaEspera={Boolean(reprogramarCitaId)}
+        ocultarListaEspera={Boolean(reprogramarCitaId) || barberia.listaEsperaDisponible === false}
         mensajesReglas={mensajesReglas}
         elegida={hora?.iniciaEn ?? null}
         alElegir={(iniciaEn, textoHora) => {
