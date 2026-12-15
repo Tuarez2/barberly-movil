@@ -11,7 +11,7 @@ import { useAgenda } from '@/agenda/agenda';
 import { sumarDias } from '@/utilidades/fechas';
 
 import { claveBarberia, paginaSiguiente } from './barberias';
-import { ErrorApi, pedir } from './cliente';
+import { ErrorApi, pedir, urlApi } from './cliente';
 import { crearFormularioImagen } from './subida-archivo';
 import type {
   Agenda,
@@ -180,8 +180,34 @@ export async function obtenerCita(id: string): Promise<CitaConFoto> {
   return datos;
 }
 
+export async function abrirAnticipo(id: string) {
+  const { datos } = await pedir<{ url: string }>(`${rutaCita(id)}/anticipo`, {
+    metodo: 'POST',
+    autenticado: true,
+    cuerpo: { acepto: true },
+  });
+  const url = new URL(datos.url);
+  if (
+    !['https:', 'http:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    url.origin !== new URL(urlApi() ?? '').origin ||
+    !['/api/v1/pagos/prueba', '/api/v1/pagos/abrir'].includes(url.pathname)
+  ) {
+    throw new Error('URL de pago inválida');
+  }
+  return datos;
+}
+
 export function useCita(id: string) {
-  return useQuery({ queryKey: claveCita(id), queryFn: () => obtenerCita(id) });
+  return useQuery({
+    queryKey: claveCita(id),
+    queryFn: () => obtenerCita(id),
+    refetchInterval: (consulta) =>
+      consulta.state.data?.estado === 'PENDIENTE' && consulta.state.data.politicaAnticipo
+        ? 10000
+        : false,
+  });
 }
 
 // Cancelar (RES-10, RN-13, RN-16, RN-17). Errores: NO_ENCONTRADO, TRANSICION_INVALIDA y

@@ -22,6 +22,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
 import { claveBarberia } from '@/api/barberias';
+import { PagoAnticipo } from '@/componentes/pago-anticipo';
 import { useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -566,6 +567,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           {errorRefresco && enLinea ? (
             <Aviso mensaje={mensajeDeError(errorRefresco, MENSAJES_CITA)} testID="error-refresco" />
           ) : null}
+          {cita.politicaAnticipo ? <PagoAnticipo key={cita.id} cita={cita} /> : null}
           {avisoCancelar ? <Aviso mensaje={avisoCancelar} testID="aviso-cancelar" /> : null}
 
           <Entrada indice={1}>

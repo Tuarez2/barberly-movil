@@ -7,6 +7,7 @@
 // - Cambiar de pestaña conserva el estado de Explorar (búsqueda y filtros).
 // - Botón atrás en pestañas vuelve a la pestaña inicial (Explorar / Hoy) y desde ella sale.
 import { notifyManager } from '@tanstack/react-query';
+import { Linking } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import {
   act,
@@ -245,7 +246,7 @@ function respuesta(status: number, cuerpo?: unknown) {
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit?]>();
 
-function configurarApi() {
+function configurarApi(detalle: CitaConFoto = CITA_DETALLE) {
   fetchSimulado.mockImplementation(async (url) => {
     const { pathname: ruta, searchParams } = new URL(url);
     if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });
@@ -292,9 +293,13 @@ function configurarApi() {
         meta: { pagina: 1, limite: 20, total: 1 },
       });
     }
+    if (ruta === `/api/v1/citas/${CITA_ID}/anticipo`)
+      return respuesta(201, {
+        datos: { url: process.env.EXPO_PUBLIC_URL_API + '/pagos/prueba?firma=prueba' },
+      });
     if (ruta === `/api/v1/citas/${CITA_ID}`) {
       const personal = mockPerfil.membresias.some((membresia) => membresia.rol === 'BARBERO');
-      return respuesta(200, { datos: personal ? CITA_PERSONAL : CITA_DETALLE });
+      return respuesta(200, { datos: personal ? CITA_PERSONAL : detalle });
     }
     if (ruta === '/api/v1/lista-espera/mias') {
       return respuesta(200, { datos: [] });
@@ -381,6 +386,49 @@ afterEach(() => {
 });
 
 describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
+  it('P8 solo abre el navegador del sistema tras aceptar la política guardada', async () => {
+    const navegador = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const venceEn = '2026-12-01T15:15:00.000Z';
+    configurarApi({
+      ...CITA_DETALLE,
+      estado: 'PENDIENTE',
+      anticipoVenceEn: venceEn,
+      politicaAnticipo: {
+        monto: '4.00',
+        venceEn,
+        zonaHoraria: 'America/Guayaquil',
+        minutosMinCancelacion: 120,
+        devolucionHastaEn: '2026-12-02T13:00:00.000Z',
+        condiciones: 'Si no llegas pierdes el anticipo.',
+      },
+    });
+    try {
+      await montarApp('/citas');
+      await fireEvent.press(await screen.findByTestId(`ver-cita-${CITA_ID}`));
+      expect(await screen.findByText('Anticipo de $4.00')).toBeTruthy();
+      expect(screen.getByText('Si no llegas pierdes el anticipo.')).toBeTruthy();
+      expect(screen.getByText(/Puedes cancelar con devolución hasta/)).toBeTruthy();
+      const pagar = screen.getByRole('button', { name: 'Pagar anticipo' });
+      expect(pagar).toBeDisabled();
+      expect(navegador).not.toHaveBeenCalled();
+      await fireEvent.press(
+        screen.getByRole('checkbox', { name: 'Acepto la política de devolución' }),
+      );
+      await fireEvent.press(pagar);
+      await waitFor(() =>
+        expect(navegador).toHaveBeenCalledWith(
+          process.env.EXPO_PUBLIC_URL_API + '/pagos/prueba?firma=prueba',
+        ),
+      );
+      expect(fetchSimulado).toHaveBeenCalledWith(
+        expect.stringMatching(/anticipo$/),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ acepto: true }) }),
+      );
+    } finally {
+      navegador.mockRestore();
+    }
+  });
+
   it('un cliente que abre su cita desde Mis citas ve el detalle en /citas/<id>, no Explorar', async () => {
     const router = await montarApp('/citas');
 

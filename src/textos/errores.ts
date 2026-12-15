@@ -63,6 +63,8 @@ const MENSAJES: Record<string, string> = {
     'Tienes citas futuras como barbero. Cancélalas o coordina con tu barbería antes de eliminar tu cuenta.',
   // Pausar barbería y cambiar servicio (E4D.H, D-83, RN-PAU-A, RN-CS-B).
   BARBERIA_PAUSADA: 'Esta barbería está cerrada temporalmente y no recibe citas nuevas.',
+  ANTICIPO_VENCIDO: 'Terminó el plazo para pagar. Elige otro horario.',
+  ANTICIPO_NO_DISPONIBLE: 'El pago en línea no está disponible. Inténtalo de nuevo.',
   ANTICIPO_SUPERA_PRECIO: 'El anticipo que pagaste supera el precio del nuevo servicio.',
   // Reseñas (E4B.F, D-57, RN-RES-A a RN-RES-C).
   RESENA_YA_EXISTE: 'Ya dejaste una reseña para esta cita.',
