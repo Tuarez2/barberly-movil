@@ -1,7 +1,6 @@
 // T3.8 parte B: resumen y confirmación (RES-05, RES-06, RES-12, D2) y reserva exitosa (RES-06, D-26).
 // Se simula fetch para usar las consultas y la mutación reales; solo Date es falso (hoy fijo).
-import { QueryClientProvider } from '@tanstack/react-query';
-import { onlineManager } from '@tanstack/react-query';
+import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type {
@@ -208,6 +207,15 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     expect(screen.getByLabelText('Precio: $25.00')).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Paso 4 de 4' })).toBeTruthy();
     expect(screen.getByText('0/200')).toBeTruthy();
+  });
+
+  it('CU-24 abre el detalle con el cobro pendiente antes de mostrar una confirmación', async () => {
+    api(async () => respuesta(201, { datos: { ...CITA, estado: 'PENDIENTE' } }));
+    await renderConConsultas(<ReservaResumen />);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await waitFor(() =>
+      expect(mockReemplazar).toHaveBeenCalledWith('/citas/' + CITA_ID + '/anticipo'),
+    );
   });
 
   it('RES-06, RES-12: Confirmar envía el cuerpo de POST /citas y abre el éxito', async () => {

@@ -259,6 +259,10 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
             descartarFoto(fotoParaSubir);
           }
         }
+        if (cita.estado === 'PENDIENTE') {
+          router.replace(`/citas/${encodeURIComponent(cita.id)}/anticipo`);
+          return;
+        }
         haptica.exito();
         router.replace({
           pathname: '/(cliente)/barberias/[id]/reserva/exito',
@@ -332,22 +336,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         ? t.puedesCancelarManana(limite.hora)
         : t.puedesCancelarDiaHora(limite.dia, limite.hora);
 
-  const textoPago = (() => {
-    const reglas = barberia.reglas;
-    if (
-      'anticipoActivo' in reglas &&
-      reglas.anticipoActivo &&
-      reglas.montoAnticipo &&
-      !reglas.serviciosSinAnticipo.includes(servicio.id)
-    ) {
-      const monto =
-        reglas.tipoAnticipo === 'PORCENTAJE'
-          ? ((Number(servicio.precio) * Number(reglas.montoAnticipo)) / 100).toFixed(2)
-          : reglas.montoAnticipo;
-      return t.pagoConAnticipo(monto, reglas.minutosPagoAnticipo);
-    }
-    return t.pagoEnBarberia;
-  })();
+  const textoPago = barberia.anticipoPosible ? t.pagoPorConfirmar : t.pagoEnBarberia;
 
   const termina = new Date(
     Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
