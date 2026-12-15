@@ -7,7 +7,7 @@
 // - Cambiar de pestaña conserva el estado de Explorar (búsqueda y filtros).
 // - Botón atrás en pestañas vuelve a la pestaña inicial (Explorar / Hoy) y desde ella sale.
 import { notifyManager } from '@tanstack/react-query';
-import { Linking } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
 import {
   act,
@@ -387,7 +387,8 @@ afterEach(() => {
 
 describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
   it('P8 solo abre el navegador del sistema tras aceptar la política guardada', async () => {
-    const navegador = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const apertura = Promise.withResolvers<WebBrowser.WebBrowserResult>();
+    const navegador = jest.spyOn(WebBrowser, 'openBrowserAsync').mockReturnValue(apertura.promise);
     const venceEn = '2026-12-01T15:15:00.000Z';
     configurarApi({
       ...CITA_DETALLE,
@@ -406,8 +407,11 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       await montarApp('/citas');
       await fireEvent.press(await screen.findByTestId(`ver-cita-${CITA_ID}`));
       expect(await screen.findByText('Anticipo de $4.00')).toBeTruthy();
+      expect(screen.getByText(/Pagas \$4.00 ahora/)).toBeTruthy();
+      expect(screen.getByText(/Devolución completa si cancelas hasta/)).toBeTruthy();
+      expect(screen.queryByText('Si no llegas pierdes el anticipo.')).toBeNull();
+      await fireEvent.press(screen.getByRole('button', { name: 'Ver condiciones' }));
       expect(screen.getByText('Si no llegas pierdes el anticipo.')).toBeTruthy();
-      expect(screen.getByText(/Puedes cancelar con devolución hasta/)).toBeTruthy();
       const pagar = screen.getByRole('button', { name: 'Pagar anticipo' });
       expect(pagar).toBeDisabled();
       expect(navegador).not.toHaveBeenCalled();
@@ -418,8 +422,11 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       await waitFor(() =>
         expect(navegador).toHaveBeenCalledWith(
           process.env.EXPO_PUBLIC_URL_API + '/pagos/prueba?firma=prueba',
+          expect.objectContaining({ showTitle: true }),
         ),
       );
+      expect(screen.getByRole('button', { name: 'Abriendo el pago…' })).toBeDisabled();
+      await act(async () => apertura.resolve({ type: WebBrowser.WebBrowserResultType.OPENED }));
       expect(fetchSimulado).toHaveBeenCalledWith(
         expect.stringMatching(/anticipo$/),
         expect.objectContaining({ method: 'POST', body: JSON.stringify({ acepto: true }) }),

@@ -22,6 +22,28 @@ const TAMANO_CUADRO = 24;
 const TAMANO_CHECK = 16;
 const TAMANO_ALERTA = 14;
 
+// Indicador compartido por las casillas accesibles de la app.
+export function CuadroCasilla({ marcado, error = false }: { marcado: boolean; error?: boolean }) {
+  const { colores } = useTema();
+  return (
+    <View
+      style={[
+        estilos.cuadro,
+        {
+          backgroundColor: marcado ? colores.colorTinta : colores.colorSuperficie,
+          borderColor: error
+            ? colores.colorError
+            : marcado
+              ? colores.colorTinta
+              : colores.colorBorde,
+        },
+      ]}
+    >
+      {marcado ? <Icono nombre="check" color={colores.colorFondo} tamano={TAMANO_CHECK} /> : null}
+    </View>
+  );
+}
+
 export function CasillaTerminos({
   marcado,
   alCambiar,
@@ -57,23 +79,7 @@ export function CasillaTerminos({
           style={estilos.areaCasilla}
           testID={testID}
         >
-          <View
-            style={[
-              estilos.cuadro,
-              {
-                backgroundColor: marcado ? colores.colorPrimario : colores.colorSuperficie,
-                borderColor: error
-                  ? colores.colorError
-                  : marcado
-                    ? colores.colorPrimario
-                    : colores.colorBorde,
-              },
-            ]}
-          >
-            {marcado ? (
-              <Icono nombre="check" color={colores.colorSobrePrimario} tamano={TAMANO_CHECK} />
-            ) : null}
-          </View>
+          <CuadroCasilla marcado={marcado} error={Boolean(error)} />
         </Pressable>
         <View style={estilos.textoContenedor}>
           <Pressable

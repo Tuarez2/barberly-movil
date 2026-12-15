@@ -1,8 +1,13 @@
 export const textos = {
   anticipo: {
     titulo: (monto: string) => `Anticipo de $${monto}`,
-    limite: (limite: string) =>
-      `Puedes cancelar con devolución hasta el ${limite} (hora de la barbería).`,
+    resumenPago: (monto: string, saldo: string) =>
+      `Pagas $${monto} ahora y $${saldo} en la barbería`,
+    resumenDevolucion: (dia: string, hora: string) =>
+      `Devolución completa si cancelas hasta el ${dia}, ${hora}`,
+    verCondiciones: 'Ver condiciones',
+    ocultarCondiciones: 'Ocultar condiciones',
+    abriendo: 'Abriendo el pago…',
     prueba: (minutos: number, segundos: number) =>
       `MODO DE PRUEBA · Te quedan ${minutos}:${String(segundos).padStart(2, '0')} para pagar. Se abrirá el navegador.`,
     acepto: 'Acepto la política de devolución',
@@ -612,7 +617,7 @@ export const textos = {
     noSePudoPreparar: 'No pudimos abrir esa foto. Prueba con otra.',
     // Resumen: la cita se creó, pero la foto no subió (CU-07 A6).
     falloAlReservar:
-      'Tu cita está reservada, pero no pudimos subir tu foto. Intenta de nuevo aquí.',
+      'Tu cita está reservada. Puedes volver a subir la foto desde el detalle de la cita.',
     // PUT y DELETE /citas/:id/foto-referencia: textos propios para algunos códigos.
     errores: {
       DATOS_INVALIDOS: 'Esa imagen no sirve. Usa una foto JPEG o PNG de hasta 5 MB.',
@@ -845,7 +850,7 @@ export const textos = {
       servicio: string,
       estado: string,
     ) => `De ${desde} a ${hasta}, ${cliente}, ${servicio}, ${estado}`,
-    libre: (desde: string, hasta: string) => `Libre ${desde} – ${hasta}  ·  Bloquear`,
+    libre: (desde: string, hasta: string) => `Libre ${desde}–${hasta} · Bloquear`,
     libreCorto: (desde: string, hasta: string) => `Libre ${desde}–${hasta}`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
     pistaLibre: 'Bloquea este horario',

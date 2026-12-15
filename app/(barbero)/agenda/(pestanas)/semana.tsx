@@ -44,25 +44,6 @@ const tSemana = textos.agenda.semana;
 const DIAS_SEMANA = 7;
 const ALTO_ESQUELETO_FILA = 58;
 
-// Horario habitual (moda) de la semana: el horario del día solo se muestra cuando difiere de este.
-function horarioHabitualSemana(dias: readonly DiaAgenda[]): string | null {
-  const conteos = new Map<string, number>();
-  for (const dia of dias) {
-    if (!dia.jornada) continue;
-    const clave = tSemana.horario(dia.jornada.inicio, dia.jornada.fin);
-    conteos.set(clave, (conteos.get(clave) ?? 0) + 1);
-  }
-  let mejor: string | null = null;
-  let maximo = 0;
-  for (const [clave, total] of conteos.entries()) {
-    if (total > maximo) {
-      maximo = total;
-      mejor = clave;
-    }
-  }
-  return mejor;
-}
-
 function marcaPrioritariaDia(dia: DiaAgenda): MarcaCliente | null {
   const presentes = new Set<MarcaCliente>();
   for (const cita of dia.citas) {
@@ -121,7 +102,10 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
   const dias = consulta.data?.dias ?? [];
   const resumen = resumenSemana(dias, ahora);
   const ingresosSemana = consulta.data?.ingresos ?? '0.00';
-  const horarioHabitual = horarioHabitualSemana(dias);
+  const jornadas = new Set(
+    dias.flatMap(({ jornada }) => (jornada ? [tSemana.horario(jornada.inicio, jornada.fin)] : [])),
+  );
+  const mostrarJornadas = jornadas.size > 1;
   const primeraSinCerrarId = primeraCitaSinCerrarSemana(dias, ahora);
 
   const contenido = () => {
@@ -190,9 +174,8 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
           const horarioDia = dia.jornada
             ? tSemana.horario(dia.jornada.inicio, dia.jornada.fin)
             : null;
-          // T8.61: solo mostrar el horario del día cuando difiere del habitual de la semana.
-          const horarioVisible =
-            horarioDia && horarioHabitual && horarioDia !== horarioHabitual ? horarioDia : null;
+          // Con jornadas distintas, todos los días usan el mismo formato.
+          const horarioVisible = mostrarJornadas ? horarioDia : null;
           const texto = cerrado ? tSemana.cerrado : tSemana.citas(dia.totalCitas);
           const partes = partesFecha(dia.fecha);
           return (
@@ -276,7 +259,6 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
                     ? tSemana.sinDato
                     : tSemana.porcentaje(resumen.ocupacion),
                 texto: t.resumen.ocupacion,
-                tono: 'exito',
               },
               {
                 clave: 'ganado',
