@@ -154,6 +154,9 @@ describe('T2.13: Detalle de barbería', () => {
     expect(screen.getByText('099 123 4567')).toBeTruthy();
     expect(screen.getByText('Barbería de barrio desde 1998.')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
+    expect(screen.getAllByText('Descubre tu estilo')).toHaveLength(1);
+    await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
+    expect(screen.getAllByText('Descubre tu estilo')).toHaveLength(1);
   });
 
   it('BUS-08: el horario semanal muestra la pausa, los días sin fila cerrados y los cierres sin motivo', async () => {

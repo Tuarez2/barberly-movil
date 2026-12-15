@@ -243,7 +243,7 @@ export function PantallaNotificaciones() {
                       estilos.tarjeta,
                       {
                         backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
-                        borderColor: sinLeer ? colores.colorPrimario : colores.colorBorde,
+                        borderColor: colores.colorBorde,
                       },
                     ]}
                   >
@@ -251,14 +251,14 @@ export function PantallaNotificaciones() {
                       style={[
                         estilos.circuloIcono,
                         {
-                          backgroundColor: sinLeer ? colores.colorFondo : colores.colorSuperficie,
+                          backgroundColor: colores.colorFondo,
                           borderColor: colores.colorBorde,
                         },
                       ]}
                     >
                       <Icono
                         nombre={icono}
-                        color={sinLeer ? colores.colorPrimario : colores.colorTextoSecundario}
+                        color={colores.colorTextoSecundario}
                         tamano={TAMANO_ICONO_AVISO}
                       />
                     </View>
@@ -266,7 +266,7 @@ export function PantallaNotificaciones() {
                       <View style={estilos.filaSuperior}>
                         <Text
                           style={[
-                            sinLeer ? tipografia.tituloTarjeta : tipografia.cuerpoMedio,
+                            sinLeer ? tipografia.cuerpoFuerte : tipografia.cuerpoMedio,
                             estilos.tituloTarjeta,
                             { color: colores.colorTinta },
                           ]}

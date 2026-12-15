@@ -4,6 +4,7 @@
 // sugerido y consultaEstiloId ya cargados.
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -249,6 +250,10 @@ function TarjetaBarberiaEstilo({
   alPresionar: () => void;
 }) {
   const { colores } = useTema();
+  const [fallidas, setFallidas] = useState<Record<string, string>>({});
+  const fotos = (opcion.fotosPortafolio ?? [])
+    .filter((foto) => foto.url && fallidas[foto.id] !== foto.url)
+    .slice(0, 3);
   const { barberia, servicio, precioDesde, duracionMinutos } = opcion;
   const estado = barberia.abierta ? tExplorar.abierta : tExplorar.cerrada;
 
@@ -317,13 +322,14 @@ function TarjetaBarberiaEstilo({
         <Text numberOfLines={1} style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
           {barberia.direccion}
         </Text>
-        {(opcion.fotosPortafolio ?? []).length > 0 ? (
+        {fotos.length > 0 ? (
           <View style={estilos.filaFotosEstilo} testID={`fotos-estilo-barberia-${barberia.id}`}>
-            {(opcion.fotosPortafolio ?? []).slice(0, 3).map((foto) => (
+            {fotos.map((foto) => (
               <Image
                 key={foto.id}
                 accessible={false}
                 source={{ uri: urlArchivo(foto.url) }}
+                onError={() => setFallidas((actuales) => ({ ...actuales, [foto.id]: foto.url }))}
                 cachePolicy="disk"
                 contentFit="cover"
                 style={[

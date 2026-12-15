@@ -226,7 +226,9 @@ function AgendaDia({
   };
 
   return (
-    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+    <View
+      style={[estilos.pantalla, { backgroundColor: colores.colorFondo, paddingTop: margenes.top }]}
+    >
       <SubirAlInicio referencia={scrollRef} />
       <ScrollView
         ref={scrollRef}
@@ -243,7 +245,7 @@ function AgendaDia({
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio5,
+            paddingTop: espacios.espacio5,
             paddingBottom: margenes.bottom + MARGEN_NAV_BARBERO,
           },
         ]}
