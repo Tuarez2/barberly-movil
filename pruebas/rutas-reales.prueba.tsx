@@ -560,7 +560,8 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
     expect(screen.getByTestId('nav-barbero')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId('pestana-bloquear'));
+    await fireEvent.press(screen.getByTestId('pestana-agregar'));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bloquear horario' }));
     await waitFor(() => expect(router.getPathname()).toBe('/agenda/bloquear'));
     expect(screen.queryByTestId('nav-barbero')).toBeNull();
   });

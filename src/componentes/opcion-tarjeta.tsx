@@ -27,6 +27,8 @@ interface PropiedadesOpcionTarjeta {
   avatar?: ReactNode;
   // Contenido adicional debajo de la fila principal (p. ej. miniaturas de portafolio, D-74).
   pie?: ReactNode;
+  cabecera?: ReactNode;
+  estiloVisual?: 'base' | 'catalogo' | 'cualquiera';
   seleccionada: boolean;
   alPresionar: () => void;
   testID?: string;
@@ -51,6 +53,8 @@ export function OpcionTarjeta({
   inicial,
   avatar,
   pie,
+  cabecera,
+  estiloVisual = 'base',
   seleccionada,
   alPresionar,
   testID,
@@ -90,7 +94,8 @@ export function OpcionTarjeta({
         style={[
           estilos.tarjeta,
           {
-            backgroundColor: colores.colorSuperficie,
+            backgroundColor:
+              estiloVisual === 'cualquiera' ? colores.colorFondo : colores.colorSuperficie,
             borderColor: seleccionada ? colores.colorTinta : colores.colorBorde,
             borderWidth: seleccionada ? 2 : 1,
             // El borde de 2 no debe mover el contenido.
@@ -98,6 +103,7 @@ export function OpcionTarjeta({
           },
         ]}
       >
+        {cabecera}
         <View style={estilos.filaPrincipal}>
           {avatar ? (
             <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
@@ -119,7 +125,14 @@ export function OpcionTarjeta({
             </View>
           ) : null}
           <View style={estilos.textos}>
-            <Text style={[tipografia.opcion, { color: colores.colorTinta }]}>{titulo}</Text>
+            <Text
+              style={[
+                estiloVisual === 'base' ? tipografia.opcion : tipografia.titulo,
+                { color: colores.colorTinta },
+              ]}
+            >
+              {titulo}
+            </Text>
             {meta ? (
               <Text
                 testID={metaTestID}

@@ -38,8 +38,7 @@ const ASA = { ancho: 40, alto: 5, radio: 3 } as const;
 
 // Hoja inferior de la App 2.0 (72:681, "¿Cancelar tu cita?"): velo, asa y contenido sobre el fondo con
 // esquinas de 28 px. D-26: sube con resorteSuave y el velo se desvanece; al cerrar baja con
-// duracionBase y recién entonces se desmonta. Con "reducir movimiento" solo se desvanece
-// (duracionRapida).
+// duracionBase y recién entonces se desmonta. Con "reducir movimiento" cambia de estado al instante.
 export function HojaInferior({
   visible,
   alCerrar,
@@ -53,24 +52,21 @@ export function HojaInferior({
   const { height: altoVentana } = useWindowDimensions();
   // Sigue montada mientras dura la salida; se ajusta al renderizar, sin un efecto de más.
   const [montada, setMontada] = useState(visible);
-  if (visible && !montada) setMontada(true);
+  if (!reducir && visible && !montada) setMontada(true);
   const progreso = useSharedValue(0);
   const alto = useSharedValue(altoVentana);
 
   useEffect(() => {
+    if (reducir) return;
     if (visible) {
-      progreso.set(
-        reducir
-          ? withTiming(1, { duration: movimiento.duracionRapida })
-          : withSpring(1, movimiento.resorteSuave),
-      );
+      progreso.set(withSpring(1, movimiento.resorteSuave));
       return;
     }
     progreso.set(
       withTiming(
         0,
         {
-          duration: reducir ? movimiento.duracionRapida : movimiento.duracionBase,
+          duration: movimiento.duracionBase,
           easing: movimiento.curvaSalida,
         },
         (terminado) => {
@@ -80,11 +76,13 @@ export function HojaInferior({
     );
   }, [progreso, reducir, visible]);
 
-  const estiloVelo = useAnimatedStyle(() => ({ opacity: Math.min(progreso.get(), 1) }));
+  const estiloVelo = useAnimatedStyle(() => ({
+    opacity: reducir ? 1 : Math.min(progreso.get(), 1),
+  }));
   // El resorte pasa un poco de 1: se recorta para que la hoja no se despegue del borde.
   const estiloHoja = useAnimatedStyle(() =>
     reducir
-      ? { opacity: Math.min(progreso.get(), 1) }
+      ? { opacity: 1 }
       : { transform: [{ translateY: Math.max(0, (1 - progreso.get()) * alto.get()) }] },
   );
 
@@ -94,7 +92,7 @@ export function HojaInferior({
       animationType="none"
       navigationBarTranslucent
       statusBarTranslucent
-      visible={visible || montada}
+      visible={reducir ? visible : visible || montada}
       onRequestClose={alCerrar}
       testID={testID}
     >

@@ -1,8 +1,6 @@
 // DeslizadorAntesDespues de Pruébatelo (T5.7; IA-10, RN-27, RN-IA-B, D-36, D-26): pinta las dos
 // imágenes en memoria (URI data:), las etiquetas, el aviso de simulación siempre visible y se ajusta
 // con las acciones de accesibilidad.
-import 'react-native-gesture-handler/jestSetup';
-
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import { DeslizadorAntesDespues, TEXTOS_DESLIZADOR } from '@/componentes/deslizador-antes-despues';
@@ -13,11 +11,6 @@ jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   ...jest.requireActual('react-native-reanimated'),
   useReducedMotion: () => mockReducir,
-}));
-// En Jest, Worklets usa su versión web, sin runtime de UI: Gesture Handler lo pide al cargarse.
-jest.mock('react-native-worklets', () => ({
-  ...jest.requireActual('react-native-worklets'),
-  getUIRuntimeHolder: () => ({}),
 }));
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },

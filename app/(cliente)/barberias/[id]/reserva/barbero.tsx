@@ -5,7 +5,6 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia, CodigoEstiloCorte } from '@/api/contrato';
@@ -14,6 +13,7 @@ import { resumenCalificacion } from '@/api/resenas';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { Icono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { progresoPaso, rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
@@ -25,7 +25,7 @@ import {
 } from '@/reserva/pantalla-paso';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
-import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 
 const t = textos.reserva.barbero;
 // Lo elegido: el id del barbero, CUALQUIERA o nada todavía.
@@ -109,6 +109,7 @@ export default function ReservaBarbero() {
                   <OpcionTarjeta
                     key={CUALQUIERA}
                     titulo={t.cualquiera}
+                    estiloVisual="cualquiera"
                     detalle={t.cualquieraDetalle}
                     avatar={<AvatarCualquiera />}
                     seleccionada={elegido === CUALQUIERA}
@@ -150,7 +151,6 @@ function OpcionBarbero({
   alPresionar,
 }: PropiedadesOpcionBarbero) {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
   const calificacion = resumenCalificacion(
     barbero.calificacionPromedio,
     barbero.totalResenas,
@@ -172,19 +172,22 @@ function OpcionBarbero({
       meta={calificacion.texto}
       metaAtenuada={calificacion.esNueva}
       metaTestID="calificacion-barbero"
-      inicial={barbero.urlFoto ? undefined : barbero.nombreVisible.trim().charAt(0).toUpperCase()}
-      avatar={
-        barbero.urlFoto ? (
-          <Image
-            accessible={false}
-            source={{ uri: urlArchivo(barbero.urlFoto) }}
-            cachePolicy="disk"
-            contentFit="cover"
-            transition={reducir ? 0 : movimiento.duracionBase}
-            style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorFondo }]}
-            testID="foto-barbero"
-          />
-        ) : undefined
+      estiloVisual="catalogo"
+      cabecera={
+        <FotoTarjeta
+          urls={[barbero.urlFoto, ...miniaturas.map((foto) => foto.url)]}
+          estilo={estilos.retrato}
+          testID="foto-barbero"
+          respaldo={
+            <View
+              style={[estilos.centro, estilos.retrato, { backgroundColor: colores.colorFondo }]}
+            >
+              <Text style={[tipografia.tituloCelebracion, { color: colores.colorTinta }]}>
+                {barbero.nombreVisible.trim().charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          }
+        />
       }
       pie={
         tienePie ? (
@@ -264,6 +267,7 @@ const TAMANO_MINIATURA = espacios.espacio7 + espacios.espacio2;
 
 const estilos = StyleSheet.create({
   centro: { alignItems: 'center', justifyContent: 'center' },
+  retrato: { aspectRatio: 1.65, borderRadius: radios.radioTarjeta },
   etiquetaEstilo: {
     alignSelf: 'flex-start',
     borderRadius: radios.radioHora,

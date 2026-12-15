@@ -1,5 +1,4 @@
-// Pasos de la reserva (T3.7, D-26): cambiar de paso desliza con duracionBase; con "reducir
-// movimiento" pasa a un desvanecido simple de duracionRapida.
+// Pasos de la reserva (T3.7, D-26): cambiar de paso desliza con duracionBase.
 import { Stack } from 'expo-router';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -12,13 +11,13 @@ export default function LayoutReserva() {
     <Stack
       screenOptions={{
         headerShown: false,
-        animation: reducir ? 'fade' : 'slide_from_right',
-        animationDuration: reducir ? movimiento.duracionRapida : movimiento.duracionBase,
+        animation: reducir ? 'none' : 'slide_from_right',
+        animationDuration: movimiento.duracionBase,
         contentStyle: { backgroundColor: colores.colorFondo },
       }}
     >
       {/* La cita ya existe: sin gesto para volver al resumen (exito.tsx maneja atrás). */}
-      <Stack.Screen name="exito" options={{ gestureEnabled: false }} />
+      <Stack.Screen name="exito" options={{ gestureEnabled: false, animation: 'none' }} />
     </Stack>
   );
 }
