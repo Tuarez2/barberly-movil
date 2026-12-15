@@ -1,4 +1,15 @@
 export const textos = {
+  anticipo: {
+    titulo: (monto: string) => `Anticipo de $${monto}`,
+    limite: (limite: string) =>
+      `Puedes cancelar con devolución hasta el ${limite} (hora de la barbería).`,
+    prueba: (minutos: number, segundos: number) =>
+      `MODO DE PRUEBA · Te quedan ${minutos}:${String(segundos).padStart(2, '0')} para pagar. Se abrirá el navegador.`,
+    acepto: 'Acepto la política de devolución',
+    aceptada: 'Política aceptada',
+    pagar: 'Pagar anticipo',
+    vencido: 'Terminó el plazo de pago. Estamos consultando el estado de la cita.',
+  },
   bienvenida: {
     lema: 'Reserva tu corte',
     descripcion: 'Descubre tu corte ideal con IA y reserva en tu barbería en menos de un minuto.',
@@ -555,9 +566,9 @@ export const textos = {
       puedesCancelarHora: (hora: string) => `Puedes cancelar hasta las ${hora}.`,
       puedesCancelarDiaHora: (dia: string, hora: string) =>
         `Puedes cancelar hasta el ${dia} a las ${hora}.`,
+      pagoPorConfirmar:
+        'Si tu reserva requiere anticipo, verás el importe y las condiciones antes de pagar.',
       pagoEnBarberia: 'Pagas en la barbería al terminar tu corte.',
-      pagoConAnticipo: (monto: string, minutos: number) =>
-        `Requiere un anticipo de $${monto} (tienes ${minutos} min para pagarlo al confirmar).`,
     },
     exito: {
       // App 2.0 (70:566): "¡*Cita* lista!".
