@@ -48,6 +48,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaBarbero } from '@/componentes/fila-barbero';
+import { EnlacesRedesSociales } from '@/componentes/enlaces-redes-sociales';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { FilaServicio } from '@/componentes/fila-servicio';
 import { Icono } from '@/componentes/icono';
@@ -56,6 +57,7 @@ import { Tarjeta } from '@/componentes/tarjeta';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
+import { textosRedesSociales } from '@/textos/redes-sociales';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { estadoAperturaBarberia } from '@/utilidades/apertura';
@@ -634,6 +636,11 @@ function Contenido({
                 />
               ) : null}
             </View>
+            <EnlacesRedesSociales redes={[barberia.redesSociales]} />
+            <EnlacesRedesSociales
+              redes={barberia.redesPropietarios ?? []}
+              titulo={textosRedesSociales.propietario}
+            />
             {barberia.descripcion ? (
               <View style={estilos.bloqueDescripcion}>
                 <Text

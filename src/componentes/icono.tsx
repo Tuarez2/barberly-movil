@@ -51,8 +51,10 @@ import {
   Zap,
   ZapOff,
 } from 'lucide-react-native';
+import { iconosRedesSociales } from './iconos-redes-sociales';
 
 const ICONOS = {
+  ...iconosRedesSociales,
   abajo: ChevronDown,
   alerta: TriangleAlert,
   arriba: ChevronUp,
