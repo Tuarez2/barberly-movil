@@ -11,6 +11,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
 import { useMonitorConexion } from '@/api/conexion';
@@ -37,6 +38,7 @@ export default function LayoutRaiz() {
 
 function ContenidoLayout() {
   const { modo, colores, listo: temaListo } = useTema();
+  const reducir = useReducedMotion();
   const [clienteConsultas] = useState(crearClienteConsultas);
   const [persister] = useState(() => crearPersisterCache());
   const [fuentesListas, errorFuentes] = useFonts({
@@ -77,7 +79,7 @@ function ContenidoLayout() {
           <Stack
             screenOptions={{
               headerShown: false,
-              animation: 'fade_from_bottom',
+              animation: reducir ? 'none' : 'fade_from_bottom',
               contentStyle: { backgroundColor: colores.colorFondo },
             }}
           />

@@ -1,17 +1,18 @@
 import { type ReactNode, useEffect } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import Animated, {
   cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withRepeat,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesBoton {
   etiqueta: string;
@@ -42,7 +43,7 @@ export function Boton({
 }: PropiedadesBoton) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
-  const escala = useSharedValue(1);
+  const presion = usePresion();
   const opacidadCarga = useSharedValue(1);
   const inactivo = deshabilitado || cargando;
   const esPrimario = tipo === 'primario';
@@ -70,12 +71,7 @@ export function Boton({
     return () => cancelAnimation(opacidadCarga);
   }, [cargando, opacidadCarga, reducir]);
 
-  const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
   const estiloCarga = useAnimatedStyle(() => ({ opacity: opacidadCarga.get() }));
-
-  const animarA = (valor: number) => {
-    if (!reducir && !inactivo) escala.set(withSpring(valor, movimiento.resorteFirme));
-  };
 
   const colorTexto = esPrimario
     ? colores.colorSobrePrimario
@@ -86,27 +82,26 @@ export function Boton({
         : colores.colorTinta;
 
   return (
-    <Animated.View
-      style={[estilos.envoltorio, tipo === 'texto' && estilos.envoltorioTexto, estiloAnimado]}
-    >
-      <Pressable
+    <Animated.View style={[estilos.envoltorio, tipo === 'texto' && estilos.envoltorioTexto]}>
+      <PresionableAnimado
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
         accessibilityState={{ disabled: inactivo, busy: cargando }}
         disabled={inactivo}
         testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
+        onPressIn={presion.alEntrar}
+        onPressOut={presion.alSalir}
         onPress={() => {
           if (inactivo) return;
           haptica.toque();
           alPresionar();
         }}
-        style={({ pressed }) => [
+        style={[
           estilos.boton,
+          presion.estilo,
           tipo === 'texto' && estilos.botonTexto,
           esPrimario && {
-            backgroundColor: pressed ? colores.colorPrimarioPresionado : colores.colorPrimario,
+            backgroundColor: colores.colorPrimario,
           },
           (tipo === 'secundario' || tipo === 'peligro') && {
             borderColor: tipo === 'peligro' ? colores.colorError : colores.colorTinta,
@@ -115,6 +110,7 @@ export function Boton({
           inactivo && !cargando && estilos.inactivo,
         ]}
       >
+        <TonoPresion presion={presion} inverso={esPrimario} radio={radios.radioBoton} />
         <Animated.View style={[estilos.contenido, estiloCarga]}>
           {iconoIzquierdo}
           <Text
@@ -125,7 +121,7 @@ export function Boton({
             {etiqueta}
           </Text>
         </Animated.View>
-      </Pressable>
+      </PresionableAnimado>
     </Animated.View>
   );
 }

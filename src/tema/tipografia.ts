@@ -47,6 +47,24 @@ export const tipografia = {
     lineHeight: 48,
     letterSpacing: -0.8,
   },
+  horaTicket: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 72,
+    lineHeight: 83,
+    fontVariant: ['tabular-nums'],
+  },
+  nombrePortada: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 50,
+    lineHeight: 53,
+    letterSpacing: -1,
+  },
+  cifraAgenda: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 37,
+    lineHeight: 44,
+    fontVariant: ['tabular-nums'],
+  },
   tituloTicket: {
     fontFamily: fuentes.fraunces600,
     fontSize: 26,

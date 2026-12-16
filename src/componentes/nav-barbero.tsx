@@ -5,15 +5,15 @@ import { espacios, radios, sombras, useTema } from '@/tema';
 
 import { NavPestanas, type Pestana } from './nav-pestanas';
 
-export type SeccionBarbero = 'hoy' | 'semana' | 'bloquear' | 'perfil';
+export type SeccionBarbero = 'hoy' | 'semana' | 'agregar' | 'perfil';
 
 const PESTANAS: readonly Pestana<SeccionBarbero>[] = [
   { seccion: 'hoy', etiqueta: textos.navegacion.hoy, icono: 'reloj' },
   { seccion: 'semana', etiqueta: textos.navegacion.semana, icono: 'calendario' },
   {
-    seccion: 'bloquear',
-    etiqueta: textos.navegacion.bloquear,
-    etiquetaCorta: textos.navegacion.bloquearCorto,
+    seccion: 'agregar',
+    etiqueta: textos.agenda.premium.agregar,
+    soloIcono: true,
     icono: 'mas',
     esAccion: true,
   },
@@ -23,13 +23,13 @@ const PESTANAS: readonly Pestana<SeccionBarbero>[] = [
 export const ALTO_NAV_BARBERO = 68;
 
 interface PropiedadesNavBarbero {
-  seccion: Exclude<SeccionBarbero, 'bloquear'>;
+  seccion: Exclude<SeccionBarbero, 'agregar'>;
   alElegir: (seccion: SeccionBarbero) => void;
   alReelegir?: (seccion: SeccionBarbero) => void;
 }
 
 // Navegación inferior del barbero (App 2.0, Figma 77:1022): barra clara de ancho fijo con Hoy,
-// Semana, Bloquear horario (acción) y Perfil.
+// Semana, agregar a la agenda (acción) y Perfil.
 export function NavBarbero({ seccion, alElegir, alReelegir }: PropiedadesNavBarbero) {
   const { colores } = useTema();
   return (

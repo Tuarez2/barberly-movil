@@ -16,8 +16,26 @@ import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import { claveCita } from '@/api/citas';
 import { textos } from '@/textos';
+import { haptica } from '@/utilidades/haptica';
+import { withSpring, withTiming } from 'react-native-reanimated';
 
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+
+let mockReducir = false;
+jest.mock('react-native-reanimated', () => {
+  const real = jest.requireActual('react-native-reanimated');
+  return {
+    __esModule: true,
+    ...real,
+    useReducedMotion: () => mockReducir,
+    withSpring: jest.fn(real.withSpring),
+    withTiming: jest.fn(real.withTiming),
+  };
+});
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const CITA_ID = '66666666-6666-4666-8666-666666666666';
@@ -634,6 +652,28 @@ describe('T3.8 y T3.10: Cita lista', () => {
     expect(screen.getByText('Te esperamos en La Navaja.')).toBeTruthy();
     expect(screen.queryByTestId('aviso-sin-detalle')).toBeNull();
     expect(pedidosCita()).toBe(0);
+  });
+
+  it('con movimiento reducido el ticket y el sello aparecen sin animación y vibran una vez', async () => {
+    mockReducir = true;
+    try {
+      mockParametros = { id: ID, citaId: CITA_ID };
+      api();
+      jest.mocked(withSpring).mockClear();
+      jest.mocked(withTiming).mockClear();
+      jest.mocked(haptica.exito).mockClear();
+      const cliente = crearClienteConsultas();
+      cliente.setQueryData(claveCita(CITA_ID), CITA);
+      await renderConConsultas(<ReservaExito />, cliente);
+
+      expect(await screen.findByTestId('hora-ticket')).toHaveTextContent('13:00');
+      expect(screen.getByTestId('sello-cita')).toHaveTextContent('RESERVADO');
+      expect(withSpring).not.toHaveBeenCalled();
+      expect(withTiming).not.toHaveBeenCalled();
+      expect(haptica.exito).toHaveBeenCalledTimes(1);
+    } finally {
+      mockReducir = false;
+    }
   });
 
   it('sin la cita en la caché muestra el aviso propio y Volver a Explorar, sin llamar a la API', async () => {

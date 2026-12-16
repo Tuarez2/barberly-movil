@@ -6,8 +6,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -23,13 +23,16 @@ import {
   useAgenda,
   useAhora,
 } from '@/agenda/agenda';
+import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
+import { CitaDelMomento } from '@/agenda/cita-del-momento';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
 import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
-import { useCitasSinCerrar } from '@/api/citas';
+import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
+import type { CitaAgenda } from '@/api/contrato';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
-import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
+import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Entrada } from '@/componentes/entrada';
@@ -41,6 +44,7 @@ import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
+import { ProgresoCitasDia } from '@/agenda/progreso-citas-dia';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -48,6 +52,7 @@ import { primerNombre } from '@/sesion/rol';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 import { mayuscula, partesFecha, sumarDias } from '@/utilidades/fechas';
 
 const t = textos.agenda;
@@ -55,8 +60,6 @@ const t = textos.agenda;
 const TAMANO_ILUSTRACION = 120;
 const TAMANO_TIJERA = 48;
 const ALTOS_ESQUELETO = [42, 66, 66, 42];
-// Margen superior al desplazar Hoy hasta la hora actual para dejar contexto arriba.
-const MARGEN_SCROLL_AHORA = 96;
 
 export default function Hoy() {
   const { perfil, activa } = useSesion();
@@ -83,20 +86,19 @@ function AgendaDia({
   const router = useRouter();
   const clienteConsultas = useQueryClient();
   const { colores } = useTema();
-  const reducir = useReducedMotion();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [lineaY, setLineaY] = useState<number | null>(null);
-  const [posicionAhora, setPosicionAhora] = useState<number | null>(null);
-  const [pausaAbierta, setPausaAbierta] = useState(false);
-  // Se desplaza automáticamente a la hora actual una sola vez al entrar a Hoy (nunca en los refrescos).
-  const desplazadaFecha = useRef<string | null>(null);
-  const parametros = useLocalSearchParams<{ fecha?: string }>();
+  const [pausaCerrada, setPausaCerrada] = useState<string>();
+  const [avisoAccion, setAvisoAccion] = useState<{ mensaje: string; exito: boolean } | null>(null);
+  const ausente = useCambiarEstadoCita();
+  const confirmando = useRef(false);
+  const parametros = useLocalSearchParams<{ fecha?: string; pausa?: string }>();
   const ahora = useAhora();
   const hoy = hoyLocal(ahora, zona);
   const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
   const esHoy = fecha === hoy;
+  const pausaAbierta = esHoy && Boolean(parametros.pausa && parametros.pausa !== pausaCerrada);
   const consulta = useAgenda(barberiaId, { fecha });
   // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna; abre la primera cita sin cerrar.
   const consultaSinCerrar = useCitasSinCerrar(barberiaId, hoy);
@@ -113,19 +115,56 @@ function AgendaDia({
     });
   }, [esHoy, enLinea, consulta.isSuccess, barberiaId, hoy, clienteConsultas]);
 
-  useEffect(() => {
-    if (!esHoy) {
-      desplazadaFecha.current = null;
+  const abrirCita = (cita: CitaAgenda, ficha = false) =>
+    router.push({
+      pathname: '/(barbero)/agenda/citas/[id]',
+      params: { id: cita.id, ...(ficha ? { seccion: 'ficha' } : {}) },
+    });
+
+  const completar = (cita: CitaAgenda) =>
+    router.push({ pathname: '/(barbero)/agenda/citas/[id]/pago', params: { id: cita.id } });
+
+  const accionarCita = (cita: CitaAgenda, accion: AccionCita) => {
+    if (!enLinea || !puedeCerrarCita(cita, new Date())) return;
+    if (accion === 'completar') {
+      completar(cita);
       return;
     }
-    if (lineaY === null || posicionAhora === null) return;
-    if (desplazadaFecha.current === fecha) return;
-    desplazadaFecha.current = fecha;
-    scrollRef.current?.scrollTo({
-      y: Math.max(0, lineaY + posicionAhora - MARGEN_SCROLL_AHORA),
-      animated: !reducir,
-    });
-  }, [esHoy, fecha, lineaY, posicionAhora, reducir]);
+    if (confirmando.current || ausente.isPending) return;
+    confirmando.current = true;
+    const cerrar = () => {
+      confirmando.current = false;
+    };
+    Alert.alert(
+      t.premium.confirmarAusente,
+      t.premium.confirmarAusenteMensaje(cita.cliente.nombre?.trim() || t.cliente),
+      [
+        { text: t.premium.cerrarAcciones, style: 'cancel', onPress: cerrar },
+        {
+          text: t.premium.ausente,
+          style: 'destructive',
+          onPress: () => {
+            setAvisoAccion(null);
+            ausente.mutate(
+              { id: cita.id, barberiaId, entrada: { estado: 'AUSENTE' } },
+              {
+                onSuccess: () => {
+                  haptica.exito();
+                  setAvisoAccion({ mensaje: t.avisosBreves.citaAusente, exito: true });
+                },
+                onError: (error) => {
+                  haptica.error();
+                  setAvisoAccion({ mensaje: mensajeDeError(error), exito: false });
+                },
+                onSettled: cerrar,
+              },
+            );
+          },
+        },
+      ],
+      { cancelable: true, onDismiss: cerrar },
+    );
+  };
 
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
@@ -193,10 +232,7 @@ function AgendaDia({
       );
     }
     return (
-      <View
-        onLayout={(evento) => setLineaY(evento.nativeEvent.layout.y)}
-        testID="contenedor-linea-tiempo"
-      >
+      <View testID="contenedor-linea-tiempo">
         <LineaTiempo
           fecha={fecha}
           zona={zona}
@@ -206,10 +242,8 @@ function AgendaDia({
           destacada={esHoy ? proximaCita(citas, ahora) : null}
           ahora={esHoy ? ahora : null}
           jornada={dia?.jornada ?? null}
-          alPosicionAhora={esHoy ? setPosicionAhora : undefined}
-          alPresionarCita={(cita) =>
-            router.push({ pathname: '/(barbero)/agenda/citas/[id]', params: { id: cita.id } })
-          }
+          alAccionarCita={enLinea ? accionarCita : undefined}
+          alPresionarCita={abrirCita}
           alPresionarLibre={(tramo) => {
             if (!enLinea) return;
             router.push(
@@ -226,7 +260,7 @@ function AgendaDia({
   };
 
   return (
-    <View
+    <GestureHandlerRootView
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo, paddingTop: margenes.top }]}
     >
       <SubirAlInicio referencia={scrollRef} />
@@ -278,30 +312,43 @@ function AgendaDia({
             </View>
           </Entrada>
         )}
-        <Entrada indice={1}>
-          <ResumenCifras
-            testID="resumen-dia"
-            cifras={[
-              {
-                clave: 'citas',
-                valor: String(resumen.citas),
-                texto: t.resumen.citas(resumen.citas),
-              },
-              {
-                clave: 'hechas',
-                valor: String(resumen.hechas),
-                texto: t.resumen.hechas,
-                tono: 'exito',
-              },
-              {
-                clave: 'ganado',
-                valor: t.semana.ingresosValor(ingresosDia),
-                texto: t.semana.ingresosEtiqueta,
-                tono: 'acento',
-              },
-            ]}
+        {esHoy && citas.length > 0 ? (
+          <CitaDelMomento
+            citas={citas}
+            enLinea={enLinea}
+            alCompletar={completar}
+            alVerFicha={(cita) => abrirCita(cita, true)}
           />
-        </Entrada>
+        ) : null}
+        {dia ? (
+          <Entrada indice={1}>
+            <ResumenCifras
+              key={dia.fecha}
+              animar
+              pie={<ProgresoCitasDia hechas={resumen.hechas} total={resumen.citas} />}
+              testID="resumen-dia"
+              cifras={[
+                {
+                  clave: 'citas',
+                  valor: String(resumen.citas),
+                  texto: t.resumen.citas(resumen.citas),
+                },
+                {
+                  clave: 'hechas',
+                  valor: String(resumen.hechas),
+                  texto: t.resumen.hechas,
+                  tono: 'exito',
+                },
+                {
+                  clave: 'ganado',
+                  valor: t.semana.ingresosValor(ingresosDia),
+                  texto: t.semana.ingresosEtiqueta,
+                  tono: 'acento',
+                },
+              ]}
+            />
+          </Entrada>
+        ) : null}
         {sinCerrar > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -320,36 +367,8 @@ function AgendaDia({
             <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />
           </Pressable>
         ) : null}
-        {fecha >= hoy ? (
-          <View style={estilos.bloqueAccionesDia}>
-            <View style={estilos.accionesDia}>
-              <View style={estilos.accionDia}>
-                <Boton
-                  etiqueta={t.registrarCita}
-                  tipo="secundario"
-                  unaLinea
-                  deshabilitado={!enLinea}
-                  alPresionar={() =>
-                    router.push({ pathname: '/(barbero)/agenda/citas/nueva', params: { fecha } })
-                  }
-                  testID="boton-registrar-cita"
-                />
-              </View>
-              {esHoy ? (
-                <View style={estilos.accionDia}>
-                  <Boton
-                    etiqueta={t.pausa}
-                    tipo="secundario"
-                    unaLinea
-                    deshabilitado={!enLinea}
-                    alPresionar={() => setPausaAbierta(true)}
-                    testID="boton-pausa-rapida"
-                  />
-                </View>
-              ) : null}
-            </View>
-            <NotaSinConexion />
-          </View>
+        {avisoAccion ? (
+          <Aviso mensaje={avisoAccion.mensaje} tipo={avisoAccion.exito ? 'informacion' : 'error'} />
         ) : null}
         {contenido()}
         {consulta.isRefetchError && dia && enLinea ? (
@@ -359,7 +378,7 @@ function AgendaDia({
       {esHoy ? (
         <HojaPausaRapida
           visible={pausaAbierta}
-          alCerrar={() => setPausaAbierta(false)}
+          alCerrar={() => setPausaCerrada(parametros.pausa)}
           barberiaId={barberiaId}
           fecha={fecha}
           zona={zona}
@@ -368,7 +387,7 @@ function AgendaDia({
           citas={dia?.citas ?? []}
         />
       ) : null}
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -384,9 +403,6 @@ const estilos = StyleSheet.create({
   saludo: { flex: 1, gap: espacios.espacio1 },
   titulo: tipografia.tituloCita,
   volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
-  bloqueAccionesDia: { gap: espacios.espacio2 },
-  accionesDia: { flexDirection: 'row', gap: espacios.espacio3 },
-  accionDia: { flex: 1 },
   esqueletos: { gap: espacios.espacio3, paddingLeft: espacios.espacio7 + espacios.espacio2 },
   ilustracion: {
     alignItems: 'center',

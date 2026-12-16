@@ -263,7 +263,6 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           router.replace(`/citas/${encodeURIComponent(cita.id)}/anticipo`);
           return;
         }
-        haptica.exito();
         router.replace({
           pathname: '/(cliente)/barberias/[id]/reserva/exito',
           params: {

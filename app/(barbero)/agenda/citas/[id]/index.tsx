@@ -7,8 +7,9 @@
 // La ficha de estilo (GET /citas/:id/ficha-estilo; AGE-12, IA-06, D-38, D-43) se pide aparte: su
 // carga o su error no bloquean el resto del detalle.
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAhora } from '@/agenda/agenda';
@@ -82,7 +83,7 @@ function cuandoCita(cita: CitaPersonal): string {
 }
 
 export default function DetalleCitaBarbero() {
-  const parametros = useLocalSearchParams<{ id: string }>();
+  const parametros = useLocalSearchParams<{ id: string; seccion?: string }>();
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -94,6 +95,7 @@ export default function DetalleCitaBarbero() {
     return (
       <Contenido
         cita={consulta.data}
+        abrirFicha={parametros.seccion === 'ficha'}
         alVolver={volver}
         errorRefresco={consulta.isRefetchError ? consulta.error : null}
       />
@@ -187,9 +189,10 @@ interface PropiedadesContenido {
   cita: CitaPersonal;
   alVolver: () => void;
   errorRefresco: unknown;
+  abrirFicha: boolean;
 }
 
-function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
+function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesContenido) {
   const router = useRouter();
   const { colores } = useTema();
   const enLinea = useEnLinea();
@@ -199,6 +202,9 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   const ausente = useCambiarEstadoCita();
   const cancelar = useCancelarCitaPersonal();
   const ficha = useFichaEstilo(cita.id);
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const fichaEnfocada = useRef(false);
+  const reducir = useReducedMotion();
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
@@ -366,6 +372,7 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="detalle-cita">
       <ScrollView
+        ref={scroll}
         contentContainerStyle={[
           estilos.contenido,
           { paddingTop: margenes.top + espacios.espacio5 },
@@ -512,15 +519,24 @@ function Contenido({ cita, alVolver, errorRefresco }: PropiedadesContenido) {
           </View>
         </Entrada>
 
-        <Entrada indice={3}>
-          <FichaEstilo
-            ficha={ficha.data}
-            zona={cita.barberia.zonaHoraria}
-            error={ficha.isError ? t.errorFicha : null}
-            reintentando={ficha.isFetching}
-            alReintentar={() => void ficha.refetch()}
-          />
-        </Entrada>
+        <View
+          onLayout={({ nativeEvent }) => {
+            if (abrirFicha && !fichaEnfocada.current) {
+              fichaEnfocada.current = true;
+              scroll.current?.scrollTo({ y: nativeEvent.layout.y, animated: !reducir });
+            }
+          }}
+        >
+          <Entrada indice={3}>
+            <FichaEstilo
+              ficha={ficha.data}
+              zona={cita.barberia.zonaHoraria}
+              error={ficha.isError ? t.errorFicha : null}
+              reintentando={ficha.isFetching}
+              alReintentar={() => void ficha.refetch()}
+            />
+          </Entrada>
+        </View>
       </ScrollView>
 
       {barra()}

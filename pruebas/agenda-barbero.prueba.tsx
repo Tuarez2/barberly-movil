@@ -182,7 +182,6 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.getByLabelText('1 hechas')).toBeTruthy();
     expect(screen.getByLabelText('$0.00 ganado')).toBeTruthy();
     expect(screen.queryByTestId('ganancias-dia')).toBeNull();
-    expect(screen.getByText('Tomar pausa')).toBeTruthy();
 
     // AGE-06 + T8.61: la de las 09:45 está en curso sobre superficie con borde izquierdo rojo.
     const destacada = screen.getByTestId(`cita-destacada-${EN_CURSO.id}`);
@@ -199,6 +198,12 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.queryByTestId(`cita-${CANCELADA.id}`)).toBeNull();
     expect(screen.getByText('Bloqueado · Almuerzo')).toBeTruthy();
     expect(screen.getByTestId('linea-ahora').props.accessibilityLabel).toBe('Ahora, 10:00');
+
+    await fireEvent(destacada, 'accessibilityAction', { nativeEvent: { actionName: 'completar' } });
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/citas/[id]/pago',
+      params: { id: EN_CURSO.id },
+    });
 
     // T4.8: el hueco libre abre Bloquear horario ya lleno con su fecha y sus horas.
     await fireEvent.press(screen.getByTestId('libre-12:00'));
@@ -602,8 +607,8 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
     expect(estiloBloqueo.opacity).toBeLessThan(1);
   });
 
-  it('se desplaza una sola vez a la hora actual al entrar y respeta useReducedMotion', async () => {
-    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z')); // 11:00 en Guayaquil
+  it('con movimiento reducido Hoy abre en la cita destacada con las cifras definitivas', async () => {
+    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z'));
     mockReducir = true;
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
     try {
@@ -615,25 +620,17 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
           jornada: { inicio: '09:00', fin: '21:00' },
         }),
       ]);
-
       await renderConConsultas(<Hoy />);
-      const contenedor = await screen.findByTestId('contenedor-linea-tiempo');
-
-      await act(async () => {
-        fireEvent(contenedor, 'layout', { nativeEvent: { layout: { y: 200 } } });
-      });
-
-      // 11:00 está 2 h (192 px) después de 09:00 + 12 px margen = 204 px; 200 + 204 - 96 = 308.
-      expect(scrollTo).toHaveBeenCalledTimes(1);
-      expect(scrollTo).toHaveBeenCalledWith({ y: 308, animated: false });
-
-      // Un nuevo evento de layout o actualización no vuelve a mover el scroll del usuario.
-      await act(async () => {
-        fireEvent(contenedor, 'layout', { nativeEvent: { layout: { y: 200 } } });
-      });
-      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(await screen.findByTestId('cita-del-momento')).toBeTruthy();
+      expect(screen.getByTestId('cuenta-regresiva-agenda')).toHaveTextContent('En 3:00:00');
+      expect(screen.getByTestId('progreso-citas-dia')).toHaveTextContent(
+        '0 de 1 citas completadas',
+      );
+      expect(screen.queryByTestId('cifra-ascendente')).toBeNull();
+      expect(scrollTo).not.toHaveBeenCalled();
     } finally {
       scrollTo.mockRestore();
+      mockReducir = false;
     }
   });
 });

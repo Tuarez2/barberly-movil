@@ -274,7 +274,7 @@ describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
     mockReducir = false;
   });
 
-  it('NavBarbero tiene ancho fijo, muestra etiquetas cortas y trata Bloquear horario como acción', async () => {
+  it('NavBarbero tiene ancho fijo y trata Agregar a la agenda como acción', async () => {
     const alElegir = jest.fn();
     await render(<NavBarbero seccion="hoy" alElegir={alElegir} />);
 
@@ -284,13 +284,13 @@ describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
     });
     expect(screen.getByText('Hoy')).toBeTruthy();
     expect(screen.getByText('Semana')).toBeTruthy();
-    expect(screen.getByText('Bloquear')).toBeTruthy();
+    expect(screen.queryByText('Bloquear')).toBeNull();
     expect(screen.getByText('Perfil')).toBeTruthy();
 
-    const botonBloquear = screen.getByRole('button', { name: 'Bloquear horario' });
-    expect(estiloPlano(botonBloquear)).toMatchObject({ flex: 1, minHeight: 48 });
-    await fireEvent.press(botonBloquear);
-    expect(alElegir).toHaveBeenCalledWith('bloquear');
+    const botonAgregar = screen.getByRole('button', { name: 'Agregar a la agenda' });
+    expect(estiloPlano(botonAgregar)).toMatchObject({ flex: 1, minHeight: 48 });
+    await fireEvent.press(botonAgregar);
+    expect(alElegir).toHaveBeenCalledWith('agregar');
   });
 });
 
