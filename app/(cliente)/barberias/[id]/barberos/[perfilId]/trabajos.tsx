@@ -23,6 +23,7 @@ import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EnlacesRedesSociales } from '@/componentes/enlaces-redes-sociales';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
@@ -103,6 +104,7 @@ export default function GaleriaBarbero() {
                     : ['Portafolio de ', { texto: 'trabajos.' }]
                 }
               />
+              <EnlacesRedesSociales redes={[consulta.data?.pages[0]?.meta.redesSociales]} />
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}

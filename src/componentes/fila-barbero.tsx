@@ -8,6 +8,7 @@ import { resumenCalificacion } from '@/api/resenas';
 import { FilaPresionable } from '@/componentes/fila-presionable';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
+import { textosRedesSociales } from '@/textos/redes-sociales';
 import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
@@ -36,6 +37,10 @@ export function FilaBarbero({
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const lista = servicios.join(' · ');
+  const etiquetaTrabajos =
+    barbero.redesSociales && !barbero.totalTrabajos
+      ? textosRedesSociales.portafolio
+      : textos.portafolio.verTrabajos(barbero.totalTrabajos ?? 0);
   const calificacion = resumenCalificacion(
     barbero.calificacionPromedio,
     barbero.totalResenas,
@@ -103,7 +108,7 @@ export function FilaBarbero({
         {alVerTrabajos ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${textos.portafolio.verTrabajos(barbero.totalTrabajos ?? 0)}, ${barbero.nombreVisible}`}
+            accessibilityLabel={`${etiquetaTrabajos}, ${barbero.nombreVisible}`}
             hitSlop={{
               top: espacios.espacioIcono,
               bottom: espacios.espacioIcono,
@@ -125,7 +130,7 @@ export function FilaBarbero({
           >
             <Icono nombre="imagen" color={colores.colorPrimario} tamano={14} />
             <Text style={[tipografia.ayudaFuerte, { color: colores.colorPrimario }]}>
-              {textos.portafolio.verTrabajos(barbero.totalTrabajos ?? 0)}
+              {etiquetaTrabajos}
             </Text>
           </Pressable>
         ) : null}
