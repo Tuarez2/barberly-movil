@@ -1,13 +1,9 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import { StyleSheet, Text } from 'react-native';
 
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesChip {
   etiqueta: string;
@@ -23,46 +19,39 @@ const BORDE_ACTIVO = 1.5;
 // Filtro que se activa y desactiva (App 2.0, Figma 3:25 y 3:27): el activo lleva borde de tinta. D-26: baja a 0,97 con resorte firme y da un toque.
 export function Chip({ etiqueta, seleccionado, alPresionar, testID }: PropiedadesChip) {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
-  const escala = useSharedValue(1);
-
-  const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
-
-  const animarA = (valor: number) => {
-    if (!reducir) escala.set(withSpring(valor, movimiento.resorteFirme));
-  };
+  const presion = usePresion();
 
   return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={etiqueta}
-        accessibilityState={{ selected: seleccionado }}
-        testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          haptica.toque();
-          alPresionar();
-        }}
+    <PresionableAnimado
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      accessibilityState={{ selected: seleccionado }}
+      testID={testID}
+      onPressIn={presion.alEntrar}
+      onPressOut={presion.alSalir}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      style={[
+        estilos.chip,
+        presion.estilo,
+        { backgroundColor: colores.colorSuperficie },
+        seleccionado
+          ? { borderColor: colores.colorTinta, borderWidth: BORDE_ACTIVO }
+          : { borderColor: colores.colorBorde, borderWidth: 1 },
+      ]}
+    >
+      <TonoPresion presion={presion} radio={radios.radioChico} />
+      <Text
         style={[
-          estilos.chip,
-          { backgroundColor: colores.colorSuperficie },
-          seleccionado
-            ? { borderColor: colores.colorTinta, borderWidth: BORDE_ACTIVO }
-            : { borderColor: colores.colorBorde, borderWidth: 1 },
+          tipografia.textoChico,
+          { color: seleccionado ? colores.colorTinta : colores.colorTextoSecundario },
         ]}
       >
-        <Text
-          style={[
-            tipografia.textoChico,
-            { color: seleccionado ? colores.colorTinta : colores.colorTextoSecundario },
-          ]}
-        >
-          {etiqueta}
-        </Text>
-      </Pressable>
-    </Animated.View>
+        {etiqueta}
+      </Text>
+    </PresionableAnimado>
   );
 }
 

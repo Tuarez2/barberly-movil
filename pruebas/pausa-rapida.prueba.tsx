@@ -194,6 +194,7 @@ describe('calcularPausaRapida (RN-10 y jornada)', () => {
 describe('T10.4: Pausa rápida en Hoy', () => {
   it('muestra "De 10:15 a 10:45" antes de confirmar, crea el bloqueo con motivo Pausa y anuncia aviso', async () => {
     fijarReloj('2026-11-30T15:07:00.000Z'); // 10:07 Guayaquil
+    mockParametros = { pausa: '1' };
     const creado: Bloqueo = {
       id: '00000000-0000-4000-8000-0000000000d1',
       barberoId: BARBERO_ID,
@@ -220,7 +221,7 @@ describe('T10.4: Pausa rápida en Hoy', () => {
         cliente,
       );
 
-      await fireEvent.press(await screen.findByTestId('boton-pausa-rapida'));
+      await screen.findByTestId('rango-pausa-rapida');
 
       expect(screen.getByTestId('rango-pausa-rapida')).toHaveTextContent('De 10:15 a 10:45');
 
@@ -249,11 +250,12 @@ describe('T10.4: Pausa rápida en Hoy', () => {
 
   it('avisa en la hoja y no envía la petición si el redondeo deja la pausa fuera de la jornada', async () => {
     fijarReloj('2026-12-01T01:50:00.000Z'); // 20:50 Guayaquil → redondea a 21:00 (cierre)
+    mockParametros = { pausa: '1' };
     const alCrear = jest.fn(() => ({ status: 201, cuerpo: { datos: {} } }));
     configurarApi(diaBase(), alCrear);
 
     await renderConConsultas(<Hoy />);
-    await fireEvent.press(await screen.findByTestId('boton-pausa-rapida'));
+    await screen.findByTestId('rango-pausa-rapida');
 
     expect(screen.getByTestId('aviso-pausa-fuera-jornada')).toHaveTextContent(
       'Esta pausa queda fuera de tu jornada de hoy (09:00–21:00). Prueba una duración más corta.',
@@ -283,8 +285,9 @@ describe('T10.4: Pausa rápida en Hoy', () => {
       },
     }));
 
+    mockParametros = { pausa: '1' };
     await renderConConsultas(<Hoy />);
-    await fireEvent.press(await screen.findByTestId('boton-pausa-rapida'));
+    await screen.findByTestId('rango-pausa-rapida');
     await fireEvent.press(screen.getByTestId('boton-confirmar-pausa'));
 
     const bloque = await screen.findByTestId('conflicto-pausa-rapida');
@@ -302,11 +305,11 @@ describe('T10.4: Pausa rápida en Hoy', () => {
 
   it('no muestra el botón Pausa cuando se abre otro día desde Semana', async () => {
     fijarReloj('2026-11-30T15:07:00.000Z');
-    mockParametros = { fecha: '2026-12-01' };
+    mockParametros = { fecha: '2026-12-01', pausa: '1' };
     configurarApi(diaBase({ fecha: '2026-12-01' }));
 
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('boton-volver-hoy');
-    expect(screen.queryByTestId('boton-pausa-rapida')).toBeNull();
+    expect(screen.queryByTestId('rango-pausa-rapida')).toBeNull();
   });
 });

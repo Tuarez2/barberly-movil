@@ -29,6 +29,7 @@ import { ofreceCambio } from '@/sesion/barberia-activa';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
+import { textosRedesSociales } from '@/textos/redes-sociales';
 import {
   colores as paleta,
   espacios,
@@ -260,13 +261,21 @@ export default function Perfil() {
         <Entrada indice={2}>
           <GrupoPerfil titulo={t.secciones.barberias}>
             {esBarbero ? (
-              <FilaOpcion
-                primera
-                icono="imagen"
-                etiqueta={textos.portafolio.perfilFila}
-                alPresionar={() => router.push('/(barbero)/agenda/perfil/trabajos')}
-                testID="boton-abrir-mis-trabajos"
-              />
+              <>
+                <FilaOpcion
+                  primera
+                  icono="imagen"
+                  etiqueta={textos.portafolio.perfilFila}
+                  alPresionar={() => router.push('/(barbero)/agenda/perfil/trabajos')}
+                  testID="boton-abrir-mis-trabajos"
+                />
+                <FilaOpcion
+                  icono="compartir"
+                  etiqueta={textosRedesSociales.titulo}
+                  alPresionar={() => router.push('/(barbero)/agenda/perfil/redes')}
+                  testID="boton-abrir-mis-redes"
+                />
+              </>
             ) : (
               <>
                 <FilaOpcion

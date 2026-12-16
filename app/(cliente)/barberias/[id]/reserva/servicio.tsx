@@ -8,6 +8,7 @@ import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { rutaPaso, useAvisoReserva, useEstadoReserva } from '@/reserva/estado-reserva';
 import {
@@ -101,6 +102,13 @@ export default function ReservaServicio() {
                     <OpcionTarjeta
                       key={servicio.id}
                       titulo={servicio.nombre}
+                      estiloVisual="catalogo"
+                      cabecera={
+                        <FotoTarjeta
+                          urls={[servicio.urlMiniatura]}
+                          testID={`foto-servicio-${servicio.id}`}
+                        />
+                      }
                       detalle={servicio.descripcion?.trim() || undefined}
                       lineasDetalle={2}
                       valor={tDetalle.precio(servicio.precio)}

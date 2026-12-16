@@ -427,10 +427,20 @@ export default function Explorar() {
                     <TarjetaBarberia
                       barberia={item}
                       alAlternarFavorita={alternarFavorita}
-                      alPresionar={() =>
+                      medirPortada
+                      alPresionar={(marco) =>
                         router.push({
                           pathname: '/(cliente)/barberias/[id]',
-                          params: { id: item.id },
+                          params: {
+                            id: item.id,
+                            ...(marco
+                              ? {
+                                  origenPortada: [marco.x, marco.y, marco.ancho, marco.alto].join(
+                                    ',',
+                                  ),
+                                }
+                              : {}),
+                          },
                         })
                       }
                     />

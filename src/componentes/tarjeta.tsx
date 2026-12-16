@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
-import { Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
+import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 
 import { espacios, radios, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 
 type RellenoTarjeta = 'normal' | 'compacto' | 'ninguno';
 
@@ -33,6 +35,7 @@ export function Tarjeta({
   testID,
 }: PropiedadesTarjeta) {
   const { colores } = useTema();
+  const presion = usePresion();
   const base: ViewStyle = {
     backgroundColor: colores.colorSuperficie,
     borderColor: colores.colorBorde,
@@ -41,7 +44,7 @@ export function Tarjeta({
 
   if (alPresionar) {
     return (
-      <Pressable
+      <PresionableAnimado
         accessibilityRole="button"
         accessibilityLabel={etiquetaAccesible}
         accessibilityHint={pistaAccesible}
@@ -49,11 +52,14 @@ export function Tarjeta({
           haptica.toque();
           alPresionar();
         }}
-        style={({ pressed }) => [estilos.tarjeta, base, pressed && estilos.presionada, estilo]}
+        onPressIn={presion.alEntrar}
+        onPressOut={presion.alSalir}
+        style={[estilos.tarjeta, base, estilo, presion.estilo]}
         testID={testID}
       >
         {children}
-      </Pressable>
+        <TonoPresion presion={presion} radio={radios.radioTarjeta} />
+      </PresionableAnimado>
     );
   }
 
@@ -69,8 +75,5 @@ const estilos = StyleSheet.create({
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
     overflow: 'hidden',
-  },
-  presionada: {
-    opacity: 0.9,
   },
 });

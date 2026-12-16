@@ -147,7 +147,8 @@ describe('App 2.0: BarraNavCliente (70:842) y BarraNavBarbero (77:1022)', () => 
     expect(navigateToTab).toHaveBeenCalledWith('semana-1');
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     expect(navigateToTab).toHaveBeenCalledWith('perfil-1');
-    await fireEvent.press(screen.getByRole('button', { name: 'Bloquear horario' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Agregar a la agenda' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Bloquear horario' }));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(barbero)/agenda/bloquear',
       params: {},

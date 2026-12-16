@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
+import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesFilaOpcion {
   icono?: NombreIcono;
@@ -46,6 +47,7 @@ export function FilaOpcion({
   testID,
 }: PropiedadesFilaOpcion) {
   const { colores } = useTema();
+  const presion = usePresion();
   const conFlecha = mostrarFlecha ?? Boolean(alPresionar);
   const colorPrincipal = peligro ? colores.colorError : colores.colorTinta;
   const bordeSuperior = !primera
@@ -98,22 +100,21 @@ export function FilaOpcion({
   }
 
   return (
-    <Pressable
+    <PresionableAnimado
       accessibilityRole={externo ? 'link' : 'button'}
       accessibilityLabel={etiquetaAccesible ?? (valor ? `${etiqueta}, ${valor}` : etiqueta)}
       onPress={() => {
         haptica.toque();
         alPresionar();
       }}
-      style={({ pressed }) => [
-        estilos.fila,
-        bordeSuperior,
-        pressed && { backgroundColor: colores.colorFondo },
-      ]}
+      onPressIn={presion.alEntrar}
+      onPressOut={presion.alSalir}
+      style={[estilos.fila, bordeSuperior, presion.estilo]}
       testID={testID}
     >
+      <TonoPresion presion={presion} />
       {contenido}
-    </Pressable>
+    </PresionableAnimado>
   );
 }
 
