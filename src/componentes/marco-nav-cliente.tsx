@@ -9,13 +9,9 @@ import { espacios, useTema } from '@/tema';
 
 import { ALTO_NAV_FLOTANTE, NavFlotante, type SeccionCliente } from './nav-flotante';
 
-const ALTO_VELO_BASE = ALTO_NAV_FLOTANTE + espacios.espacio5 + espacios.espacio6;
-// Espacio que el contenido deja libre abajo para no quedar tapado por la barra flotante ni su
-// velo: alto de barra (68) + margen inferior (24) + holgura superior (48) = 140; cada pantalla
-// suma margenes.bottom (zona segura).
-export const MARGEN_NAV_FLOTANTE = ALTO_NAV_FLOTANTE + espacios.espacio5 + espacios.espacio7;
-const MARGEN_INFERIOR_EXPLORAR = espacios.espacio3;
-export const MARGEN_NAV_EXPLORAR = ALTO_NAV_FLOTANTE + MARGEN_INFERIOR_EXPLORAR + espacios.espacio4;
+const MARGEN_INFERIOR = espacios.espacio3;
+// Cada pestaña suma su área segura inferior a la altura del menú, sus márgenes y el velo.
+export const MARGEN_NAV_FLOTANTE = ALTO_NAV_FLOTANTE + MARGEN_INFERIOR + espacios.espacio4;
 
 const SECCIONES: readonly SeccionCliente[] = ['explorar', 'citas', 'asesor', 'perfil'];
 
@@ -28,7 +24,6 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
   const margenes = useSafeAreaInsets();
   const nombreActivo = state.routes[state.index]?.name;
   const seccion: SeccionCliente = esSeccionCliente(nombreActivo) ? nombreActivo : 'explorar';
-  const enExplorar = seccion === 'explorar';
 
   const alElegir = (destino: SeccionCliente) => {
     const ruta = state.routes.find((item) => item.name === destino);
@@ -54,8 +49,7 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
     });
   };
 
-  const altoVelo = margenes.bottom + (enExplorar ? MARGEN_NAV_EXPLORAR : ALTO_VELO_BASE);
-  const margenInferior = enExplorar ? MARGEN_INFERIOR_EXPLORAR : espacios.espacio5;
+  const altoVelo = margenes.bottom + MARGEN_NAV_FLOTANTE;
 
   return (
     <View pointerEvents="box-none" style={[estilos.contenedor, { height: altoVelo }]}>
@@ -74,19 +68,14 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
       <View
         style={[
           estilos.nav,
-          { bottom: margenes.bottom + margenInferior },
-          enExplorar && {
+          {
+            bottom: margenes.bottom + MARGEN_INFERIOR,
             left: margenes.left + espacios.espacio5,
             right: margenes.right + espacios.espacio5,
           },
         ]}
       >
-        <NavFlotante
-          seccion={seccion}
-          alElegir={alElegir}
-          alReelegir={alReelegir}
-          enExplorar={enExplorar}
-        />
+        <NavFlotante seccion={seccion} alElegir={alElegir} alReelegir={alReelegir} />
       </View>
     </View>
   );
@@ -95,5 +84,5 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
 const estilos = StyleSheet.create({
   contenedor: { bottom: 0, left: 0, position: 'absolute', right: 0 },
   velo: { bottom: 0, left: 0, position: 'absolute', right: 0 },
-  nav: { left: espacios.espacio5, position: 'absolute', right: espacios.espacio5 },
+  nav: { position: 'absolute' },
 });

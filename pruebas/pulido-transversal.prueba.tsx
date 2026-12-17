@@ -10,6 +10,8 @@ import { renderConConsultas } from './utilidades';
 const ID_BARBERIA = '00000000-0000-4000-8000-000000000001';
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000001' }),
   useRouter: () => ({
     back: jest.fn(),
@@ -101,7 +103,7 @@ describe('Cabecera fija en Detalle de barbería (E4B.P, T8.58)', () => {
     globalThis.fetch = fetchOriginal;
   });
 
-  it('muestra la cabecera compacta fija y formatea el teléfono al desplazarse hacia abajo', async () => {
+  it('muestra la cabecera compacta fija al desplazarse y oculta el teléfono del detalle', async () => {
     globalThis.fetch = jest.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       let cuerpo: unknown = { datos: [], meta: { total: 0 } };
@@ -158,7 +160,7 @@ describe('Cabecera fija en Detalle de barbería (E4B.P, T8.58)', () => {
     const scroll = await screen.findByTestId('detalle-barberia');
 
     expect(screen.queryByTestId('cabecera-fija-barberia')).toBeNull();
-    expect(screen.getByText('04 251 0101')).toBeTruthy();
+    expect(screen.queryByText('04 251 0101')).toBeNull();
 
     await fireEvent.scroll(scroll, {
       nativeEvent: {

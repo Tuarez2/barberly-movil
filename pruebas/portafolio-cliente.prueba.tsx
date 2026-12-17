@@ -163,6 +163,8 @@ const mockReemplazar = jest.fn();
 let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,

@@ -3,7 +3,7 @@
 // - Pantalla de reseñar: crear, validar enlaces sin borrar el texto, editar, solo lectura tras 7 días,
 //   borrar con advertencia de 30 días, y citas no reseñables.
 // - Pestaña Reseñas en Detalle de barbería con resumen, badge "Tu reseña" y paginación "Cargar más".
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import type {
   BarberiaListada,
@@ -32,6 +32,8 @@ const mockReplace = jest.fn();
 const mockPush = jest.fn();
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useLocalSearchParams: () => mockParametros,
   useRouter: () => ({
     back: mockBack,
@@ -343,7 +345,7 @@ describe('PantallaResenar (T8.16)', () => {
 });
 
 describe('DetalleBarberia — cabecera y pestaña Reseñas (T8.16)', () => {
-  it('muestra "★ 4.8 (12)" en cabecera, pestaña Reseñas con resumen, badge "Tu reseña" y "Cargar más"', async () => {
+  it('muestra 4.8 (12) con icono de estrella y conserva el resumen, "Tu reseña" y "Cargar más"', async () => {
     mockParametros = { id: BARBERIA_ID };
     const r1 = crearResena({ id: 'r1', esPropia: true, autor: 'Mateo V.' });
     const r2 = crearResena({
@@ -379,7 +381,11 @@ describe('DetalleBarberia — cabecera y pestaña Reseñas (T8.16)', () => {
     await renderConConsultas(<DetalleBarberia />);
     await waitFor(() => expect(screen.getByTestId('detalle-barberia')).toBeTruthy());
 
-    expect(screen.getByTestId('calificacion-barberia-detalle')).toHaveTextContent('★ 4.8 (12)');
+    const calificacion = screen.getByTestId('calificacion-barberia-detalle');
+    expect(calificacion).toHaveTextContent('4.8 (12)');
+    expect(
+      within(calificacion).getByTestId('icono-estrella', { includeHiddenElements: true }),
+    ).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('calificacion-barberia-detalle'));
 

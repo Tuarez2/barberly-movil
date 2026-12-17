@@ -11,6 +11,7 @@ interface PropiedadesBarraInferior {
   valor?: string;
   // Texto corto encima del botón (política de cancelación del resumen).
   nota?: ReactNode;
+  compacta?: boolean;
   children: ReactNode;
   testID?: string;
 }
@@ -23,6 +24,7 @@ export function BarraInferior({
   etiqueta,
   valor,
   nota,
+  compacta = false,
   children,
   testID,
 }: PropiedadesBarraInferior) {
@@ -37,6 +39,11 @@ export function BarraInferior({
           backgroundColor: colores.colorSuperficie,
           borderTopColor: colores.colorBorde,
           paddingBottom: margenes.bottom + espacios.espacio3,
+        },
+        compacta && {
+          minHeight: 0,
+          paddingLeft: margenes.left + espacios.espacio5,
+          paddingRight: margenes.right + espacios.espacio5,
         },
       ]}
       testID={testID}
@@ -58,7 +65,17 @@ export function BarraInferior({
             </Text>
           </View>
         ) : null}
-        <View style={valor !== undefined ? estilos.accionConDato : estilos.accion}>{children}</View>
+        <View
+          style={
+            valor === undefined
+              ? estilos.accion
+              : compacta
+                ? estilos.accionCompacta
+                : estilos.accionConDato
+          }
+        >
+          {children}
+        </View>
       </View>
     </View>
   );
@@ -77,4 +94,5 @@ const estilos = StyleSheet.create({
   dato: { flex: 1 },
   accion: { flex: 1 },
   accionConDato: { flexShrink: 0, minWidth: 140 },
+  accionCompacta: { flex: 1.5 },
 });

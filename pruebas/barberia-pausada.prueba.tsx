@@ -22,6 +22,8 @@ const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useLocalSearchParams: () => ({ id: '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90' }),
   useRouter: () => ({
     push: mockEmpujar,

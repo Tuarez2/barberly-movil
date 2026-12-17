@@ -55,8 +55,8 @@ export const tipografia = {
   },
   nombrePortada: {
     fontFamily: fuentes.fraunces600,
-    fontSize: 50,
-    lineHeight: 53,
+    fontSize: 38,
+    lineHeight: 42,
     letterSpacing: -1,
   },
   cifraAgenda: {

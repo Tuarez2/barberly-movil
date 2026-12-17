@@ -2,7 +2,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { textos } from '@/textos';
-import { espacios, radios, useTema } from '@/tema';
+import { colores as paleta, espacios, radios, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono } from './icono';
@@ -27,6 +27,8 @@ export function BotonFavorita({
 }: PropiedadesBotonFavorita) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const superficie = flotante ? paleta.oscuro : colores;
+  const colorCorazon = flotante ? superficie.colorTextoPrimario : superficie.colorPrimario;
   return (
     <Pressable
       accessibilityRole="button"
@@ -41,15 +43,18 @@ export function BotonFavorita({
       }}
       style={[
         estilos.boton,
-        { backgroundColor: colores.colorSuperficie },
-        flotante && [estilos.flotante, { top: margenes.top + espacios.espacio2 }],
+        { backgroundColor: superficie.colorSuperficie, borderColor: superficie.colorBorde },
+        flotante && [
+          estilos.flotante,
+          { top: margenes.top + espacios.espacio2, right: margenes.right + espacios.espacio5 },
+        ],
       ]}
       testID={testID}
     >
       <Icono
         nombre="corazon"
-        color={esFavorita ? colores.colorPrimario : colores.colorTinta}
-        relleno={esFavorita ? colores.colorPrimario : 'none'}
+        color={esFavorita ? colorCorazon : superficie.colorTinta}
+        relleno={esFavorita ? colorCorazon : 'none'}
         tamano={20}
       />
     </Pressable>
@@ -64,5 +69,5 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO,
   },
-  flotante: { position: 'absolute', right: espacios.espacio4 },
+  flotante: { position: 'absolute', width: 44, height: 44, borderWidth: 1 },
 });

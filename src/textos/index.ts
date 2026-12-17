@@ -269,6 +269,7 @@ export const textos = {
     llamar: 'Llamar',
     whatsapp: 'WhatsApp',
     sinApp: 'No pudimos abrir esa aplicación en tu teléfono.',
+    sinWhatsapp: 'No pudimos abrir WhatsApp en tu teléfono.',
     pestanas: {
       servicios: 'Servicios',
       barberos: 'Barberos',
@@ -297,7 +298,7 @@ export const textos = {
     reintentar: 'Reintentar',
     // Acceso al asesor de estilo (T5.2, IA-01).
     asesor: 'Descubre tu estilo',
-    asesorDetalle: 'Un asesor con IA te recomienda cortes de esta barbería.',
+    asesorDetalle: 'Un asesor con IA que te recomienda cortes.',
   },
   // Asesor de estilo (asesor.md, nodo 73:665; T5.2, IA-01, RN-28, D-39).
   asesor: {

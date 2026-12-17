@@ -1,7 +1,7 @@
 // Pruebas del paquete E4B.P (T8.59): próxima apertura con pausas/cierres, salto del paso 1
 // (3 pasos y Atrás al detalle), compartir en Cita lista sin datos del cliente y detalle de barbería.
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { Share } from 'react-native';
+import { Share, StyleSheet } from 'react-native';
 
 import { claveBarberia } from '@/api/barberias';
 import { claveCita } from '@/api/citas';
@@ -89,6 +89,8 @@ const mockDismissTo = jest.fn();
 let mockPuedeVolver = false;
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({ getParent: () => undefined }),
   useFocusEffect: (efecto: () => void | (() => void)) =>
@@ -248,8 +250,8 @@ describe('T8.59: Cita lista (compartir sin datos del cliente y sin re-pedir foto
   });
 });
 
-describe('T8.59: Detalle de barbería (tira de trabajos, Ver más y botones chicos)', () => {
-  it('muestra botones chicos, tira de trabajos, descripción colapsable y calificación que abre Reseñas', async () => {
+describe('T10.57: Detalle de barbería', () => {
+  it('conserva portafolio, descripción y reseñas junto a WhatsApp y Cómo llegar', async () => {
     fetchSimulado.mockImplementation(async (url) => {
       const ruta = new URL(url).pathname;
       if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: BARBERIA_BASE });
@@ -275,9 +277,25 @@ describe('T8.59: Detalle de barbería (tira de trabajos, Ver más y botones chic
     await renderConConsultas(<DetalleBarberiaPantalla />);
     await screen.findByText('Clásica Norte');
 
-    expect(screen.getByTestId('boton-como-llegar')).toBeTruthy();
-    expect(screen.getByTestId('boton-llamar-detalle')).toBeTruthy();
-    expect(screen.getByTestId('boton-whatsapp-detalle')).toBeTruthy();
+    const comoLlegar = screen.getByTestId('boton-como-llegar');
+    const whatsapp = screen.getByTestId('boton-whatsapp-detalle');
+    expect(StyleSheet.flatten(whatsapp.props.style)).toEqual(
+      StyleSheet.flatten(comoLlegar.props.style),
+    );
+    expect(StyleSheet.flatten(whatsapp.props.style)).toMatchObject({
+      minHeight: 44,
+      flexGrow: 1,
+      flexBasis: 128,
+      alignItems: 'center',
+      justifyContent: 'center',
+    });
+    expect(
+      within(whatsapp).getByTestId('icono-whatsapp', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('boton-llamar-detalle')).toBeNull();
+    expect(screen.queryByText(/991234567|099 123 4567/)).toBeNull();
+    expect(screen.queryByRole('link', { name: /Redes sociales/ })).toBeNull();
+    expect(screen.getByTestId('barra-reserva-barberia')).toBeTruthy();
     expect(screen.getByTestId('tira-trabajos-barberia')).toBeTruthy();
     expect(
       within(screen.getByTestId('tira-trabajos-barberia')).getByTestId('trabajo-barberia-f1'),

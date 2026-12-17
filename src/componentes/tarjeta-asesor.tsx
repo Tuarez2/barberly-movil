@@ -11,17 +11,27 @@ import { Icono } from './icono';
 const TAMANO_ICONO_CAJA = 44;
 const t = textos.explorar.asesor;
 
-// Acceso al asesor desde Explorar con borde de latón y un brillo sobre la superficie.
-export function TarjetaAsesor({ alAbrir }: { alAbrir: () => void }) {
+export function TarjetaAsesor({
+  alAbrir,
+  origen = 'explorar',
+}: {
+  alAbrir: () => void;
+  origen?: 'explorar' | 'barberia';
+}) {
   const { colores } = useTema();
   const enLinea = useEnLinea();
-  const detalle = enLinea ? t.detalle : textos.sinConexion.explicacionAccion;
+  const enBarberia = origen === 'barberia';
+  const titulo = enBarberia ? textos.detalleBarberia.asesor : t.titulo;
+  const descripcion = enBarberia ? textos.detalleBarberia.asesorDetalle : t.detalle;
+  const detalle = enLinea ? descripcion : textos.sinConexion.explicacionAccion;
+  const etiquetaEnLinea = enBarberia ? `${titulo}. ${descripcion}` : t.etiqueta;
   const acento = colores.colorAcentoTexto;
   return (
-    <View style={estilos.margen}>
+    <View style={enBarberia ? undefined : estilos.margen}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={enLinea ? t.etiqueta : `${t.titulo} ${detalle}`}
+        accessibilityLabel={enLinea ? etiquetaEnLinea : `${titulo} ${detalle}`}
+        accessibilityHint={enBarberia && enLinea ? textos.asesor.pistaBarberia : undefined}
         accessibilityState={{ disabled: !enLinea }}
         disabled={!enLinea}
         onPress={() => {
@@ -35,7 +45,7 @@ export function TarjetaAsesor({ alAbrir }: { alAbrir: () => void }) {
             borderColor: enLinea ? conAlfa(acento, pressed ? 1 : 0.68) : colores.colorBorde,
           },
         ]}
-        testID="tarjeta-asesor"
+        testID={enBarberia ? 'boton-abrir-asesor' : 'tarjeta-asesor'}
       >
         {enLinea ? (
           <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -66,9 +76,7 @@ export function TarjetaAsesor({ alAbrir }: { alAbrir: () => void }) {
           />
         </View>
         <View style={estilos.texto}>
-          <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
-            {t.titulo}
-          </Text>
+          <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{titulo}</Text>
           <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
             {detalle}
           </Text>
