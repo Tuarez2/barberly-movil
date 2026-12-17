@@ -1,11 +1,6 @@
 import { Image } from 'expo-image';
 import { type DimensionValue, Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
@@ -18,6 +13,7 @@ import { haptica } from '@/utilidades/haptica';
 import { Esqueleto } from './esqueleto';
 import { PortadaVacia } from './fila-barberia';
 import { Icono } from './icono';
+import { useEscalaResorte } from './presion';
 
 interface PropiedadesTarjetaBarberia {
   barberia: BarberiaListada;
@@ -58,7 +54,7 @@ export function TarjetaBarberia({
 }: PropiedadesTarjetaBarberia) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
-  const escala = useSharedValue(1);
+  const presion = useEscalaResorte();
   const urlPortada = barberia.urlPortada;
   const pausada = !barberia.visibleParaClientes;
   const libre =
@@ -75,13 +71,8 @@ export function TarjetaBarberia({
     ? textos.explorar.quitarFavorita
     : textos.explorar.agregarFavorita;
 
-  const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
-  const animarA = (valor: number) => {
-    if (!reducir) escala.set(withSpring(valor, movimiento.resorteSuave));
-  };
-
   return (
-    <Animated.View style={[{ width: ancho }, estiloAnimado]}>
+    <Animated.View style={[{ width: ancho }, presion.estilo]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={textos.explorar.etiquetaFila(
@@ -91,8 +82,8 @@ export function TarjetaBarberia({
         )}
         accessibilityHint={textos.explorar.pistaFila}
         testID={`tarjeta-barberia-${barberia.id}`}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
+        onPressIn={presion.alEntrar}
+        onPressOut={presion.alSalir}
         onPress={() => {
           haptica.toque();
           if (portadaRecta && urlPortada) {
