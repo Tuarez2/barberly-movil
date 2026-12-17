@@ -1,6 +1,6 @@
 // Bienvenida (54:18, T10.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
 import { useRouter } from 'expo-router';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -22,6 +22,7 @@ export default function Bienvenida() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const { width: ancho } = useWindowDimensions();
   const google = useAcceso(entrarConGoogle);
   const cancelado = esCodigo(google.error, CODIGOS_ACCESO.googleCancelado);
 
@@ -39,32 +40,31 @@ export default function Bienvenida() {
           source={require('@/assets/imagenes/foto-portada.jpg')}
           style={[StyleSheet.absoluteFill, estilos.foto]}
         />
-        <View
-          style={[
-            estilos.contenido,
-            {
-              paddingLeft: espacios.espacio4 + margenes.left,
-              paddingRight: espacios.espacio4 + margenes.right,
-            },
-          ]}
-        >
-          <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        {/* El fundido va aparte y con medidas numéricas: en Android un Svg en porcentaje no toma el
+            tamaño del bloque y dejaba ver la foto junto al texto (T10.59). */}
+        <View pointerEvents="none" style={estilos.fundido} testID="fundido-bienvenida">
+          <Svg width={ancho} height={ALTO_FUNDIDO}>
             <Defs>
-              <LinearGradient
-                id="fundido-bienvenida"
-                gradientUnits="userSpaceOnUse"
-                x1={0}
-                x2={0}
-                y1={0}
-                y2={ALTO_FUNDIDO}
-              >
+              <LinearGradient id="degradado-bienvenida" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={colores.colorFondo} stopOpacity={0} />
                 <Stop offset="0.67" stopColor={colores.colorFondo} stopOpacity={0.94} />
                 <Stop offset="1" stopColor={colores.colorFondo} />
               </LinearGradient>
             </Defs>
-            <Rect width="100%" height="100%" fill="url(#fundido-bienvenida)" />
+            <Rect width={ancho} height={ALTO_FUNDIDO} fill="url(#degradado-bienvenida)" />
           </Svg>
+        </View>
+        <View
+          style={[
+            estilos.contenido,
+            {
+              backgroundColor: colores.colorFondo,
+              paddingLeft: espacios.espacio4 + margenes.left,
+              paddingRight: espacios.espacio4 + margenes.right,
+            },
+          ]}
+          testID="bloque-bienvenida"
+        >
           <Entrada indice={0}>
             <LogoBarberly />
           </Entrada>
@@ -142,10 +142,9 @@ const estilos = StyleSheet.create({
     overflow: 'hidden',
   },
   foto: { height: '100%', width: '100%' },
-  contenido: {
-    gap: espacios.espacio2,
-    paddingTop: espacios.espacio7,
-  },
+  // Un píxel de solape para que no asome una línea de la foto entre la franja y el bloque.
+  fundido: { height: ALTO_FUNDIDO, marginBottom: -1 },
+  contenido: { gap: espacios.espacio2 },
   acciones: {
     gap: espacios.espacio3,
     paddingTop: espacios.espacio5,
