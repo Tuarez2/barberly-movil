@@ -1,7 +1,8 @@
-// Bienvenida (54:18, E4B.P T8.59/T8.66) con "Continuar con Google" (AUT-01, AUT-02, D-40).
+// Bienvenida (54:18, T10.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
 import { useRouter } from 'expo-router';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -14,7 +15,8 @@ import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 
-const ALTURA_FOTO = 260;
+const ALTO_MINIMO_PORTADA = 260;
+const ALTO_FUNDIDO = espacios.espacio7 + espacios.espacio5;
 
 export default function Bienvenida() {
   const router = useRouter();
@@ -27,18 +29,42 @@ export default function Bienvenida() {
     <ScrollView
       bounces={false}
       contentContainerStyle={estilos.pantalla}
-      style={{ backgroundColor: colores.colorFondo }}
+      style={[estilos.desplazamiento, { backgroundColor: colores.colorFondo }]}
     >
-      {/* T8.66: foto y bloque de marca/texto juntos arriba para evitar huecos vacíos en teléfonos altos. */}
-      <View style={estilos.superior}>
+      <View style={[estilos.portada, { paddingTop: margenes.top }]} testID="portada-bienvenida">
         <Image
           accessibilityElementsHidden
           importantForAccessibility="no"
           resizeMode="cover"
           source={require('@/assets/imagenes/foto-portada.jpg')}
-          style={estilos.foto}
+          style={[StyleSheet.absoluteFill, estilos.foto]}
         />
-        <View style={estilos.contenido}>
+        <View
+          style={[
+            estilos.contenido,
+            {
+              paddingLeft: espacios.espacio4 + margenes.left,
+              paddingRight: espacios.espacio4 + margenes.right,
+            },
+          ]}
+        >
+          <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill}>
+            <Defs>
+              <LinearGradient
+                id="fundido-bienvenida"
+                gradientUnits="userSpaceOnUse"
+                x1={0}
+                x2={0}
+                y1={0}
+                y2={ALTO_FUNDIDO}
+              >
+                <Stop offset="0" stopColor={colores.colorFondo} stopOpacity={0} />
+                <Stop offset="0.67" stopColor={colores.colorFondo} stopOpacity={0.94} />
+                <Stop offset="1" stopColor={colores.colorFondo} />
+              </LinearGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#fundido-bienvenida)" />
+          </Svg>
           <Entrada indice={0}>
             <LogoBarberly />
           </Entrada>
@@ -57,7 +83,16 @@ export default function Bienvenida() {
           </Entrada>
         </View>
       </View>
-      <View style={[estilos.acciones, { paddingBottom: espacios.espacio5 + margenes.bottom }]}>
+      <View
+        style={[
+          estilos.acciones,
+          {
+            paddingBottom: espacios.espacio5 + margenes.bottom,
+            paddingLeft: espacios.espacio4 + margenes.left,
+            paddingRight: espacios.espacio4 + margenes.right,
+          },
+        ]}
+      >
         {google.isError ? (
           <Aviso
             tipo={
@@ -98,16 +133,21 @@ export default function Bienvenida() {
 }
 
 const estilos = StyleSheet.create({
-  pantalla: { flexGrow: 1, justifyContent: 'space-between' },
-  superior: { gap: espacios.espacio4 },
-  foto: { height: ALTURA_FOTO, width: '100%' },
+  desplazamiento: { flex: 1 },
+  pantalla: { flexGrow: 1 },
+  portada: {
+    flexGrow: 1,
+    minHeight: ALTO_MINIMO_PORTADA,
+    justifyContent: 'flex-end',
+    overflow: 'hidden',
+  },
+  foto: { height: '100%', width: '100%' },
   contenido: {
     gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio7,
   },
   acciones: {
     gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
     paddingTop: espacios.espacio5,
   },
 });
