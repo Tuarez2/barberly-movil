@@ -34,7 +34,7 @@ import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvane
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import {
@@ -83,6 +83,7 @@ export default function Explorar() {
   const router = useRouter();
   const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const { width: anchoVentana } = useWindowDimensions();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -292,7 +293,7 @@ export default function Explorar() {
           estilos.contenido,
           {
             paddingTop: margenes.top + espacios.espacio5,
-            paddingBottom: margenes.bottom + MARGEN_NAV_FLOTANTE,
+            paddingBottom: margenNav,
           },
         ]}
       >

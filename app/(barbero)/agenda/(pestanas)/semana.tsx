@@ -27,7 +27,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaDiaSemana } from '@/componentes/fila-dia-semana';
-import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
@@ -92,6 +92,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const ahora = useAhora();
@@ -226,7 +227,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
           estilos.contenido,
           {
             paddingTop: margenes.top + espacios.espacio5,
-            paddingBottom: margenes.bottom + MARGEN_NAV_BARBERO,
+            paddingBottom: margenNav,
           },
         ]}
       >

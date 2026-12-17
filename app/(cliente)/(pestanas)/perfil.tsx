@@ -16,8 +16,7 @@ import { Entrada } from '@/componentes/entrada';
 import { FilaOpcion } from '@/componentes/fila-opcion';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { Segmentado } from '@/componentes/segmentado';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
@@ -130,6 +129,7 @@ export default function Perfil() {
   const rutas = RUTAS[esBarbero ? '(barbero)' : '(cliente)'];
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const cierre = useMutation({ mutationFn: salir });
   const consentimiento = useCambiarConsentimientoIa();
@@ -171,7 +171,7 @@ export default function Perfil() {
           estilos.contenido,
           {
             paddingTop: margenes.top + espacios.espacio4,
-            paddingBottom: margenes.bottom + (esBarbero ? MARGEN_NAV_BARBERO : MARGEN_NAV_FLOTANTE),
+            paddingBottom: margenNav,
           },
         ]}
       >

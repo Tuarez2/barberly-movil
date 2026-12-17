@@ -1,6 +1,5 @@
 // docs/identidad-visual.md §4: sin sombras difusas en tarjetas (borde 1 px + fondo/superficie).
-// Solo existen sombraHoja (hoja inferior: negro 12 %, y -4 px, radio 16 px) y sombraNav (navegación
-// flotante de la App 2.0: colorTinta al 28 %, y 12 px, radio 14 px).
+// Las hojas y el menú flotante tienen sombra. En claro la del menú es más tenue.
 export const sombras = {
   sombraHoja: {
     elevation: 8,
@@ -14,5 +13,11 @@ export const sombras = {
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.28,
     shadowRadius: 14,
+  },
+  sombraNavClara: {
+    elevation: 2,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
   },
 } as const;
