@@ -107,7 +107,7 @@ export function TicketProximaCita({
             {t.etiqueta}
           </Text>
           <View pointerEvents="none" style={estilos.lineaEncabezado}>
-            <Svg width="100%" height="100%">
+            <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
               <Defs>
                 <LinearGradient id="linea-boleto" x1="0" y1="0" x2="1" y2="0">
                   <Stop offset="0" stopColor={colores.colorAcentoTexto} stopOpacity={0.76} />
@@ -127,11 +127,13 @@ export function TicketProximaCita({
         </Text>
       </View>
       <View
+        pointerEvents="none"
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={apilado ? estilos.perforadoHorizontal : estilos.perforadoVertical}
       >
-        <Svg width="100%" height="100%">
+        {/* El dibujo llena la línea después de que el contenido determine la altura del boleto. */}
+        <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
           <Line
             x1={apilado ? 0 : 0.5}
             y1={apilado ? 0.5 : 0}
@@ -161,10 +163,10 @@ const estilos = StyleSheet.create({
     borderRadius: radios.radioTicket,
     borderWidth: 1,
     flexDirection: 'row',
-    gap: espacios.espacio3,
+    gap: espacios.espacio2,
     padding: espacios.espacio4,
   },
-  ticketApilado: { alignItems: 'stretch', flexDirection: 'column' },
+  ticketApilado: { alignItems: 'stretch', flexDirection: 'column', gap: espacios.espacio3 },
   info: { gap: espacios.espacioIcono },
   infoHorizontal: { flex: 1 },
   encabezado: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },

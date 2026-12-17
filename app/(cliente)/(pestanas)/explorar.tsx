@@ -16,7 +16,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
@@ -260,16 +260,14 @@ export default function Explorar() {
       ]}
     >
       {modo === 'oscuro' ? (
-        <View
-          pointerEvents="none"
-          style={[estilos.luz, { height: margenes.top + espacios.espacio7 * 3 }]}
-        >
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <Svg width="100%" height="100%">
             <Defs>
-              <LinearGradient id="luz-explorar" x1="1" y1="0" x2="0.42" y2="1">
+              <RadialGradient id="luz-explorar" cx="90%" cy="4%" rx="68%" ry="28%">
                 <Stop offset="0" stopColor={colores.colorAcento} stopOpacity={0.08} />
-                <Stop offset="0.76" stopColor={colores.colorAcento} stopOpacity={0} />
-              </LinearGradient>
+                <Stop offset="0.55" stopColor={colores.colorAcento} stopOpacity={0.035} />
+                <Stop offset="1" stopColor={colores.colorAcento} stopOpacity={0} />
+              </RadialGradient>
             </Defs>
             <Rect width="100%" height="100%" fill="url(#luz-explorar)" />
           </Svg>
@@ -529,7 +527,6 @@ export default function Explorar() {
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
-  luz: { position: 'absolute', top: 0, left: 0, right: 0 },
   contenido: { gap: espacios.espacio4 },
   margen: { paddingHorizontal: espacios.espacio5 },
   cabecera: {
