@@ -41,7 +41,7 @@ import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
-import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
 import { ProgresoCitasDia } from '@/agenda/progreso-citas-dia';
@@ -87,6 +87,7 @@ function AgendaDia({
   const clienteConsultas = useQueryClient();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const [pausaCerrada, setPausaCerrada] = useState<string>();
@@ -280,7 +281,7 @@ function AgendaDia({
           estilos.contenido,
           {
             paddingTop: espacios.espacio5,
-            paddingBottom: margenes.bottom + MARGEN_NAV_BARBERO,
+            paddingBottom: margenNav,
           },
         ]}
       >

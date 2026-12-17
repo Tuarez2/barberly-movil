@@ -1,0 +1,23 @@
+import { textos } from '@/textos';
+
+import type { Pestana } from './nav-pestanas';
+
+export const PESTANAS_CLIENTE = [
+  { seccion: 'explorar', etiqueta: textos.navegacion.explorar, icono: 'brujula' },
+  { seccion: 'citas', etiqueta: textos.navegacion.citas, icono: 'calendario' },
+  { seccion: 'asesor', etiqueta: textos.navegacion.asesor, icono: 'destello' },
+  { seccion: 'perfil', etiqueta: textos.navegacion.perfil, icono: 'usuario' },
+] as const satisfies readonly Pestana<string>[];
+
+export const PESTANAS_BARBERO = [
+  { seccion: 'hoy', etiqueta: textos.navegacion.hoy, icono: 'reloj' },
+  { seccion: 'semana', etiqueta: textos.navegacion.semana, icono: 'calendario' },
+  {
+    seccion: 'agregar',
+    etiqueta: textos.agenda.premium.agregar,
+    soloIcono: true,
+    icono: 'mas',
+    esAccion: true,
+  },
+  { seccion: 'perfil', etiqueta: textos.navegacion.perfil, icono: 'usuario' },
+] as const satisfies readonly Pestana<string>[];

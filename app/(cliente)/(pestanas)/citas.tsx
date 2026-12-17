@@ -20,7 +20,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { fechaCita, FilaCita, ZONA_CITAS } from '@/componentes/fila-cita';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { Pestanas } from '@/componentes/pestanas';
 import { PosteBarbero } from '@/componentes/poste-barbero';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
@@ -104,6 +104,7 @@ export default function MisCitas() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
   const listaRef = useRef<FlatList<Elemento>>(null);
   const [pestana, setPestana] = useState<Pestana>('proximas');
@@ -345,7 +346,7 @@ export default function MisCitas() {
           enProximas ? estilos.contenidoProximas : estilos.contenidoHistorial,
           {
             paddingTop: margenes.top + espacios.espacio5,
-            paddingBottom: margenes.bottom + MARGEN_NAV_FLOTANTE,
+            paddingBottom: margenNav,
           },
         ]}
       />

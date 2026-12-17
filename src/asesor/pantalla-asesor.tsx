@@ -35,7 +35,7 @@ import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -134,6 +134,7 @@ function ContenidoAsesor({
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const consentimiento = useCambiarConsentimientoIa();
   const [acepta, setAcepta] = useState(false);
@@ -246,9 +247,7 @@ function ContenidoAsesor({
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
   const conConsentimiento = perfil.consentimientoIaEn !== null;
   const sinConsultas = perfil.consultasIaRestantes <= 0;
-  const espacioInferior = enPestana
-    ? margenes.bottom + MARGEN_NAV_FLOTANTE
-    : margenes.bottom + espacios.espacio4;
+  const espacioInferior = enPestana ? margenNav : margenes.bottom + espacios.espacio4;
 
   const aceptar = () => {
     if (!acepta || consentimiento.isPending) return;

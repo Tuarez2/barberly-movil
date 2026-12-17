@@ -1,8 +1,6 @@
-// Base común de NavFlotante y NavBarbero (App 2.0): barra de ancho fijo con espacios iguales
-// estilo Material 3. Cada pestaña muestra siempre su ícono y una etiqueta corta debajo; la activa
-// resalta el ícono con una píldora del color primario sin cambiar el tamaño de nada (D-26).
+// Menú flotante de cliente y barbero (70:842, 77:1022, D-100).
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -10,7 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-import { espacios, movimiento, radios, tipografia } from '@/tema';
+import { espacios, movimiento, radios, sombras, tipografia, useTema } from '@/tema';
+import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
@@ -18,8 +17,6 @@ import { Icono, type NombreIcono } from './icono';
 export interface Pestana<Seccion extends string> {
   seccion: Seccion;
   etiqueta: string;
-  // Texto corto visible bajo el ícono cuando la etiqueta accesible es más larga (ej. "Bloquear").
-  etiquetaCorta?: string;
   soloIcono?: boolean;
   icono: NombreIcono;
   // Una acción en lugar de una sección (Bloquear horario): nunca queda activa.
@@ -28,19 +25,13 @@ export interface Pestana<Seccion extends string> {
 
 interface PropiedadesNavPestanas<Seccion extends string> {
   pestanas: readonly Pestana<Seccion>[];
-  activa: Seccion;
+  activa?: Seccion;
   alElegir: (seccion: Seccion) => void;
   // Se dispara al volver a tocar la pestaña ya activa (por ejemplo, para subir al inicio).
   alReelegir?: (seccion: Seccion) => void;
-  etiqueta: string;
-  estiloBarra: ViewStyle;
-  colorIconoActivo: string;
-  colorTextoActivo: string;
-  colorFondoActivo: string;
-  colorInactivo: string;
-  testID: string;
 }
 
+export const ALTO_MINIMO_NAV = 68;
 const TAMANO_ICONO = 20;
 const ANCHO_PILDORA = 56;
 const ALTO_PILDORA = 32;
@@ -124,15 +115,13 @@ function ItemPestana<Seccion extends string>({
       </View>
       {pestana.soloIcono ? null : (
         <Text
-          numberOfLines={1}
-          ellipsizeMode="tail"
           style={[
             esActiva ? tipografia.ayudaFuerte : tipografia.ayuda,
             estilos.etiqueta,
             { color: esActiva ? colorTextoActivo : colorInactivo },
           ]}
         >
-          {pestana.etiquetaCorta ?? pestana.etiqueta}
+          {pestana.etiqueta}
         </Text>
       )}
     </Pressable>
@@ -144,22 +133,25 @@ export function NavPestanas<Seccion extends string>({
   activa,
   alElegir,
   alReelegir,
-  etiqueta,
-  estiloBarra,
-  colorIconoActivo,
-  colorTextoActivo,
-  colorFondoActivo,
-  colorInactivo,
-  testID,
 }: PropiedadesNavPestanas<Seccion>) {
+  const { modo, colores } = useTema();
   const reducir = Boolean(useReducedMotion());
+  const claro = modo === 'claro';
 
   return (
     <View
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={textos.navegacion.etiqueta}
       accessibilityRole="tabbar"
-      style={[estilos.barra, estiloBarra]}
-      testID={testID}
+      style={[
+        estilos.barra,
+        claro ? sombras.sombraNavClara : sombras.sombraNav,
+        {
+          backgroundColor: claro ? colores.colorSuperficie : colores.colorFondo,
+          borderColor: colores.colorBorde,
+          shadowColor: claro ? colores.colorTinta : colores.colorVelo,
+        },
+      ]}
+      testID="nav-flotante"
     >
       {pestanas.map((pestana) => {
         const esActiva = !pestana.esAccion && pestana.seccion === activa;
@@ -169,10 +161,10 @@ export function NavPestanas<Seccion extends string>({
             pestana={pestana}
             esActiva={esActiva}
             reducir={reducir}
-            colorIconoActivo={colorIconoActivo}
-            colorTextoActivo={colorTextoActivo}
-            colorFondoActivo={colorFondoActivo}
-            colorInactivo={colorInactivo}
+            colorIconoActivo={colores.colorSobrePrimario}
+            colorTextoActivo={claro ? colores.colorTinta : colores.colorTextoPrimario}
+            colorFondoActivo={colores.colorPrimario}
+            colorInactivo={colores.colorTextoSecundario}
             alElegir={alElegir}
             alReelegir={alReelegir}
           />
@@ -184,8 +176,12 @@ export function NavPestanas<Seccion extends string>({
 
 const estilos = StyleSheet.create({
   barra: {
-    alignItems: 'center',
+    alignItems: 'stretch',
+    borderRadius: radios.radioNav,
+    borderWidth: 1,
     flexDirection: 'row',
+    minHeight: ALTO_MINIMO_NAV,
+    paddingHorizontal: espacios.espacio2,
     width: '100%',
   },
   pestana: {
@@ -195,17 +191,20 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     minHeight: ALTO_MINIMO_PESTANA,
     paddingHorizontal: espacios.espacio1,
+    paddingVertical: espacios.espacio1,
   },
   contenedorIcono: {
     alignItems: 'center',
     height: ALTO_PILDORA,
     justifyContent: 'center',
+    maxWidth: '100%',
     width: ANCHO_PILDORA,
   },
   pildora: {
     borderRadius: radios.radioTotal,
   },
   etiqueta: {
+    alignSelf: 'stretch',
     textAlign: 'center',
   },
 });

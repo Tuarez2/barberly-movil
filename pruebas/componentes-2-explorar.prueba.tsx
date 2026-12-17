@@ -1,14 +1,20 @@
 // Componentes de la App 2.0 para Explorar y el detalle (T2.16, D-26).
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { BottomTabBarProps } from 'expo-router/tabs';
+import { Text } from 'react-native';
 
+import { BarraAgenda } from '@/agenda/barra-agenda';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
-import { BarraNavBarbero } from '@/componentes/marco-nav-barbero';
-import { BarraNavCliente } from '@/componentes/marco-nav-cliente';
+import {
+  MarcoNavFlotante,
+  ProveedorAlturaNav,
+  useMargenNavFlotante,
+} from '@/componentes/marco-nav-flotante';
 import { Pestanas } from '@/componentes/pestanas';
-import { colores } from '@/tema';
+import { PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
+import { colores, ForzarModo, sombras } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const mockEmpujar = jest.fn();
@@ -104,7 +110,7 @@ describe('App 2.0: BarraInferior (56:184)', () => {
   });
 });
 
-describe('App 2.0: BarraNavCliente (70:842) y BarraNavBarbero (77:1022)', () => {
+describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
   function propsBarra(rutas: string[], index: number) {
     const emit = jest.fn(() => ({ defaultPrevented: false }));
     const navigateToTab = jest.fn();
@@ -119,9 +125,9 @@ describe('App 2.0: BarraNavCliente (70:842) y BarraNavBarbero (77:1022)', () => 
     return { props, emit, navigateToTab };
   }
 
-  it('BarraNavCliente cambia entre Explorar, Mis citas, Asesor y Perfil y re-emite tabPress en la activa', async () => {
+  it('cambia entre las pestañas del cliente y re-emite tabPress en la activa', async () => {
     const { props, emit, navigateToTab } = propsBarra(['explorar', 'citas', 'asesor', 'perfil'], 0);
-    await render(<BarraNavCliente {...props} />);
+    await render(<MarcoNavFlotante {...props} pestanas={PESTANAS_CLIENTE} />);
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Explorar' }));
     expect(emit).toHaveBeenLastCalledWith({
@@ -139,30 +145,65 @@ describe('App 2.0: BarraNavCliente (70:842) y BarraNavBarbero (77:1022)', () => 
     expect(navigateToTab).toHaveBeenCalledWith('perfil-1');
   });
 
-  it('T10.57: las cuatro pestañas comparten la geometría y colores aprobados en Explorar', async () => {
-    const rutas = ['explorar', 'citas', 'asesor', 'perfil'];
-    const { props } = propsBarra(rutas, 0);
-    const vista = await render(<BarraNavCliente {...props} />);
-
-    const barra = estiloPlano(screen.getByTestId('nav-flotante'));
-    expect(barra).toMatchObject({
-      backgroundColor: colores.oscuro.colorFondo,
-      borderColor: colores.oscuro.colorBorde,
-      height: 68,
-    });
-    for (const [indice, ruta] of rutas.entries()) {
-      await vista.rerender(<BarraNavCliente {...propsBarra(rutas, indice).props} />);
-      expect(estiloPlano(screen.getByTestId('nav-flotante'))).toEqual(barra);
-      expect(screen.getByTestId(`pestana-${ruta}`).props.accessibilityState.selected).toBe(true);
-      expect(estiloPlano(screen.getByTestId(`pildora-${ruta}`)).backgroundColor).toBe(
-        colores.oscuro.colorPrimario,
+  it.each(['claro', 'oscuro'] as const)(
+    'usa la misma geometría, sombra y colores en ambos roles en modo %s',
+    async (modo) => {
+      const { props } = propsBarra(['explorar', 'citas', 'asesor', 'perfil'], 0);
+      const vista = await render(
+        <ForzarModo modo={modo}>
+          <MarcoNavFlotante {...props} pestanas={PESTANAS_CLIENTE} />
+        </ForzarModo>,
       );
+      const paleta = colores[modo];
+      const barra = estiloPlano(screen.getByTestId('nav-flotante'));
+      expect(barra).toMatchObject({
+        backgroundColor: modo === 'claro' ? paleta.colorSuperficie : paleta.colorFondo,
+        borderColor: paleta.colorBorde,
+        borderWidth: 1,
+        minHeight: 68,
+        shadowOpacity: modo === 'claro' ? sombras.sombraNavClara.shadowOpacity : 0.28,
+      });
+      expect(estiloPlano(screen.getByText('Mis citas')).color).toBe(paleta.colorTextoSecundario);
+      expect(estiloPlano(screen.getByTestId('pildora-explorar')).backgroundColor).toBe(
+        paleta.colorPrimario,
+      );
+
+      await vista.rerender(
+        <ForzarModo modo={modo}>
+          <BarraAgenda {...propsBarra(['hoy', 'semana', 'perfil'], 1).props} />
+        </ForzarModo>,
+      );
+      expect(estiloPlano(screen.getByTestId('nav-flotante'))).toEqual(barra);
+      expect(screen.getByRole('tab', { name: 'Semana' })).toBeSelected();
+      expect(estiloPlano(screen.getByTestId('pildora-semana')).backgroundColor).toBe(
+        paleta.colorPrimario,
+      );
+      expect(screen.getByRole('button', { name: 'Agregar a la agenda' })).toBeOnTheScreen();
+    },
+  );
+
+  it('aumenta el margen reservado cuando crece la altura medida de la barra', async () => {
+    function MedirContenido() {
+      return <Text testID="margen-del-contenido">{useMargenNavFlotante()}</Text>;
     }
+
+    const { props } = propsBarra(['explorar', 'citas', 'asesor', 'perfil'], 0);
+    await render(
+      <ProveedorAlturaNav>
+        <MedirContenido />
+        <MarcoNavFlotante {...props} pestanas={PESTANAS_CLIENTE} />
+      </ProveedorAlturaNav>,
+    );
+    const barra = screen.getByTestId('medida-nav-flotante');
+    await fireEvent(barra, 'layout', { nativeEvent: { layout: { height: 68 } } });
+    const margen = Number(screen.getByTestId('margen-del-contenido').props.children);
+    await fireEvent(barra, 'layout', { nativeEvent: { layout: { height: 95 } } });
+    expect(screen.getByTestId('margen-del-contenido')).toHaveTextContent(String(margen + 27));
   });
 
-  it('BarraNavBarbero navega entre Hoy, Semana y Perfil y abre Bloquear horario encima', async () => {
+  it('navega entre las pestañas del barbero y abre Bloquear horario desde el botón «+»', async () => {
     const { props, navigateToTab } = propsBarra(['hoy', 'semana', 'perfil'], 0);
-    await render(<BarraNavBarbero {...props} />);
+    await render(<BarraAgenda {...props} />);
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Semana' }));
     expect(navigateToTab).toHaveBeenCalledWith('semana-1');

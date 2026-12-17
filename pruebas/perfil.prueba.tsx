@@ -6,7 +6,7 @@ import { StyleSheet } from 'react-native';
 import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { ALTO_MINIMO_NAV } from '@/componentes/nav-pestanas';
 
 import EditarPerfilBarbero from '../app/(barbero)/agenda/perfil/editar';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
@@ -99,9 +99,9 @@ describe('T1.13: enlaces desde el Perfil', () => {
     });
 
     const scroll = screen.getByTestId('pantalla-perfil');
-    expect(
-      StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom,
-    ).toBeGreaterThanOrEqual(MARGEN_NAV_FLOTANTE);
+    expect(StyleSheet.flatten(scroll.props.contentContainerStyle).paddingBottom).toBeGreaterThan(
+      ALTO_MINIMO_NAV,
+    );
   });
 });
 
