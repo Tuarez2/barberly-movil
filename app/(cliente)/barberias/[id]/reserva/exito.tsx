@@ -6,7 +6,7 @@
 // a Explorar. Si la foto de referencia no se pudo subir en el Resumen, aquí solo se informa.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
-import { BackHandler, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBarberia } from '@/api/barberias';
@@ -20,7 +20,6 @@ import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
 import { agregarAlCalendario } from '@/utilidades/calendario';
-import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 
 const t = textos.reserva.exito;
 const EXPLORAR = '/explorar';
@@ -144,43 +143,18 @@ function DetalleCitaConfirmada({
     }
   };
 
-  const compartirCita = async () => {
-    const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
-    const cuando = t.cuando(
-      t.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto),
-      horaLocal(cita.iniciaEn, zona),
-    );
-    const direccion = barberia.data?.direccion ?? '';
-    // Solo barbería, fecha, hora y dirección: nunca datos del cliente (E4B.P, T8.59).
-    await Share.share({
-      message: t.mensajeCompartir(cita.barberia.nombre, cuando, direccion).trim(),
-    }).catch(() => undefined);
-  };
-
   return (
     <View style={estilos.cita}>
       <TicketConfirmado cita={cita} zona={zona} />
       <Entrada indice={2}>
-        <View style={estilos.accionesTicket}>
-          <View style={estilos.accionTicket}>
-            <Boton
-              etiqueta={t.anadirCalendario}
-              tipo="secundario"
-              iconoIzquierdo={<Icono nombre="calendario" color={colores.colorTinta} tamano={18} />}
-              alPresionar={() => void agregarCalendario()}
-              testID="boton-calendario-exito"
-            />
-          </View>
-          <View style={estilos.accionTicket}>
-            <Boton
-              etiqueta={t.compartir}
-              tipo="secundario"
-              iconoIzquierdo={<Icono nombre="compartir" color={colores.colorTinta} tamano={18} />}
-              alPresionar={() => void compartirCita()}
-              testID="boton-compartir-exito"
-            />
-          </View>
-        </View>
+        <Boton
+          etiqueta={t.anadirCalendario}
+          tipo="secundario"
+          unaLinea
+          iconoIzquierdo={<Icono nombre="calendario" color={colores.colorTinta} tamano={18} />}
+          alPresionar={() => void agregarCalendario()}
+          testID="boton-calendario-exito"
+        />
       </Entrada>
       {sinCalendario ? (
         <Aviso
@@ -211,11 +185,6 @@ const estilos = StyleSheet.create({
   titulo: { alignItems: 'center', gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
   textoTitulo: { ...tipografia.tituloCelebracion, textAlign: 'center' },
   centro: { textAlign: 'center' },
-  accionesTicket: {
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-  },
-  accionTicket: { flex: 1 },
   // Figma 70:580: "Ver mi cita" sobre "Volver a Explorar", 12 px entre ambos.
   acciones: {
     flex: 1,

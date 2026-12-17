@@ -1,7 +1,7 @@
 // Pruebas del paquete E4B.P (T8.59): próxima apertura con pausas/cierres, salto del paso 1
-// (3 pasos y Atrás al detalle), compartir en Cita lista sin datos del cliente y detalle de barbería.
+// (3 pasos y Atrás al detalle), acciones de Cita lista y detalle de barbería.
 import { fireEvent, screen, within } from '@testing-library/react-native';
-import { Share, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 import { claveBarberia } from '@/api/barberias';
 import { claveCita } from '@/api/citas';
@@ -200,11 +200,8 @@ describe('T8.59: salto del paso 1 en Reserva', () => {
   });
 });
 
-describe('T8.59: Cita lista (compartir sin datos del cliente y sin re-pedir foto)', () => {
-  it('comparte solo barbería, fecha, hora y dirección, y no vuelve a pedir foto si ya existe', async () => {
-    const compartir = jest
-      .spyOn(Share, 'share')
-      .mockResolvedValue({ action: Share.sharedAction, activityType: undefined });
+describe('T8.59 y T10.64: Cita lista (solo calendario y sin re-pedir foto)', () => {
+  it('D-101: ofrece solo "Añadir al calendario", sin "Compartir", y no vuelve a pedir foto si ya existe', async () => {
     mockParametros = { id: ID, citaId: CITA_ID };
 
     const cliente = crearClienteConsultas();
@@ -237,16 +234,9 @@ describe('T8.59: Cita lista (compartir sin datos del cliente y sin re-pedir foto
     expect(screen.getByTestId('foto-referencia-lista')).toBeTruthy();
     expect(screen.queryByTestId('foto-referencia-vacia')).toBeNull();
 
-    await fireEvent.press(screen.getByTestId('boton-compartir-exito'));
-    expect(compartir).toHaveBeenCalledTimes(1);
-    const mensaje = compartir.mock.calls[0]?.[0]?.message ?? '';
-    expect(mensaje).toContain('Clásica Norte');
-    expect(mensaje).toContain('Av. Amazonas 123');
-    expect(mensaje).toContain('10:00');
-    // Sin datos del cliente.
-    expect(mensaje).not.toMatch(/@|099|cliente/i);
-
-    compartir.mockRestore();
+    expect(screen.queryByTestId('boton-compartir-exito')).toBeNull();
+    expect(screen.queryByText('Compartir')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Añadir al calendario' })).toBeTruthy();
   });
 });
 
