@@ -4,25 +4,37 @@
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  FlatList,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type StyleProp,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia, CodigoEstiloCorte } from '@/api/contrato';
 import { nombreEstiloCorte } from '@/api/portafolio';
 import { resumenCalificacion } from '@/api/resenas';
-import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
+import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
+import { Entrada } from '@/componentes/entrada';
+import { Esqueleto } from '@/componentes/esqueleto';
 import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { Icono } from '@/componentes/icono';
-import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
-import { progresoPaso, rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
 import {
-  ContenidoConsultas,
-  ListaOpciones,
-  PantallaPaso,
-  VolverAElegir,
-} from '@/reserva/pantalla-paso';
+  ALTO_OPCION_CUALQUIERA,
+  OpcionTarjeta,
+  RELLENO_OPCION_BARBERO,
+} from '@/componentes/opcion-tarjeta';
+import { progresoPaso, rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
+import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
@@ -30,15 +42,37 @@ import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 const t = textos.reserva.barbero;
 // Lo elegido: el id del barbero, CUALQUIERA o nada todavía.
 const CUALQUIERA = 'cualquiera';
+const SEPARACION_TARJETAS = espacios.espacio3;
+const MARGEN_LATERAL = espacios.espacio5;
+const PROPORCION_ANCHO_TARJETA = 0.83;
+const PROPORCION_RETRATO = 4 / 3;
+const ALTO_ESQUELETO_DATOS = espacios.espacio7 + espacios.espacio4;
+const COLUMNAS_PORTAFOLIO = 3;
+const SEPARACION_MINIATURAS = espacios.espacioIcono;
 
 export default function ReservaBarbero() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const margenes = useSafeAreaInsets();
+  const anchoVentana = width - margenes.left - margenes.right;
+  const anchoUtil = anchoVentana - MARGEN_LATERAL * 2;
+  const anchoTarjeta = Math.round(anchoUtil * PROPORCION_ANCHO_TARJETA);
+  // El contenido del paso conserva su margen. Solo el carrusel llega hasta el área segura.
+  const margenCarrusel = {
+    marginLeft: margenes.left - MARGEN_LATERAL,
+    marginRight: margenes.right - MARGEN_LATERAL,
+  };
   // "Reservar de nuevo": el barbero de la cita anterior ya no está o no ofrece el servicio.
   const aviso = useAvisoReserva();
-  const { estado, servicios, barberos, servicio, ofrecen } = useSeleccionReserva();
+  const { estado, servicios, barberos, servicio, ofrecen } = useSeleccionReserva(true);
   const [elegido, setElegido] = useState<string | null>(estado.barberoId);
   const barberoElegido = ofrecen.find((barbero) => barbero.id === elegido);
-  const hayEleccion = elegido === CUALQUIERA || barberoElegido !== undefined;
+  const cualquiera = elegido === CUALQUIERA && ofrecen.length > 0;
+  const hayEleccion = cualquiera || barberoElegido !== undefined;
+  const indiceInicial = Math.max(
+    0,
+    ofrecen.findIndex((barbero) => barbero.id === estado.barberoId),
+  );
   const subtitulo = servicio
     ? t.resumenServicio(servicio.nombre, textos.detalleBarberia.duracion(servicio.duracionMinutos))
     : undefined;
@@ -65,9 +99,7 @@ export default function ReservaBarbero() {
           <BarraInferior
             testID="barra-barbero"
             etiqueta={hayEleccion ? t.tuBarbero : undefined}
-            valor={
-              elegido === CUALQUIERA ? t.cualquiera : (barberoElegido?.nombreVisible ?? undefined)
-            }
+            valor={cualquiera ? t.cualquiera : barberoElegido?.nombreVisible}
           >
             <Boton
               etiqueta={textos.reserva.continuar}
@@ -79,7 +111,11 @@ export default function ReservaBarbero() {
         ) : undefined
       }
     >
-      <ContenidoConsultas consultas={[servicios, barberos]} cargando={t.cargando}>
+      <ContenidoConsultas
+        consultas={servicio ? [servicios, barberos] : [servicios]}
+        cargando={t.cargando}
+        esqueleto={<EsqueletoBarberos ancho={anchoTarjeta} margenCarrusel={margenCarrusel} />}
+      >
         {() => {
           // El servicio ya no está activo (o el enlace no lo trae): se vuelve a elegir. En este paso
           // un barberoId en la ruta no importa: aquí se elige de nuevo.
@@ -104,29 +140,29 @@ export default function ReservaBarbero() {
                   testID="aviso-barbero-no-disponible"
                 />
               ) : null}
-              <ListaOpciones>
-                {[
-                  <OpcionTarjeta
-                    key={CUALQUIERA}
-                    titulo={t.cualquiera}
-                    estiloVisual="cualquiera"
-                    detalle={t.cualquieraDetalle}
-                    avatar={<AvatarCualquiera />}
-                    seleccionada={elegido === CUALQUIERA}
-                    alPresionar={() => setElegido(CUALQUIERA)}
-                    testID="fila-cualquiera"
-                  />,
-                  ...ofrecen.map((barbero) => (
-                    <OpcionBarbero
-                      key={barbero.id}
-                      barbero={barbero}
-                      estiloAsesor={estado.estilo ?? undefined}
-                      seleccionada={elegido === barbero.id}
-                      alPresionar={() => setElegido(barbero.id)}
-                    />
-                  )),
-                ]}
-              </ListaOpciones>
+              <Entrada estilo={margenCarrusel}>
+                <CarruselBarberos
+                  key={anchoVentana}
+                  barberos={ofrecen}
+                  elegido={elegido}
+                  alElegir={setElegido}
+                  estiloAsesor={estado.estilo ?? undefined}
+                  indiceInicial={indiceInicial}
+                  anchoVentana={anchoVentana}
+                  anchoTarjeta={anchoTarjeta}
+                />
+              </Entrada>
+              <Entrada indice={1}>
+                <OpcionTarjeta
+                  titulo={t.cualquiera}
+                  estiloVisual="cualquiera"
+                  detalle={t.cualquieraDetalle}
+                  avatar={<AvatarCualquiera />}
+                  seleccionada={cualquiera}
+                  alPresionar={() => setElegido(CUALQUIERA)}
+                  testID="fila-cualquiera"
+                />
+              </Entrada>
             </>
           );
         }}
@@ -135,7 +171,94 @@ export default function ReservaBarbero() {
   );
 }
 
+function CarruselBarberos({
+  barberos,
+  elegido,
+  alElegir,
+  estiloAsesor,
+  indiceInicial,
+  anchoVentana,
+  anchoTarjeta,
+}: {
+  barberos: BarberoBarberia[];
+  elegido: string | null;
+  alElegir: (id: string) => void;
+  estiloAsesor?: CodigoEstiloCorte;
+  indiceInicial: number;
+  anchoVentana: number;
+  anchoTarjeta: number;
+}) {
+  const { colores } = useTema();
+  const [indice, setIndice] = useState(indiceInicial);
+  const total = barberos.length;
+  const varios = total > 1;
+  const paso = anchoTarjeta + SEPARACION_TARJETAS;
+  const margenInicio = varios ? MARGEN_LATERAL : (anchoVentana - anchoTarjeta) / 2;
+  // El último profesional se alinea al mismo margen que el primero al completar el gesto.
+  const margenFinal = anchoVentana - anchoTarjeta - margenInicio;
+  const posicion = Math.min(indice + 1, total);
+
+  const alDesplazar = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const siguiente = Math.round(nativeEvent.contentOffset.x / paso);
+    setIndice(Math.min(total - 1, Math.max(0, siguiente)));
+  };
+
+  return (
+    <View style={estilos.bloqueCarrusel}>
+      <FlatList
+        horizontal
+        testID="carrusel-barberos"
+        data={barberos}
+        keyExtractor={(barbero) => barbero.id}
+        extraData={elegido}
+        ItemSeparatorComponent={SeparadorTarjetas}
+        initialScrollIndex={indiceInicial > 0 ? indiceInicial : undefined}
+        contentOffset={indiceInicial > 0 ? { x: indiceInicial * paso, y: 0 } : undefined}
+        getItemLayout={(_datos, indiceTarjeta) => ({
+          index: indiceTarjeta,
+          length: anchoTarjeta,
+          offset: margenInicio + indiceTarjeta * paso,
+        })}
+        scrollEnabled={varios}
+        snapToOffsets={
+          varios ? barberos.map((_barbero, posicionTarjeta) => posicionTarjeta * paso) : undefined
+        }
+        decelerationRate="fast"
+        disableIntervalMomentum
+        showsHorizontalScrollIndicator={false}
+        onScroll={varios ? alDesplazar : undefined}
+        scrollEventThrottle={32}
+        contentContainerStyle={[
+          estilos.carrusel,
+          { paddingLeft: margenInicio, paddingRight: margenFinal },
+        ]}
+        renderItem={({ item }) => (
+          <View style={{ width: anchoTarjeta }}>
+            <OpcionBarbero
+              ancho={anchoTarjeta}
+              barbero={item}
+              estiloAsesor={estiloAsesor}
+              seleccionada={elegido === item.id}
+              alPresionar={() => alElegir(item.id)}
+            />
+          </View>
+        )}
+      />
+      {varios ? (
+        <Text
+          accessibilityLabel={t.posicionAccesible(posicion, total)}
+          style={[tipografia.ayuda, estilos.posicion, { color: colores.colorTextoSecundario }]}
+          testID="posicion-carrusel-barberos"
+        >
+          {t.posicionCarrusel(posicion, total)}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
 interface PropiedadesOpcionBarbero {
+  ancho: number;
   barbero: BarberoBarberia;
   estiloAsesor?: CodigoEstiloCorte;
   seleccionada: boolean;
@@ -145,6 +268,7 @@ interface PropiedadesOpcionBarbero {
 // Barbero con su foto o inicial, calificación, miniaturas del portafolio y etiqueta de estilo
 // cuando llega desde el asesor (BUS-07, D-57, D-74).
 function OpcionBarbero({
+  ancho,
   barbero,
   estiloAsesor,
   seleccionada,
@@ -163,7 +287,11 @@ function OpcionBarbero({
           nombreEstiloCorte(estiloAsesor),
         )
       : null;
-  const miniaturas = (barbero.miniaturasPortafolio ?? []).slice(0, 3);
+  const miniaturas = (barbero.miniaturasPortafolio ?? []).slice(0, COLUMNAS_PORTAFOLIO);
+  // El padding se compensa cuando cambia el grosor del borde de selección.
+  const anchoInterior = ancho - 2 * (RELLENO_OPCION_BARBERO + 1);
+  const anchoMiniatura =
+    (anchoInterior - (COLUMNAS_PORTAFOLIO - 1) * SEPARACION_MINIATURAS) / COLUMNAS_PORTAFOLIO;
   const tienePie = etiquetaEstilo !== null || miniaturas.length > 0;
 
   return (
@@ -172,7 +300,7 @@ function OpcionBarbero({
       meta={calificacion.texto}
       metaAtenuada={calificacion.esNueva}
       metaTestID="calificacion-barbero"
-      estiloVisual="catalogo"
+      estiloVisual="barbero"
       cabecera={
         <FotoTarjeta
           urls={[barbero.urlFoto, ...miniaturas.map((foto) => foto.url)]}
@@ -182,7 +310,7 @@ function OpcionBarbero({
             <View
               style={[estilos.centro, estilos.retrato, { backgroundColor: colores.colorFondo }]}
             >
-              <Text style={[tipografia.tituloCelebracion, { color: colores.colorTinta }]}>
+              <Text style={[tipografia.tituloEstado, { color: colores.colorTinta }]}>
                 {barbero.nombreVisible.trim().charAt(0).toUpperCase()}
               </Text>
             </View>
@@ -232,6 +360,7 @@ function OpcionBarbero({
                     style={[
                       estilos.miniatura,
                       {
+                        width: anchoMiniatura,
                         backgroundColor: colores.colorFondo,
                         borderColor: colores.colorBorde,
                       },
@@ -263,11 +392,49 @@ function AvatarCualquiera() {
   );
 }
 
-const TAMANO_MINIATURA = espacios.espacio7 + espacios.espacio2;
+function SeparadorTarjetas() {
+  return <View style={estilos.separadorTarjetas} />;
+}
+
+function EsqueletoBarberos({
+  ancho,
+  margenCarrusel,
+}: {
+  ancho: number;
+  margenCarrusel: StyleProp<ViewStyle>;
+}) {
+  const alto = Math.round(ancho / PROPORCION_RETRATO) + ALTO_ESQUELETO_DATOS;
+  return (
+    <View
+      accessible
+      accessibilityRole="progressbar"
+      accessibilityLabel={t.cargando}
+      testID="esqueleto-reserva"
+      style={estilos.esqueleto}
+    >
+      <View style={[estilos.filaEsqueletos, margenCarrusel]}>
+        <Esqueleto ancho={ancho} alto={alto} radio={radios.radioOpcion} />
+        <Esqueleto ancho={ancho} alto={alto} radio={radios.radioOpcion} />
+      </View>
+      <Esqueleto alto={ALTO_OPCION_CUALQUIERA} radio={radios.radioOpcion} />
+    </View>
+  );
+}
 
 const estilos = StyleSheet.create({
+  bloqueCarrusel: { gap: espacios.espacio1 },
+  carrusel: { alignItems: 'flex-start' },
+  posicion: { alignSelf: 'center', fontVariant: ['tabular-nums'] },
+  separadorTarjetas: { width: SEPARACION_TARJETAS },
+  esqueleto: { gap: espacios.espacio3 },
+  filaEsqueletos: {
+    flexDirection: 'row',
+    gap: SEPARACION_TARJETAS,
+    overflow: 'hidden',
+    paddingLeft: MARGEN_LATERAL,
+  },
   centro: { alignItems: 'center', justifyContent: 'center' },
-  retrato: { aspectRatio: 1.65, borderRadius: radios.radioTarjeta },
+  retrato: { aspectRatio: PROPORCION_RETRATO, borderRadius: radios.radioBoton },
   etiquetaEstilo: {
     alignSelf: 'flex-start',
     borderRadius: radios.radioHora,
@@ -276,12 +443,11 @@ const estilos = StyleSheet.create({
   },
   filaMiniaturas: {
     flexDirection: 'row',
-    gap: espacios.espacio2,
+    gap: SEPARACION_MINIATURAS,
   },
   miniatura: {
-    borderRadius: radios.radioHora,
+    borderRadius: radios.radioChico,
     borderWidth: 1,
-    height: TAMANO_MINIATURA,
-    width: TAMANO_MINIATURA,
+    aspectRatio: 1,
   },
 });

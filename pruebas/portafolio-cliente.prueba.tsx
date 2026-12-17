@@ -263,7 +263,7 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
     });
   });
 
-  it('en Elegir barbero desde el asesor pide ?estilo=fade, mantiene Cualquiera primero y muestra miniaturas y "3 trabajos de Fade clásico"', async () => {
+  it('en Elegir barbero desde el asesor envía estilo y servicio, conserva Cualquiera y muestra el portafolio filtrado', async () => {
     const [primeraMiniatura] = BARBERO_CON_TRABAJOS.miniaturasPortafolio;
     if (!primeraMiniatura) throw new Error('Falta miniatura de prueba');
     mockParametros = {
@@ -280,7 +280,7 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
     expect(miniatura.props.cachePolicy).toBe('disk');
 
     expect(pedir).toHaveBeenCalledWith(
-      `/barberias/${BARBERIA_ID}/barberos?estilo=fade`,
+      `/barberias/${BARBERIA_ID}/barberos?estilo=fade&servicioId=${SERVICIO_ID}`,
       expect.objectContaining({ autenticado: true }),
     );
   });
@@ -314,6 +314,8 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
       false,
     );
     expect(esClavePersistible(claveBarberos(BARBERIA_ID, 'fade'))).toBe(false);
+    expect(esClavePersistible(claveBarberos(BARBERIA_ID, undefined, SERVICIO_ID))).toBe(false);
+    expect(esClavePersistible(claveBarberos(BARBERIA_ID, 'fade', SERVICIO_ID))).toBe(false);
     expect(esClavePersistible(claveBarberos(BARBERIA_ID))).toBe(true);
     expect(esClavePersistible(clavePortafolio(BARBERIA_ID, PERFIL_1))).toBe(false);
     expect(esClavePersistible(clavePortafolio(BARBERIA_ID, PERFIL_1, 'fade'))).toBe(false);

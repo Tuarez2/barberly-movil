@@ -10,6 +10,8 @@ import Animated, {
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { Icono } from './icono';
+
 interface PropiedadesOpcionTarjeta {
   titulo: string;
   // Dato breve bajo el título (p. ej. "★ 4.8 (12)" o "Nuevo" en Elegir barbero).
@@ -28,13 +30,15 @@ interface PropiedadesOpcionTarjeta {
   // Contenido adicional debajo de la fila principal (p. ej. miniaturas de portafolio, D-74).
   pie?: ReactNode;
   cabecera?: ReactNode;
-  estiloVisual?: 'base' | 'catalogo' | 'cualquiera';
+  estiloVisual?: 'base' | 'catalogo' | 'cualquiera' | 'barbero';
   seleccionada: boolean;
   alPresionar: () => void;
   testID?: string;
 }
 
 export const TAMANO_AVATAR = 48;
+export const RELLENO_OPCION_BARBERO = espacios.espacio3;
+export const ALTO_OPCION_CUALQUIERA = 76;
 const TAMANO_RADIO = 22;
 const PUNTO_RADIO = 8;
 
@@ -61,6 +65,12 @@ export function OpcionTarjeta({
 }: PropiedadesOpcionTarjeta) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const esBarbero = estiloVisual === 'barbero';
+  const esCualquiera = estiloVisual === 'cualquiera';
+  const opcionProfesional = esBarbero || esCualquiera;
+  const relleno = opcionProfesional ? RELLENO_OPCION_BARBERO : espacios.espacio4;
+  const colorSeleccion = opcionProfesional ? colores.colorPrimario : colores.colorTinta;
+  const colorMeta = esBarbero ? colores.colorAcentoTexto : colores.colorTinta;
   const escala = useSharedValue(1);
   const punto = useSharedValue(seleccionada ? 1 : 0);
 
@@ -93,18 +103,18 @@ export function OpcionTarjeta({
         }}
         style={[
           estilos.tarjeta,
+          esCualquiera && estilos.tarjetaCualquiera,
           {
-            backgroundColor:
-              estiloVisual === 'cualquiera' ? colores.colorFondo : colores.colorSuperficie,
-            borderColor: seleccionada ? colores.colorTinta : colores.colorBorde,
+            backgroundColor: colores.colorSuperficie,
+            borderColor: seleccionada ? colorSeleccion : colores.colorBorde,
             borderWidth: seleccionada ? 2 : 1,
             // El borde de 2 no debe mover el contenido.
-            padding: seleccionada ? espacios.espacio4 - 1 : espacios.espacio4,
+            padding: seleccionada ? relleno - 1 : relleno,
           },
         ]}
       >
         {cabecera}
-        <View style={estilos.filaPrincipal}>
+        <View style={[estilos.filaPrincipal, opcionProfesional && estilos.filaProfesional]}>
           {avatar ? (
             <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
           ) : inicial ? (
@@ -125,12 +135,7 @@ export function OpcionTarjeta({
             </View>
           ) : null}
           <View style={estilos.textos}>
-            <Text
-              style={[
-                estiloVisual === 'base' ? tipografia.opcion : tipografia.titulo,
-                { color: colores.colorTinta },
-              ]}
-            >
+            <Text style={[TIPOGRAFIA_TITULO[estiloVisual], { color: colores.colorTinta }]}>
               {titulo}
             </Text>
             {meta ? (
@@ -139,7 +144,9 @@ export function OpcionTarjeta({
                 style={[
                   tipografia.ayudaFuerte,
                   estilos.valor,
-                  { color: metaAtenuada ? colores.colorTextoSecundario : colores.colorTinta },
+                  {
+                    color: metaAtenuada ? colores.colorTextoSecundario : colorMeta,
+                  },
                 ]}
               >
                 {meta}
@@ -182,9 +189,26 @@ export function OpcionTarjeta({
             ]}
             testID={seleccionada ? 'radio-seleccionado' : 'radio'}
           >
-            <Animated.View
-              style={[estilos.punto, { backgroundColor: colores.colorSobrePrimario }, estiloPunto]}
-            />
+            {opcionProfesional ? (
+              seleccionada && (
+                <Animated.View style={estiloPunto}>
+                  <Icono
+                    nombre="check"
+                    color={colores.colorSobrePrimario}
+                    tamano={14}
+                    testID="marca-seleccion"
+                  />
+                </Animated.View>
+              )
+            ) : (
+              <Animated.View
+                style={[
+                  estilos.punto,
+                  { backgroundColor: colores.colorSobrePrimario },
+                  estiloPunto,
+                ]}
+              />
+            )}
           </View>
         </View>
         {pie ? <View style={estilos.pie}>{pie}</View> : null}
@@ -193,16 +217,25 @@ export function OpcionTarjeta({
   );
 }
 
+const TIPOGRAFIA_TITULO = {
+  base: tipografia.opcion,
+  catalogo: tipografia.titulo,
+  barbero: tipografia.tituloTarjeta,
+  cualquiera: tipografia.cuerpoFuerte,
+};
+
 const estilos = StyleSheet.create({
   tarjeta: {
     borderRadius: radios.radioOpcion,
     gap: espacios.espacio3,
   },
+  tarjetaCualquiera: { minHeight: ALTO_OPCION_CUALQUIERA, justifyContent: 'center' },
   filaPrincipal: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: espacios.espacioOpcion,
   },
+  filaProfesional: { gap: espacios.espacio3 },
   pie: { gap: espacios.espacio2 },
   avatar: {
     alignItems: 'center',

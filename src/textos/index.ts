@@ -494,6 +494,8 @@ export const textos = {
       resumenServicio: (nombre: string, duracion: string) => `${nombre} · ${duracion}`,
       tuBarbero: 'Tu barbero',
       cargando: 'Cargando barberos',
+      posicionCarrusel: (actual: number, total: number) => `${actual} / ${total}`,
+      posicionAccesible: (actual: number, total: number) => `Barbero ${actual} de ${total}`,
       cualquiera: 'Cualquiera disponible',
       cualquieraDetalle: 'Te asignamos uno al confirmar.',
       pista: 'Elige este barbero',
