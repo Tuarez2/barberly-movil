@@ -1,27 +1,33 @@
 import { Image } from 'expo-image';
-import { StyleSheet, Text, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 
 import { urlArchivo } from '@/api/cliente';
 import type { CitaResumida } from '@/api/contrato';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal } from '@/utilidades/fechas';
+import { haptica } from '@/utilidades/haptica';
 import { INTERVALO_MINUTO_MS, useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 
-import { Boton } from './boton';
 import { EtiquetaEstado } from './etiqueta-estado';
 import { fechaCita, tonoEstadoCita, ZONA_CITAS } from './fila-cita';
 import { PortadaVacia } from './fila-barberia';
+import { Icono } from './icono';
+import { useEscalaResorte } from './presion';
 
 const t = textos.misCitas;
 const tReserva = textos.reserva.exito;
 const MILISEGUNDOS_DIA = 86_400_000;
 
-// Medidas de la tarjeta destacada (71:518): portada de 120 px con el corte de 9° que sube hacia la
-// derecha y el contenido que arranca un poco sobre él.
+// Medidas de la tarjeta destacada (71:518): portada baja de 120 px con un remate de unos 3° al pie
+// que sube hacia la derecha (identidad visual §6: variante para tarjetas con portada baja).
 const ALTO_PORTADA = 120;
-const CORTE = { alto: 80, sobrante: 40, arriba: 96, giro: '-9deg' } as const;
+const ALTO_REMATE = 18;
+const ANCHO_REMATE = 100;
+const TAMANO_ICONO_ENLACE = 18;
+const ALTO_MINIMO_ENLACE = 48;
 
 interface PropiedadesTarjetaProximaCita {
   cita: CitaResumida;
@@ -50,6 +56,7 @@ export function TarjetaProximaCita({
 }: PropiedadesTarjetaProximaCita) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const presion = useEscalaResorte();
   const instante = useAhoraVisible(INTERVALO_MINUTO_MS, ahora);
   const fecha = fechaCita(cita, zona);
   const estado = tReserva.estados[cita.estado];
@@ -58,41 +65,61 @@ export function TarjetaProximaCita({
     t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible),
   );
 
+  const faltan = t.faltan(diasHastaCita(fecha.fecha, zona, instante));
+
+  // Toda la tarjeta es un solo botón: su etiqueta reúne lo que se ve y la acción.
   return (
-    <View
-      style={[
-        estilos.tarjeta,
-        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-      ]}
-      testID={`cita-destacada-${cita.id}`}
-    >
-      <View style={estilos.portada}>
-        {urlPortada ? (
-          <Image
-            accessible={false}
-            source={{ uri: urlArchivo(urlPortada) }}
-            cachePolicy="disk"
-            contentFit="cover"
-            transition={reducir ? 0 : movimiento.duracionBase}
-            style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
-            testID="portada-cita"
-          />
-        ) : (
-          <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
-        )}
-        <View style={[estilos.corte, { backgroundColor: colores.colorSuperficie }]} />
-        <View style={[estilos.faltan, { backgroundColor: colores.colorPrimario }]}>
-          <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
-            {t.faltan(diasHastaCita(fecha.fecha, zona, instante))}
-          </Text>
+    <Animated.View style={presion.estilo}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, detalle)}. ${faltan}. ${t.verCita}`}
+        accessibilityHint={t.pistaCita}
+        onPressIn={presion.alEntrar}
+        onPressOut={presion.alSalir}
+        onPress={() => {
+          haptica.toque();
+          alVer();
+        }}
+        style={[
+          estilos.tarjeta,
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ]}
+        testID={`cita-destacada-${cita.id}`}
+      >
+        <View style={estilos.portada}>
+          {urlPortada ? (
+            <Image
+              accessible={false}
+              source={{ uri: urlArchivo(urlPortada) }}
+              cachePolicy="disk"
+              contentFit="cover"
+              transition={reducir ? 0 : movimiento.duracionBase}
+              style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
+              testID="portada-cita"
+            />
+          ) : (
+            <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
+          )}
+          <View pointerEvents="none" style={estilos.remate} testID="remate-cita">
+            <Svg
+              width="100%"
+              height="100%"
+              viewBox={`0 0 ${ANCHO_REMATE} ${ALTO_REMATE}`}
+              preserveAspectRatio="none"
+            >
+              <Path
+                d={`M0 ${ALTO_REMATE} L${ANCHO_REMATE} 0 V${ALTO_REMATE} Z`}
+                fill={colores.colorSuperficie}
+              />
+            </Svg>
+          </View>
+          <View style={[estilos.faltan, { backgroundColor: colores.colorPrimario }]}>
+            <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
+              {faltan}
+            </Text>
+          </View>
         </View>
-      </View>
-      <View style={estilos.cuerpo}>
-        <View
-          accessible
-          accessibilityLabel={t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, detalle)}
-          style={estilos.info}
-        >
+        <View style={estilos.cuerpo} testID="cuerpo-cita">
           <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
           <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>
             {fecha.cuando}
@@ -100,30 +127,27 @@ export function TarjetaProximaCita({
           <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
             {detalle}
           </Text>
+          <View style={estilos.enlace} testID={`ver-cita-${cita.id}`}>
+            <Text style={[tipografia.enlace, estilos.subrayado, { color: colores.colorTinta }]}>
+              {t.verCita}
+            </Text>
+            <Icono
+              nombre="siguiente"
+              color={colores.colorTextoPrimario}
+              tamano={TAMANO_ICONO_ENLACE}
+            />
+          </View>
         </View>
-        <Boton
-          etiqueta={t.verCita}
-          tipo="secundario"
-          alPresionar={alVer}
-          testID={`ver-cita-${cita.id}`}
-        />
-      </View>
-    </View>
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const estilos = StyleSheet.create({
   tarjeta: { borderRadius: radios.radioPestana, borderWidth: 1, overflow: 'hidden' },
   portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
-  // Más ancho que la tarjeta para que el giro cubra las esquinas en cualquier pantalla.
-  corte: {
-    height: CORTE.alto,
-    left: -CORTE.sobrante,
-    position: 'absolute',
-    right: -CORTE.sobrante,
-    top: CORTE.arriba,
-    transform: [{ rotate: CORTE.giro }],
-  },
+  // Un píxel por debajo del borde para que no quede una línea de la foto entre remate y cuerpo.
+  remate: { bottom: -1, height: ALTO_REMATE, left: 0, position: 'absolute', right: 0 },
   faltan: {
     borderRadius: radios.radioBoton,
     paddingHorizontal: espacios.espacioCompacto,
@@ -132,12 +156,17 @@ const estilos = StyleSheet.create({
     right: espacios.espacioOpcion,
     top: espacios.espacioOpcion,
   },
-  // El estado sube sobre el corte, como en el diseño.
   cuerpo: {
-    gap: espacios.espacio4,
-    marginTop: -espacios.espacio3,
-    paddingBottom: espacios.espacio4,
+    gap: espacios.espacioIcono,
     paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio3,
   },
-  info: { gap: espacios.espacioIcono },
+  enlace: {
+    alignItems: 'center',
+    alignSelf: 'flex-end',
+    flexDirection: 'row',
+    gap: espacios.espacio1,
+    minHeight: ALTO_MINIMO_ENLACE,
+  },
+  subrayado: { textDecorationLine: 'underline' },
 });
