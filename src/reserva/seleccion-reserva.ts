@@ -21,17 +21,23 @@ export interface SeleccionReserva {
   problema: ProblemaSeleccion;
 }
 
-export function useSeleccionReserva(): SeleccionReserva {
+export function useSeleccionReserva(priorizarMiniaturas = false): SeleccionReserva {
   const estado = useEstadoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
-  const barberos = useBarberosBarberia(estado.barberiaId, estado.estilo ?? undefined);
-
   const servicio = servicios.data?.find((s) => s.id === estado.servicioId);
+  const barberos = useBarberosBarberia(
+    estado.barberiaId,
+    estado.estilo ?? undefined,
+    priorizarMiniaturas ? servicio?.id : undefined,
+    !priorizarMiniaturas || servicio !== undefined,
+  );
   const ofrecen = servicio
     ? (barberos.data ?? []).filter((b) => b.servicios.includes(servicio.id))
     : [];
   const barbero = estado.barberoId ? ofrecen.find((b) => b.id === estado.barberoId) : undefined;
-  const cargado = servicios.data !== undefined && barberos.data !== undefined;
+  const cargado =
+    servicios.data !== undefined &&
+    (barberos.data !== undefined || (priorizarMiniaturas && !servicio));
 
   let problema: ProblemaSeleccion = null;
   if (cargado && !servicio) problema = 'servicio';

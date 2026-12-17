@@ -1,13 +1,17 @@
 // T3.7 y T3.10 (App 2.0): reserva pasos 1 y 2 (RES-01, RES-02, RN-23, BUS-10, D-26). El paso 3 se prueba en
 // reserva-fecha-hora.prueba.tsx (T3.8).
 // Se simula fetch para usar las consultas reales de servicios y barberos de la barbería.
+import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, within } from '@testing-library/react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 
 import type { BarberoBarberia, ServicioBarberia } from '@/api/contrato';
+import { claveBarberos } from '@/api/barberias';
+import { colores, ForzarModo, tipografia } from '@/tema';
 
 import ReservaBarbero from '../app/(cliente)/barberias/[id]/reserva/barbero';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
-import { pausarRespuestas, renderConConsultas } from './utilidades';
+import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -92,11 +96,11 @@ function respuesta(status: number, cuerpo: unknown) {
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 
-function api(servicios: ServicioBarberia[] = [CORTE, BARBA, CEJAS]) {
+function api(servicios: ServicioBarberia[] = [CORTE, BARBA, CEJAS], barberos = [LUIS, MARIO]) {
   fetchSimulado.mockImplementation(async (url) => {
     const ruta = new URL(url).pathname;
     if (ruta.endsWith('/servicios')) return respuesta(200, { datos: servicios });
-    if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS, MARIO] });
+    if (ruta.endsWith('/barberos')) return respuesta(200, { datos: barberos });
     return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontrado' } });
   });
 }
@@ -212,12 +216,197 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     api();
     await renderConConsultas(<ReservaBarbero />);
 
-    expect(await screen.findByText('Luis')).toBeTruthy();
-    expect(screen.queryByText('Mario')).toBeNull();
+    const carrusel = await screen.findByTestId('carrusel-barberos');
+    expect(carrusel.props.horizontal).toBe(true);
+    expect(carrusel.props.scrollEnabled).toBe(false);
+    expect(screen.queryByTestId('posicion-carrusel-barberos')).toBeNull();
+    expect(within(carrusel).getByText('Luis')).toBeTruthy();
+    expect(within(carrusel).queryByText('Mario')).toBeNull();
+    expect(within(carrusel).queryByTestId('fila-cualquiera')).toBeNull();
     expect(screen.getByRole('progressbar', { name: 'Paso 2 de 4' })).toBeTruthy();
     expect(screen.getByRole('header', { name: '¿Quién te atiende?' })).toBeTruthy();
     expect(screen.getByText('Barba · 20 min')).toBeTruthy();
     expect(screen.getByTestId('fila-cualquiera')).toBeTruthy();
+    const rutas = fetchSimulado.mock.calls.map(([url]) => new URL(url));
+    expect(rutas.map(({ pathname }) => pathname).sort()).toEqual([
+      `/api/v1/barberias/${ID}/barberos`,
+      `/api/v1/barberias/${ID}/servicios`,
+    ]);
+    expect(
+      rutas.find(({ pathname }) => pathname.endsWith('/barberos'))?.searchParams.get('servicioId'),
+    ).toBe(BARBA.id);
+  });
+
+  it.each([
+    { width: 360, height: 780, modo: 'oscuro', anchoTarjeta: 259, asoma: 65 },
+    { width: 412, height: 917, modo: 'claro', anchoTarjeta: 302, asoma: 74 },
+  ] as const)(
+    'muestra una tarjeta completa y parte de la siguiente a $width dp en tema $modo',
+    async ({ width, height, modo, anchoTarjeta, asoma }) => {
+      const dimension = jest.spyOn(Dimensions, 'get').mockReturnValue({
+        width,
+        height,
+        scale: 3,
+        fontScale: 1,
+      });
+      try {
+        mockParametros = { id: ID, servicioId: CORTE.id };
+        const nombre = 'Luis Alejandro Montenegro Villavicencio';
+        const fotos = [1, 2, 3].map((numero) => ({
+          id: `00000000-0000-4000-8000-00000000000${numero}`,
+          url: `https://archivos.prueba/trabajo-${numero}.jpg`,
+          estilo: 'taper' as const,
+        }));
+        api(undefined, [
+          {
+            ...LUIS,
+            nombreVisible: nombre,
+            urlFoto: fotos[0]?.url ?? null,
+            miniaturasPortafolio: fotos,
+          },
+          MARIO,
+        ]);
+        await renderConConsultas(
+          <ForzarModo modo={modo}>
+            <ReservaBarbero />
+          </ForzarModo>,
+        );
+
+        const carrusel = await screen.findByTestId('carrusel-barberos');
+        const posicion = screen.getByTestId('posicion-carrusel-barberos');
+        const paso = anchoTarjeta + 12;
+        const margenes = StyleSheet.flatten(carrusel.props.contentContainerStyle);
+        expect(carrusel.props.snapToOffsets).toEqual([0, paso]);
+        expect(margenes.paddingLeft).toBe(24);
+        expect(width - margenes.paddingLeft - paso).toBe(asoma);
+        expect(margenes.paddingLeft + anchoTarjeta * 2 + 12 + margenes.paddingRight - width).toBe(
+          paso,
+        );
+        expect(posicion).toHaveTextContent('1 / 2');
+
+        await fireEvent.scroll(carrusel, {
+          nativeEvent: {
+            contentOffset: { x: paso, y: 0 },
+            contentSize: { width: width + paso, height: 300 },
+            layoutMeasurement: { width, height: 300 },
+          },
+        });
+        expect(posicion).toHaveTextContent('2 / 2');
+        expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+
+        const tarjeta = screen.getByTestId(`fila-barbero-${LUIS.id}`);
+        const titulo = within(tarjeta).getByText(nombre);
+        expect(titulo).toHaveStyle(tipografia.tituloTarjeta);
+        expect(titulo.props.numberOfLines).toBeUndefined();
+        expect(within(tarjeta).getByTestId('calificacion-barbero')).toHaveStyle({
+          color: colores[modo].colorAcentoTexto,
+        });
+        const miniaturas = fotos.map((foto) =>
+          StyleSheet.flatten(
+            within(tarjeta).getByTestId(`miniatura-barbero-${foto.id}`).props.style,
+          ),
+        );
+        for (const miniatura of miniaturas) {
+          expect(miniatura.aspectRatio).toBe(1);
+          expect(miniatura.width).toBeCloseTo((anchoTarjeta - 26 - 12) / 3);
+        }
+        await fireEvent.press(tarjeta);
+        expect(tarjeta).toHaveStyle({ borderColor: colores[modo].colorPrimario });
+        expect(
+          within(tarjeta).getByTestId('marca-seleccion', { includeHiddenElements: true }),
+        ).toBeTruthy();
+        const cualquiera = screen.getByTestId('fila-cualquiera');
+        expect(cualquiera).toHaveStyle({ minHeight: 76 });
+        expect(within(cualquiera).getByText('Cualquiera disponible')).toHaveStyle(
+          tipografia.cuerpoFuerte,
+        );
+      } finally {
+        dimension.mockRestore();
+      }
+    },
+  );
+
+  it('RN-23: ignora el barbero de un enlace si no ofrece el servicio', async () => {
+    mockParametros = { id: ID, servicioId: BARBA.id, barberoId: MARIO.id };
+    api();
+    await renderConConsultas(<ReservaBarbero />);
+
+    const luis = await screen.findByTestId(`fila-barbero-${LUIS.id}`);
+    const continuar = screen.getByRole('button', { name: 'Continuar' });
+    expect(luis).not.toBeSelected();
+    expect(continuar).toBeDisabled();
+    await fireEvent.press(continuar);
+    expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('D-74: mantiene el orden del asesor entre los barberos que ofrecen el servicio', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, estilo: 'taper' };
+    api(undefined, [
+      { ...MARIO, id: '77777777-7777-4777-8777-777777777777', servicios: [BARBA.id] },
+      { ...MARIO, cantidadTrabajosEstilo: 2 },
+      { ...LUIS, cantidadTrabajosEstilo: 1 },
+    ]);
+    await renderConConsultas(<ReservaBarbero />);
+
+    const carrusel = await screen.findByTestId('carrusel-barberos');
+    const opciones = within(carrusel).getAllByRole('radio');
+    expect(opciones.map((opcion) => opcion.props.testID)).toEqual([
+      `fila-barbero-${MARIO.id}`,
+      `fila-barbero-${LUIS.id}`,
+    ]);
+    const mario = within(carrusel).getByTestId(`fila-barbero-${MARIO.id}`);
+    expect(within(mario).getByTestId(`trabajos-estilo-${MARIO.id}`)).toBeTruthy();
+    const consultaBarberos = fetchSimulado.mock.calls
+      .map(([url]) => new URL(url))
+      .find(({ pathname }) => pathname.endsWith('/barberos'));
+    expect(consultaBarberos?.searchParams.get('estilo')).toBe('taper');
+    expect(consultaBarberos?.searchParams.get('servicioId')).toBe(CORTE.id);
+  });
+
+  it('cambiar de servicio muestra el portafolio correcto y conserva el orden de la API', async () => {
+    const trabajos = {
+      corte: [
+        { id: 'corte-antiguo', estilo: 'taper' as const, url: 'https://archivos.prueba/corte.jpg' },
+        { id: 'corte-reciente', estilo: 'fade' as const, url: 'https://archivos.prueba/fade.jpg' },
+      ],
+      barba: [
+        { id: 'barba', estilo: 'undercut' as const, url: 'https://archivos.prueba/barba.jpg' },
+      ],
+    };
+    fetchSimulado.mockImplementation(async (url) => {
+      const { pathname, searchParams } = new URL(url);
+      if (pathname.endsWith('/servicios')) return respuesta(200, { datos: [CORTE, BARBA] });
+      const miniaturasPortafolio =
+        searchParams.get('servicioId') === BARBA.id ? trabajos.barba : trabajos.corte;
+      return respuesta(200, { datos: [{ ...LUIS, miniaturasPortafolio }] });
+    });
+    const cliente = crearClienteConsultas();
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    const { rerender } = await renderConConsultas(<ReservaBarbero />, cliente);
+
+    const portafolio = await screen.findByTestId(`miniaturas-barbero-${LUIS.id}`);
+    expect(
+      portafolio.children.map((hijo) => (typeof hijo === 'string' ? hijo : hijo.props.testID)),
+    ).toEqual(['miniatura-barbero-corte-antiguo', 'miniatura-barbero-corte-reciente']);
+
+    const responder = pausarRespuestas(fetchSimulado);
+    mockParametros = { id: ID, servicioId: BARBA.id };
+    await rerender(
+      <QueryClientProvider client={cliente}>
+        <ReservaBarbero />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId('esqueleto-reserva')).toBeTruthy();
+    expect(screen.queryByTestId('miniatura-barbero-corte-antiguo')).toBeNull();
+
+    await responder();
+    expect(await screen.findByTestId('miniatura-barbero-barba')).toBeTruthy();
+    expect(cliente.getQueryData(claveBarberos(ID, undefined, CORTE.id))).toEqual([
+      expect.objectContaining({ miniaturasPortafolio: trabajos.corte }),
+    ]);
+    expect(cliente.getQueryData(claveBarberos(ID, undefined, BARBA.id))).toEqual([
+      expect.objectContaining({ miniaturasPortafolio: trabajos.barba }),
+    ]);
   });
 
   it('RN-23 y T10.5: con Corte aparecen los dos barberos con su promedio o Nuevo', async () => {

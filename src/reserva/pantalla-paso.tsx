@@ -192,11 +192,17 @@ const CODIGOS_NO_DISPONIBLE = new Set(['NO_ENCONTRADO', 'DATOS_INVALIDOS']);
 interface PropiedadesConsultas {
   consultas: UseQueryResult<unknown>[];
   cargando: string;
+  esqueleto?: ReactNode;
   children: () => ReactNode;
 }
 
 // Muestra el contenido solo cuando todas las consultas tienen datos.
-export function ContenidoConsultas({ consultas, cargando, children }: PropiedadesConsultas) {
+export function ContenidoConsultas({
+  consultas,
+  cargando,
+  esqueleto,
+  children,
+}: PropiedadesConsultas) {
   const volver = useVolverReserva();
   // NO_ENCONTRADO o DATOS_INVALIDOS (un id mal formado en el enlace): reintentar no cambia nada.
   const noEncontrada = consultas.some(
@@ -234,7 +240,9 @@ export function ContenidoConsultas({ consultas, cargando, children }: Propiedade
     );
   }
 
-  if (consultas.some((c) => c.data === undefined)) return <EsqueletoLista etiqueta={cargando} />;
+  if (consultas.some((c) => c.data === undefined)) {
+    return esqueleto ?? <EsqueletoLista etiqueta={cargando} />;
+  }
 
   return <>{children()}</>;
 }

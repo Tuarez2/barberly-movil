@@ -98,11 +98,10 @@ export function claveServicios(id: string) {
   return [...claveBarberia(id), 'servicios'] as const;
 }
 
-// Sin estilo: forma exacta ['barberias', id, 'barberos'] (D-73).
-// Con estilo: forma ['barberias', id, 'barberos', { estilo }] (4 segmentos -> fuera de D-73, D-74).
-export function claveBarberos(id: string, estilo?: CodigoEstiloCorte) {
-  return estilo
-    ? ([...claveBarberia(id), 'barberos', { estilo }] as const)
+// La lista general conserva la clave persistible de D-73. Las muestras filtradas quedan en memoria.
+export function claveBarberos(id: string, estilo?: CodigoEstiloCorte, servicioId?: string) {
+  return estilo || servicioId
+    ? ([...claveBarberia(id), 'barberos', { estilo, servicioId }] as const)
     : ([...claveBarberia(id), 'barberos'] as const);
 }
 
@@ -121,8 +120,13 @@ export async function listarServiciosBarberia(id: string): Promise<ServicioBarbe
 export async function listarBarberosBarberia(
   id: string,
   estilo?: CodigoEstiloCorte,
+  servicioId?: string,
 ): Promise<BarberoBarberia[]> {
-  const sufijo = estilo ? `?estilo=${encodeURIComponent(estilo)}` : '';
+  const parametros = new URLSearchParams();
+  if (estilo) parametros.set('estilo', estilo);
+  if (servicioId) parametros.set('servicioId', servicioId);
+  const consulta = parametros.toString();
+  const sufijo = consulta ? `?${consulta}` : '';
   const { datos } = await pedir<BarberoBarberia[]>(`${rutaBarberia(id)}/barberos${sufijo}`, {
     autenticado: true,
   });
@@ -140,10 +144,16 @@ export function useServiciosBarberia(id: string) {
   });
 }
 
-export function useBarberosBarberia(id: string, estilo?: CodigoEstiloCorte) {
+export function useBarberosBarberia(
+  id: string,
+  estilo?: CodigoEstiloCorte,
+  servicioId?: string,
+  habilitado = true,
+) {
   return useQuery({
-    queryKey: claveBarberos(id, estilo),
-    queryFn: () => listarBarberosBarberia(id, estilo),
+    queryKey: claveBarberos(id, estilo, servicioId),
+    queryFn: () => listarBarberosBarberia(id, estilo, servicioId),
+    enabled: habilitado,
   });
 }
 
