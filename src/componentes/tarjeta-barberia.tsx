@@ -11,7 +11,7 @@ import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
-import { colores as paleta, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
@@ -57,7 +57,6 @@ export function TarjetaBarberia({
   alAlternarFavorita,
 }: PropiedadesTarjetaBarberia) {
   const { colores } = useTema();
-  const coloresFoto = portadaRecta ? paleta.oscuro : colores;
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const urlPortada = barberia.urlPortada;
@@ -75,7 +74,6 @@ export function TarjetaBarberia({
   const etiquetaFavorita = barberia.esFavorita
     ? textos.explorar.quitarFavorita
     : textos.explorar.agregarFavorita;
-  const colorFavorita = portadaRecta ? coloresFoto.colorTextoPrimario : colores.colorPrimario;
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
   const animarA = (valor: number) => {
@@ -128,15 +126,8 @@ export function TarjetaBarberia({
           <View
             style={[
               estilos.insignia,
-              portadaRecta
-                ? [
-                    estilos.insigniaPortadaRecta,
-                    {
-                      backgroundColor: coloresFoto.colorSuperficie,
-                      borderColor: coloresFoto.colorBorde,
-                    },
-                  ]
-                : { backgroundColor: colores.colorTinta },
+              portadaRecta && estilos.insigniaPortadaRecta,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
             ]}
           >
             <View
@@ -145,8 +136,8 @@ export function TarjetaBarberia({
                 {
                   backgroundColor:
                     !pausada && (libre || barberia.abierta)
-                      ? coloresFoto.colorExito
-                      : coloresFoto.colorTextoSecundario,
+                      ? colores.colorExito
+                      : colores.colorTextoSecundario,
                 },
               ]}
             />
@@ -155,7 +146,7 @@ export function TarjetaBarberia({
                 tipografia.ayuda,
                 estilos.textoInsignia,
                 portadaRecta && estilos.textoInsigniaPortadaRecta,
-                { color: portadaRecta ? coloresFoto.colorTinta : colores.colorFondo },
+                { color: colores.colorTinta },
               ]}
               numberOfLines={portadaRecta ? 2 : undefined}
             >
@@ -196,15 +187,14 @@ export function TarjetaBarberia({
           }}
           style={[
             estilos.corazon,
-            { backgroundColor: coloresFoto.colorSuperficie },
-            portadaRecta && { borderColor: coloresFoto.colorBorde, borderWidth: 1 },
+            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
           ]}
           testID={`favorita-${barberia.id}`}
         >
           <Icono
             nombre="corazon"
-            color={barberia.esFavorita ? colorFavorita : coloresFoto.colorTinta}
-            relleno={barberia.esFavorita ? colorFavorita : 'none'}
+            color={barberia.esFavorita ? colores.colorTextoPrimario : colores.colorTinta}
+            relleno={barberia.esFavorita ? colores.colorTextoPrimario : 'none'}
             tamano={20}
           />
         </Pressable>
@@ -255,6 +245,7 @@ const estilos = StyleSheet.create({
   insignia: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
+    borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacioIcono,
     left: espacios.espacio3,
@@ -263,10 +254,11 @@ const estilos = StyleSheet.create({
     position: 'absolute',
     top: espacios.espacio3,
   },
-  insigniaPortadaRecta: { borderWidth: 1, maxWidth: '65%' },
+  insigniaPortadaRecta: { maxWidth: '65%' },
   corazon: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
+    borderWidth: 1,
     height: TAMANO_CORAZON,
     justifyContent: 'center',
     position: 'absolute',

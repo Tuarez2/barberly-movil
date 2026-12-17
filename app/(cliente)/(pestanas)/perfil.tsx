@@ -29,14 +29,7 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { textosRedesSociales } from '@/textos/redes-sociales';
-import {
-  colores as paleta,
-  espacios,
-  type PreferenciaTema,
-  radios,
-  tipografia,
-  useTema,
-} from '@/tema';
+import { espacios, type PreferenciaTema, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
 import { formatearTelefono } from '@/utilidades/telefono';
@@ -175,14 +168,13 @@ export default function Perfil() {
           },
         ]}
       >
-        {/* Tarjeta oscura superior (75:745) sin filo rojo decorativo (E4B.P, T8.60) */}
         <Entrada indice={0}>
           <View
             style={[
-              estilos.cabeceraOscura,
+              estilos.cabecera,
               {
-                backgroundColor: paleta.claro.colorTinta,
-                borderColor: paleta.oscuro.colorBorde,
+                backgroundColor: colores.colorSuperficie,
+                borderColor: colores.colorBorde,
               },
             ]}
             testID="cabecera-perfil"
@@ -192,19 +184,15 @@ export default function Perfil() {
               <View style={estilos.datosCabecera}>
                 <Text
                   accessibilityRole="header"
-                  style={[tipografia.titulo, { color: paleta.oscuro.colorTinta }]}
+                  style={[tipografia.titulo, { color: colores.colorTinta }]}
                 >
                   {perfil.nombre}
                 </Text>
-                <Text
-                  style={[tipografia.textoChico, { color: paleta.oscuro.colorTextoSecundario }]}
-                >
+                <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
                   {perfil.correo}
                 </Text>
                 {perfil.telefono ? (
-                  <Text
-                    style={[tipografia.textoChico, { color: paleta.oscuro.colorTextoSecundario }]}
-                  >
+                  <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
                     {formatearTelefono(perfil.telefono)}
                   </Text>
                 ) : null}
@@ -488,7 +476,7 @@ export default function Perfil() {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio4 },
-  cabeceraOscura: {
+  cabecera: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
     overflow: 'hidden',

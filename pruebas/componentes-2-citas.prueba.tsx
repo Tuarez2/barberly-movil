@@ -7,7 +7,7 @@ import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { fechaCita, FilaCita, tonoEstadoCita } from '@/componentes/fila-cita';
 import { PosteBarbero } from '@/componentes/poste-barbero';
 import { diasHastaCita, TarjetaProximaCita } from '@/componentes/tarjeta-proxima-cita';
-import { colores, radios, tipografia } from '@/tema';
+import { colores, ForzarModo, radios, tipografia } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 jest.mock('@/utilidades/haptica', () => ({
@@ -15,7 +15,6 @@ jest.mock('@/utilidades/haptica', () => ({
 }));
 
 const claro = colores.claro;
-const oscuro = colores.oscuro;
 
 function estiloPlano(elemento: { props: { style?: unknown } }) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
@@ -144,18 +143,23 @@ describe('App 2.0: FilaCita (71:532, RES-07, RES-08)', () => {
 describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
   const AHORA = new Date('2026-11-29T15:00:00.000Z');
 
-  it('es oscura en cualquier modo y dice cuánto falta', async () => {
+  it.each(['claro', 'oscuro'] as const)('sigue el tema %s e indica cuánto falta', async (modo) => {
     const proxima = cita('CONFIRMADA', '2026-12-01T15:30:00Z');
-    await render(<TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />);
+    await render(
+      <ForzarModo modo={modo}>
+        <TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />
+      </ForzarModo>,
+    );
 
+    const paleta = colores[modo];
     expect(estiloPlano(screen.getByTestId(`cita-destacada-${proxima.id}`))).toMatchObject({
-      backgroundColor: oscuro.colorFondo,
+      backgroundColor: paleta.colorSuperficie,
     });
     expect(screen.getByText('En 2 días')).toBeTruthy();
-    expect(screen.getByText('Mar 1 dic · 10:30')).toHaveStyle({ color: oscuro.colorTinta });
-    expect(screen.getByText('Confirmada')).toHaveStyle({ color: oscuro.colorExito });
+    expect(screen.getByText('Mar 1 dic · 10:30')).toHaveStyle({ color: paleta.colorTinta });
+    expect(screen.getByText('Confirmada')).toHaveStyle({ color: paleta.colorExito });
     expect(estiloPlano(screen.getByTestId('portada-vacia'))).toMatchObject({
-      backgroundColor: oscuro.colorPrimario,
+      backgroundColor: paleta.colorPrimario,
     });
     expect(screen.getByTestId('inicial-portada')).toHaveTextContent('L');
   });

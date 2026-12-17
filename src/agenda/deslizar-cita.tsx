@@ -10,7 +10,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { textos } from '@/textos';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { type AccionCita, accionPorDeslizamiento, UMBRAL_GESTO_CITA } from './acciones-cita';
@@ -18,6 +18,7 @@ import { type AccionCita, accionPorDeslizamiento, UMBRAL_GESTO_CITA } from './ac
 const ACTIVAR_HORIZONTAL = 16;
 const FALLAR_VERTICAL = 12;
 const RECORRIDO_MAXIMO = UMBRAL_GESTO_CITA + espacios.espacio5;
+const OPACIDAD_FONDO_COMPLETAR = 0.12;
 const t = textos.agenda.premium;
 
 export function DeslizarCita({
@@ -75,10 +76,10 @@ export function DeslizarCita({
               estilos.accion,
               estilos.izquierda,
               completa,
-              { backgroundColor: colores.colorTinta },
+              { backgroundColor: conAlfa(colores.colorExito, OPACIDAD_FONDO_COMPLETAR) },
             ]}
           >
-            <Text style={[tipografia.ayudaFuerte, { color: colores.colorFondo }]}>
+            <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
               {t.completar}
             </Text>
           </Animated.View>
