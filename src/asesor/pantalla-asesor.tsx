@@ -35,7 +35,7 @@ import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
+import { useAvisarCamaraVisible, useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -43,7 +43,15 @@ import { rutaPaso } from '@/reserva/estado-reserva';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { conAlfa, espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
+import {
+  colores as paletas,
+  conAlfa,
+  espacios,
+  ForzarModo,
+  radios,
+  tipografia,
+  useTema,
+} from '@/tema';
 import { diaMesLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
@@ -114,16 +122,8 @@ export interface PropiedadesPantallaAsesor {
   enPestana?: boolean;
 }
 
-export function PantallaAsesor(propiedades: PropiedadesPantallaAsesor) {
-  return (
-    <ForzarModo modo="oscuro">
-      <StatusBar style="light" />
-      <ContenidoAsesor {...propiedades} />
-    </ForzarModo>
-  );
-}
-
-function ContenidoAsesor({
+// Sigue el tema de la app; solo la etapa de cámara va en oscuro, sin cambios visuales (D-100).
+export function PantallaAsesor({
   barberiaId,
   nombreBarberia,
   noEncontrada = false,
@@ -131,7 +131,7 @@ function ContenidoAsesor({
 }: PropiedadesPantallaAsesor) {
   const router = useRouter();
   const { perfil } = useSesion();
-  const { colores } = useTema();
+  const tema = useTema();
   const enLinea = useEnLinea();
   const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
@@ -241,6 +241,18 @@ function ContenidoAsesor({
   useEffect(() => {
     if (hayAvisoCamara) scrollRef.current?.scrollTo({ y: 0, animated: true });
   }, [hayAvisoCamara]);
+
+  const vista = vistaDe(
+    consulta.isPending,
+    consulta.error,
+    Boolean(consulta.data?.sinCoincidencias),
+    (perfil?.consultasIaRestantes ?? 0) <= 0,
+  );
+  const camaraVisible = !noEncontrada && Boolean(perfil?.consentimientoIaEn) && vista === 'camara';
+  const modo = camaraVisible ? 'oscuro' : tema.modo;
+  const colores = paletas[modo];
+  // Sin mirar el foco: al volver a la pestaña la barra ya está del color de la cámara.
+  useAvisarCamaraVisible(enPestana && camaraVisible);
 
   if (!perfil) return <PantallaCarga />;
 
@@ -454,88 +466,91 @@ function ContenidoAsesor({
     acciones?: ReactNode,
     opciones: { subtitulo?: string; soloCerrar?: boolean } = {},
   ) => (
-    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="asesor">
-      {enPestana ? <SubirAlInicio referencia={scrollRef} /> : null}
-      <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
-        {enPestana ? null : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.cerrar}
-            onPress={() => {
-              haptica.toque();
-              cerrar();
-            }}
-            style={[estilos.cerrar, { backgroundColor: colores.colorSuperficie }]}
-            testID="boton-cerrar-asesor"
-          >
-            <View style={estilos.equis}>
-              <Icono nombre="mas" color={colores.colorTinta} tamano={20} />
-            </View>
-          </Pressable>
-        )}
-        {opciones.soloCerrar && !enPestana ? null : (
-          <>
-            <View style={estilos.titulo}>
-              <Text
-                accessibilityRole="header"
-                numberOfLines={1}
-                style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
-              >
-                {t.titulo}
-              </Text>
-              {opciones.subtitulo ? (
-                <Text
-                  numberOfLines={1}
-                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-                  testID="subtitulo-asesor"
-                >
-                  {opciones.subtitulo}
-                </Text>
-              ) : nombreBarberia ? (
-                <Text
-                  numberOfLines={1}
-                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-                  testID="nombre-barberia"
-                >
-                  {nombreBarberia}
-                </Text>
-              ) : !barberiaId ? (
-                <Text
-                  numberOfLines={1}
-                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-                  testID="subtitulo-asesor-app"
-                >
-                  {t.subtituloApp}
-                </Text>
-              ) : null}
-            </View>
-            <View
-              style={[
-                estilos.insignia,
-                { backgroundColor: conAlfa(colores.colorAcento, ALFA_INSIGNIA) },
-              ]}
+    <ForzarModo modo={modo}>
+      {camaraVisible && enfocada ? <StatusBar style="light" /> : null}
+      <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="asesor">
+        {enPestana ? <SubirAlInicio referencia={scrollRef} /> : null}
+        <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
+          {enPestana ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.cerrar}
+              onPress={() => {
+                haptica.toque();
+                cerrar();
+              }}
+              style={[estilos.cerrar, { backgroundColor: colores.colorSuperficie }]}
+              testID="boton-cerrar-asesor"
             >
-              <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={14} />
-              <Text style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}>
-                {t.ia}
-              </Text>
-            </View>
-          </>
-        )}
+              <View style={estilos.equis}>
+                <Icono nombre="mas" color={colores.colorTinta} tamano={20} />
+              </View>
+            </Pressable>
+          )}
+          {opciones.soloCerrar && !enPestana ? null : (
+            <>
+              <View style={estilos.titulo}>
+                <Text
+                  accessibilityRole="header"
+                  numberOfLines={1}
+                  style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+                >
+                  {t.titulo}
+                </Text>
+                {opciones.subtitulo ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                    testID="subtitulo-asesor"
+                  >
+                    {opciones.subtitulo}
+                  </Text>
+                ) : nombreBarberia ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                    testID="nombre-barberia"
+                  >
+                    {nombreBarberia}
+                  </Text>
+                ) : !barberiaId ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                    testID="subtitulo-asesor-app"
+                  >
+                    {t.subtituloApp}
+                  </Text>
+                ) : null}
+              </View>
+              <View
+                style={[
+                  estilos.insignia,
+                  { backgroundColor: conAlfa(colores.colorAcento, ALFA_INSIGNIA) },
+                ]}
+              >
+                <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={14} />
+                <Text style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}>
+                  {t.ia}
+                </Text>
+              </View>
+            </>
+          )}
+        </View>
+        <ScrollView
+          ref={scrollRef}
+          contentContainerStyle={[
+            estilos.contenido,
+            !acciones ? { paddingBottom: espacioInferior } : null,
+          ]}
+        >
+          {contenido}
+        </ScrollView>
+        {acciones ? (
+          <View style={[estilos.acciones, { paddingBottom: espacioInferior }]}>{acciones}</View>
+        ) : null}
       </View>
-      <ScrollView
-        ref={scrollRef}
-        contentContainerStyle={[
-          estilos.contenido,
-          !acciones ? { paddingBottom: espacioInferior } : null,
-        ]}
-      >
-        {contenido}
-      </ScrollView>
-      {acciones ? (
-        <View style={[estilos.acciones, { paddingBottom: espacioInferior }]}>{acciones}</View>
-      ) : null}
-    </View>
+    </ForzarModo>
   );
 
   if (noEncontrada) {
@@ -601,12 +616,6 @@ function ContenidoAsesor({
   );
 
   if (conConsentimiento) {
-    const vista = vistaDe(
-      consulta.isPending,
-      consulta.error,
-      Boolean(consulta.data?.sinCoincidencias),
-      sinConsultas,
-    );
     const nombreMostrar = nombreBarberia ?? t.estaBarberia;
 
     if (vista === 'analizando') {
@@ -1135,7 +1144,11 @@ function Muestra() {
         </Text>
       </View>
       <View
-        style={[estilos.etiqueta, estilos.etiquetaAbajo, { backgroundColor: colores.colorAcento }]}
+        style={[
+          estilos.etiqueta,
+          estilos.etiquetaAbajo,
+          { backgroundColor: colores.colorAcentoTexto },
+        ]}
       >
         <Icono nombre="destello" color={colores.colorFondo} tamano={12} />
         <Text style={[tipografia.ayudaFuerte, { color: colores.colorFondo }]}>

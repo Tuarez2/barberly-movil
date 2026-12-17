@@ -55,7 +55,7 @@ const ContextoTema = createContext<ValorContextoTema>({
   cambiarPreferencia: () => undefined,
 });
 
-// ForzarModo aplica una excepción de tema documentada, como el Asesor oscuro (D-100).
+// ForzarModo aplica una excepción de tema documentada, como la cámara del Asesor (D-100).
 const ContextoModo = createContext<ModoTema | null>(null);
 
 export function ForzarModo({ modo, children }: { modo: ModoTema; children: ReactNode }) {

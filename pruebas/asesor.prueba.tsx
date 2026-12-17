@@ -2,8 +2,12 @@
 // para comprobar lo que llega a PUT /usuarios/yo/consentimiento-ia y a GET /barberias.
 import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import type { BottomTabBarProps } from 'expo-router/tabs';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
+import { MarcoNavFlotante, ProveedorAlturaNav } from '@/componentes/marco-nav-flotante';
+import { PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
+import { colores } from '@/tema';
 
 import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
@@ -246,5 +250,48 @@ describe('T5.2: Retirar consentimiento (hoja 75:894)', () => {
     await fireEvent.press(screen.getByTestId('boton-mantener-consentimiento'));
 
     expect(llamadasConsentimiento()).toHaveLength(0);
+  });
+});
+
+describe('T10.62: en claro, solo la cámara del Asesor va en oscuro (D-100)', () => {
+  const barraEnAsesor = {
+    state: {
+      index: 2,
+      routes: ['explorar', 'citas', 'asesor', 'perfil'].map((name) => ({ key: name, name })),
+    },
+    emitter: { emit: jest.fn() },
+    navigateToTab: jest.fn(),
+  } as unknown as BottomTabBarProps;
+
+  const pestana = (
+    <ProveedorAlturaNav>
+      <PestanaAsesor />
+      <MarcoNavFlotante {...barraEnAsesor} pestanas={PESTANAS_CLIENTE} />
+    </ProveedorAlturaNav>
+  );
+
+  it('la cámara y su menú van oscuros', async () => {
+    mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
+    api();
+    await renderConConsultas(pestana);
+    await screen.findByTestId('boton-capturar');
+
+    expect(screen.getByTestId('asesor')).toHaveStyle({
+      backgroundColor: colores.oscuro.colorFondo,
+    });
+    expect(screen.getByTestId('nav-flotante')).toHaveStyle({
+      backgroundColor: colores.oscuro.colorFondo,
+    });
+  });
+
+  it('el inicio con el consentimiento y su menú siguen el tema', async () => {
+    api();
+    await renderConConsultas(pestana);
+    await screen.findByTestId('casilla-consentimiento');
+
+    expect(screen.getByTestId('asesor')).toHaveStyle({ backgroundColor: colores.claro.colorFondo });
+    expect(screen.getByTestId('nav-flotante')).toHaveStyle({
+      backgroundColor: colores.claro.colorSuperficie,
+    });
   });
 });

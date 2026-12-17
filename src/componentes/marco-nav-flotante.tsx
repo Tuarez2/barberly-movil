@@ -1,5 +1,12 @@
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -13,10 +20,34 @@ const ContextoAlturaNav = createContext<{ alto: number; fijarAlto?: (alto: numbe
   alto: ALTO_MINIMO_NAV,
 });
 
+// La cámara del Asesor es la única etapa oscura del flujo: su pantalla avisa y el menú la acompaña
+// (D-100).
+const ContextoAvisarCamara = createContext<((visible: boolean) => void) | undefined>(undefined);
+const ContextoCamaraVisible = createContext(false);
+
 export function ProveedorAlturaNav({ children }: { children: ReactNode }) {
   const [alto, fijarAlto] = useState(ALTO_MINIMO_NAV);
+  const [camaraVisible, fijarCamaraVisible] = useState(false);
   const valor = useMemo(() => ({ alto, fijarAlto }), [alto]);
-  return <ContextoAlturaNav.Provider value={valor}>{children}</ContextoAlturaNav.Provider>;
+  return (
+    <ContextoAlturaNav.Provider value={valor}>
+      <ContextoAvisarCamara.Provider value={fijarCamaraVisible}>
+        <ContextoCamaraVisible.Provider value={camaraVisible}>
+          {children}
+        </ContextoCamaraVisible.Provider>
+      </ContextoAvisarCamara.Provider>
+    </ContextoAlturaNav.Provider>
+  );
+}
+
+// En useLayoutEffect para que la barra cambie de color en el mismo cuadro que la pantalla.
+export function useAvisarCamaraVisible(visible: boolean): void {
+  const avisar = useContext(ContextoAvisarCamara);
+  useLayoutEffect(() => {
+    if (!visible) return undefined;
+    avisar?.(true);
+    return () => avisar?.(false);
+  }, [avisar, visible]);
 }
 
 export function useMargenNavFlotante(): number {
@@ -38,6 +69,7 @@ export function MarcoNavFlotante<Seccion extends string>({
   alAccionar,
 }: PropiedadesMarco<Seccion>) {
   const { modo } = useTema();
+  const camaraVisible = useContext(ContextoCamaraVisible);
   const nombreActivo = state.routes[state.index]?.name;
   const activa = pestanas.find((pestana) => pestana.seccion === nombreActivo)?.seccion;
 
@@ -53,10 +85,10 @@ export function MarcoNavFlotante<Seccion extends string>({
     if (destino !== activa && !evento.defaultPrevented) navigateToTab(ruta.key);
   };
 
-  // El menú acompaña la excepción oscura del Asesor (D-100). ForzarModo se monta siempre:
-  // así cambiar de pestaña no vuelve a montar la barra ni corta la animación de la píldora.
+  // ForzarModo se monta siempre: así cambiar de color no vuelve a montar la barra ni corta la
+  // animación de la píldora.
   return (
-    <ForzarModo modo={activa === 'asesor' ? 'oscuro' : modo}>
+    <ForzarModo modo={activa === 'asesor' && camaraVisible ? 'oscuro' : modo}>
       <VeloYBarra pestanas={pestanas} activa={activa} alElegir={alElegir} />
     </ForzarModo>
   );
