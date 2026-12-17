@@ -1,6 +1,6 @@
 // Abre la pantalla del aviso tocado (NOT-02, T2.14) y mantiene el contador de la bandeja al día
 // (E4B.D, T8.10) cuando llega un push en primer plano o al volver la app a primer plano.
-import { useQueryClient } from '@tanstack/react-query';
+import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { useRouter, useSegments } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -13,6 +13,24 @@ import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 
 import { abrirDestinoAviso } from './abrir-aviso';
 import { datosTocaVolver, mostrarAvisosConAppAbierta, notificacionDeAviso } from './push';
+
+function invalidarBandeja(clienteConsultas: QueryClient): void {
+  void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+  void clienteConsultas.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
+}
+
+export function useRefrescoBandejaAlVolver(): void {
+  const { estado } = useSesion();
+  const clienteConsultas = useQueryClient();
+
+  useEffect(() => {
+    if (estado !== 'con-sesion') return;
+    const suscripcion = AppState.addEventListener('change', (siguiente) => {
+      if (siguiente === 'active') invalidarBandeja(clienteConsultas);
+    });
+    return () => suscripcion.remove();
+  }, [estado, clienteConsultas]);
+}
 
 export function useAperturaAvisos(): void {
   const respuesta = Notifications.useLastNotificationResponse();
@@ -27,24 +45,17 @@ export function useAperturaAvisos(): void {
 
   useEffect(mostrarAvisosConAppAbierta, []);
 
-  // E4B.D: al llegar un push con la app abierta o al volver a primer plano, refresca contador y bandeja.
+  // E4B.D: un push recibido en primer plano refresca el contador y la bandeja.
   useEffect(() => {
-    if (estado !== 'con-sesion') return;
-    const refrescar = () => {
-      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
-      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
-    };
-    const suscripcionPush =
-      typeof Notifications.addNotificationReceivedListener === 'function'
-        ? Notifications.addNotificationReceivedListener(refrescar)
-        : undefined;
-    const suscripcionEstado = AppState.addEventListener('change', (siguiente) => {
-      if (siguiente === 'active') refrescar();
-    });
-    return () => {
-      suscripcionPush?.remove();
-      suscripcionEstado.remove();
-    };
+    if (
+      estado !== 'con-sesion' ||
+      typeof Notifications.addNotificationReceivedListener !== 'function'
+    )
+      return;
+    const suscripcion = Notifications.addNotificationReceivedListener(() =>
+      invalidarBandeja(clienteConsultas),
+    );
+    return () => suscripcion.remove();
   }, [estado, clienteConsultas]);
 
   useEffect(() => {
@@ -60,10 +71,7 @@ export function useAperturaAvisos(): void {
     const notificacionId = notificacionDeAviso(datos);
     if (notificacionId) {
       void marcarNotificacionLeida(notificacionId)
-        .then(() => {
-          void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
-          void clienteConsultas.invalidateQueries({ queryKey: CLAVE_NOTIFICACIONES });
-        })
+        .then(() => invalidarBandeja(clienteConsultas))
         .catch(() => undefined);
     }
     if (!comoBarbero) {
