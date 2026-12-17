@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { espacios, useTema } from '@/tema';
+import { espacios, ForzarModo, useTema } from '@/tema';
 
 import { ALTO_MINIMO_NAV, NavPestanas, type Pestana } from './nav-pestanas';
 
@@ -37,10 +37,7 @@ export function MarcoNavFlotante<Seccion extends string>({
   pestanas,
   alAccionar,
 }: PropiedadesMarco<Seccion>) {
-  const { colores } = useTema();
-  const margenes = useSafeAreaInsets();
-  const { fijarAlto } = useContext(ContextoAlturaNav);
-  const altoVelo = useMargenNavFlotante();
+  const { modo } = useTema();
   const nombreActivo = state.routes[state.index]?.name;
   const activa = pestanas.find((pestana) => pestana.seccion === nombreActivo)?.seccion;
 
@@ -55,6 +52,31 @@ export function MarcoNavFlotante<Seccion extends string>({
     // La pestaña activa igual emite tabPress para que useScrollToTop pueda subir su lista.
     if (destino !== activa && !evento.defaultPrevented) navigateToTab(ruta.key);
   };
+
+  // El menú acompaña la excepción oscura del Asesor (D-100). ForzarModo se monta siempre:
+  // así cambiar de pestaña no vuelve a montar la barra ni corta la animación de la píldora.
+  return (
+    <ForzarModo modo={activa === 'asesor' ? 'oscuro' : modo}>
+      <VeloYBarra pestanas={pestanas} activa={activa} alElegir={alElegir} />
+    </ForzarModo>
+  );
+}
+
+interface PropiedadesVeloYBarra<Seccion extends string> {
+  pestanas: readonly Pestana<Seccion>[];
+  activa?: Seccion;
+  alElegir: (seccion: Seccion) => void;
+}
+
+function VeloYBarra<Seccion extends string>({
+  pestanas,
+  activa,
+  alElegir,
+}: PropiedadesVeloYBarra<Seccion>) {
+  const { colores } = useTema();
+  const margenes = useSafeAreaInsets();
+  const { fijarAlto } = useContext(ContextoAlturaNav);
+  const altoVelo = useMargenNavFlotante();
 
   return (
     <View pointerEvents="box-none" style={[estilos.contenedor, { height: altoVelo }]}>

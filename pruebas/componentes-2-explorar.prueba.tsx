@@ -1,7 +1,7 @@
 // Componentes de la App 2.0 para Explorar y el detalle (T2.16, D-26).
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { Text } from 'react-native';
+import { processColor, Text } from 'react-native';
 
 import { BarraAgenda } from '@/agenda/barra-agenda';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -40,6 +40,19 @@ function estiloPlano(elemento: { props: { style?: unknown } }) {
         ? (estilo as Record<string, unknown>)
         : {};
   return aplanar(elemento.props.style);
+}
+
+// Color opaco del último tramo del velo, leído del degradado SVG ya procesado.
+function colorFinalDelVelo(nodo: unknown): number | undefined {
+  if (!nodo || typeof nodo !== 'object') return undefined;
+  if (Array.isArray(nodo)) return nodo.map(colorFinalDelVelo).find((color) => color !== undefined);
+  const { type, props, children } = nodo as {
+    type?: unknown;
+    props?: { gradient?: number[] };
+    children?: unknown;
+  };
+  if (type === 'RNSVGLinearGradient') return Number(props?.gradient?.at(-1)) >>> 0;
+  return colorFinalDelVelo(children);
 }
 
 beforeEach(() => jest.clearAllMocks());
@@ -186,6 +199,28 @@ describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
       expect(screen.getByRole('button', { name: 'Agregar a la agenda' })).toBeOnTheScreen();
     },
   );
+
+  it('T10.62: en modo claro, el marco se oscurece solo con la pestaña Asesor activa (D-100)', async () => {
+    const rutas = ['explorar', 'citas', 'asesor', 'perfil'];
+    const marco = (index: number) => (
+      <MarcoNavFlotante {...propsBarra(rutas, index).props} pestanas={PESTANAS_CLIENTE} />
+    );
+    const vista = await render(marco(0));
+
+    for (const [index, paleta, fondoBarra] of [
+      [0, claro, claro.colorSuperficie],
+      [2, colores.oscuro, colores.oscuro.colorFondo],
+      [0, claro, claro.colorSuperficie],
+    ] as const) {
+      await vista.rerender(marco(index));
+      expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({
+        backgroundColor: fondoBarra,
+        borderColor: paleta.colorBorde,
+      });
+      expect(estiloPlano(screen.getByText('Mis citas')).color).toBe(paleta.colorTextoSecundario);
+      expect(colorFinalDelVelo(vista.toJSON())).toBe(Number(processColor(paleta.colorFondo)) >>> 0);
+    }
+  });
 
   it('aumenta el margen reservado cuando crece la altura medida de la barra', async () => {
     function MedirContenido() {
