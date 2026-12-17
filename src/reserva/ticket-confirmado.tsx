@@ -159,6 +159,8 @@ export function TicketConfirmado({
       </View>
       <Animated.View
         accessible
+        // En el detalle el ticket es el encabezado de la pantalla.
+        accessibilityRole={enDetalle ? 'header' : undefined}
         accessibilityLabel={
           enDetalle ? `${etiqueta}, ${textos.detalleCita.precio} ${precio}` : etiqueta
         }

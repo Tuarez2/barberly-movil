@@ -411,6 +411,16 @@ function identificadores(nodo: unknown): string[] {
 }
 
 describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
+  it('el ticket es el encabezado de la pantalla y dice estado, fecha, servicio y precio', async () => {
+    await abrir(cita('CONFIRMADA'));
+
+    expect(
+      screen.getByRole('header', {
+        name: 'Confirmada, Mar 1 dic · 10:30, Degradado con Andrés · 45 min, Precio $18.00',
+      }),
+    ).toBeTruthy();
+  });
+
   it.each([
     ['PENDIENTE', 'Pendiente'],
     ['CONFIRMADA', 'Confirmada'],
