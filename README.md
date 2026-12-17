@@ -10,6 +10,8 @@ Los tres repositorios de Barlis (D-11) se clonan en la misma carpeta `Barberly/`
 - `frontend/` (`barberly-movil`): este repositorio.
 - `web/` (`barberly-panel`): panel web del propietario.
 
+El rediseño de Explorar (T10.56), aprobado en un Android físico, está descrito en la [documentación de pantallas de Barlis](https://github.com/Tuarez2/barberly-api/blob/main/docs/pantallas.md).
+
 ## Requisitos
 
 - Node.js 26 (`nvm use` lee `.nvmrc`).
