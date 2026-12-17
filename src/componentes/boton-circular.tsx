@@ -10,9 +10,10 @@ import { espacios, movimiento, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
+import { LogoWhatsapp } from './logo-whatsapp';
 
 interface PropiedadesBotonCircular {
-  icono: NombreIcono;
+  icono: NombreIcono | 'whatsapp';
   // Lo que lee el lector de pantalla ("Cómo llegar", "Llamar a la barbería").
   etiqueta: string;
   // Etiqueta corta opcional visible bajo el círculo ("Mapa", "Llamar", "Calendario").
@@ -45,6 +46,12 @@ export function BotonCircular({
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const dimensiones = { borderRadius: tamano / 2, height: tamano, width: tamano };
+  const dibujo =
+    icono === 'whatsapp' ? (
+      <LogoWhatsapp color={colorIcono ?? colores.colorTinta} tamano={TAMANO_ICONO} />
+    ) : (
+      <Icono nombre={icono} color={colorIcono ?? colores.colorTinta} tamano={TAMANO_ICONO} />
+    );
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
 
@@ -78,7 +85,7 @@ export function BotonCircular({
             deshabilitado && estilos.inactivo,
           ]}
         >
-          <Icono nombre={icono} color={colorIcono ?? colores.colorTinta} tamano={TAMANO_ICONO} />
+          {dibujo}
         </Pressable>
       </Animated.View>
     );
@@ -114,11 +121,7 @@ export function BotonCircular({
                 deshabilitado && estilos.inactivo,
               ]}
             >
-              <Icono
-                nombre={icono}
-                color={colorIcono ?? colores.colorTinta}
-                tamano={TAMANO_ICONO}
-              />
+              {dibujo}
             </View>
             <Text
               numberOfLines={1}

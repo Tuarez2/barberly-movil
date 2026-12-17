@@ -235,7 +235,7 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
 
     await waitFor(() => {
-      expect(screen.getByText('Corte y barba')).toBeTruthy();
+      expect(screen.getByText(/^Corte y barba · /)).toBeTruthy();
     });
     const llamadaPatch = fetchSimulado.mock.calls.find(
       ([url, opciones]) =>
@@ -290,7 +290,7 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
   it('D-83 (Ajuste A, Cliente): oculta Cambiar servicio en cita PENDIENTE', async () => {
     fetchSimulado.mockResolvedValue(respuesta(200, { datos: citaCliente('PENDIENTE') }));
     await renderConConsultas(<DetalleCitaCliente />);
-    await screen.findByText('Corte clásico');
+    await screen.findByText(/^Corte clásico · /);
     expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
   });
 
@@ -299,7 +299,7 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
       respuesta(200, { datos: citaCliente('CONFIRMADA', { puedeCancelar: false }) }),
     );
     await renderConConsultas(<DetalleCitaCliente />);
-    await screen.findByText('Corte clásico');
+    await screen.findByText(/^Corte clásico · /);
     expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
   });
 
