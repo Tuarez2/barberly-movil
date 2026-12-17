@@ -17,6 +17,7 @@ import {
   destinoDeAviso,
   notificacionDeAviso,
   ESPERA_MAXIMA_OLVIDAR_MS,
+  mostrarAvisosConAppAbierta,
   obtenerTokenPush,
   olvidarDispositivo,
   registrarDispositivo,
@@ -170,6 +171,23 @@ describe('NOT-03: registrar el token push', () => {
 
     expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'proyecto-1' });
     expect(registrarTokenPush).toHaveBeenCalledWith({ token: TOKEN, plataforma: PLATAFORMA });
+  });
+
+  it('en web omite la configuración y el registro de push', async () => {
+    const plataforma = jest.replaceProperty(Platform, 'OS', 'web');
+    try {
+      mostrarAvisosConAppAbierta();
+      await registrarDispositivo();
+
+      expect(Notifications.setNotificationHandler).not.toHaveBeenCalled();
+      expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
+      expect(Notifications.getPermissionsAsync).not.toHaveBeenCalled();
+      expect(Notifications.requestPermissionsAsync).not.toHaveBeenCalled();
+      expect(Notifications.getExpoPushTokenAsync).not.toHaveBeenCalled();
+      expect(registrarTokenPush).not.toHaveBeenCalled();
+    } finally {
+      plataforma.restore();
+    }
   });
 
   it('sin decidir pide el permiso con el diálogo del sistema; si lo niega, no registra', async () => {

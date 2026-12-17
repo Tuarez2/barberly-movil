@@ -72,6 +72,7 @@ let tokenRegistrado: string | null = null;
 
 // Con la app abierta el aviso también se muestra. Lo llama el layout raíz al montar.
 export function mostrarAvisosConAppAbierta(): void {
+  if (Platform.OS === 'web') return;
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,

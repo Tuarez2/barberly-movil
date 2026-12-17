@@ -11,6 +11,7 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
+import { Platform } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
@@ -22,7 +23,10 @@ import {
   obtenerBusterCache,
 } from '@/api/persistencia-cache';
 import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
-import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
+import {
+  useAperturaAvisos,
+  useRefrescoBandejaAlVolver,
+} from '@/notificaciones/usar-apertura-avisos';
 import { ProveedorSesion } from '@/sesion/proveedor-sesion';
 import { ProveedorTema, useTema } from '@/tema';
 
@@ -74,7 +78,8 @@ function ContenidoLayout() {
       <ProveedorSesion>
         <ProveedorAvisoBreve>
           <MonitorConexion />
-          <AperturaAvisos />
+          <RefrescoBandeja />
+          {Platform.OS !== 'web' && <AperturaAvisos />}
           <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
           <Stack
             screenOptions={{
@@ -92,6 +97,11 @@ function ContenidoLayout() {
 // NOT-02: dentro de la sesión, para saber el rol al abrir un aviso.
 function AperturaAvisos() {
   useAperturaAvisos();
+  return null;
+}
+
+function RefrescoBandeja() {
+  useRefrescoBandejaAlVolver();
   return null;
 }
 

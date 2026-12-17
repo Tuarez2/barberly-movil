@@ -3,7 +3,9 @@
 // (Hoy → campana → /agenda/notificaciones → /agenda/hoy y actualización del punto rojo).
 import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as Notifications from 'expo-notifications';
 import { renderRouter } from 'expo-router/testing-library';
+import { Platform } from 'react-native';
 
 import type {
   BarberiaListada,
@@ -221,11 +223,13 @@ afterEach(async () => {
     });
     desmontarActual = undefined;
   }
+  jest.restoreAllMocks();
   jest.useRealTimers();
 });
 
 describe('E4B.D (T8.10): rutas reales de bandeja en modo cliente y modo barbero', () => {
-  it('cliente: desde Explorar toca la campana, abre /notificaciones, marca leída y abre la cita', async () => {
+  it.each(['web', 'android'] as const)('cliente en %s: abre una cita', async (sistema) => {
+    jest.replaceProperty(Platform, 'OS', sistema);
     mockPerfil = crearPerfil(1, []);
     let notificacionActual: NotificacionUsuario = {
       id: NOTIF_CLIENTE_ID,
@@ -272,6 +276,18 @@ describe('E4B.D (T8.10): rutas reales de bandeja en modo cliente y modo barbero'
 
     expect(await screen.findByTestId('explorar')).toBeTruthy();
     expect(screen.getByTestId('punto-notificaciones')).toBeTruthy();
+
+    for (const metodo of [
+      Notifications.useLastNotificationResponse,
+      Notifications.setNotificationHandler,
+      Notifications.addNotificationReceivedListener,
+    ]) {
+      if (sistema === 'web') {
+        expect(metodo).not.toHaveBeenCalled();
+      } else {
+        expect(metodo).toHaveBeenCalled();
+      }
+    }
 
     await fireEvent.press(screen.getByTestId('boton-notificaciones'));
 

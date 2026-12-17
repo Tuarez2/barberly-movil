@@ -10,7 +10,10 @@ import { CLAVE_NOTIFICACIONES } from '@/api/notificaciones';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { agruparNotificaciones, clasificarNotificacion } from '@/notificaciones/agrupar';
 import { PantallaNotificaciones } from '@/notificaciones/pantalla-notificaciones';
-import { useAperturaAvisos } from '@/notificaciones/usar-apertura-avisos';
+import {
+  useAperturaAvisos,
+  useRefrescoBandejaAlVolver,
+} from '@/notificaciones/usar-apertura-avisos';
 import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 
@@ -416,6 +419,7 @@ describe('E4B.D (T8.10): PantallaNotificaciones', () => {
 describe('E4B.D (T8.10): sincronización de contador con push en primer plano y AppState', () => {
   function ObservadorAvisos() {
     useAperturaAvisos();
+    useRefrescoBandejaAlVolver();
     return null;
   }
 
