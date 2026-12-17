@@ -5,7 +5,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { urlArchivo } from '@/api/cliente';
 import type { CitaResumida } from '@/api/contrato';
 import { textos } from '@/textos';
-import { espacios, ForzarModo, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal } from '@/utilidades/fechas';
 import { INTERVALO_MINUTO_MS, useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 
@@ -40,17 +40,8 @@ export function diasHastaCita(fecha: string, zona = ZONA_CITAS, ahora = new Date
   return Math.round((Date.parse(fecha) - Date.parse(hoy)) / MILISEGUNDOS_DIA);
 }
 
-// La cita más cercana en Mis citas (App 2.0, 71:518; RES-07): tarjeta oscura en cualquier modo, con
-// cuánto falta, estado, fecha y hora, barbería, servicio y barbero, y el botón "Ver cita".
-export function TarjetaProximaCita(propiedades: PropiedadesTarjetaProximaCita) {
-  return (
-    <ForzarModo modo="oscuro">
-      <ContenidoProximaCita {...propiedades} />
-    </ForzarModo>
-  );
-}
-
-function ContenidoProximaCita({
+// La cita más cercana en Mis citas (71:518, RES-07, D-100) usa la superficie del tema.
+export function TarjetaProximaCita({
   cita,
   alVer,
   urlPortada = cita.barberia.urlPortada,
@@ -71,7 +62,7 @@ function ContenidoProximaCita({
     <View
       style={[
         estilos.tarjeta,
-        { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde },
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
       ]}
       testID={`cita-destacada-${cita.id}`}
     >
@@ -89,7 +80,7 @@ function ContenidoProximaCita({
         ) : (
           <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
         )}
-        <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
+        <View style={[estilos.corte, { backgroundColor: colores.colorSuperficie }]} />
         <View style={[estilos.faltan, { backgroundColor: colores.colorPrimario }]}>
           <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
             {t.faltan(diasHastaCita(fecha.fecha, zona, instante))}

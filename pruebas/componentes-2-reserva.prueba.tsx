@@ -119,20 +119,27 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('el elegido va en tinta', async () => {
+  it.each(['claro', 'oscuro'] as const)('el día elegido se distingue en modo %s', async (modo) => {
     await render(
-      <DiaCalendario
-        diaSemana="Mar"
-        dia="1"
-        etiqueta="martes, 1 de diciembre"
-        seleccionado
-        disponible
-        alPresionar={jest.fn()}
-      />,
+      <ForzarModo modo={modo}>
+        <DiaCalendario
+          diaSemana="Mar"
+          dia="1"
+          etiqueta="martes, 1 de diciembre"
+          seleccionado
+          disponible
+          alPresionar={jest.fn()}
+        />
+      </ForzarModo>,
     );
 
     expect(estiloPlano(screen.getByRole('button'))).toMatchObject({
-      backgroundColor: claro.colorTinta,
+      backgroundColor:
+        modo === 'claro' ? conAlfa(claro.colorPrimario, 0.08) : colores.oscuro.colorTinta,
+      borderColor: modo === 'claro' ? claro.colorPrimario : colores.oscuro.colorTinta,
+    });
+    expect(screen.getByText('1')).toHaveStyle({
+      color: modo === 'claro' ? claro.colorTextoPrimario : colores.oscuro.colorFondo,
     });
   });
 });

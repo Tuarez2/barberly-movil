@@ -422,8 +422,7 @@ function BotonAtras({
   flotante?: boolean;
   testID?: string;
 }) {
-  const tema = useTema();
-  const colores = flotante ? paleta.oscuro : tema.colores;
+  const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   return (
     <Pressable

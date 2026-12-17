@@ -10,7 +10,7 @@ import { PESTANAS_BARBERO, PESTANAS_CLIENTE } from '@/componentes/pestanas-por-r
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { colores } from '@/tema';
+import { colores, conAlfa, ForzarModo } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 let mockReducir = false;
@@ -175,13 +175,27 @@ describe('App 2.0: ChipHora (53:37, RES-04)', () => {
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('seleccionada usa tinta y lo anuncia', async () => {
-    await render(<ChipHora hora="10:30" estado="seleccionada" alPresionar={jest.fn()} />);
+  it.each(['claro', 'oscuro'] as const)(
+    'la hora seleccionada se distingue en modo %s y lo anuncia',
+    async (modo) => {
+      await render(
+        <ForzarModo modo={modo}>
+          <ChipHora hora="10:30" estado="seleccionada" alPresionar={jest.fn()} />
+        </ForzarModo>,
+      );
 
-    const chip = screen.getByRole('button', { name: '10:30' });
-    expect(chip.props.accessibilityState).toMatchObject({ selected: true });
-    expect(estiloPlano(chip)).toMatchObject({ backgroundColor: claro.colorTinta });
-  });
+      const chip = screen.getByRole('button', { name: '10:30' });
+      expect(chip.props.accessibilityState).toMatchObject({ selected: true });
+      expect(estiloPlano(chip)).toMatchObject({
+        backgroundColor:
+          modo === 'claro' ? conAlfa(claro.colorPrimario, 0.08) : colores.oscuro.colorTinta,
+        borderColor: modo === 'claro' ? claro.colorPrimario : colores.oscuro.colorTinta,
+      });
+      expect(screen.getByText('10:30')).toHaveStyle({
+        color: modo === 'claro' ? claro.colorTextoPrimario : colores.oscuro.colorFondo,
+      });
+    },
+  );
 
   it('ocupada queda tachada y no se puede elegir', async () => {
     const alPresionar = jest.fn();

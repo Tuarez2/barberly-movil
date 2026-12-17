@@ -7,6 +7,7 @@ import {
   ProveedorAvisoBreve,
   useAvisoBreve,
 } from '@/componentes/aviso-breve';
+import { colores, ForzarModo } from '@/tema';
 
 let mockReducir = false;
 
@@ -79,4 +80,23 @@ describe('Aviso breve (D-26)', () => {
     expect(aviso.props.entering).toBeUndefined();
     expect(aviso.props.exiting).toBeUndefined();
   });
+
+  it.each(['claro', 'oscuro'] as const)(
+    'conserva el fondo oscuro en tema %s (D-100)',
+    async (modo) => {
+      await render(
+        <ForzarModo modo={modo}>
+          <ProveedorAvisoBreve>
+            <Disparador mensaje="Cita guardada." />
+          </ProveedorAvisoBreve>
+        </ForzarModo>,
+      );
+
+      await fireEvent.press(screen.getByTestId('disparar-aviso'));
+      expect(screen.getByTestId('aviso-breve')).toHaveStyle({
+        backgroundColor: colores.oscuro.colorFondo,
+      });
+      expect(screen.getByText('Cita guardada.')).toHaveStyle({ color: colores.oscuro.colorTinta });
+    },
+  );
 });

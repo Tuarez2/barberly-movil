@@ -1,12 +1,10 @@
-// Cita lista (App 2.0, nodo 70:556; RES-06, T3.8 y T3.10, D-26): pantalla oscura con el sello, los
-// corte de 9° como confirmación (identidad visual §6) y el ticket de la cita creada con el barbero
+// Cita lista (70:556, RES-06, D-100): sello, corte de 9° (identidad visual §6) y ticket con el barbero
 // asignado (también con Cualquiera disponible), la fecha y la hora en la zona de la barbería y su
 // estado. El ticket usa solo la cita que dejó POST /citas en la caché (sin ella, un aviso propio):
 // el detalle completo lo pide GET /citas/:id en /citas/<id>, que abre "Ver mi cita" (T3.9). Ambos
 // botones (y el atrás de Android) cierran toda la pila de la reserva; desde el detalle, atrás vuelve
 // a Explorar. Si la foto de referencia no se pudo subir en el Resumen, aquí solo se informa.
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { useCallback, useRef, useState } from 'react';
 import { BackHandler, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +18,7 @@ import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { textos } from '@/textos';
-import { espacios, ForzarModo, tipografia, useTema } from '@/tema';
+import { espacios, tipografia, useTema } from '@/tema';
 import { agregarAlCalendario } from '@/utilidades/calendario';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 
@@ -32,15 +30,6 @@ function unico(valor: string | string[] | undefined): string {
 }
 
 export default function ReservaExito() {
-  return (
-    <ForzarModo modo="oscuro">
-      <StatusBar style="light" />
-      <Contenido />
-    </ForzarModo>
-  );
-}
-
-function Contenido() {
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
