@@ -1,5 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
+import { colores, ForzarModo } from '@/tema';
+
 import Bienvenida from '../app/(autenticacion)/bienvenida';
 import { renderConConsultas } from './utilidades';
 
@@ -17,6 +19,31 @@ jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ entrar: jest
 
 describe('Fase 0: Bienvenida', () => {
   beforeEach(() => mockEmpujar.mockClear());
+
+  it('T10.59: la portada puede ocupar el espacio libre y conserva su mínimo', async () => {
+    await renderConConsultas(<Bienvenida />);
+
+    const portada = screen.getByTestId('portada-bienvenida');
+    expect(portada).toHaveStyle({ flexGrow: 1, minHeight: 260 });
+    expect(screen.getByText('Reserva tu corte')).toBeOnTheScreen();
+  });
+
+  it.each(['claro', 'oscuro'] as const)(
+    'T10.59: en modo %s el texto va sobre un bloque sólido, con el fundido aparte y de alto fijo',
+    async (modo) => {
+      await renderConConsultas(
+        <ForzarModo modo={modo}>
+          <Bienvenida />
+        </ForzarModo>,
+      );
+
+      const bloque = screen.getByTestId('bloque-bienvenida');
+      const fundido = screen.getByTestId('fundido-bienvenida', { includeHiddenElements: true });
+      expect(bloque).toHaveStyle({ backgroundColor: colores[modo].colorFondo });
+      expect(fundido.parent).toBe(bloque.parent);
+      expect(fundido).toHaveStyle({ height: 72, marginBottom: -1 });
+    },
+  );
 
   it('muestra el lema, las dos acciones y Continuar con Google (D-40)', async () => {
     await renderConConsultas(<Bienvenida />);

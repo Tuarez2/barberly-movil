@@ -16,8 +16,7 @@ import { Entrada } from '@/componentes/entrada';
 import { FilaOpcion } from '@/componentes/fila-opcion';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { MARGEN_NAV_BARBERO } from '@/componentes/marco-nav-barbero';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { Segmentado } from '@/componentes/segmentado';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
@@ -30,14 +29,7 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { textosRedesSociales } from '@/textos/redes-sociales';
-import {
-  colores as paleta,
-  espacios,
-  type PreferenciaTema,
-  radios,
-  tipografia,
-  useTema,
-} from '@/tema';
+import { espacios, type PreferenciaTema, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
 import { formatearTelefono } from '@/utilidades/telefono';
@@ -130,6 +122,7 @@ export default function Perfil() {
   const rutas = RUTAS[esBarbero ? '(barbero)' : '(cliente)'];
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const margenNav = useMargenNavFlotante();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const cierre = useMutation({ mutationFn: salir });
   const consentimiento = useCambiarConsentimientoIa();
@@ -171,18 +164,17 @@ export default function Perfil() {
           estilos.contenido,
           {
             paddingTop: margenes.top + espacios.espacio4,
-            paddingBottom: margenes.bottom + (esBarbero ? MARGEN_NAV_BARBERO : MARGEN_NAV_FLOTANTE),
+            paddingBottom: margenNav,
           },
         ]}
       >
-        {/* Tarjeta oscura superior (75:745) sin filo rojo decorativo (E4B.P, T8.60) */}
         <Entrada indice={0}>
           <View
             style={[
-              estilos.cabeceraOscura,
+              estilos.cabecera,
               {
-                backgroundColor: paleta.claro.colorTinta,
-                borderColor: paleta.oscuro.colorBorde,
+                backgroundColor: colores.colorSuperficie,
+                borderColor: colores.colorBorde,
               },
             ]}
             testID="cabecera-perfil"
@@ -192,19 +184,15 @@ export default function Perfil() {
               <View style={estilos.datosCabecera}>
                 <Text
                   accessibilityRole="header"
-                  style={[tipografia.titulo, { color: paleta.oscuro.colorTinta }]}
+                  style={[tipografia.titulo, { color: colores.colorTinta }]}
                 >
                   {perfil.nombre}
                 </Text>
-                <Text
-                  style={[tipografia.textoChico, { color: paleta.oscuro.colorTextoSecundario }]}
-                >
+                <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
                   {perfil.correo}
                 </Text>
                 {perfil.telefono ? (
-                  <Text
-                    style={[tipografia.textoChico, { color: paleta.oscuro.colorTextoSecundario }]}
-                  >
+                  <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
                     {formatearTelefono(perfil.telefono)}
                   </Text>
                 ) : null}
@@ -488,7 +476,7 @@ export default function Perfil() {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio4 },
-  cabeceraOscura: {
+  cabecera: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
     overflow: 'hidden',

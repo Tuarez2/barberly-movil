@@ -8,7 +8,6 @@
 // - Aviso orientativo al final en texto pequeño y botón fijo inferior dinámico según el estilo visible.
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -49,7 +48,7 @@ import { DeslizadorAntesDespues } from '@/componentes/deslizador-antes-despues';
 import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
-import { espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.asesor;
@@ -96,16 +95,7 @@ interface PropiedadesPantallaRecomendaciones {
   testIDAccionPrincipal: string;
 }
 
-export function PantallaRecomendaciones(propiedades: PropiedadesPantallaRecomendaciones) {
-  return (
-    <ForzarModo modo="oscuro">
-      <StatusBar style="light" />
-      <ContenidoRecomendaciones {...propiedades} />
-    </ForzarModo>
-  );
-}
-
-function ContenidoRecomendaciones({
+export function PantallaRecomendaciones({
   ambitoFoto,
   rasgos,
   elementos,
@@ -531,7 +521,7 @@ function ContenidoRecomendaciones({
                     estilos.etiquetaMejor,
                     {
                       backgroundColor: colores.colorSuperficie,
-                      borderColor: colores.colorAcento,
+                      borderColor: colores.colorAcentoTexto,
                     },
                   ]}
                   testID="etiqueta-mejor-opcion"
@@ -566,7 +556,7 @@ function ContenidoRecomendaciones({
                         {
                           backgroundColor: colores.colorSuperficie,
                           borderColor:
-                            indice === indiceSeguro ? colores.colorAcento : colores.colorBorde,
+                            indice === indiceSeguro ? colores.colorAcentoTexto : colores.colorBorde,
                         },
                       ]}
                       testID={elemento.testID}
@@ -693,7 +683,7 @@ function ContenidoRecomendaciones({
                       estilos.punto,
                       {
                         backgroundColor:
-                          indice === indiceSeguro ? colores.colorAcento : colores.colorBorde,
+                          indice === indiceSeguro ? colores.colorAcentoTexto : colores.colorBorde,
                         width: indice === indiceSeguro ? ANCHO_PUNTO_ACTIVO : TAMANO_PUNTO,
                       },
                     ]}

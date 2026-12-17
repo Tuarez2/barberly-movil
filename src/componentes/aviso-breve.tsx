@@ -15,12 +15,14 @@ import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeInUp, FadeOutUp, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { espacios, movimiento, radios, sombras, tipografia, useTema } from '@/tema';
+import { colores, espacios, movimiento, radios, sombras, tipografia } from '@/tema';
 
 import { Icono } from './icono';
 
 export const DURACION_AVISO_BREVE_MS = 2800;
 const TAMANO_ICONO = 16;
+// D-100: el aviso temporal conserva el contraste de una superficie oscura en ambos temas.
+const coloresAviso = colores.oscuro;
 
 interface EstadoAviso {
   id: number;
@@ -38,7 +40,6 @@ function anunciar(mensaje: string): void {
 }
 
 export function ProveedorAvisoBreve({ children }: { children: ReactNode }) {
-  const { colores } = useTema();
   const reducir = useReducedMotion();
   const margenes = useSafeAreaInsets();
   const [aviso, setAviso] = useState<EstadoAviso | null>(null);
@@ -91,16 +92,20 @@ export function ProveedorAvisoBreve({ children }: { children: ReactNode }) {
               estilos.aviso,
               sombras.sombraNav,
               {
-                backgroundColor: colores.colorTinta,
-                borderColor: colores.colorBorde,
-                shadowColor: colores.colorTinta,
+                backgroundColor: coloresAviso.colorFondo,
+                borderColor: coloresAviso.colorBorde,
+                shadowColor: coloresAviso.colorVelo,
               },
             ]}
             testID="aviso-breve"
           >
-            <Icono nombre="check" color={colores.colorExito} tamano={TAMANO_ICONO} />
+            <Icono nombre="check" color={coloresAviso.colorExito} tamano={TAMANO_ICONO} />
             <Text
-              style={[tipografia.textoChicoFuerte, estilos.texto, { color: colores.colorFondo }]}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.texto,
+                { color: coloresAviso.colorTinta },
+              ]}
             >
               {aviso.mensaje}
             </Text>

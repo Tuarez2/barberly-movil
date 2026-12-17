@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { espacios, radios, tipografia, useTema } from '@/tema';
+import { coloresDeSeleccion, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
@@ -26,9 +26,7 @@ interface PropiedadesSegmentado<Clave extends string> {
 export const ALTO_SEGMENTADO = 44;
 const TAMANO_ICONO = 16;
 
-// Control segmentado único de Barlis (identidad-visual.md §4, E4B.P T8.58/T8.66): superficie con
-// borde sutil y opción activa en tinta con texto/ícono en fondo. Usado en Detalle de barbería,
-// Mis citas, Apariencia y Bloquear (Rango / Día completo).
+// Control segmentado de Detalle, Mis citas, Apariencia y Bloquear (identidad visual §4, D-100).
 export function Segmentado<Clave extends string>({
   opciones,
   activa,
@@ -39,7 +37,8 @@ export function Segmentado<Clave extends string>({
   prefijoTestID = 'pestana-',
   testID,
 }: PropiedadesSegmentado<Clave>) {
-  const { colores } = useTema();
+  const { modo, colores } = useTema();
+  const seleccion = coloresDeSeleccion(modo, colores);
   const rolOpcion = rolGrupo === 'radiogroup' ? 'radio' : 'tab';
 
   return (
@@ -55,7 +54,7 @@ export function Segmentado<Clave extends string>({
     >
       {opciones.map(({ clave, etiqueta, icono, testID: testIDOpcion }) => {
         const esActiva = clave === activa;
-        const colorContenido = esActiva ? colores.colorFondo : colores.colorTextoSecundario;
+        const colorContenido = esActiva ? seleccion.texto : colores.colorTextoSecundario;
         return (
           <View key={clave} style={estilos.celda}>
             <Pressable
@@ -72,7 +71,11 @@ export function Segmentado<Clave extends string>({
                 haptica.toque();
                 alElegir(clave);
               }}
-              style={[estilos.opcion, esActiva && { backgroundColor: colores.colorTinta }]}
+              style={[
+                estilos.opcion,
+                modo === 'claro' && estilos.opcionClara,
+                esActiva && { backgroundColor: seleccion.fondo, borderColor: seleccion.borde },
+              ]}
             >
               {icono ? <Icono nombre={icono} color={colorContenido} tamano={TAMANO_ICONO} /> : null}
               <Text numberOfLines={1} style={[tipografia.pestana, { color: colorContenido }]}>
@@ -106,5 +109,11 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: espacios.espacio2,
     paddingVertical: espacios.espacio2,
+  },
+  opcionClara: {
+    borderColor: 'transparent',
+    borderWidth: 1,
+    paddingHorizontal: espacios.espacio2 - 1,
+    paddingVertical: espacios.espacio2 - 1,
   },
 });

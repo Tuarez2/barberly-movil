@@ -31,6 +31,7 @@ export {
 };
 export { fuentes } from './tipografia';
 export { conAlfa } from './alfa';
+export { coloresDeSeleccion } from './seleccion';
 
 export type ModoTema = 'claro' | 'oscuro';
 
@@ -54,8 +55,7 @@ const ContextoTema = createContext<ValorContextoTema>({
   cambiarPreferencia: () => undefined,
 });
 
-// Una pantalla que el diseño pinta siempre en un modo (App 2.0: "Cita lista", 70:556, es oscura)
-// envuelve su contenido en ForzarModo: todo lo de adentro usa los tokens de ese modo.
+// ForzarModo aplica una excepción de tema documentada, como la cámara del Asesor (D-100).
 const ContextoModo = createContext<ModoTema | null>(null);
 
 export function ForzarModo({ modo, children }: { modo: ModoTema; children: ReactNode }) {

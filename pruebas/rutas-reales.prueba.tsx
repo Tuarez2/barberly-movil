@@ -527,7 +527,7 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     await waitFor(() => expect(router.getPathname()).toBe('/agenda/hoy'));
     expect(router.getSegments()[0]).toBe('(barbero)');
     expect(await screen.findByTestId('agenda-hoy')).toBeTruthy();
-    expect(screen.getByTestId('nav-barbero')).toBeTruthy();
+    expect(screen.getByTestId('nav-flotante')).toBeTruthy();
   });
 
   it('Perfil muestra la barra de pestañas y las pantallas internas se abren encima sin barra', async () => {
@@ -558,12 +558,12 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     await waitFor(() => expect(router.getPathname()).toBe('/agenda/perfil'));
     expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
-    expect(screen.getByTestId('nav-barbero')).toBeTruthy();
+    expect(screen.getByTestId('nav-flotante')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('pestana-agregar'));
     await fireEvent.press(await screen.findByRole('button', { name: 'Bloquear horario' }));
     await waitFor(() => expect(router.getPathname()).toBe('/agenda/bloquear'));
-    expect(screen.queryByTestId('nav-barbero')).toBeNull();
+    expect(screen.queryByTestId('nav-flotante')).toBeNull();
   });
 
   it('cambiar de pestaña conserva el estado de Explorar (búsqueda y filtros)', async () => {
@@ -631,7 +631,7 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     await waitFor(() => expect(router.getPathname()).toBe('/agenda/perfil'));
-    expect(screen.getByTestId('nav-barbero')).toBeTruthy();
+    expect(screen.getByTestId('nav-flotante')).toBeTruthy();
     expect(testRouter.canGoBack()).toBe(true);
 
     await testRouter.back('/agenda/hoy');

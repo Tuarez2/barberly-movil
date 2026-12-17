@@ -1,21 +1,32 @@
 // Componentes de la App 2.0 para Mis citas (T3.9; RES-07 a RES-10, D-26): FilaCita, la tarjeta de la
 // próxima cita, el poste del estado vacío y los tonos de EtiquetaEstado.
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { withSpring } from 'react-native-reanimated';
 
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { fechaCita, FilaCita, tonoEstadoCita } from '@/componentes/fila-cita';
 import { PosteBarbero } from '@/componentes/poste-barbero';
 import { diasHastaCita, TarjetaProximaCita } from '@/componentes/tarjeta-proxima-cita';
-import { colores, radios, tipografia } from '@/tema';
+import { colores, ForzarModo, movimiento, radios, tipografia } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
 
+let mockReducir = false;
+jest.mock('react-native-reanimated', () => {
+  const real = jest.requireActual('react-native-reanimated');
+  return {
+    __esModule: true,
+    ...real,
+    useReducedMotion: () => mockReducir,
+    withSpring: jest.fn(real.withSpring),
+  };
+});
+
 const claro = colores.claro;
-const oscuro = colores.oscuro;
 
 function estiloPlano(elemento: { props: { style?: unknown } }) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
@@ -144,31 +155,88 @@ describe('App 2.0: FilaCita (71:532, RES-07, RES-08)', () => {
 describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
   const AHORA = new Date('2026-11-29T15:00:00.000Z');
 
-  it('es oscura en cualquier modo y dice cuánto falta', async () => {
+  it.each(['claro', 'oscuro'] as const)('sigue el tema %s e indica cuánto falta', async (modo) => {
     const proxima = cita('CONFIRMADA', '2026-12-01T15:30:00Z');
-    await render(<TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />);
+    await render(
+      <ForzarModo modo={modo}>
+        <TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />
+      </ForzarModo>,
+    );
 
+    const paleta = colores[modo];
     expect(estiloPlano(screen.getByTestId(`cita-destacada-${proxima.id}`))).toMatchObject({
-      backgroundColor: oscuro.colorFondo,
+      backgroundColor: paleta.colorSuperficie,
     });
     expect(screen.getByText('En 2 días')).toBeTruthy();
-    expect(screen.getByText('Mar 1 dic · 10:30')).toHaveStyle({ color: oscuro.colorTinta });
-    expect(screen.getByText('Confirmada')).toHaveStyle({ color: oscuro.colorExito });
+    expect(screen.getByText('Mar 1 dic · 10:30')).toHaveStyle({ color: paleta.colorTinta });
+    expect(screen.getByText('Confirmada')).toHaveStyle({ color: paleta.colorExito });
     expect(estiloPlano(screen.getByTestId('portada-vacia'))).toMatchObject({
-      backgroundColor: oscuro.colorPrimario,
+      backgroundColor: paleta.colorPrimario,
     });
     expect(screen.getByTestId('inicial-portada')).toHaveTextContent('L');
   });
 
-  it('"Ver cita" abre el detalle con un toque', async () => {
+  it('T10.63: toda la tarjeta abre el detalle y se anuncia como un botón con sus datos', async () => {
     const alVer = jest.fn();
     const proxima = cita('CONFIRMADA', '2026-12-01T15:30:00Z');
     await render(<TarjetaProximaCita cita={proxima} alVer={alVer} ahora={AHORA} />);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Ver cita' }));
-    expect(alVer).toHaveBeenCalledTimes(1);
-    expect(haptica.toque).toHaveBeenCalledTimes(1);
+    const tarjeta = screen.getByRole('button', {
+      name: /^Confirmada, Mar 1 dic · 10:30, .*En 2 días\. Ver cita$/,
+    });
+    await fireEvent.press(tarjeta);
+    await fireEvent.press(screen.getByTestId(`ver-cita-${proxima.id}`));
+
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(alVer).toHaveBeenCalledTimes(2);
+    expect(haptica.toque).toHaveBeenCalledTimes(2);
   });
+
+  it('T10.63: al presionar se encoge con resorte, salvo con reducir movimiento (D-26)', async () => {
+    const proxima = cita('CONFIRMADA', '2026-12-01T15:30:00Z');
+    const vista = await render(
+      <TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />,
+    );
+    const tarjeta = () => screen.getByTestId(`cita-destacada-${proxima.id}`);
+
+    await fireEvent(tarjeta(), 'pressIn');
+    expect(withSpring).toHaveBeenLastCalledWith(
+      movimiento.escalaPresionado,
+      movimiento.resorteSuave,
+    );
+
+    mockReducir = true;
+    jest.mocked(withSpring).mockClear();
+    await vista.rerender(<TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />);
+    await fireEvent(tarjeta(), 'pressIn');
+    await fireEvent(tarjeta(), 'pressOut');
+    expect(withSpring).not.toHaveBeenCalled();
+    mockReducir = false;
+  });
+
+  it.each(['claro', 'oscuro'] as const)(
+    'T10.63: en modo %s la foto lleva solo un remate bajo y el estado va en el cuerpo',
+    async (modo) => {
+      const proxima = cita('PENDIENTE', '2026-12-01T15:30:00Z');
+      await render(
+        <ForzarModo modo={modo}>
+          <TarjetaProximaCita cita={proxima} alVer={jest.fn()} ahora={AHORA} />
+        </ForzarModo>,
+      );
+      const paleta = colores[modo];
+
+      expect(estiloPlano(screen.getByTestId(`cita-destacada-${proxima.id}`))).toMatchObject({
+        backgroundColor: paleta.colorSuperficie,
+        borderColor: paleta.colorBorde,
+      });
+      expect(
+        estiloPlano(screen.getByTestId('remate-cita', { includeHiddenElements: true })),
+      ).toMatchObject({ height: 18 });
+      expect(estiloPlano(screen.getByTestId('cuerpo-cita')).marginTop).toBeUndefined();
+      expect(screen.getByText('Ver cita')).toHaveStyle({ color: paleta.colorTinta });
+      expect(estiloPlano(screen.getByTestId(`ver-cita-${proxima.id}`)).minHeight).toBe(48);
+    },
+  );
 
   it('con portada la muestra en lugar de la vacía', async () => {
     await render(

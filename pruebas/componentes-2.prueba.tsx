@@ -5,12 +5,12 @@ import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { ChipHora } from '@/componentes/chip-hora';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
-import { NavBarbero } from '@/componentes/nav-barbero';
-import { NavFlotante } from '@/componentes/nav-flotante';
+import { NavPestanas } from '@/componentes/nav-pestanas';
+import { PESTANAS_BARBERO, PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { colores } from '@/tema';
+import { colores, conAlfa, ForzarModo } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 let mockReducir = false;
@@ -175,13 +175,27 @@ describe('App 2.0: ChipHora (53:37, RES-04)', () => {
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('seleccionada usa tinta y lo anuncia', async () => {
-    await render(<ChipHora hora="10:30" estado="seleccionada" alPresionar={jest.fn()} />);
+  it.each(['claro', 'oscuro'] as const)(
+    'la hora seleccionada se distingue en modo %s y lo anuncia',
+    async (modo) => {
+      await render(
+        <ForzarModo modo={modo}>
+          <ChipHora hora="10:30" estado="seleccionada" alPresionar={jest.fn()} />
+        </ForzarModo>,
+      );
 
-    const chip = screen.getByRole('button', { name: '10:30' });
-    expect(chip.props.accessibilityState).toMatchObject({ selected: true });
-    expect(estiloPlano(chip)).toMatchObject({ backgroundColor: claro.colorTinta });
-  });
+      const chip = screen.getByRole('button', { name: '10:30' });
+      expect(chip.props.accessibilityState).toMatchObject({ selected: true });
+      expect(estiloPlano(chip)).toMatchObject({
+        backgroundColor:
+          modo === 'claro' ? conAlfa(claro.colorPrimario, 0.08) : colores.oscuro.colorTinta,
+        borderColor: modo === 'claro' ? claro.colorPrimario : colores.oscuro.colorTinta,
+      });
+      expect(screen.getByText('10:30')).toHaveStyle({
+        color: modo === 'claro' ? claro.colorTextoPrimario : colores.oscuro.colorFondo,
+      });
+    },
+  );
 
   it('ocupada queda tachada y no se puede elegir', async () => {
     const alPresionar = jest.fn();
@@ -229,10 +243,10 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
   });
 });
 
-describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
-  it('NavFlotante tiene ancho fijo, muestra todas las etiquetas siempre y cambia de sección', async () => {
+describe('App 2.0: NavPestanas (70:842 y 77:1022, D-100)', () => {
+  it('el menú del cliente reparte el ancho, muestra todas las etiquetas siempre y cambia de sección', async () => {
     const alElegir = jest.fn();
-    await render(<NavFlotante seccion="explorar" alElegir={alElegir} />);
+    await render(<NavPestanas pestanas={PESTANAS_CLIENTE} activa="explorar" alElegir={alElegir} />);
 
     expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({ width: '100%' });
 
@@ -245,13 +259,13 @@ describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
 
     // Todas las pestañas muestran su etiqueta corta siempre.
     expect(screen.getByText('Explorar')).toBeTruthy();
-    expect(screen.getByText('Mis citas')).toBeTruthy();
+    expect(screen.getByText('Mis citas').props.numberOfLines).toBeUndefined();
     expect(screen.getByText('Asesor')).toBeTruthy();
     expect(screen.getByText('Perfil')).toBeTruthy();
 
     // La píldora primaria resalta solo el ícono activo.
     expect(estiloPlano(screen.getByTestId('pildora-explorar'))).toMatchObject({
-      backgroundColor: colores.oscuro.colorPrimario,
+      backgroundColor: claro.colorPrimario,
       opacity: 1,
     });
     expect(estiloPlano(screen.getByTestId('pildora-citas'))).toMatchObject({
@@ -263,10 +277,10 @@ describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('NavFlotante no repite la sección activa y respeta reducir movimiento', async () => {
+  it('el menú no repite la sección activa y respeta reducir movimiento', async () => {
     mockReducir = true;
     const alElegir = jest.fn();
-    await render(<NavFlotante seccion="perfil" alElegir={alElegir} />);
+    await render(<NavPestanas pestanas={PESTANAS_CLIENTE} activa="perfil" alElegir={alElegir} />);
 
     expect(estiloPlano(screen.getByTestId('pildora-perfil'))).toMatchObject({ opacity: 1 });
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
@@ -274,11 +288,11 @@ describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
     mockReducir = false;
   });
 
-  it('NavBarbero tiene ancho fijo y trata Agregar a la agenda como acción', async () => {
+  it('el menú del barbero trata Agregar a la agenda como acción', async () => {
     const alElegir = jest.fn();
-    await render(<NavBarbero seccion="hoy" alElegir={alElegir} />);
+    await render(<NavPestanas pestanas={PESTANAS_BARBERO} activa="hoy" alElegir={alElegir} />);
 
-    expect(estiloPlano(screen.getByTestId('nav-barbero'))).toMatchObject({ width: '100%' });
+    expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({ width: '100%' });
     expect(screen.getByRole('tab', { name: 'Hoy' }).props.accessibilityState).toEqual({
       selected: true,
     });

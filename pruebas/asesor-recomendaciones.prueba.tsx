@@ -14,6 +14,7 @@ import {
 } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
 import { rutaPaso } from '@/reserva/estado-reserva';
+import { colores } from '@/tema';
 
 import Recomendaciones from '../app/(cliente)/barberias/[id]/asesor/recomendaciones';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
@@ -155,6 +156,18 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
     expect(screen.getByText('Quiff corto')).toBeTruthy();
     expect(screen.queryByText('Cuarto corte')).toBeNull();
     expect(await screen.findByText('Reservar Textured crop en Barbería Norte')).toBeTruthy();
+  });
+
+  it('T10.62: en claro, Tu corte ideal usa el tema y el latón va en su tono con contraste (D-100)', async () => {
+    await renderConResultado();
+    await screen.findByText('Tu corte ideal');
+
+    expect(screen.getByTestId('asesor-recomendaciones')).toHaveStyle({
+      backgroundColor: colores.claro.colorFondo,
+    });
+    expect(screen.getByTestId('etiqueta-mejor-opcion')).toHaveStyle({
+      borderColor: colores.claro.colorAcentoTexto,
+    });
   });
 
   it('IA-05, RES-13, T5.13: deslizar al segundo corte anuncia "Estilo 2 de 3", actualiza el botón y reserva con ese servicio', async () => {

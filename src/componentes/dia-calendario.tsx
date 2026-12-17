@@ -6,7 +6,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { coloresDeSeleccion, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 interface PropiedadesDiaCalendario {
@@ -39,7 +39,8 @@ export function DiaCalendario({
   alPresionar,
   testID,
 }: PropiedadesDiaCalendario) {
-  const { colores } = useTema();
+  const { modo, colores } = useTema();
+  const seleccion = coloresDeSeleccion(modo, colores);
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
@@ -48,9 +49,9 @@ export function DiaCalendario({
     if (!reducir) escala.set(withSpring(valor, movimiento.resorteFirme));
   };
 
-  const colorSemana = seleccionado ? colores.colorFondo : colores.colorTextoSecundario;
+  const colorSemana = seleccionado ? seleccion.texto : colores.colorTextoSecundario;
   const colorNumero = seleccionado
-    ? colores.colorFondo
+    ? seleccion.texto
     : disponible
       ? colores.colorTinta
       : colores.colorBorde;
@@ -72,7 +73,7 @@ export function DiaCalendario({
         style={[
           estilos.dia,
           seleccionado
-            ? { backgroundColor: colores.colorTinta, borderColor: colores.colorTinta }
+            ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
             : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
           !disponible && !seleccionado && estilos.bloqueado,
         ]}
