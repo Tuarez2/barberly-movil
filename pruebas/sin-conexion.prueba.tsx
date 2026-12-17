@@ -82,6 +82,8 @@ jest.mock('expo-image', () => {
   };
 });
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useRouter: () => ({
     push: mockEmpujar,
     replace: mockReemplazar,

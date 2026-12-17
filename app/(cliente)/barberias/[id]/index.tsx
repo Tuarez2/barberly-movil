@@ -1,15 +1,11 @@
-// Detalle de barbería (App 2.0, nodo 56:132; T2.13 y T2.16): portada con el corte, datos y estado,
-// pestañas de servicios, barberos y horario (con la pausa y los cierres próximos), y Reservar fijo
-// abajo con el precio desde (BUS-05 a BUS-08, BUS-10, HU-BUS-02, D-26). Acceso propio al asesor de
-// estilo (T5.2, IA-01). La API no entrega
-// calificación, reseñas ni favoritos: esas partes del diseño no se muestran.
+// Detalle público de barbería (BUS-05 a BUS-10, D-26, T10.57).
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { type ReactNode, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Linking,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,22 +14,13 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import {
-  GestureDetector,
-  GestureHandlerRootView,
-  useNativeGesture,
-  usePanGesture,
-  useSimultaneousGestures,
-} from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
   FadeOut,
   useAnimatedReaction,
   useAnimatedScrollHandler,
-  useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -60,7 +47,6 @@ import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conex
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { BotonFavorita } from '@/componentes/boton-favorita';
-import { CorteDiagonal } from '@/componentes/corte-diagonal';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
@@ -70,26 +56,20 @@ import { EnlacesRedesSociales } from '@/componentes/enlaces-redes-sociales';
 import { PortadaVacia } from '@/componentes/fila-barberia';
 import { FilaServicio } from '@/componentes/fila-servicio';
 import { Icono } from '@/componentes/icono';
+import { LogoWhatsapp } from '@/componentes/logo-whatsapp';
 import { ALTO_SEGMENTADO, Segmentado } from '@/componentes/segmentado';
 import { Tarjeta } from '@/componentes/tarjeta';
-import { PortadaExpandida } from '@/explorar/portada-expandida';
-import {
-  ALTO_PORTADA,
-  entradaPortada,
-  leerMarcoPortada,
-  type MarcoPortada,
-} from '@/explorar/transicion-portada';
+import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
+import { TransicionDetalleBarberia } from '@/explorar/transicion-detalle-barberia';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { textosRedesSociales } from '@/textos/redes-sociales';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { colores as paleta, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { estadoAperturaBarberia } from '@/utilidades/apertura';
-import { numeroParaLlamar, urlWhatsappBarberia } from '@/utilidades/contacto-barberia';
+import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
 import { diaMesLocal, rangoLocal } from '@/utilidades/fechas';
 import { urlComoLlegar } from '@/utilidades/mapas';
-import { formatearTelefono } from '@/utilidades/telefono';
 
 const ALTO_FILA_CABECERA_FIJA = 56;
 const TAMANO_ATRAS = 44;
@@ -105,8 +85,18 @@ const PESTANAS = (Object.keys(t.pestanas) as Pestana[]).map((clave) => ({
 }));
 
 export default function DetalleBarberia() {
-  const parametros = useLocalSearchParams<{ id: string; origenPortada?: string }>();
+  return (
+    <TransicionDetalleBarberia>
+      <EstadoDetalle />
+    </TransicionDetalleBarberia>
+  );
+}
+
+function EstadoDetalle() {
+  const parametros = useLocalSearchParams<{ id: string }>();
   const id = String(parametros.id);
+  const { width: ancho, height: alto } = useWindowDimensions();
+  const altoPortada = Math.round(Math.max(200, Math.min(300, ancho * 0.67, alto * 0.36)));
   const router = useRouter();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -196,7 +186,7 @@ export default function DetalleBarberia() {
   }
 
   if (!detalle.data || !servicios.data || !barberos.data) {
-    return <EsqueletoDetalle alVolver={volver} />;
+    return <EsqueletoDetalle altoPortada={altoPortada} alVolver={volver} />;
   }
 
   // Sin servicios activos la API manda "0.00": no es un precio, se usa el mínimo cargado o nada.
@@ -206,7 +196,7 @@ export default function DetalleBarberia() {
   return (
     <PantallaDetalle
       barberia={detalle.data}
-      origenPortada={leerMarcoPortada(parametros.origenPortada)}
+      altoPortada={altoPortada}
       servicios={servicios.data}
       barberos={barberos.data}
       desde={desde}
@@ -237,7 +227,7 @@ export default function DetalleBarberia() {
 
 interface PropiedadesPantallaDetalle {
   barberia: Detalle;
-  origenPortada: MarcoPortada | null;
+  altoPortada: number;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
   desde: string | null;
@@ -254,7 +244,7 @@ interface PropiedadesPantallaDetalle {
 
 function PantallaDetalle({
   barberia,
-  origenPortada,
+  altoPortada,
   servicios,
   barberos,
   desde,
@@ -268,96 +258,37 @@ function PantallaDetalle({
   alAbrirAsesor,
   alVerTrabajos,
 }: PropiedadesPantallaDetalle) {
-  const { colores } = useTema();
+  const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
+  const enfocada = useIsFocused();
   const favorita = useAlternarFavorita();
   const [pestana, setPestana] = useState<Pestana>('servicios');
   const reducir = useReducedMotion();
   const scrollY = useSharedValue(0);
-  const tironAndroid = useSharedValue(0);
-  const inicioEnPortada = useSharedValue(false);
+  const alturaPortada = useSharedValue(altoPortada);
   const yPestanas = useSharedValue(Number.POSITIVE_INFINITY);
   const [cabeceras, setCabeceras] = useState(0);
-  const [expandida, setExpandida] = useState(false);
-  const fundido = useSharedValue(0);
-  const terminarExpansion = useCallback(() => setExpandida(true), []);
-  const expandiendo =
-    !reducir &&
-    !expandida &&
-    entradaPortada.modo === 'expansion' &&
-    origenPortada &&
-    barberia.urlPortada;
 
   const altoCabeceraCompacta = margenes.top + ALTO_FILA_CABECERA_FIJA;
   const alDesplazar = useAnimatedScrollHandler((evento) => {
     scrollY.set(evento.contentOffset.y);
   });
-  // Android no informa posiciones negativas al tirar al inicio del ScrollView.
-  const gestoScroll = useNativeGesture();
-  const gestoEstirar = usePanGesture({
-    enabled: Platform.OS === 'android' && !reducir && Boolean(barberia.urlPortada),
-    activeOffsetY: espacios.espacio2,
-    failOffsetX: [-espacios.espacio3, espacios.espacio3],
-    onBegin: () => {
-      'worklet';
-      inicioEnPortada.set(scrollY.get() <= 0);
-    },
-    onUpdate: ({ translationY }) => {
-      'worklet';
-      if (inicioEnPortada.get() && scrollY.get() <= 0) {
-        tironAndroid.set(Math.min(Math.max(translationY, 0) * 0.4, espacios.espacio7));
-      } else {
-        tironAndroid.set(0);
-      }
-    },
-    onFinalize: () => {
-      'worklet';
-      tironAndroid.set(withTiming(0, { duration: movimiento.duracionRapida }));
-    },
-  });
-  const gestosPortada = useSimultaneousGestures(gestoScroll, gestoEstirar);
   useAnimatedReaction(
     () =>
-      scrollY.get() >= ALTO_PORTADA
-        ? scrollY.get() >= yPestanas.get() - altoCabeceraCompacta
+      scrollY.get() >= alturaPortada.get()
+        ? scrollY.get() >= alturaPortada.get() + yPestanas.get() - altoCabeceraCompacta
           ? 2
           : 1
         : 0,
     (visible, previo) => {
       if (visible !== previo) scheduleOnRN(setCabeceras, visible);
     },
-    [altoCabeceraCompacta],
   );
 
-  useEffect(() => {
-    if (!reducir && entradaPortada.modo === 'fundido') {
-      fundido.set(withTiming(1, { duration: movimiento.duracionBase }));
-    }
-  }, [fundido, reducir]);
+  const alMedirPortada = (evento: LayoutChangeEvent) =>
+    alturaPortada.set(evento.nativeEvent.layout.height);
 
-  const estiloEstirar = useAnimatedStyle(() => ({
-    transform: [{ translateY: reducir ? 0 : Math.min(scrollY.get(), 0) }],
-  }));
-  const estiloFoto = useAnimatedStyle(() => {
-    const y = reducir ? 0 : scrollY.get();
-    const avance = reducir || entradaPortada.modo !== 'fundido' ? 1 : fundido.get();
-    const tiron = reducir ? 0 : Math.max(-y, tironAndroid.get(), 0);
-    const escala = 1 + Math.min(tiron, ALTO_PORTADA) / ALTO_PORTADA;
-    return {
-      opacity: avance,
-      transform: [
-        { translateY: Math.max(y, 0) * 0.5 },
-        {
-          scale:
-            escala *
-            (movimiento.escalaEntradaPortada + (1 - movimiento.escalaEntradaPortada) * avance),
-        },
-      ],
-    };
-  });
-
-  const alMedirPestanas = (evento: LayoutChangeEvent) =>
-    yPestanas.set(ALTO_PORTADA + evento.nativeEvent.layout.y);
+  const alMedirPestanas = (evento: LayoutChangeEvent) => yPestanas.set(evento.nativeEvent.layout.y);
 
   const alternarFavorita = () =>
     favorita.mutate(
@@ -366,50 +297,50 @@ function PantallaDetalle({
     );
 
   return (
-    <GestureHandlerRootView style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
-      <GestureDetector gesture={gestosPortada}>
-        <Animated.ScrollView
-          testID="detalle-barberia"
-          onScroll={alDesplazar}
-          scrollEventThrottle={16}
-          refreshControl={
-            <RefreshControl
-              refreshing={refrescando}
-              onRefresh={alRefrescar}
-              colors={[colores.colorPrimario]}
-              tintColor={colores.colorPrimario}
-              progressBackgroundColor={colores.colorSuperficie}
-              progressViewOffset={margenes.top}
-            />
-          }
-          contentContainerStyle={estilos.contenido}
-        >
-          <Contenido
-            barberia={barberia}
-            servicios={servicios}
-            barberos={barberos}
-            pestana={pestana}
-            alElegirPestana={setPestana}
-            alMedirPestanas={alMedirPestanas}
-            estiloEstirar={estiloEstirar}
-            estiloFoto={estiloFoto}
-            alAlternarFavorita={alternarFavorita}
-            errorFavorita={favorita.isError ? favorita.error : null}
-            aviso={aviso}
-            alVolver={alVolver}
-            alReservarServicio={alReservarServicio}
-            alAbrirAsesor={alAbrirAsesor}
-            alVerTrabajos={alVerTrabajos}
-          />
-        </Animated.ScrollView>
-      </GestureDetector>
-      {expandiendo && origenPortada && barberia.urlPortada ? (
-        <PortadaExpandida
-          origen={origenPortada}
-          url={barberia.urlPortada}
-          alTerminar={terminarExpansion}
+    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      {enfocada ? (
+        <StatusBar
+          style={modo === 'oscuro' || (cabeceras === 0 && barberia.urlPortada) ? 'light' : 'dark'}
         />
       ) : null}
+      <Animated.ScrollView
+        testID="detalle-barberia"
+        onScroll={alDesplazar}
+        style={estilos.pantalla}
+        scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
+            progressViewOffset={margenes.top}
+          />
+        }
+        contentContainerStyle={[
+          estilos.contenido,
+          !barberia.visibleParaClientes && { paddingBottom: margenes.bottom + espacios.espacio5 },
+        ]}
+      >
+        <Contenido
+          barberia={barberia}
+          servicios={servicios}
+          barberos={barberos}
+          pestana={pestana}
+          alElegirPestana={setPestana}
+          alMedirPestanas={alMedirPestanas}
+          altoPortada={altoPortada}
+          alMedirPortada={alMedirPortada}
+          alAlternarFavorita={alternarFavorita}
+          errorFavorita={favorita.isError ? favorita.error : null}
+          aviso={aviso}
+          alVolver={alVolver}
+          alReservarServicio={alReservarServicio}
+          alAbrirAsesor={alAbrirAsesor}
+          alVerTrabajos={alVerTrabajos}
+        />
+      </Animated.ScrollView>
       {cabeceras > 0 ? (
         <Animated.View
           entering={reducir ? undefined : FadeIn.duration(movimiento.duracionRapida)}
@@ -456,6 +387,8 @@ function PantallaDetalle({
       ) : null}
       {barberia.visibleParaClientes ? (
         <BarraInferior
+          compacta
+          testID="barra-reserva-barberia"
           etiqueta={desde ? t.desde : undefined}
           valor={desde ? t.precio(desde) : undefined}
           nota={!enLinea ? <NotaSinConexion /> : undefined}
@@ -468,7 +401,7 @@ function PantallaDetalle({
           />
         </BarraInferior>
       ) : null}
-    </GestureHandlerRootView>
+    </View>
   );
 }
 
@@ -489,7 +422,8 @@ function BotonAtras({
   flotante?: boolean;
   testID?: string;
 }) {
-  const { colores } = useTema();
+  const tema = useTema();
+  const colores = flotante ? paleta.oscuro : tema.colores;
   const margenes = useSafeAreaInsets();
   return (
     <Pressable
@@ -502,8 +436,11 @@ function BotonAtras({
       }}
       style={[
         estilos.atras,
-        { backgroundColor: colores.colorFondo },
-        flotante && [estilos.atrasFlotante, { top: margenes.top + espacios.espacio2 }],
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        flotante && [
+          estilos.atrasFlotante,
+          { top: margenes.top + espacios.espacio2, left: margenes.left + espacios.espacio5 },
+        ],
       ]}
     >
       <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
@@ -518,8 +455,8 @@ interface PropiedadesContenido {
   pestana: Pestana;
   alElegirPestana: (pestana: Pestana) => void;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
-  estiloEstirar: ReturnType<typeof useAnimatedStyle>;
-  estiloFoto: ReturnType<typeof useAnimatedStyle>;
+  altoPortada: number;
+  alMedirPortada: (evento: LayoutChangeEvent) => void;
   alAlternarFavorita: () => void;
   errorFavorita: unknown;
   aviso: ReactNode;
@@ -536,8 +473,8 @@ function Contenido({
   pestana,
   alElegirPestana,
   alMedirPestanas,
-  estiloEstirar,
-  estiloFoto,
+  altoPortada,
+  alMedirPortada,
   alAlternarFavorita,
   errorFavorita,
   aviso,
@@ -547,7 +484,11 @@ function Contenido({
   alVerTrabajos,
 }: PropiedadesContenido) {
   const { colores } = useTema();
-  const { width: anchoPantalla } = useWindowDimensions();
+  const margenes = useSafeAreaInsets();
+  const foto = barberia.urlPortada;
+  const oscuro = paleta.oscuro;
+  const { fontScale } = useWindowDimensions();
+  const tipoTitulo = fontScale > 1.3 ? tipografia.tituloDetalle : tipografia.nombrePortada;
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const pausada = !barberia.visibleParaClientes;
   const estado = estadoAperturaBarberia(barberia);
@@ -556,17 +497,22 @@ function Contenido({
       ? t.cerradaTemporalmenteRegreso(diaMesLocal(barberia.fechaRegresoEn, barberia.zonaHoraria))
       : t.cerradaTemporalmenteMensaje
     : null;
-  const [sinApp, setSinApp] = useState(false);
+  const [errorEnlace, setErrorEnlace] = useState<string | null>(null);
+  const intentoEnlace = useRef(0);
   const [descripcionExpandida, setDescripcionExpandida] = useState(false);
   const [descripcionTrunca, setDescripcionTrunca] = useState(false);
-  const abrirUrl = (url: string) => {
-    setSinApp(false);
-    Linking.openURL(url).catch(() => setSinApp(true));
+  const abrirUrl = async (url: string, mensaje: string) => {
+    const intento = ++intentoEnlace.current;
+    setErrorEnlace(null);
+    try {
+      await Linking.openURL(url);
+    } catch {
+      if (intentoEnlace.current === intento) setErrorEnlace(mensaje);
+    }
   };
   // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
-  const comoLlegar = () => abrirUrl(urlComoLlegar(barberia));
-  const numero = numeroParaLlamar(barberia.telefono);
-  const whatsapp = urlWhatsappBarberia(barberia.telefono);
+  const comoLlegar = () => void abrirUrl(urlComoLlegar(barberia), t.sinApp);
+  const whatsapp = urlWhatsappContacto(barberia.telefono);
   const mostrarVerMas =
     descripcionTrunca || Boolean(barberia.descripcion && barberia.descripcion.trim().length > 120);
   const trabajosRecientes = (() => {
@@ -593,59 +539,87 @@ function Contenido({
 
   return (
     <>
-      <Animated.View
-        style={[estilos.portada, { backgroundColor: colores.colorSuperficie }, estiloEstirar]}
+      <View
+        onLayout={alMedirPortada}
+        testID="marco-portada-barberia"
+        style={[
+          estilos.portada,
+          {
+            minHeight: altoPortada,
+            paddingTop: margenes.top + TAMANO_ATRAS + espacios.espacio5,
+            backgroundColor: foto ? oscuro.colorFondo : colores.colorSuperficie,
+          },
+        ]}
       >
-        <Animated.View style={[StyleSheet.absoluteFill, estiloFoto]}>
-          {barberia.urlPortada ? (
+        {foto ? (
+          <>
             <Image
               accessible={false}
-              source={{ uri: urlArchivo(barberia.urlPortada) }}
+              source={{ uri: urlArchivo(foto) }}
               cachePolicy="disk"
               contentFit="cover"
               style={StyleSheet.absoluteFill}
               testID="portada-barberia"
             />
-          ) : (
-            <PortadaVacia alto={ALTO_PORTADA} nombre={barberia.nombre} />
-          )}
-        </Animated.View>
-        {barberia.urlPortada ? (
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Svg width="100%" height="100%" accessible={false}>
-              <Defs>
-                <LinearGradient id="velo-portada-detalle" x1="0" y1="0" x2="0" y2="1">
-                  <Stop offset="0" stopColor={colores.colorVelo} stopOpacity={0.35} />
-                  <Stop offset="0.44" stopColor={colores.colorVelo} stopOpacity={0.18} />
-                  <Stop offset="1" stopColor={colores.colorVelo} stopOpacity={0.94} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill="url(#velo-portada-detalle)" />
-            </Svg>
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <Svg width="100%" height="100%" accessible={false}>
+                <Defs>
+                  <LinearGradient
+                    id="velo-portada-superior"
+                    gradientUnits="userSpaceOnUse"
+                    x1={0}
+                    y1={margenes.top}
+                    x2={0}
+                    y2={margenes.top + espacios.espacio7}
+                  >
+                    <Stop offset="0" stopColor={oscuro.colorVelo} stopOpacity={0.62} />
+                    <Stop offset="1" stopColor={oscuro.colorVelo} stopOpacity={0} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#velo-portada-superior)" />
+              </Svg>
+            </View>
+          </>
+        ) : (
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill, estilos.marcaPortada]}>
+            <PortadaVacia alto={altoPortada} nombre={barberia.nombre} />
           </View>
-        ) : null}
-        <View style={estilos.tituloPortada} pointerEvents="none">
+        )}
+        <View
+          style={[
+            estilos.tituloPortada,
+            {
+              paddingLeft: margenes.left + espacios.espacio5,
+              paddingRight: margenes.right + espacios.espacio5,
+            },
+          ]}
+        >
+          {foto ? (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, estilos.veloTitulo]}>
+              <Svg width="100%" height="100%" accessible={false}>
+                <Defs>
+                  <LinearGradient
+                    id="velo-titulo-barberia"
+                    gradientUnits="userSpaceOnUse"
+                    x1={0}
+                    y1={0}
+                    x2={0}
+                    y2={espacios.espacio6}
+                  >
+                    <Stop offset="0" stopColor={oscuro.colorVelo} stopOpacity={0} />
+                    <Stop offset="1" stopColor={oscuro.colorVelo} stopOpacity={0.78} />
+                  </LinearGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#velo-titulo-barberia)" />
+              </Svg>
+            </View>
+          ) : null}
           <Text
             accessibilityRole="header"
-            adjustsFontSizeToFit
-            numberOfLines={2}
-            minimumFontScale={0.48}
-            style={[
-              tipografia.nombrePortada,
-              {
-                color: barberia.urlPortada ? colores.colorSobrePrimario : colores.colorTinta,
-              },
-            ]}
+            style={[tipoTitulo, { color: foto ? oscuro.colorTinta : colores.colorTinta }]}
           >
             {barberia.nombre}
           </Text>
-          <View style={estilos.filo} pointerEvents="none">
-            <CorteDiagonal
-              ancho={anchoPantalla * 0.86}
-              retraso={movimiento.duracionBase}
-              sentido="baja"
-            />
-          </View>
         </View>
         <BotonAtras alPresionar={alVolver} flotante />
         <BotonFavorita
@@ -654,9 +628,17 @@ function Contenido({
           alAlternar={alAlternarFavorita}
           testID="boton-favorita"
         />
-      </Animated.View>
+      </View>
 
-      <View style={estilos.cuerpo}>
+      <View
+        style={[
+          estilos.cuerpo,
+          {
+            paddingLeft: margenes.left + espacios.espacio5,
+            paddingRight: margenes.right + espacios.espacio5,
+          },
+        ]}
+      >
         {aviso}
         {avisoPausada ? (
           <Aviso tipo="espera" mensaje={avisoPausada} testID="aviso-barberia-pausada" />
@@ -669,26 +651,25 @@ function Contenido({
             testID="aviso-favorita"
           />
         ) : null}
-        {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
         <Entrada indice={0}>
           <View style={estilos.datos}>
-            <View style={estilos.estadoBarberia}>
-              <View
-                style={[
-                  estilos.punto,
-                  {
-                    backgroundColor:
-                      !pausada && barberia.abierta
-                        ? colores.colorExito
-                        : colores.colorTextoSecundario,
-                  },
-                ]}
-              />
-              <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
-                {estado}
-              </Text>
-            </View>
-            <View style={estilos.filaNombreCalificacion}>
+            <View style={estilos.filaEstado}>
+              <View style={estilos.estadoBarberia}>
+                <View
+                  style={[
+                    estilos.punto,
+                    {
+                      backgroundColor:
+                        !pausada && barberia.abierta
+                          ? colores.colorExito
+                          : colores.colorTextoSecundario,
+                    },
+                  ]}
+                />
+                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
+                  {estado}
+                </Text>
+              </View>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -703,15 +684,17 @@ function Contenido({
                   haptica.toque();
                   alElegirPestana('resenas');
                 }}
-                hitSlop={{
-                  top: espacios.espacioIcono,
-                  bottom: espacios.espacioIcono,
-                  left: espacios.espacio1,
-                  right: espacios.espacio1,
-                }}
                 testID="calificacion-barberia-detalle"
                 style={({ pressed }) => [estilos.botonCalificacion, pressed && estilos.presionado]}
               >
+                {!calificacion.esNueva ? (
+                  <Icono
+                    nombre="estrella"
+                    color={colores.colorAcentoTexto}
+                    relleno={colores.colorAcentoTexto}
+                    tamano={16}
+                  />
+                ) : null}
                 <Text
                   style={[
                     tipografia.ayudaFuerte,
@@ -723,7 +706,9 @@ function Contenido({
                     },
                   ]}
                 >
-                  {calificacion.texto}
+                  {calificacion.esNueva
+                    ? calificacion.texto
+                    : `${calificacion.promedioCorto} (${barberia.totalResenas})`}
                 </Text>
               </Pressable>
             </View>
@@ -739,15 +724,6 @@ function Contenido({
                 {barberia.direccion}
               </Text>
             </View>
-            {barberia.telefono ? (
-              <Text
-                accessibilityLabel={t.telefono(formatearTelefono(barberia.telefono))}
-                selectable
-                style={[tipografia.detalle, estilos.cifra, { color: colores.colorTextoSecundario }]}
-              >
-                {formatearTelefono(barberia.telefono)}
-              </Text>
-            ) : null}
             <View style={estilos.accionesRapidas}>
               <AccionChica
                 icono="ubicacion"
@@ -755,28 +731,19 @@ function Contenido({
                 alPresionar={comoLlegar}
                 testID="boton-como-llegar"
               />
-              {numero ? (
-                <AccionChica
-                  icono="telefono"
-                  etiqueta={t.llamar}
-                  alPresionar={() => abrirUrl(`tel:${numero}`)}
-                  testID="boton-llamar-detalle"
-                />
-              ) : null}
               {whatsapp ? (
                 <AccionChica
-                  icono="mensaje"
+                  icono="whatsapp"
                   etiqueta={t.whatsapp}
-                  alPresionar={() => abrirUrl(whatsapp)}
+                  alPresionar={() => void abrirUrl(whatsapp, t.sinWhatsapp)}
                   testID="boton-whatsapp-detalle"
                 />
               ) : null}
             </View>
-            <EnlacesRedesSociales redes={[barberia.redesSociales]} />
-            <EnlacesRedesSociales
-              redes={barberia.redesPropietarios ?? []}
-              titulo={textosRedesSociales.propietario}
-            />
+            {errorEnlace ? (
+              <Aviso tipo="informacion" mensaje={errorEnlace} testID="aviso-sin-app" />
+            ) : null}
+            <EnlacesRedesSociales redes={[barberia.redesSociales]} variante="detalle-barberia" />
             {barberia.descripcion ? (
               <View style={estilos.bloqueDescripcion}>
                 <Text
@@ -786,7 +753,7 @@ function Contenido({
                       setDescripcionTrunca(true);
                     }
                   }}
-                  style={[tipografia.textoChico, { color: colores.colorTinta }]}
+                  style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
                   testID="descripcion-barberia"
                 >
                   {barberia.descripcion}
@@ -856,7 +823,7 @@ function Contenido({
 
         {!pausada ? (
           <Entrada indice={1}>
-            <AccesoAsesor alPresionar={alAbrirAsesor} />
+            <TarjetaAsesor origen="barberia" alAbrir={alAbrirAsesor} />
           </Entrada>
         ) : null}
 
@@ -1024,7 +991,7 @@ function AccionChica({
   alPresionar,
   testID,
 }: {
-  icono: 'ubicacion' | 'telefono' | 'mensaje';
+  icono: 'ubicacion' | 'whatsapp';
   etiqueta: string;
   alPresionar: () => void;
   testID: string;
@@ -1048,33 +1015,17 @@ function AccionChica({
         },
       ]}
     >
-      <Icono nombre={icono} color={colores.colorTinta} tamano={16} />
-      <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
+      {icono === 'whatsapp' ? (
+        <LogoWhatsapp color={colores.colorTinta} tamano={16} />
+      ) : (
+        <Icono nombre={icono} color={colores.colorTinta} tamano={16} />
+      )}
+      <Text
+        style={[tipografia.textoChicoFuerte, estilos.textoAccion, { color: colores.colorTinta }]}
+      >
+        {etiqueta}
+      </Text>
     </Pressable>
-  );
-}
-
-// Abre el asesor de estilo con esta barbería (asesor.md, Pantallas: acceso propio desde el detalle).
-function AccesoAsesor({ alPresionar }: { alPresionar: () => void }) {
-  const { colores } = useTema();
-  return (
-    <Tarjeta
-      relleno="ninguno"
-      alPresionar={alPresionar}
-      etiquetaAccesible={`${t.asesor}. ${t.asesorDetalle}`}
-      pistaAccesible={textos.asesor.pistaBarberia}
-      estilo={estilos.asesor}
-      testID="boton-abrir-asesor"
-    >
-      <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={22} />
-      <View style={estilos.asesorTexto}>
-        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{t.asesor}</Text>
-        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-          {t.asesorDetalle}
-        </Text>
-      </View>
-      <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={20} />
-    </Tarjeta>
   );
 }
 
@@ -1228,7 +1179,13 @@ function FilaHorario({ dia, horarios }: { dia: number; horarios: HorarioBarberia
 }
 
 // Misma forma que el detalle mientras cargan las tres consultas (D-26).
-function EsqueletoDetalle({ alVolver }: { alVolver: () => void }) {
+function EsqueletoDetalle({
+  altoPortada,
+  alVolver,
+}: {
+  altoPortada: number;
+  alVolver: () => void;
+}) {
   const { colores } = useTema();
   return (
     <View
@@ -1237,7 +1194,7 @@ function EsqueletoDetalle({ alVolver }: { alVolver: () => void }) {
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="esqueleto-detalle"
     >
-      <Esqueleto alto={ALTO_PORTADA} radio={0} />
+      <Esqueleto alto={altoPortada} radio={0} />
       <BotonAtras alPresionar={alVolver} flotante />
       <View style={[estilos.cuerpo, estilos.cuerpoEsqueleto]}>
         <Esqueleto ancho="30%" alto={tipografia.ayuda.lineHeight} />
@@ -1276,47 +1233,44 @@ const estilos = StyleSheet.create({
   pestanasFijas: { marginTop: espacios.espacio2 },
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   contenido: { paddingBottom: espacios.espacio5 },
-  portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
-  tituloPortada: {
-    position: 'absolute',
-    left: espacios.espacio5,
-    right: espacios.espacio5,
-    bottom: espacios.espacio5,
-  },
-  filo: {
-    position: 'absolute',
-    left: -espacios.espacio3,
-    right: 0,
-    top: '55%',
-  },
+  portada: { justifyContent: 'flex-end', overflow: 'hidden' },
+  tituloPortada: { paddingBottom: espacios.espacio4 },
+  veloTitulo: { top: -espacios.espacio6 },
+  marcaPortada: { opacity: 0.12 },
   atras: {
     alignItems: 'center',
     borderRadius: TAMANO_ATRAS / 2,
+    borderWidth: 1,
     height: TAMANO_ATRAS,
     justifyContent: 'center',
     width: TAMANO_ATRAS,
   },
-  atrasFlotante: { left: espacios.espacio4, position: 'absolute' },
+  atrasFlotante: { position: 'absolute' },
   cuerpo: {
     gap: espacios.espacio4,
     paddingTop: espacios.espacio4,
     paddingHorizontal: espacios.espacio5,
   },
   cuerpoEsqueleto: { marginTop: espacios.espacio4 },
-  datos: { gap: espacios.espacio2 },
-  filaNombreCalificacion: {
+  datos: { gap: espacios.espacioCompacto },
+  filaEstado: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: espacios.espacio2,
     justifyContent: 'space-between',
   },
   botonCalificacion: {
-    minHeight: 36,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+    minHeight: TAMANO_ATRAS,
     justifyContent: 'center',
     paddingHorizontal: espacios.espacio1,
   },
   presionado: { opacity: 0.72 },
   accionesRapidas: {
+    alignItems: 'stretch',
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: espacios.espacio2,
@@ -1326,23 +1280,34 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     borderRadius: radios.radioTotal,
     borderWidth: 1,
+    flexGrow: 1,
+    flexBasis: 128,
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
+    justifyContent: 'center',
     gap: espacios.espacioIcono,
-    minHeight: 40,
+    minHeight: TAMANO_ATRAS,
     paddingHorizontal: espacios.espacio3,
     paddingVertical: espacios.espacio2,
   },
   bloqueDescripcion: { gap: espacios.espacio1, marginTop: espacios.espacio1 },
-  verMas: { alignSelf: 'flex-start', paddingVertical: espacios.espacio1 },
+  verMas: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: TAMANO_ATRAS },
   trabajos: { gap: espacios.espacio2 },
   tiraTrabajos: { gap: espacios.espacio2 },
   fotoTrabajo: {
-    borderRadius: radios.radioBoton,
+    borderRadius: radios.radioTarjeta,
     borderWidth: 1,
-    height: 88,
+    aspectRatio: 1,
     width: 88,
   },
-  estadoBarberia: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  textoAccion: { flexShrink: 1, textAlign: 'center' },
+  estadoBarberia: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexShrink: 1,
+    gap: espacios.espacioIcono,
+  },
   resenas: { gap: espacios.espacio3 },
   resumenResenas: {
     alignItems: 'center',
@@ -1376,15 +1341,6 @@ const estilos = StyleSheet.create({
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   metaTexto: { flexShrink: 1 },
   horario: { gap: espacios.espacio5 },
-  asesor: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    minHeight: TAMANO_ATRAS,
-    paddingHorizontal: espacios.espacioOpcion,
-    paddingVertical: espacios.espacio3,
-  },
-  asesorTexto: { flex: 1, gap: espacios.espacio1 },
   cierres: { gap: espacios.espacio2 },
   separador: { borderTopWidth: 1 },
   filaSimple: { paddingVertical: espacios.espacio3 },

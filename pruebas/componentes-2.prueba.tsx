@@ -251,7 +251,7 @@ describe('App 2.0: NavFlotante (70:842) y NavBarbero (77:1022)', () => {
 
     // La píldora primaria resalta solo el ícono activo.
     expect(estiloPlano(screen.getByTestId('pildora-explorar'))).toMatchObject({
-      backgroundColor: claro.colorPrimario,
+      backgroundColor: colores.oscuro.colorPrimario,
       opacity: 1,
     });
     expect(estiloPlano(screen.getByTestId('pildora-citas'))).toMatchObject({

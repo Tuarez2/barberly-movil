@@ -10,7 +10,6 @@ export const movimiento = {
   escalaPresionado: 0.97,
   opacidadPresionado: 0.1,
   duracionCifras: 600,
-  escalaEntradaPortada: 0.96,
   perspectivaTicket: 1000,
   giroTicket: 75,
   giroSello: '-8deg',

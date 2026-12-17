@@ -117,15 +117,17 @@ interface PropiedadesIcono {
   testID?: string;
 }
 
-export function Icono({ nombre, color, tamano = 24, relleno = 'none', testID }: PropiedadesIcono) {
+export function Icono({ nombre, color, tamano = 24, relleno, testID }: PropiedadesIcono) {
   const Componente = ICONOS[nombre];
+  const rellenoPredeterminado =
+    nombre === 'facebook' || nombre === 'tiktok' ? 'currentColor' : 'none';
   return (
     // Icono decorativo: aria-hidden lo oculta al lector de pantalla en iOS, Android y web.
     // accessible={false} no sirve aqui: react-native-svg lo pasa tal cual al <svg> del DOM.
     <Componente
       aria-hidden
       color={color}
-      fill={relleno}
+      fill={relleno ?? rellenoPredeterminado}
       size={tamano}
       strokeWidth={TRAZO_ICONO}
       testID={testID ?? `icono-${nombre}`}

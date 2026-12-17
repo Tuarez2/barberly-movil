@@ -11,7 +11,6 @@ export const iconosRedesSociales = {
       'path',
       {
         d: 'M15 22v-9h3l.5-4H15V7c0-1.1.3-2 2-2h2V1h-3c-3 0-5 2-5 5v3H8v4h3v9z',
-        fill: 'currentColor',
         stroke: 'none',
         key: 'marca',
       },
@@ -22,7 +21,6 @@ export const iconosRedesSociales = {
       'path',
       {
         d: 'M14 3h3a5 5 0 0 0 5 5v3a8 8 0 0 1-5-1.7V16a5.5 5.5 0 1 1-5.5-5.5v3a2.5 2.5 0 1 0 2.5 2.5z',
-        fill: 'currentColor',
         stroke: 'none',
         key: 'marca',
       },

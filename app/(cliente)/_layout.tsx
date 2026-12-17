@@ -22,10 +22,18 @@ export default function LayoutCliente() {
   if (!perfil.terminosVigentes) return <Redirect href="/aceptar-terminos" />;
   return (
     <Stack
-      screenOptions={({ route }) => ({
-        headerShown: false,
-        animation: reducir || route.name === 'barberias/[id]/index' ? 'none' : 'default',
-      })}
+      screenOptions={({ route }) =>
+        route.name === 'barberias/[id]/index'
+          ? {
+              headerShown: false,
+              animation: 'none',
+              // La escena anterior sigue visible durante el fundido del detalle.
+              presentation: 'transparentModal',
+              gestureEnabled: false,
+              contentStyle: { backgroundColor: 'transparent' },
+            }
+          : { headerShown: false, animation: reducir ? 'none' : 'default' }
+      }
     />
   );
 }

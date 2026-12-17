@@ -579,6 +579,9 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Mis citas' }));
     await waitFor(() => expect(router.getPathname()).toBe('/citas'));
 
+    await fireEvent.press(screen.getByRole('tab', { name: 'Asesor' }));
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor'));
+
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     await waitFor(() => expect(router.getPathname()).toBe('/perfil'));
 
@@ -589,6 +592,23 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     expect(screen.getByTestId('chip-abierta').props.accessibilityState).toMatchObject({
       selected: true,
     });
+  });
+
+  it('T10.57: el detalle abre encima de Explorar y atrás conserva el carrusel filtrado', async () => {
+    const router = await montarApp('/explorar');
+    await fireEvent.changeText(await screen.findByTestId('campo-buscar'), 'Centro');
+    await fireEvent.press(await screen.findByTestId(`tarjeta-barberia-${BARBERIA_ID}`));
+    await waitFor(() => expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('barra-reserva-barberia')).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Explorar' })).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    await waitFor(() => expect(router.getPathname()).toBe('/explorar'));
+    expect(screen.getByTestId('campo-buscar').props.value).toBe('Centro');
+    expect(screen.getByTestId('lista-barberias')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Explorar' }).props.accessibilityState.selected).toBe(
+      true,
+    );
   });
 
   it('botón atrás en pestañas del cliente vuelve a Explorar (pestaña inicial) y desde ella no retrocede más', async () => {

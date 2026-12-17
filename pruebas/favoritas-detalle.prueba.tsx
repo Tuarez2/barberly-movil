@@ -12,6 +12,8 @@ const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useLocalSearchParams: () => ({ id: '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90' }),
   useRouter: () => ({
     push: mockEmpujar,
@@ -106,7 +108,8 @@ describe('Detalle 2.0 (56:132)', () => {
     await renderConConsultas(<Detalle />);
 
     expect(await screen.findByText('Abierto · cierra 20:00')).toBeTruthy();
-    expect(screen.getByText('★ 4.8 (12)')).toBeTruthy();
+    expect(screen.getByText('4.8 (12)')).toBeTruthy();
+    expect(screen.getByTestId('icono-estrella', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByText('Desde')).toBeTruthy();
     expect(screen.getByText('$8.00')).toBeTruthy();
   });

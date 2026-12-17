@@ -2,8 +2,10 @@
 // HU-BUS-02, D-26).
 // Se simula fetch para comprobar las tres consultas reales: detalle, servicios y barberos.
 import { act, fireEvent, screen, within } from '@testing-library/react-native';
+import { Linking } from 'react-native';
 
 import type { BarberoBarberia, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
+import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
@@ -13,6 +15,8 @@ const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  usePreventRemove: jest.fn(),
   useLocalSearchParams: () => ({ id: '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90' }),
   useRouter: () => ({
     push: mockEmpujar,
@@ -123,6 +127,28 @@ function rutasPedidas(): string[] {
   return fetchSimulado.mock.calls.map(([url]) => new URL(url).pathname);
 }
 
+describe('T10.57: número de WhatsApp para el contacto público', () => {
+  it.each([
+    ['099 123-4567', '593991234567'],
+    ['+593 99 123 4567', '593991234567'],
+    ['00593 99 123 4567', '593991234567'],
+    ['593991234567', '593991234567'],
+    ['(04) 251-0101', '59342510101'],
+    ['+593 (0)4 251-0101', '59342510101'],
+    ['+1 (202) 555-0123', '12025550123'],
+    ['0034 612 34 56 78', '34612345678'],
+  ])('normaliza %s como %s', (telefono, internacional) => {
+    expect(urlWhatsappContacto(telefono)).toBe(`https://wa.me/${internacional}`);
+  });
+
+  it.each([undefined, '', '   ', '099123', '+59399123', '0991234567 ext. 42', '++593991234567'])(
+    'omite el enlace si el número es %s',
+    (telefono) => {
+      expect(urlWhatsappContacto(telefono)).toBeNull();
+    },
+  );
+});
+
 describe('T2.13: Detalle de barbería', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -151,7 +177,7 @@ describe('T2.13: Detalle de barbería', () => {
 
     expect(screen.getByText('Abierto')).toBeTruthy();
     expect(screen.getByText('Av. Amazonas 123')).toBeTruthy();
-    expect(screen.getByText('099 123 4567')).toBeTruthy();
+    expect(screen.queryByText('099 123 4567')).toBeNull();
     expect(screen.getByText('Barbería de barrio desde 1998.')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
     expect(screen.getAllByText('Descubre tu estilo')).toHaveLength(1);
@@ -181,6 +207,21 @@ describe('T2.13: Detalle de barbería', () => {
     expect(cierres.getByText(/24 dic.*08:00 a 18:00$/)).toBeTruthy();
   });
 
+  it('IA-05: Descubre tu estilo abre el asesor de la barbería actual', async () => {
+    api();
+    await renderConConsultas(<Detalle />);
+
+    const acceso = await screen.findByTestId('boton-abrir-asesor');
+    expect(within(acceso).getByText('Descubre tu estilo')).toBeTruthy();
+    expect(within(acceso).getByText('Un asesor con IA que te recomienda cortes.')).toBeTruthy();
+
+    await fireEvent.press(acceso);
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/asesor',
+      params: { id: ID },
+    });
+  });
+
   it('sin cierres próximos no muestra esa sección', async () => {
     api({ ...BARBERIA, cierres: [], urlPortada: 'https://archivos.prueba/norte.jpg' });
     await renderConConsultas(<Detalle />);
@@ -190,6 +231,61 @@ describe('T2.13: Detalle de barbería', () => {
     expect(screen.queryByTestId('seccion-cierres')).toBeNull();
     expect(screen.getByTestId('portada-barberia')).toBeTruthy();
   });
+
+  it('T10.57: la portada muestra el nombre completo y avisa si no se puede abrir el mapa', async () => {
+    const nombre = 'Barbería Raíces y Corona del Centro Histórico de Guayaquil';
+    api({ ...BARBERIA, nombre, urlPortada: 'https://archivos.prueba/portada.jpg' });
+    const abrir = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('Sin aplicación'));
+    try {
+      await renderConConsultas(<Detalle />);
+      const titulo = await screen.findByRole('header', { name: nombre });
+      expect(titulo.props.numberOfLines).toBeUndefined();
+      expect(
+        within(screen.getByTestId('marco-portada-barberia')).getByTestId('portada-barberia'),
+      ).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('boton-como-llegar'));
+      expect(abrir).toHaveBeenCalledWith(
+        expect.stringContaining('https://www.google.com/maps/search/'),
+      );
+      expect(await screen.findByTestId('aviso-sin-app')).toBeTruthy();
+    } finally {
+      abrir.mockRestore();
+    }
+  });
+
+  it('T10.57: usa el teléfono del local para abrir el chat y permite reintentar ante un error', async () => {
+    api({ ...BARBERIA, telefono: '(04) 251-0101' });
+    const abrir = jest
+      .spyOn(Linking, 'openURL')
+      .mockRejectedValueOnce(new Error('Enlace no disponible'))
+      .mockResolvedValueOnce(undefined);
+    try {
+      await renderConConsultas(<Detalle />);
+      const whatsapp = await screen.findByRole('button', { name: 'WhatsApp' });
+      expect(screen.queryByText(/251.0101/)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Llamar' })).toBeNull();
+
+      await fireEvent.press(whatsapp);
+      expect(abrir).toHaveBeenCalledWith('https://wa.me/59342510101');
+      expect(await screen.findByText('No pudimos abrir WhatsApp en tu teléfono.')).toBeTruthy();
+
+      await fireEvent.press(whatsapp);
+      expect(abrir).toHaveBeenCalledTimes(2);
+      expect(screen.queryByTestId('aviso-sin-app')).toBeNull();
+    } finally {
+      abrir.mockRestore();
+    }
+  });
+
+  it.each(['', '+59399123'])(
+    'T10.57: conserva Cómo llegar sin WhatsApp si el número es %s',
+    async (telefono) => {
+      api({ ...BARBERIA, telefono });
+      await renderConConsultas(<Detalle />);
+      expect(await screen.findByTestId('boton-como-llegar')).toBeTruthy();
+      expect(screen.queryByTestId('boton-whatsapp-detalle')).toBeNull();
+    },
+  );
 
   it('HU-BUS-02 y BUS-07: lista servicios con duración y precio, y barberos con foto o inicial y sus servicios', async () => {
     api();

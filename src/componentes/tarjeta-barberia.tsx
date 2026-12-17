@@ -1,5 +1,4 @@
 import { Image } from 'expo-image';
-import { type ComponentRef, useRef } from 'react';
 import { type DimensionValue, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
@@ -11,7 +10,6 @@ import Animated, {
 import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
-import { entradaPortada, type MarcoPortada } from '@/explorar/transicion-portada';
 import { textos } from '@/textos';
 import { colores as paleta, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { horaLocal } from '@/utilidades/fechas';
@@ -23,8 +21,7 @@ import { Icono } from './icono';
 
 interface PropiedadesTarjetaBarberia {
   barberia: BarberiaListada;
-  alPresionar: (marco?: MarcoPortada) => void;
-  medirPortada?: boolean;
+  alPresionar: () => void;
   ancho?: DimensionValue;
   portadaRecta?: boolean;
   // Corazón de favorita (BUS-09); sin esta función no se muestra (p. ej. "Dónde hacértelo").
@@ -56,15 +53,14 @@ export function TarjetaBarberia({
   barberia,
   alPresionar,
   ancho = ANCHO_TARJETA_BARBERIA,
-  medirPortada = false,
   portadaRecta = false,
   alAlternarFavorita,
 }: PropiedadesTarjetaBarberia) {
   const { colores } = useTema();
   const coloresFoto = portadaRecta ? paleta.oscuro : colores;
   const reducir = useReducedMotion();
-  const foto = useRef<ComponentRef<typeof View>>(null);
   const escala = useSharedValue(1);
+  const urlPortada = barberia.urlPortada;
   const pausada = !barberia.visibleParaClientes;
   const libre =
     !pausada && barberia.proximoHorarioHoy
@@ -101,20 +97,10 @@ export function TarjetaBarberia({
         onPressOut={() => animarA(1)}
         onPress={() => {
           haptica.toque();
-          const vista = foto.current;
-          if (
-            medirPortada &&
-            barberia.urlPortada &&
-            !reducir &&
-            entradaPortada.modo === 'expansion' &&
-            vista
-          ) {
-            vista.measureInWindow((x, y, anchoFoto, alto) =>
-              alPresionar(anchoFoto > 0 && alto > 0 ? { x, y, ancho: anchoFoto, alto } : undefined),
-            );
-          } else {
-            alPresionar();
+          if (portadaRecta && urlPortada) {
+            void Image.prefetch(urlArchivo(urlPortada), 'disk').catch(() => undefined);
           }
+          alPresionar();
         }}
         style={[
           estilos.tarjeta,
@@ -122,11 +108,11 @@ export function TarjetaBarberia({
           { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
         ]}
       >
-        <View ref={foto} collapsable={false} style={estilos.foto}>
-          {barberia.urlPortada ? (
+        <View style={estilos.foto}>
+          {urlPortada ? (
             <Image
               accessible={false}
-              source={{ uri: urlArchivo(barberia.urlPortada) }}
+              source={{ uri: urlArchivo(urlPortada) }}
               cachePolicy="disk"
               contentFit="cover"
               transition={reducir ? 0 : movimiento.duracionBase}

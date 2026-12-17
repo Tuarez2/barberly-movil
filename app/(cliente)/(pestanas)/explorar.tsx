@@ -34,7 +34,7 @@ import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvane
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
-import { MARGEN_NAV_EXPLORAR } from '@/componentes/marco-nav-cliente';
+import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import {
@@ -292,7 +292,7 @@ export default function Explorar() {
           estilos.contenido,
           {
             paddingTop: margenes.top + espacios.espacio5,
-            paddingBottom: margenes.bottom + MARGEN_NAV_EXPLORAR,
+            paddingBottom: margenes.bottom + MARGEN_NAV_FLOTANTE,
           },
         ]}
       >
@@ -479,20 +479,10 @@ export default function Explorar() {
                       ancho={anchoTarjeta}
                       portadaRecta
                       alAlternarFavorita={alternarFavorita}
-                      medirPortada
-                      alPresionar={(marco) =>
+                      alPresionar={() =>
                         router.push({
                           pathname: '/(cliente)/barberias/[id]',
-                          params: {
-                            id: item.id,
-                            ...(marco
-                              ? {
-                                  origenPortada: [marco.x, marco.y, marco.ancho, marco.alto].join(
-                                    ',',
-                                  ),
-                                }
-                              : {}),
-                          },
+                          params: { id: item.id },
                         })
                       }
                     />
