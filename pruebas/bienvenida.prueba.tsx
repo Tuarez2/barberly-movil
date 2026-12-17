@@ -18,6 +18,14 @@ jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ entrar: jest
 describe('Fase 0: Bienvenida', () => {
   beforeEach(() => mockEmpujar.mockClear());
 
+  it('T10.59: la portada puede ocupar el espacio libre y conserva su mínimo', async () => {
+    await renderConConsultas(<Bienvenida />);
+
+    const portada = screen.getByTestId('portada-bienvenida');
+    expect(portada).toHaveStyle({ flexGrow: 1, minHeight: 260 });
+    expect(screen.getByText('Reserva tu corte')).toBeOnTheScreen();
+  });
+
   it('muestra el lema, las dos acciones y Continuar con Google (D-40)', async () => {
     await renderConConsultas(<Bienvenida />);
 
