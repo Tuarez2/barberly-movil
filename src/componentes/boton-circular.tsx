@@ -19,6 +19,8 @@ interface PropiedadesBotonCircular {
   etiquetaVisible?: string;
   alPresionar: () => void;
   deshabilitado?: boolean;
+  tamano?: number;
+  colorIcono?: string;
   testID?: string;
 }
 
@@ -35,11 +37,14 @@ export function BotonCircular({
   etiquetaVisible,
   alPresionar,
   deshabilitado = false,
+  tamano = TAMANO,
+  colorIcono,
   testID,
 }: PropiedadesBotonCircular) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
+  const dimensiones = { borderRadius: tamano / 2, height: tamano, width: tamano };
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
 
@@ -65,6 +70,7 @@ export function BotonCircular({
           }}
           style={({ pressed }) => [
             estilos.boton,
+            dimensiones,
             {
               backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
               borderColor: colores.colorBorde,
@@ -72,7 +78,7 @@ export function BotonCircular({
             deshabilitado && estilos.inactivo,
           ]}
         >
-          <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+          <Icono nombre={icono} color={colorIcono ?? colores.colorTinta} tamano={TAMANO_ICONO} />
         </Pressable>
       </Animated.View>
     );
@@ -100,6 +106,7 @@ export function BotonCircular({
             <View
               style={[
                 estilos.boton,
+                dimensiones,
                 {
                   backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
                   borderColor: colores.colorBorde,
@@ -107,7 +114,11 @@ export function BotonCircular({
                 deshabilitado && estilos.inactivo,
               ]}
             >
-              <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+              <Icono
+                nombre={icono}
+                color={colorIcono ?? colores.colorTinta}
+                tamano={TAMANO_ICONO}
+              />
             </View>
             <Text
               numberOfLines={1}
@@ -129,11 +140,8 @@ const estilos = StyleSheet.create({
   },
   boton: {
     alignItems: 'center',
-    borderRadius: TAMANO / 2,
     borderWidth: 1,
-    height: TAMANO,
     justifyContent: 'center',
-    width: TAMANO,
   },
   inactivo: { opacity: 0.5 },
 });

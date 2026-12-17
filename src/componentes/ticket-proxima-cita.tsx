@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Svg, { Defs, Line, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import type { CitaResumida } from '@/api/contrato';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
-import { espacios, ForzarModo, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { INTERVALO_MINUTO_MS, useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 
@@ -22,6 +23,8 @@ const MILISEGUNDOS_MINUTO = 60_000;
 const MINUTOS_HORA = 60;
 const MINUTOS_DIA = 24 * MINUTOS_HORA;
 const MINUTOS_CUENTA_EN_HORAS = 48 * MINUTOS_HORA;
+const ANCHO_MINIMO_BOLETO_HORIZONTAL = 360;
+const ESCALA_MAXIMA_BOLETO_HORIZONTAL = 1.3;
 const t = textos.explorar.ticket;
 
 export interface CuentaRegresiva {
@@ -53,23 +56,17 @@ export function cuentaRegresiva(iniciaEn: string, ahora = new Date()): CuentaReg
   return { numero: String(dias), unidad: t.dias(dias), compacta: t.enDias(dias) };
 }
 
-// Ticket oscuro "PRÓXIMA CITA" de Explorar (App 2.0, 56:20, E4B.P T8.59): fecha y hora, servicio
-// con barbero y barbería, línea perforada vertical, cuenta regresiva "en 1 h" y flecha tocable.
-export function TicketProximaCita(propiedades: PropiedadesTicketProximaCita) {
-  return (
-    <ForzarModo modo="oscuro">
-      <Contenido {...propiedades} />
-    </ForzarModo>
-  );
-}
-
-function Contenido({
+// Boleto de Explorar con fecha y hora, datos del servicio y cuenta separada por una línea perforada.
+export function TicketProximaCita({
   cita,
   alAbrir,
   zona = cita.barberia.zonaHoraria ?? ZONA_CITAS,
   ahora,
 }: PropiedadesTicketProximaCita) {
-  const { colores } = useTema();
+  const { colores, modo } = useTema();
+  const { width: ancho, fontScale: escalaTexto } = useWindowDimensions();
+  const apilado =
+    ancho < ANCHO_MINIMO_BOLETO_HORIZONTAL || escalaTexto > ESCALA_MAXIMA_BOLETO_HORIZONTAL;
   const instante = useAhoraVisible(INTERVALO_MINUTO_MS, ahora);
   const fecha = fechaCita(cita, zona);
   const dias = diasHastaCita(fecha.fecha, zona, instante);
@@ -95,19 +92,35 @@ function Contenido({
       }}
       style={({ pressed }) => [
         estilos.ticket,
+        apilado && estilos.ticketApilado,
         {
-          backgroundColor: colores.colorFondo,
+          backgroundColor: modo === 'oscuro' ? colores.colorFondo : colores.colorSuperficie,
           borderColor: colores.colorBorde,
           opacity: pressed ? 0.92 : 1,
         },
       ]}
       testID="ticket-proxima-cita"
     >
-      <View style={estilos.info}>
-        <Text style={[tipografia.etiqueta, { color: colores.colorAcento }]}>{t.etiqueta}</Text>
+      <View style={[estilos.info, !apilado && estilos.infoHorizontal]}>
+        <View style={estilos.encabezado}>
+          <Text style={[tipografia.etiqueta, { color: colores.colorAcentoTexto }]}>
+            {t.etiqueta}
+          </Text>
+          <View pointerEvents="none" style={estilos.lineaEncabezado}>
+            <Svg width="100%" height="100%">
+              <Defs>
+                <LinearGradient id="linea-boleto" x1="0" y1="0" x2="1" y2="0">
+                  <Stop offset="0" stopColor={colores.colorAcentoTexto} stopOpacity={0.76} />
+                  <Stop offset="1" stopColor={colores.colorAcentoTexto} stopOpacity={0} />
+                </LinearGradient>
+              </Defs>
+              <Rect width="100%" height="100%" fill="url(#linea-boleto)" />
+            </Svg>
+          </View>
+        </View>
         <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>{cuando}</Text>
         <Text
-          numberOfLines={2}
+          numberOfLines={apilado ? undefined : 2}
           style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
         >
           {detalle}
@@ -116,13 +129,23 @@ function Contenido({
       <View
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
-        style={[estilos.perforado, { borderColor: colores.colorBorde }]}
-      />
-      <View style={estilos.derecha}>
+        style={apilado ? estilos.perforadoHorizontal : estilos.perforadoVertical}
+      >
+        <Svg width="100%" height="100%">
+          <Line
+            x1={apilado ? 0 : 0.5}
+            y1={apilado ? 0.5 : 0}
+            x2={apilado ? '100%' : 0.5}
+            y2={apilado ? 0.5 : '100%'}
+            stroke={conAlfa(colores.colorAcentoTexto, 0.48)}
+            strokeWidth={1}
+            strokeDasharray="3 4"
+          />
+        </Svg>
+      </View>
+      <View style={[estilos.derecha, apilado && estilos.derechaApilada]}>
         <View style={estilos.cuenta} testID="cuenta-regresiva">
-          <Text
-            style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTextoPrimario }]}
-          >
+          <Text style={[tipografia.hora, { color: colores.colorTextoPrimario }]}>
             {falta.compacta}
           </Text>
         </View>
@@ -141,9 +164,14 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     padding: espacios.espacio4,
   },
-  info: { flex: 1, gap: espacios.espacioIcono },
-  perforado: { alignSelf: 'stretch', borderLeftWidth: 1, borderStyle: 'dashed' },
+  ticketApilado: { alignItems: 'stretch', flexDirection: 'column' },
+  info: { gap: espacios.espacioIcono },
+  infoHorizontal: { flex: 1 },
+  encabezado: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  lineaEncabezado: { flex: 1, height: 1 },
+  perforadoVertical: { alignSelf: 'stretch', width: 1 },
+  perforadoHorizontal: { height: 1 },
   derecha: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio1 },
+  derechaApilada: { justifyContent: 'space-between' },
   cuenta: { alignItems: 'center', minWidth: 52 },
-  cifra: { fontVariant: ['tabular-nums'] },
 });
