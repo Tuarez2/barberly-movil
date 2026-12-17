@@ -13,7 +13,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { entradaPortada, type MarcoPortada } from '@/explorar/transicion-portada';
 import { textos } from '@/textos';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { colores as paleta, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
@@ -26,6 +26,7 @@ interface PropiedadesTarjetaBarberia {
   alPresionar: (marco?: MarcoPortada) => void;
   medirPortada?: boolean;
   ancho?: DimensionValue;
+  portadaRecta?: boolean;
   // Corazón de favorita (BUS-09); sin esta función no se muestra (p. ej. "Dónde hacértelo").
   alAlternarFavorita?: (barberia: BarberiaListada) => void;
 }
@@ -56,9 +57,11 @@ export function TarjetaBarberia({
   alPresionar,
   ancho = ANCHO_TARJETA_BARBERIA,
   medirPortada = false,
+  portadaRecta = false,
   alAlternarFavorita,
 }: PropiedadesTarjetaBarberia) {
   const { colores } = useTema();
+  const coloresFoto = portadaRecta ? paleta.oscuro : colores;
   const reducir = useReducedMotion();
   const foto = useRef<ComponentRef<typeof View>>(null);
   const escala = useSharedValue(1);
@@ -76,6 +79,7 @@ export function TarjetaBarberia({
   const etiquetaFavorita = barberia.esFavorita
     ? textos.explorar.quitarFavorita
     : textos.explorar.agregarFavorita;
+  const colorFavorita = portadaRecta ? coloresFoto.colorTextoPrimario : colores.colorPrimario;
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
   const animarA = (valor: number) => {
@@ -114,6 +118,7 @@ export function TarjetaBarberia({
         }}
         style={[
           estilos.tarjeta,
+          portadaRecta && estilos.tarjetaPortadaRecta,
           { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
         ]}
       >
@@ -131,25 +136,48 @@ export function TarjetaBarberia({
           ) : (
             <PortadaVacia alto={ALTO_FOTO} nombre={barberia.nombre} />
           )}
-          <View style={[estilos.corte, { backgroundColor: colores.colorSuperficie }]} />
-          <View style={[estilos.insignia, { backgroundColor: colores.colorTinta }]}>
+          {portadaRecta ? null : (
+            <View style={[estilos.corte, { backgroundColor: colores.colorSuperficie }]} />
+          )}
+          <View
+            style={[
+              estilos.insignia,
+              portadaRecta
+                ? [
+                    estilos.insigniaPortadaRecta,
+                    {
+                      backgroundColor: coloresFoto.colorSuperficie,
+                      borderColor: coloresFoto.colorBorde,
+                    },
+                  ]
+                : { backgroundColor: colores.colorTinta },
+            ]}
+          >
             <View
               style={[
                 estilos.punto,
                 {
                   backgroundColor:
                     !pausada && (libre || barberia.abierta)
-                      ? colores.colorExito
-                      : colores.colorTextoSecundario,
+                      ? coloresFoto.colorExito
+                      : coloresFoto.colorTextoSecundario,
                 },
               ]}
             />
-            <Text style={[tipografia.ayuda, estilos.textoInsignia, { color: colores.colorFondo }]}>
+            <Text
+              style={[
+                tipografia.ayuda,
+                estilos.textoInsignia,
+                portadaRecta && estilos.textoInsigniaPortadaRecta,
+                { color: portadaRecta ? coloresFoto.colorTinta : colores.colorFondo },
+              ]}
+              numberOfLines={portadaRecta ? 2 : undefined}
+            >
               {libre ?? estado}
             </Text>
           </View>
         </View>
-        <View style={estilos.info}>
+        <View style={[estilos.info, portadaRecta && estilos.infoPortadaRecta]}>
           <Text numberOfLines={1} style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
             {barberia.nombre}
           </Text>
@@ -180,13 +208,17 @@ export function TarjetaBarberia({
             haptica.toque();
             alAlternarFavorita(barberia);
           }}
-          style={[estilos.corazon, { backgroundColor: colores.colorSuperficie }]}
+          style={[
+            estilos.corazon,
+            { backgroundColor: coloresFoto.colorSuperficie },
+            portadaRecta && { borderColor: coloresFoto.colorBorde, borderWidth: 1 },
+          ]}
           testID={`favorita-${barberia.id}`}
         >
           <Icono
             nombre="corazon"
-            color={barberia.esFavorita ? colores.colorPrimario : colores.colorTinta}
-            relleno={barberia.esFavorita ? colores.colorPrimario : 'none'}
+            color={barberia.esFavorita ? colorFavorita : coloresFoto.colorTinta}
+            relleno={barberia.esFavorita ? colorFavorita : 'none'}
             tamano={20}
           />
         </Pressable>
@@ -198,20 +230,23 @@ export function TarjetaBarberia({
 // Misma forma que la tarjeta mientras carga (D-26).
 export function EsqueletoTarjetaBarberia({
   ancho = ANCHO_TARJETA_BARBERIA,
+  portadaRecta = false,
 }: {
   ancho?: DimensionValue;
+  portadaRecta?: boolean;
 }) {
   const { colores } = useTema();
   return (
     <View
       style={[
         estilos.tarjeta,
+        portadaRecta && estilos.tarjetaPortadaRecta,
         { width: ancho, backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
       ]}
       testID="esqueleto-tarjeta-barberia"
     >
       <Esqueleto alto={ALTO_FOTO} radio={0} />
-      <View style={estilos.info}>
+      <View style={[estilos.info, portadaRecta && estilos.infoPortadaRecta]}>
         <Esqueleto ancho="70%" alto={20} />
         <Esqueleto ancho="50%" alto={14} />
       </View>
@@ -221,6 +256,7 @@ export function EsqueletoTarjetaBarberia({
 
 const estilos = StyleSheet.create({
   tarjeta: { borderRadius: radios.radioOpcion, borderWidth: 1, overflow: 'hidden' },
+  tarjetaPortadaRecta: { borderRadius: radios.radioTicket },
   foto: { height: ALTO_FOTO, overflow: 'hidden', width: '100%' },
   corte: {
     height: CORTE.alto,
@@ -241,6 +277,7 @@ const estilos = StyleSheet.create({
     position: 'absolute',
     top: espacios.espacio3,
   },
+  insigniaPortadaRecta: { borderWidth: 1, maxWidth: '65%' },
   corazon: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
@@ -253,12 +290,14 @@ const estilos = StyleSheet.create({
   },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   textoInsignia: { fontFamily: tipografia.detalleFuerte.fontFamily },
+  textoInsigniaPortadaRecta: { flexShrink: 1 },
   info: {
     gap: espacios.espacio1,
     paddingBottom: espacios.espacio4,
     paddingHorizontal: espacios.espacio4,
     paddingTop: espacios.espacio1,
   },
+  infoPortadaRecta: { paddingTop: espacios.espacioCompacto },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   direccion: { flexShrink: 1, fontFamily: tipografia.ayuda.fontFamily },
 });

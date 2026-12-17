@@ -14,6 +14,8 @@ const ALTO_VELO_BASE = ALTO_NAV_FLOTANTE + espacios.espacio5 + espacios.espacio6
 // velo: alto de barra (68) + margen inferior (24) + holgura superior (48) = 140; cada pantalla
 // suma margenes.bottom (zona segura).
 export const MARGEN_NAV_FLOTANTE = ALTO_NAV_FLOTANTE + espacios.espacio5 + espacios.espacio7;
+const MARGEN_INFERIOR_EXPLORAR = espacios.espacio3;
+export const MARGEN_NAV_EXPLORAR = ALTO_NAV_FLOTANTE + MARGEN_INFERIOR_EXPLORAR + espacios.espacio4;
 
 const SECCIONES: readonly SeccionCliente[] = ['explorar', 'citas', 'asesor', 'perfil'];
 
@@ -26,6 +28,7 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
   const margenes = useSafeAreaInsets();
   const nombreActivo = state.routes[state.index]?.name;
   const seccion: SeccionCliente = esSeccionCliente(nombreActivo) ? nombreActivo : 'explorar';
+  const enExplorar = seccion === 'explorar';
 
   const alElegir = (destino: SeccionCliente) => {
     const ruta = state.routes.find((item) => item.name === destino);
@@ -51,7 +54,8 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
     });
   };
 
-  const altoVelo = margenes.bottom + ALTO_VELO_BASE;
+  const altoVelo = margenes.bottom + (enExplorar ? MARGEN_NAV_EXPLORAR : ALTO_VELO_BASE);
+  const margenInferior = enExplorar ? MARGEN_INFERIOR_EXPLORAR : espacios.espacio5;
 
   return (
     <View pointerEvents="box-none" style={[estilos.contenedor, { height: altoVelo }]}>
@@ -67,8 +71,22 @@ export function BarraNavCliente({ state, emitter, navigateToTab }: BottomTabBarP
           <Rect width="100%" height="100%" fill="url(#velo)" />
         </Svg>
       </View>
-      <View style={[estilos.nav, { bottom: margenes.bottom + espacios.espacio5 }]}>
-        <NavFlotante seccion={seccion} alElegir={alElegir} alReelegir={alReelegir} />
+      <View
+        style={[
+          estilos.nav,
+          { bottom: margenes.bottom + margenInferior },
+          enExplorar && {
+            left: margenes.left + espacios.espacio5,
+            right: margenes.right + espacios.espacio5,
+          },
+        ]}
+      >
+        <NavFlotante
+          seccion={seccion}
+          alElegir={alElegir}
+          alReelegir={alReelegir}
+          enExplorar={enExplorar}
+        />
       </View>
     </View>
   );

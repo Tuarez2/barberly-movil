@@ -139,6 +139,23 @@ describe('App 2.0: BarraNavCliente (70:842) y BarraNavBarbero (77:1022)', () => 
     expect(navigateToTab).toHaveBeenCalledWith('perfil-1');
   });
 
+  it('T10.56: el menú oscuro con indicador rojo se aplica en Explorar', async () => {
+    const rutas = ['explorar', 'citas', 'asesor', 'perfil'];
+    const { props } = propsBarra(rutas, 0);
+    const vista = await render(<BarraNavCliente {...props} />);
+
+    expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({
+      backgroundColor: colores.oscuro.colorFondo,
+      borderColor: colores.oscuro.colorBorde,
+    });
+    expect(estiloPlano(screen.getByTestId('pildora-explorar')).backgroundColor).toBe(
+      colores.oscuro.colorPrimario,
+    );
+
+    await vista.rerender(<BarraNavCliente {...propsBarra(rutas, 1).props} />);
+    expect(estiloPlano(screen.getByTestId('nav-flotante')).backgroundColor).toBe(claro.colorTinta);
+  });
+
   it('BarraNavBarbero navega entre Hoy, Semana y Perfil y abre Bloquear horario encima', async () => {
     const { props, navigateToTab } = propsBarra(['hoy', 'semana', 'perfil'], 0);
     await render(<BarraNavBarbero {...props} />);

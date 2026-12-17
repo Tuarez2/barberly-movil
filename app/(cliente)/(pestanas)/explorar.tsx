@@ -12,9 +12,11 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
@@ -32,10 +34,14 @@ import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvane
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
-import { MARGEN_NAV_FLOTANTE } from '@/componentes/marco-nav-cliente';
+import { MARGEN_NAV_EXPLORAR } from '@/componentes/marco-nav-cliente';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
-import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import {
+  ANCHO_TARJETA_BARBERIA,
+  EsqueletoTarjetaBarberia,
+  TarjetaBarberia,
+} from '@/componentes/tarjeta-barberia';
 import { TicketProximaCita } from '@/componentes/ticket-proxima-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
@@ -60,6 +66,8 @@ const RETARDO_BUSQUEDA = 300;
 const LARGO_MAXIMO_BUSQUEDA = 80;
 const ESQUELETOS = [0, 1, 2];
 const ALTO_BUSCADOR = 52;
+const TAMANO_BOTON_FILTROS = 44;
+const ANCHO_MINIMO_TARJETA = 180;
 const TAMANO_CIRCULO_VACIO = 56;
 const TAMANO_ICONO_VACIO = 24;
 const t = textos.explorar;
@@ -73,8 +81,9 @@ const MENSAJES_UBICACION = {
 export default function Explorar() {
   const { perfil } = useSesion();
   const router = useRouter();
-  const { colores } = useTema();
+  const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
+  const { width: anchoVentana } = useWindowDimensions();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const filtros = useFiltrosExplorar();
@@ -94,6 +103,11 @@ export default function Explorar() {
   const hayFiltros = hayFiltrosActivos(filtros, busqueda);
   const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
+  const anchoDisponible = anchoVentana - margenes.left - margenes.right;
+  const anchoTarjeta = Math.max(
+    ANCHO_MINIMO_TARJETA,
+    Math.min(ANCHO_TARJETA_BARBERIA, anchoDisponible - 2 * espacios.espacio5 - espacios.espacio6),
+  );
 
   const quitarFiltros = () => {
     haptica.toque();
@@ -148,11 +162,11 @@ export default function Explorar() {
     <View
       accessibilityLabel={t.cargando}
       accessibilityRole="progressbar"
-      style={estilos.carrusel}
+      style={[estilos.carrusel, estilos.esqueletos]}
       testID={`${prefijo}-barberias`}
     >
       {ESQUELETOS.map((indice) => (
-        <EsqueletoTarjetaBarberia key={indice} />
+        <EsqueletoTarjetaBarberia key={indice} ancho={anchoTarjeta} portadaRecta />
       ))}
     </View>
   );
@@ -235,7 +249,30 @@ export default function Explorar() {
   const avisoPie = pie();
 
   return (
-    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+    <View
+      style={[
+        estilos.pantalla,
+        {
+          backgroundColor: colores.colorFondo,
+          paddingLeft: margenes.left,
+          paddingRight: margenes.right,
+        },
+      ]}
+    >
+      {modo === 'oscuro' ? (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg width="100%" height="100%">
+            <Defs>
+              <RadialGradient id="luz-explorar" cx="90%" cy="4%" rx="68%" ry="28%">
+                <Stop offset="0" stopColor={colores.colorAcento} stopOpacity={0.08} />
+                <Stop offset="0.55" stopColor={colores.colorAcento} stopOpacity={0.035} />
+                <Stop offset="1" stopColor={colores.colorAcento} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#luz-explorar)" />
+          </Svg>
+        </View>
+      ) : null}
       <SubirAlInicio referencia={scrollRef} />
       <ScrollView
         ref={scrollRef}
@@ -255,7 +292,7 @@ export default function Explorar() {
           estilos.contenido,
           {
             paddingTop: margenes.top + espacios.espacio5,
-            paddingBottom: margenes.bottom + MARGEN_NAV_FLOTANTE,
+            paddingBottom: margenes.bottom + MARGEN_NAV_EXPLORAR,
           },
         ]}
       >
@@ -267,6 +304,7 @@ export default function Explorar() {
               </Text>
               <TituloDestacado
                 tramos={[linea1, { texto: te }, { texto: haces, resaltado: true }, { texto: hoy }]}
+                estilo={tipografia.tituloDetalle}
               />
             </View>
             <CampanaNotificaciones destino="/(cliente)/notificaciones" />
@@ -314,6 +352,8 @@ export default function Explorar() {
               <BotonCircular
                 icono="filtro"
                 etiqueta={t.abrirFiltros}
+                tamano={TAMANO_BOTON_FILTROS}
+                colorIcono={colores.colorAcentoTexto}
                 alPresionar={() => setFiltrosAbiertos(true)}
                 testID="boton-filtros"
               />
@@ -340,30 +380,35 @@ export default function Explorar() {
             testID="fila-chips"
           >
             <Chip
+              acento
               etiqueta={buscandoUbicacion ? t.buscandoUbicacion : t.accesoCerca}
               seleccionado={filtros.orden === 'cercania'}
               alPresionar={() => void alternarCerca()}
               testID="chip-cerca"
             />
             <Chip
+              acento
               etiqueta={t.abiertaAhora}
               seleccionado={filtros.abierta}
               alPresionar={() => cambiarFiltros({ abierta: !filtros.abierta })}
               testID="chip-abierta"
             />
             <Chip
+              acento
               etiqueta={t.accesoLibreHoy}
               seleccionado={filtros.libreHoy}
               alPresionar={() => cambiarFiltros({ libreHoy: !filtros.libreHoy })}
               testID="chip-libre-hoy"
             />
             <Chip
+              acento
               etiqueta={t.accesoMejorValoradas}
               seleccionado={filtros.orden === 'valoracion'}
               alPresionar={alternarValoradas}
               testID="chip-valoradas"
             />
             <Chip
+              acento
               etiqueta={t.accesoFavoritas}
               seleccionado={filtros.favoritas}
               alPresionar={() => cambiarFiltros({ favoritas: !filtros.favoritas })}
@@ -397,21 +442,25 @@ export default function Explorar() {
                 <View style={[estilos.margen, estilos.tituloSeccion]}>
                   <Text
                     accessibilityRole="header"
-                    style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+                    style={[
+                      tipografia.tituloEstado,
+                      estilos.tituloBarberias,
+                      { color: colores.colorTinta },
+                    ]}
                   >
                     {t.seccionBarberias}
                   </Text>
                   <Pressable
                     accessibilityRole="link"
                     accessibilityLabel={t.etiquetaVerTodas}
-                    hitSlop={espacios.espacio3}
+                    style={estilos.enlaceSeccion}
                     onPress={() => {
                       haptica.toque();
                       router.push('/(cliente)/barberias');
                     }}
                     testID="ver-todas"
                   >
-                    <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>
+                    <Text style={[tipografia.enlace, { color: colores.colorAcentoTexto }]}>
                       {t.verTodas}
                     </Text>
                   </Pressable>
@@ -419,6 +468,7 @@ export default function Explorar() {
               </Entrada>
               <FlatList
                 horizontal
+                keyboardShouldPersistTaps="handled"
                 testID="lista-barberias"
                 data={barberias}
                 keyExtractor={(barberia) => barberia.id}
@@ -426,6 +476,8 @@ export default function Explorar() {
                   <Entrada indice={index % LIMITE_BARBERIAS}>
                     <TarjetaBarberia
                       barberia={item}
+                      ancho={anchoTarjeta}
+                      portadaRecta
                       alAlternarFavorita={alternarFavorita}
                       medirPortada
                       alPresionar={(marco) =>
@@ -483,26 +535,31 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     justifyContent: 'space-between',
   },
-  saludo: { flex: 1, gap: espacios.espacio1 },
+  saludo: { flex: 1, gap: espacios.espacio2 },
   buscador: {
     alignItems: 'center',
-    borderRadius: ALTO_BUSCADOR / 2,
+    borderRadius: radios.radioTotal,
     borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacioCompacto,
-    height: ALTO_BUSCADOR,
+    minHeight: ALTO_BUSCADOR,
     paddingLeft: espacios.espacio4,
     paddingRight: espacios.espacio1,
+    paddingVertical: espacios.espacio1,
   },
-  entrada: { flex: 1, paddingVertical: 0 },
+  entrada: { flex: 1, minHeight: TAMANO_BOTON_FILTROS, paddingVertical: espacios.espacio2 },
   tituloSeccion: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: espacios.espacio3,
     justifyContent: 'space-between',
   },
+  tituloBarberias: { flexShrink: 1 },
+  enlaceSeccion: { justifyContent: 'center', minHeight: 44 },
   chips: { gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
-  seccion: { gap: espacios.espacio3 },
+  seccion: { gap: espacios.espacio1 },
   carrusel: { flexDirection: 'row', gap: espacios.espacio3, paddingHorizontal: espacios.espacio5 },
+  esqueletos: { overflow: 'hidden' },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
   circulo: {
     alignItems: 'center',
