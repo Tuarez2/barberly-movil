@@ -10,6 +10,7 @@ import { Chip } from '@/componentes/chip';
 import {
   MarcoNavFlotante,
   ProveedorAlturaNav,
+  useAvisarCamaraVisible,
   useMargenNavFlotante,
 } from '@/componentes/marco-nav-flotante';
 import { Pestanas } from '@/componentes/pestanas';
@@ -200,19 +201,27 @@ describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
     },
   );
 
-  it('T10.62: en modo claro, el marco se oscurece solo con la pestaña Asesor activa (D-100)', async () => {
+  it('T10.62: en modo claro, el marco solo se oscurece con la cámara del Asesor visible (D-100)', async () => {
     const rutas = ['explorar', 'citas', 'asesor', 'perfil'];
-    const marco = (index: number) => (
-      <MarcoNavFlotante {...propsBarra(rutas, index).props} pestanas={PESTANAS_CLIENTE} />
+    function Camara({ visible }: { visible: boolean }) {
+      useAvisarCamaraVisible(visible);
+      return null;
+    }
+    const marco = (index: number, camara: boolean) => (
+      <ProveedorAlturaNav>
+        <Camara visible={camara} />
+        <MarcoNavFlotante {...propsBarra(rutas, index).props} pestanas={PESTANAS_CLIENTE} />
+      </ProveedorAlturaNav>
     );
-    const vista = await render(marco(0));
+    const vista = await render(marco(2, false));
 
-    for (const [index, paleta, fondoBarra] of [
-      [0, claro, claro.colorSuperficie],
-      [2, colores.oscuro, colores.oscuro.colorFondo],
-      [0, claro, claro.colorSuperficie],
+    for (const [index, camara, paleta, fondoBarra] of [
+      [2, false, claro, claro.colorSuperficie],
+      [2, true, colores.oscuro, colores.oscuro.colorFondo],
+      [0, true, claro, claro.colorSuperficie],
+      [2, false, claro, claro.colorSuperficie],
     ] as const) {
-      await vista.rerender(marco(index));
+      await vista.rerender(marco(index, camara));
       expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({
         backgroundColor: fondoBarra,
         borderColor: paleta.colorBorde,
