@@ -1,4 +1,4 @@
-// E4B.H app (D-59, RES-09, RES-10): Detalle de cita 72:590 con portada, plazo, llamar, Cómo llegar,
+// E4B.H app (D-59, RES-09, RES-10) y D-101: Detalle de cita 72:590 con ticket, plazo, contacto, Cómo llegar,
 // Agregar al calendario, Reservar de nuevo y reseña. Se simula fetch y el módulo expo-calendar.
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { Linking } from 'react-native';
@@ -6,6 +6,7 @@ import { Linking } from 'react-native';
 import type { CitaConFoto, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
 import { agregarAlCalendario } from '@/utilidades/calendario';
+import { haptica } from '@/utilidades/haptica';
 import { cuandoLocal } from '@/utilidades/fechas';
 
 import DetalleCita from '../app/(cliente)/citas/[id]';
@@ -118,7 +119,7 @@ describe('E4B.H app: plazo de cancelación', () => {
     expect(screen.getByText('Puedes cancelar hasta el mar 1 dic a las 08:30.')).toBeTruthy();
     expect(screen.getByTestId('boton-cancelar')).toBeTruthy();
     expect(screen.queryByTestId('aviso-fuera-de-plazo')).toBeNull();
-    expect(screen.getByTestId('portada-cita')).toBeTruthy();
+    expect(screen.queryByTestId('portada-cita')).toBeNull();
   });
 
   it('cerca de medianoche usa el día de la zona de la barbería, no el del teléfono', async () => {
@@ -167,7 +168,12 @@ describe('E4B.H app: plazo vencido con la pantalla abierta', () => {
 });
 
 describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
-  it('Cómo llegar abre Google Maps con latitud,longitud y llamar usa tel:', async () => {
+  async function abrirConTelefono(telefono: string, estado: EstadoCita = 'CONFIRMADA') {
+    const base = cita(estado);
+    await abrir({ ...base, barberia: { ...base.barberia, telefono } });
+  }
+
+  it('Cómo llegar abre Google Maps con latitud,longitud', async () => {
     const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
     await abrir(cita('CONFIRMADA'));
 
@@ -175,8 +181,26 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     expect(abrirUrl).toHaveBeenLastCalledWith(
       `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('-2.17,-79.9')}`,
     );
+  });
+
+  it('D-101: con celular ofrece WhatsApp y no Llamar', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    await abrirConTelefono('099 123 4567');
+
+    expect(screen.queryByTestId('boton-llamar-barberia')).toBeNull();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Escribir por WhatsApp a Barbería Urdesa' }),
+    );
+    expect(abrirUrl).toHaveBeenLastCalledWith('https://wa.me/593991234567');
+  });
+
+  it('D-101: con un fijo ofrece Llamar y no WhatsApp', async () => {
+    const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    await abrirConTelefono('04 260 0000');
+
+    expect(screen.queryByTestId('boton-whatsapp-barberia')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-llamar-barberia'));
-    expect(abrirUrl).toHaveBeenLastCalledWith('tel:+593991234567');
+    expect(abrirUrl).toHaveBeenLastCalledWith('tel:042600000');
   });
 
   it('sin coordenadas usa la dirección; con teléfono vacío no hay botón de llamar', async () => {
@@ -188,6 +212,7 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     });
 
     expect(screen.queryByTestId('boton-llamar-barberia')).toBeNull();
+    expect(screen.queryByTestId('boton-whatsapp-barberia')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-como-llegar'));
     expect(abrirUrl).toHaveBeenLastCalledWith(
       `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -201,15 +226,16 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     const base = cita('CONFIRMADA');
     await abrir({ ...base, barberia: { ...base.barberia, telefono: ' - () ' } });
     expect(screen.queryByTestId('boton-llamar-barberia')).toBeNull();
+    expect(screen.queryByTestId('boton-whatsapp-barberia')).toBeNull();
     expect(abrirUrl).not.toHaveBeenCalled();
   });
 
   it('el tel: lleva solo dígitos y +', async () => {
     const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
     const base = cita('CONFIRMADA');
-    await abrir({ ...base, barberia: { ...base.barberia, telefono: '+593 (99) 123-4567' } });
+    await abrir({ ...base, barberia: { ...base.barberia, telefono: '+593 (4) 260-0000' } });
     await fireEvent.press(screen.getByTestId('boton-llamar-barberia'));
-    expect(abrirUrl).toHaveBeenLastCalledWith('tel:+593991234567');
+    expect(abrirUrl).toHaveBeenLastCalledWith('tel:+59342600000');
   });
 
   it('fuera de plazo sin teléfono: dice "Llama a la barbería" sin botones (T8.29)', async () => {
@@ -222,17 +248,17 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
     expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
   });
 
-  it('T8.29 y T8.59: fuera de plazo con celular 0991234567 ofrece WhatsApp abajo sin duplicar Llamar', async () => {
+  it('D-101: fuera de plazo con celular deja WhatsApp en la tarjeta y Llamar en la barra', async () => {
     const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue();
     const base = cita('CONFIRMADA', { puedeCancelar: false });
     await abrir({ ...base, barberia: { ...base.barberia, telefono: '0991234567' } });
 
     expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
     expect(screen.queryByText(/0991234567/)).toBeNull();
-    expect(screen.queryByTestId('boton-llamar')).toBeNull();
-    await fireEvent.press(screen.getByTestId('boton-llamar-barberia'));
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-llamar'));
     expect(abrirUrl).toHaveBeenLastCalledWith('tel:0991234567');
-    await fireEvent.press(screen.getByTestId('boton-whatsapp'));
+    await fireEvent.press(screen.getByTestId('boton-whatsapp-barberia'));
     expect(abrirUrl).toHaveBeenLastCalledWith('https://wa.me/593991234567');
   });
 
@@ -253,11 +279,9 @@ describe('E4B.H app: Agregar al calendario', () => {
     const calendario = screen.getByRole('button', { name: 'Agregar al calendario' });
     expect(calendario.props.testID).toBe('boton-agregar-calendario');
     expect(screen.queryByText('Agregar al calendario')).toBeNull();
-    // Pressable → Animated.View → tarjeta del lugar, donde están las tres acciones redondas.
-    const tarjeta = calendario.parent?.parent;
-    if (!tarjeta) throw new Error('sin tarjeta del lugar');
+    const tarjeta = screen.getByTestId('tarjeta-barberia-cita');
     expect(within(tarjeta).getByTestId('boton-como-llegar')).toBeTruthy();
-    expect(within(tarjeta).getByTestId('boton-llamar-barberia')).toBeTruthy();
+    expect(within(tarjeta).getByTestId('boton-whatsapp-barberia')).toBeTruthy();
   });
 
   it('abre la pantalla del sistema con el evento real de la cita', async () => {
@@ -375,5 +399,66 @@ describe('E4B.H app: Reservar de nuevo y reseña en el detalle', () => {
 
     expect(screen.getByTestId('boton-ver-resena')).toBeTruthy();
     expect(screen.queryByTestId('boton-calificar-cita')).toBeNull();
+  });
+});
+
+// Los testID de la pantalla en el orden en que se dibujan.
+function identificadores(nodo: unknown): string[] {
+  if (!nodo || typeof nodo !== 'object') return [];
+  if (Array.isArray(nodo)) return nodo.flatMap(identificadores);
+  const { props, children } = nodo as { props?: { testID?: string }; children?: unknown };
+  return [...(props?.testID ? [props.testID] : []), ...identificadores(children)];
+}
+
+describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
+  it.each([
+    ['PENDIENTE', 'Pendiente'],
+    ['CONFIRMADA', 'Confirmada'],
+    ['COMPLETADA', 'Completada'],
+    ['CANCELADA', 'Cancelada'],
+    ['AUSENTE', 'Ausente'],
+  ] as const)('%s: sello con el estado real, precio y sin portada', async (estado, texto) => {
+    await abrir(cita(estado));
+
+    expect(within(screen.getByTestId('sello-cita')).getByText(texto)).toBeTruthy();
+    expect(within(screen.getByTestId('ticket-cita')).getByText('$18.00')).toBeTruthy();
+    expect(screen.queryByTestId('portada-cita')).toBeNull();
+    expect(screen.queryByTestId('corte-diagonal', { includeHiddenElements: true })).toBeNull();
+    expect(haptica.exito).not.toHaveBeenCalled();
+  });
+
+  it('solo una cita cancelada lleva la fecha tachada', async () => {
+    await abrir(cita('CANCELADA', { puedeCancelar: false, cancelableHastaEn: null }));
+
+    expect(screen.getByTestId('fecha-ticket')).toHaveStyle({ textDecorationLine: 'line-through' });
+    expect(screen.getByTestId('hora-ticket')).toHaveStyle({ textDecorationLine: 'line-through' });
+  });
+
+  it('debajo del ticket van el anticipo, "Cambiar servicio" y la barbería, en ese orden', async () => {
+    const conAnticipo = cita('CONFIRMADA', {
+      politicaAnticipo: {
+        monto: '4.00',
+        venceEn: '2026-12-01T13:00:00.000Z',
+        zonaHoraria: 'America/Guayaquil',
+        minutosMinCancelacion: 120,
+        devolucionHastaEn: '2026-12-01T13:00:00.000Z',
+        condiciones: 'Si no llegas pierdes el anticipo.',
+      },
+    });
+    citaServidor = conAnticipo;
+    const vista = await renderConConsultas(<DetalleCita />);
+    await screen.findByTestId('detalle-cita');
+
+    const orden = identificadores(vista.toJSON()).filter((id) =>
+      ['ticket-cita', 'anticipo-cita', 'boton-cambiar-servicio', 'tarjeta-barberia-cita'].includes(
+        id,
+      ),
+    );
+    expect(orden).toEqual([
+      'ticket-cita',
+      'anticipo-cita',
+      'boton-cambiar-servicio',
+      'tarjeta-barberia-cita',
+    ]);
   });
 });

@@ -168,8 +168,9 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
     expect(screen.getByText(textos.detalleCita.fueraDePlazo(true))).toBeTruthy();
-    expect(screen.getByTestId('boton-llamar-barberia')).toBeTruthy();
-    expect(screen.queryByTestId('boton-llamar')).toBeNull();
+    // D-101: con celular, WhatsApp va en la tarjeta y Llamar en la barra.
+    expect(screen.getByTestId('boton-whatsapp-barberia')).toBeTruthy();
+    expect(screen.getByTestId('boton-llamar')).toBeTruthy();
     expect(pedidosCancelar()).toHaveLength(0);
   });
 

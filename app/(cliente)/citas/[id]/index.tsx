@@ -1,7 +1,7 @@
 // Detalle de una cita del cliente (App 2.0: 72:590; hoja de cancelar 72:641, fuera de plazo 72:696 y
-// cancelada 72:751; T3.9; RES-09, RES-10, RN-13, RN-16, HU-RES-02, D-26). GET /citas/:id y
-// PATCH /citas/:id/cancelar (docs/especificaciones/reservas.md). La portada y la zona horaria salen
-// de la propia cita (D-59: urlPortada, zonaHoraria, latitud, longitud, cancelableHastaEn). Tras
+// cancelada 72:751; T3.9; RES-09, RES-10, RN-13, RN-16, HU-RES-02, D-26, D-101). GET /citas/:id y
+// PATCH /citas/:id/cancelar (docs/especificaciones/reservas.md). La cita va como el ticket de Cita
+// lista; la zona horaria y las coordenadas salen de la propia cita (D-59). Tras
 // cancelar, la caché guarda un instante la <cita> del PATCH, que no las trae (se usa el detalle de
 // la barbería si ya está en caché, sin pedirlo); useCancelarCita invalida la cita y el GET /citas/:id
 // devuelve la forma completa.
@@ -11,13 +11,11 @@
 // Foto de referencia (T4.11, RES-14, RN-31): solo en una cita activa; urlFotoReferencia de GET
 // /citas/:id y PUT o DELETE /citas/:id/foto-referencia.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { AppState, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
@@ -25,7 +23,7 @@ import { claveBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
 import { PagoAnticipo } from '@/componentes/pago-anticipo';
 import { useCancelarCita, useCita } from '@/api/citas';
-import { ErrorApi, urlArchivo } from '@/api/cliente';
+import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import {
   type Cita,
@@ -35,50 +33,36 @@ import {
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
-import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
-import { BarraInferior } from '@/componentes/barra-inferior';
+import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
+import { BarraCita } from '@/componentes/barra-cita';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
-import { ContactoBarberia } from '@/componentes/contacto-barberia';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
-import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
-import { PortadaVacia } from '@/componentes/fila-barberia';
-import { fechaCita, tonoEstadoCita, ZONA_CITAS } from '@/componentes/fila-cita';
-import { FilaDato } from '@/componentes/fila-dato';
+import { ZONA_CITAS } from '@/componentes/fila-cita';
 import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
 import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
 import { HojaInferior } from '@/componentes/hoja-inferior';
-import { Icono } from '@/componentes/icono';
-import { Tarjeta } from '@/componentes/tarjeta';
+import { TarjetaBarberiaCita } from '@/componentes/tarjeta-barberia-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
+import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { textos } from '@/textos';
 import { erroresPorCampo, MENSAJES_CITA, mensajeDeError } from '@/textos/errores';
-import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { agregarAlCalendario } from '@/utilidades/calendario';
-import { numeroParaLlamar } from '@/utilidades/contacto-barberia';
 import { cuandoLocal, fechaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { urlComoLlegar } from '@/utilidades/mapas';
 
 const t = textos.detalleCita;
-const tEstados = textos.reserva.exito.estados;
 const MIS_CITAS = '/citas';
 
-// Medidas del diseño (72:590): portada de 190 px con el corte de 9° que baja hacia la derecha; el
-// contenido arranca 42 px sobre el final de la portada.
-const ALTO_PORTADA = 190;
-const CORTE = { alto: 80, sobrante: 40, arriba: 161, giro: '9deg' } as const;
-const SUBE_CONTENIDO = 42;
 const TAMANO_ATRAS = 44;
-const ALFA_ATRAS = 0.92;
-const TAMANO_FOTO = 40;
-const TAMANO_RELOJ = 14;
 // setTimeout falla con esperas mayores a 2^31 - 1 ms.
 const MAXIMO_ESPERA = 2_147_483_647;
 
@@ -137,7 +121,9 @@ export default function DetalleCita() {
         { backgroundColor: colores.colorFondo, paddingTop: margenes.top + espacios.espacio2 },
       ]}
     >
-      <BotonAtras alPresionar={volver} />
+      <View style={estilos.atras}>
+        <BotonAtras alPresionar={volver} />
+      </View>
       {contenido}
     </View>
   );
@@ -188,32 +174,15 @@ export default function DetalleCita() {
   );
 }
 
-function BotonAtras({
-  alPresionar,
-  flotante = false,
-}: {
-  alPresionar: () => void;
-  flotante?: boolean;
-}) {
-  const { colores } = useTema();
-  const margenes = useSafeAreaInsets();
+function BotonAtras({ alPresionar }: { alPresionar: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={textos.volver}
+    <BotonCircular
+      icono="atras"
+      etiqueta={textos.volver}
+      tamano={TAMANO_ATRAS}
+      alPresionar={alPresionar}
       testID="boton-volver"
-      onPress={() => {
-        haptica.toque();
-        alPresionar();
-      }}
-      style={[
-        estilos.atras,
-        { backgroundColor: conAlfa(colores.colorFondo, ALFA_ATRAS) },
-        flotante && [estilos.atrasFlotante, { top: margenes.top + espacios.espacio2 }],
-      ]}
-    >
-      <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
-    </Pressable>
+    />
   );
 }
 
@@ -239,7 +208,7 @@ interface PropiedadesContenido {
 function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
   const { colores } = useTema();
-  const reducir = useReducedMotion();
+  const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const clienteConsultas = useQueryClient();
@@ -251,7 +220,6 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   // La <cita> del PATCH (tras cancelar) no trae estos datos de la barbería: se completan con el detalle.
   const propia: Partial<CitaConFoto['barberia']> = cita.barberia;
   const zona = propia.zonaHoraria ?? barberia.data?.zonaHoraria ?? ZONA_CITAS;
-  const urlPortada = propia.urlPortada ?? barberia.data?.urlPortada ?? null;
   const latitud = propia.latitud ?? barberia.data?.latitud ?? null;
   const longitud = propia.longitud ?? barberia.data?.longitud ?? null;
   const reserva = useReservarDeNuevo();
@@ -272,8 +240,6 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
     defaultValues: { motivo: '' },
   });
 
-  const fecha = fechaCita(cita, zona);
-  const estado = tEstados[cita.estado];
   const activa = esActiva(cita);
   const cancelada = cita.estado === 'CANCELADA';
   const limiteMs = cita.cancelableHastaEn ? Date.parse(cita.cancelableHastaEn) : null;
@@ -297,14 +263,11 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
       suscripcion.remove();
     };
   }, [activa, limiteMs, ahora]);
-  const duracion = textos.detalleBarberia.duracion(cita.duracionReserva);
 
   const abrir = (url: string) => {
     setSinApp(false);
     Linking.openURL(url).catch(() => setSinApp(true));
   };
-  const numero = numeroParaLlamar(telefono);
-  const llamar = () => numero && abrir(`tel:${numero}`);
   const comoLlegar = () => abrir(urlComoLlegar({ ...cita.barberia, latitud, longitud }));
   const reservarDeNuevo = () => void reserva.reservar(cita);
   const agregarCalendario = async () => {
@@ -396,295 +359,92 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   // E4B.L, D-80: la barbería canceló con menos de 2 horas.
   const tardia = cancelada && cita.cancelacionTardia;
 
-  const barra = () => {
-    if (activa && fueraDePlazo) {
-      return (
-        <BarraInferior
-          testID="barra-fuera-de-plazo"
-          nota={
-            <Aviso
-              tipo="espera"
-              mensaje={t.fueraDePlazo(numero !== null)}
-              testID="aviso-fuera-de-plazo"
-            />
-          }
-        >
-          <ContactoBarberia telefono={telefono} ocultarLlamar={Boolean(numero)} />
-        </BarraInferior>
-      );
-    }
-    if (activa) {
-      const limite = plazo ? cuandoLocal(plazo, zona) : null;
-      return (
-        <BarraInferior
-          nota={
-            !enLinea ? (
-              <NotaSinConexion />
-            ) : limite ? (
-              <View style={estilos.politica} testID="nota-plazo">
-                <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
-                <Text
-                  style={[
-                    tipografia.ayuda,
-                    estilos.textoPolitica,
-                    { color: colores.colorTextoSecundario },
-                  ]}
-                >
-                  {t.puedesCancelarHasta(limite.dia, limite.hora)}
-                </Text>
-              </View>
-            ) : undefined
-          }
-        >
-          <View style={estilos.accionesBarra} testID="acciones-barra-cita">
-            <View style={estilos.accionBarra}>
-              <Boton
-                etiqueta={t.cambiarHora}
-                tipo="secundario"
-                unaLinea
-                deshabilitado={!enLinea}
-                alPresionar={abrirReprogramar}
-                testID="boton-cambiar-hora"
-              />
-            </View>
-            <View style={estilos.accionBarra}>
-              <Boton
-                etiqueta={t.cancelar}
-                tipo="peligro"
-                unaLinea
-                deshabilitado={!enLinea}
-                alPresionar={abrirHoja}
-                testID="boton-cancelar"
-              />
-            </View>
-          </View>
-        </BarraInferior>
-      );
-    }
-    return (
-      <BarraInferior
-        nota={
-          !enLinea ? (
-            <NotaSinConexion />
-          ) : tardia ? (
-            <Aviso tipo="espera" mensaje={t.canceladaTardia} testID="aviso-cancelacion-tardia" />
-          ) : cancelada && textoCancelada ? (
-            <View style={estilos.politica} testID="nota-cancelada">
-              <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
-              <Text
-                style={[
-                  tipografia.ayuda,
-                  estilos.textoPolitica,
-                  { color: colores.colorTextoSecundario },
-                ]}
-              >
-                {textoCancelada}
-              </Text>
-            </View>
-          ) : undefined
-        }
-      >
-        <View style={estilos.accionesBarra} testID="acciones-barra-cita">
-          {cita.puedeResenar ? (
-            <View style={estilos.accionBarra}>
-              <Boton
-                etiqueta={t.calificaTuVisita}
-                tipo="secundario"
-                unaLinea
-                deshabilitado={!enLinea}
-                alPresionar={abrirResenar}
-                testID="boton-calificar-cita"
-              />
-            </View>
-          ) : cita.tieneResena || cita.resena ? (
-            <View style={estilos.accionBarra}>
-              <Boton
-                etiqueta={t.verTuResena}
-                tipo="secundario"
-                unaLinea
-                deshabilitado={!enLinea}
-                alPresionar={abrirResenar}
-                testID="boton-ver-resena"
-              />
-            </View>
-          ) : null}
-          <View style={estilos.accionBarra}>
-            <Boton
-              etiqueta={tardia ? t.elegirOtraHora : t.reservarDeNuevo}
-              unaLinea
-              cargando={reserva.cargandoId === cita.id}
-              deshabilitado={!enLinea}
-              alPresionar={reservarDeNuevo}
-              testID="boton-reservar-de-nuevo"
-            />
-          </View>
-        </View>
-      </BarraInferior>
-    );
-  };
-
   return (
-    <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="detalle-cita">
+    <View
+      style={[estilos.pantalla, { backgroundColor: colores.colorFondo, paddingTop: margenes.top }]}
+      testID="detalle-cita"
+    >
       <ScrollView contentContainerStyle={estilos.contenido}>
-        <View style={estilos.portada}>
-          {urlPortada ? (
-            <Image
-              accessible={false}
-              source={{ uri: urlArchivo(urlPortada) }}
-              cachePolicy="disk"
-              contentFit="cover"
-              transition={reducir ? 0 : movimiento.duracionBase}
-              style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
-              testID="portada-cita"
-            />
-          ) : (
-            <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
-          )}
-          <View style={[estilos.corte, { backgroundColor: colores.colorFondo }]} />
-          <BotonAtras alPresionar={alVolver} flotante />
+        <View style={estilos.atras}>
+          <BotonAtras alPresionar={alVolver} />
         </View>
+        <TicketConfirmado cita={cita} zona={zona} variante="detalle" />
 
-        <View style={estilos.cuerpo}>
-          <Entrada indice={0}>
-            <View style={estilos.cabecera}>
-              <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
-              <Text
-                accessibilityRole="header"
-                accessibilityLabel={t.etiquetaFecha(estado, fecha.cuando)}
-                style={[
-                  tipografia.tituloCita,
-                  cancelada
-                    ? [estilos.tachada, { color: colores.colorTextoSecundario }]
-                    : { color: colores.colorTinta },
-                ]}
-                testID="fecha-cita"
-              >
-                {fecha.cuando}
+        <BandaSinConexion actualizadoEn={actualizadoEn} zona={zona} />
+        {errorRefresco && enLinea ? (
+          <Aviso mensaje={mensajeDeError(errorRefresco, MENSAJES_CITA)} testID="error-refresco" />
+        ) : null}
+        {cita.politicaAnticipo ? (
+          <View style={estilos.anticipo} testID="anticipo-cita">
+            <PagoAnticipo key={cita.id} cita={cita} />
+            {cancelada ? <DevolucionAnticipo citaId={cita.id} /> : null}
+          </View>
+        ) : null}
+        {avisoCancelar ? <Aviso mensaje={avisoCancelar} testID="aviso-cancelar" /> : null}
+        {puedeCambiarServicio ? (
+          <Boton
+            etiqueta={t.cambiarServicio.boton}
+            tipo="secundario"
+            deshabilitado={!enLinea}
+            alPresionar={() => setHojaServicioAbierta(true)}
+            testID="boton-cambiar-servicio"
+          />
+        ) : null}
+
+        <Entrada indice={1}>
+          <TarjetaBarberiaCita
+            nombre={cita.barberia.nombre}
+            direccion={cita.barberia.direccion}
+            telefono={telefono}
+            alComoLlegar={comoLlegar}
+            alAbrir={abrir}
+            alAgregarCalendario={activa ? () => void agregarCalendario() : undefined}
+          />
+        </Entrada>
+        {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
+        {sinCalendario ? (
+          <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
+        ) : null}
+        {reserva.mensaje ? (
+          <Aviso mensaje={reserva.mensaje} testID="error-reservar-de-nuevo" />
+        ) : null}
+
+        {cita.notas ? (
+          <Entrada indice={2}>
+            <View style={estilos.notas}>
+              <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
+                {t.notas}
+              </Text>
+              <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
+                {cita.notas}
               </Text>
             </View>
           </Entrada>
+        ) : null}
 
-          <BandaSinConexion actualizadoEn={actualizadoEn} zona={zona} />
-          {errorRefresco && enLinea ? (
-            <Aviso mensaje={mensajeDeError(errorRefresco, MENSAJES_CITA)} testID="error-refresco" />
-          ) : null}
-          {cita.politicaAnticipo ? <PagoAnticipo key={cita.id} cita={cita} /> : null}
-          {cancelada && cita.politicaAnticipo ? <DevolucionAnticipo citaId={cita.id} /> : null}
-          {avisoCancelar ? <Aviso mensaje={avisoCancelar} testID="aviso-cancelar" /> : null}
-
-          <Entrada indice={1}>
-            <Tarjeta relleno="ninguno" estilo={[estilos.tarjeta, estilos.datos]}>
-              <View
-                accessible
-                accessibilityLabel={t.etiquetaServicio(
-                  cita.servicio.nombre,
-                  cita.barbero.nombreVisible,
-                  duracion,
-                )}
-                style={estilos.fila}
-              >
-                <FotoBarbero cita={cita} />
-                <View style={estilos.textos}>
-                  <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>
-                    {cita.servicio.nombre}
-                  </Text>
-                  <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                    {t.conBarbero(cita.barbero.nombreVisible, duracion)}
-                  </Text>
-                </View>
-              </View>
-              <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
-              <FilaDato
-                etiqueta={t.precio}
-                valor={textos.detalleBarberia.precio(cita.precioReserva)}
-              />
-              {puedeCambiarServicio ? (
-                <>
-                  <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
-                  <Boton
-                    etiqueta={t.cambiarServicio.boton}
-                    tipo="texto"
-                    deshabilitado={!enLinea}
-                    alPresionar={() => setHojaServicioAbierta(true)}
-                    testID="boton-cambiar-servicio"
-                  />
-                </>
-              ) : null}
-            </Tarjeta>
+        {activa ? (
+          <Entrada indice={3}>
+            <FotoReferenciaGuardada citaId={cita.id} url={cita.urlFotoReferencia} />
           </Entrada>
-
-          <Entrada indice={2}>
-            <Tarjeta relleno="ninguno" estilo={[estilos.tarjeta, estilos.lugar]}>
-              <View
-                accessible
-                accessibilityLabel={t.etiquetaLugar(cita.barberia.nombre, cita.barberia.direccion)}
-                style={estilos.textoLugar}
-              >
-                <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>
-                  {cita.barberia.nombre}
-                </Text>
-                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                  {cita.barberia.direccion}
-                </Text>
-              </View>
-              <BotonCircular
-                icono="ubicacion"
-                etiqueta={t.comoLlegar(cita.barberia.nombre)}
-                etiquetaVisible={t.etiquetaMapa}
-                alPresionar={comoLlegar}
-                testID="boton-como-llegar"
-              />
-              {numero ? (
-                <BotonCircular
-                  icono="telefono"
-                  etiqueta={t.llamarA(cita.barberia.nombre)}
-                  etiquetaVisible={t.etiquetaLlamar}
-                  alPresionar={llamar}
-                  testID="boton-llamar-barberia"
-                />
-              ) : null}
-              {/* T8.28: tercera acción redonda, solo en una cita activa. */}
-              {activa ? (
-                <BotonCircular
-                  icono="calendario"
-                  etiqueta={t.agregarAlCalendario}
-                  etiquetaVisible={t.etiquetaCalendario}
-                  alPresionar={() => void agregarCalendario()}
-                  testID="boton-agregar-calendario"
-                />
-              ) : null}
-            </Tarjeta>
-          </Entrada>
-          {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
-          {sinCalendario ? (
-            <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
-          ) : null}
-          {reserva.mensaje ? (
-            <Aviso mensaje={reserva.mensaje} testID="error-reservar-de-nuevo" />
-          ) : null}
-
-          {cita.notas ? (
-            <Entrada indice={3}>
-              <View style={estilos.notas}>
-                <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
-                  {t.notas}
-                </Text>
-                <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
-                  {cita.notas}
-                </Text>
-              </View>
-            </Entrada>
-          ) : null}
-
-          {activa ? (
-            <Entrada indice={4}>
-              <FotoReferenciaGuardada citaId={cita.id} url={cita.urlFotoReferencia} />
-            </Entrada>
-          ) : null}
-        </View>
+        ) : null}
       </ScrollView>
 
-      {barra()}
+      <BarraCita
+        activa={activa}
+        fueraDePlazo={fueraDePlazo}
+        telefono={telefono}
+        enLinea={enLinea}
+        limite={plazo ? cuandoLocal(plazo, zona) : null}
+        cancelacionTardia={tardia}
+        textoCancelada={cancelada ? textoCancelada : null}
+        puedeResenar={Boolean(cita.puedeResenar)}
+        tieneResena={Boolean(cita.tieneResena || cita.resena)}
+        reservando={reserva.cargandoId === cita.id}
+        alCambiarHora={abrirReprogramar}
+        alCancelar={abrirHoja}
+        alResenar={abrirResenar}
+        alReservarDeNuevo={reservarDeNuevo}
+      />
 
       <HojaCambiarServicio
         visible={hojaServicioAbierta}
@@ -754,91 +514,18 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   );
 }
 
-// Foto del barbero o su inicial (72:605).
-function FotoBarbero({ cita }: { cita: Cita }) {
-  const { colores } = useTema();
-  const reducir = useReducedMotion();
-  if (cita.barbero.urlFoto) {
-    return (
-      <Image
-        accessible={false}
-        source={{ uri: urlArchivo(cita.barbero.urlFoto) }}
-        cachePolicy="disk"
-        contentFit="cover"
-        transition={reducir ? 0 : movimiento.duracionBase}
-        style={[estilos.fotoBarbero, { backgroundColor: colores.colorFondo }]}
-        testID="foto-barbero"
-      />
-    );
-  }
-  return (
-    <View style={[estilos.fotoBarbero, estilos.inicial, { borderColor: colores.colorBorde }]}>
-      <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-        {cita.barbero.nombreVisible.trim().charAt(0).toUpperCase()}
-      </Text>
-    </View>
-  );
-}
-
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   esqueleto: { gap: espacios.espacioOpcion, paddingTop: espacios.espacio4 },
-  contenido: { paddingBottom: espacios.espacio5 },
-  portada: { height: ALTO_PORTADA, overflow: 'hidden', width: '100%' },
-  // Más ancho que la pantalla para que el giro cubra las esquinas en cualquier ancho.
-  corte: {
-    height: CORTE.alto,
-    left: -CORTE.sobrante,
-    position: 'absolute',
-    right: -CORTE.sobrante,
-    top: CORTE.arriba,
-    transform: [{ rotate: CORTE.giro }],
-  },
-  atras: {
-    alignItems: 'center',
-    borderRadius: TAMANO_ATRAS / 2,
-    height: TAMANO_ATRAS,
-    justifyContent: 'center',
-    width: TAMANO_ATRAS,
-  },
-  atrasFlotante: { left: espacios.espacio4, position: 'absolute' },
-  cuerpo: {
+  contenido: {
     gap: espacios.espacioOpcion,
-    marginTop: -SUBE_CONTENIDO,
+    paddingBottom: espacios.espacio5,
     paddingHorizontal: espacios.espacio5,
+    paddingTop: espacios.espacio2,
   },
-  cabecera: { alignItems: 'flex-start', gap: espacios.espacioIcono },
-  tachada: { textDecorationLine: 'line-through' },
-  tarjeta: { borderRadius: radios.radioOpcion },
-  datos: {
-    gap: espacios.espacioCompacto,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacioOpcion,
-  },
-  fila: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
-  textos: { flex: 1 },
-  linea: { height: 1 },
-  lugar: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    paddingLeft: espacios.espacio4,
-    paddingRight: espacios.espacio3,
-    paddingVertical: espacios.espacio3,
-  },
-  textoLugar: { flex: 1, gap: espacios.espacio1 },
+  atras: { alignSelf: 'flex-start' },
+  anticipo: { gap: espacios.espacioOpcion },
   notas: { gap: espacios.espacio1, paddingLeft: espacios.espacio1 },
-  fotoBarbero: { borderRadius: radios.radioTotal, height: TAMANO_FOTO, width: TAMANO_FOTO },
-  inicial: { alignItems: 'center', borderWidth: 1, justifyContent: 'center' },
-  politica: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacioIcono,
-  },
-  textoPolitica: { flexShrink: 1 },
   cabeceraHoja: { gap: espacios.espacioIcono },
-  accionesBarra: { flexDirection: 'row', gap: espacios.espacio2 },
-  accionBarra: { flex: 1 },
 });
