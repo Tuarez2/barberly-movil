@@ -597,9 +597,6 @@ export const textos = {
         AUSENTE: 'Ausente',
       },
       anadirCalendario: 'Añadir al calendario',
-      compartir: 'Compartir',
-      mensajeCompartir: (barberia: string, cuando: string, direccion: string) =>
-        `Tengo cita en ${barberia} · ${cuando}\n${direccion}`,
       sello: 'RESERVADO',
       fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
       verMiCita: 'Ver mi cita',
