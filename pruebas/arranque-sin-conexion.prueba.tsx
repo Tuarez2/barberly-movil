@@ -1,6 +1,8 @@
 // T10.15 (E4D.E, D-73): pruebas de arranque sin conexión en ProveedorSesion, recuperación al
 // volver la red (renovación previa antes de refrescar consultas, y cierre si la sesión es inválida),
 // y cambio de cuenta A -> B sin filtración de datos de A.
+import { fotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
+import { guardarSimulacion, simulacionesDe } from '@/asesor/simulaciones-asesor';
 import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
@@ -384,6 +386,14 @@ describe('T10.15: Arranque sin conexión y recuperación de sesión', () => {
     );
     const rutaA = `file:///documentos/${CARPETA_CACHE}/usuario-a.json`;
     await waitFor(() => expect(mockArchivos.has(rutaA)).toBe(true));
+    // T10.81: lo que el asesor guarda en memoria (foto y simulaciones) se va al cerrar sesión (RN-27).
+    guardarFotoAsesor('__app__', 'data:image/jpeg;base64,Rk9UTw==');
+    guardarSimulacion('c-a', 'estilo', {
+      dataUri: 'data:image/png;base64,AA',
+      base64: 'AA',
+      tipoMime: 'image/png',
+    });
+    expect(fotoAsesor('__app__')).not.toBeNull();
 
     await act(async () => {
       await controlSesion?.salir();
@@ -392,6 +402,8 @@ describe('T10.15: Arranque sin conexión y recuperación de sesión', () => {
       expect(screen.getByTestId('estado-sesion')).toHaveTextContent('sin-sesion'),
     );
     expect(mockArchivos.has(rutaA)).toBe(false);
+    expect(fotoAsesor('__app__')).toBeNull();
+    expect(simulacionesDe('c-a')).toEqual({});
     expect(cliente.getQueryData(CLAVE_PERFIL)).toBeUndefined();
 
     // Incluso si quedara un archivo residual de A al cambiar de cuenta, entrar con B lo borra antes.
