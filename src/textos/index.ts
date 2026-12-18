@@ -293,10 +293,15 @@ export const textos = {
     cargandoResenas: 'Cargando reseñas',
     cargarMasResenas: 'Cargar más',
     tuResena: 'Tu reseña',
-    reservarResena: (servicio: string, barbero: string) =>
-      `Quiero este corte · ${servicio} con ${barbero} ›`,
-    etiquetaReservarResena: (servicio: string, barbero: string) =>
-      `Reservar ${servicio} con ${barbero}`,
+    guiaElegirResena: 'Toca una reseña para reservar el mismo corte',
+    reservarEsteCorte: 'Reservar este corte',
+    corteResena: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
+    etiquetaElegirResena: (autor: string, estrellas: number, servicio: string, barbero: string) =>
+      `Reseña de ${autor}, ${estrellas === 1 ? '1 estrella' : `${estrellas} estrellas`}, ${servicio} con ${barbero}. Toca para elegir este corte`,
+    anuncioReservaResena: (corte: string, precio: string) =>
+      `${corte}, ${precio}. Reservar este corte.`,
+    anuncioReservaNormal: (precio?: string) =>
+      precio ? `Desde ${precio}. Reservar.` : 'Reservar.',
     resumenResenas: (promedio: string, total: number) =>
       `${promedio} · ${total === 1 ? '1 reseña' : `${total} reseñas`}`,
     etiquetaCalificacion: (promedio: string, total: number) =>
