@@ -193,7 +193,11 @@ export function PantallaRecomendaciones({
       { clave: elemento.clave, estilo: elemento.estiloPruebatelo, senal: propio.signal },
       {
         onSuccess: (datos) => {
-          if (epoca.current !== epocaInicial) return;
+          if (epoca.current !== epocaInicial) {
+            // RN-IA-B: una respuesta tardía no deja la imagen simulada en el estado de la mutación.
+            pruebatelo.reset();
+            return;
+          }
           haptica.exito();
           setSimuladas((actuales) => ({
             ...actuales,
