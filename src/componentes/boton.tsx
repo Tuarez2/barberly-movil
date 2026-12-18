@@ -16,7 +16,9 @@ import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesBoton {
   etiqueta: string;
-  tipo?: 'primario' | 'secundario' | 'peligro' | 'texto';
+  tipo?: 'primario' | 'secundario' | 'peligro' | 'texto' | 'textoPeligro';
+  // Para el lector de pantalla cuando la etiqueta visible es corta ("Calendario").
+  etiquetaAccesible?: string;
   cargando?: boolean;
   deshabilitado?: boolean;
   unaLinea?: boolean;
@@ -40,6 +42,7 @@ export function Boton({
   iconoIzquierdo,
   alPresionar,
   testID,
+  etiquetaAccesible,
 }: PropiedadesBoton) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -47,6 +50,7 @@ export function Boton({
   const opacidadCarga = useSharedValue(1);
   const inactivo = deshabilitado || cargando;
   const esPrimario = tipo === 'primario';
+  const esTexto = tipo === 'texto' || tipo === 'textoPeligro';
 
   useEffect(() => {
     if (!cargando) {
@@ -77,15 +81,15 @@ export function Boton({
     ? colores.colorSobrePrimario
     : tipo === 'texto'
       ? colores.colorTextoPrimario
-      : tipo === 'peligro'
+      : tipo === 'peligro' || tipo === 'textoPeligro'
         ? colores.colorError
         : colores.colorTinta;
 
   return (
-    <Animated.View style={[estilos.envoltorio, tipo === 'texto' && estilos.envoltorioTexto]}>
+    <Animated.View style={[estilos.envoltorio, esTexto && estilos.envoltorioTexto]}>
       <PresionableAnimado
         accessibilityRole="button"
-        accessibilityLabel={etiqueta}
+        accessibilityLabel={etiquetaAccesible ?? etiqueta}
         accessibilityState={{ disabled: inactivo, busy: cargando }}
         disabled={inactivo}
         testID={testID}
@@ -99,7 +103,7 @@ export function Boton({
         style={[
           estilos.boton,
           presion.estilo,
-          tipo === 'texto' && estilos.botonTexto,
+          esTexto && estilos.botonTexto,
           esPrimario && {
             backgroundColor: colores.colorPrimario,
           },

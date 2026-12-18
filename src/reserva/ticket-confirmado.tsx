@@ -33,10 +33,13 @@ export function TicketConfirmado({
   cita,
   zona,
   variante = 'exito',
+  falta = null,
 }: {
   cita: CitaEnCache;
   zona: string;
   variante?: 'exito' | 'detalle';
+  // Detalle: "Mañana", "En 2 h"… junto a la fecha; lo calcula tiempoQueFalta.
+  falta?: string | null;
 }) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -162,7 +165,9 @@ export function TicketConfirmado({
         // En el detalle el ticket es el encabezado de la pantalla.
         accessibilityRole={enDetalle ? 'header' : undefined}
         accessibilityLabel={
-          enDetalle ? `${etiqueta}, ${textos.detalleCita.precio} ${precio}` : etiqueta
+          enDetalle
+            ? [etiqueta, `${textos.detalleCita.precio} ${precio}`, falta].filter(Boolean).join(', ')
+            : etiqueta
         }
         onLayout={({ nativeEvent }) => setAncho(nativeEvent.layout.width)}
         style={[
@@ -176,16 +181,26 @@ export function TicketConfirmado({
         testID="ticket-cita"
       >
         <View style={estilos.informacion}>
-          <Text
-            style={[
-              tipografia.etiqueta,
-              { color: colores.colorTextoSecundario },
-              tachada && estilos.tachada,
-            ]}
-            testID="fecha-ticket"
-          >
-            {fecha}
-          </Text>
+          <View style={estilos.fecha}>
+            <Text
+              style={[
+                tipografia.etiqueta,
+                { color: colores.colorTextoSecundario },
+                tachada && estilos.tachada,
+              ]}
+              testID="fecha-ticket"
+            >
+              {fecha}
+            </Text>
+            {falta ? (
+              <Text
+                style={[tipografia.etiqueta, { color: colores.colorTextoPrimario }]}
+                testID="falta-ticket"
+              >
+                {falta}
+              </Text>
+            ) : null}
+          </View>
           <Text
             adjustsFontSizeToFit
             numberOfLines={1}
@@ -275,6 +290,12 @@ const estilos = StyleSheet.create({
   ticket: { borderRadius: radios.radioTicket, borderWidth: 1, overflow: 'hidden' },
   informacion: { gap: espacios.espacio2, padding: espacios.espacio5 },
   tachada: { textDecorationLine: 'line-through' },
+  fecha: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: espacios.espacio3,
+  },
   filo: { height: espacios.espacio4, justifyContent: 'center', alignSelf: 'center' },
   muesca: {
     position: 'absolute',

@@ -216,8 +216,8 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     });
 
     await renderConConsultas(<DetalleCitaCliente />);
-    const botonAbrir = await screen.findByTestId('boton-cambiar-servicio');
-    await fireEvent.press(botonAbrir);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
 
     expect(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`)).toBeTruthy();
     // Excluye el servicio que el barbero no ofrece.
@@ -266,7 +266,8 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     });
 
     await renderConConsultas(<DetalleCitaCliente />);
-    await fireEvent.press(await screen.findByTestId('boton-cambiar-servicio'));
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
     await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`));
     await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
 
@@ -287,11 +288,15 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     });
   });
 
-  it('D-83 (Ajuste A, Cliente): oculta Cambiar servicio en cita PENDIENTE', async () => {
+  it('D-83 (Ajuste A, Cliente): en una cita PENDIENTE, "Cambiar cita" va directo a cambiar la hora', async () => {
     fetchSimulado.mockResolvedValue(respuesta(200, { datos: citaCliente('PENDIENTE') }));
     await renderConConsultas(<DetalleCitaCliente />);
-    await screen.findByText(/^Corte clásico · /);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
     expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: expect.objectContaining({ reprogramarCitaId: CITA_ID }),
+    });
   });
 
   it('D-83 (Cliente): oculta Cambiar servicio cuando la cita está fuera de plazo', async () => {
@@ -300,7 +305,7 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     );
     await renderConConsultas(<DetalleCitaCliente />);
     await screen.findByText(/^Corte clásico · /);
-    expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+    expect(screen.queryByTestId('boton-cambiar-cita')).toBeNull();
   });
 
   it('RN-CS-B (Barbero): permite cambiar servicio en cita CONFIRMADA ya iniciada', async () => {

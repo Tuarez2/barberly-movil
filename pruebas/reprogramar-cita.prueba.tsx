@@ -352,8 +352,8 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
 
     await montarApp(`/citas/${CITA_ID}`);
 
-    const botonCambiar = await screen.findByTestId('boton-cambiar-hora');
-    await fireEvent.press(botonCambiar);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
 
     // En Fecha y hora modo reprogramar, Carlos viene preseleccionado y se envía excluirCitaId.
     await screen.findByTestId('selector-barbero-reprogramar');
@@ -406,7 +406,8 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
     const { cuerposReprogramar } = configurarApi();
 
     await montarApp(`/citas/${CITA_ID}`);
-    await fireEvent.press(await screen.findByTestId('boton-cambiar-hora'));
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
 
     // Hoy 10:00 (a 1h de ahora, con minutosMinCancelacion = 120 -> no cancelable después).
     await fireEvent.press(await screen.findByTestId(`dia-${HOY}`));
@@ -430,7 +431,7 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
 
     // En el detalle actualizado ya está fuera de plazo (no muestra "Cambiar hora").
     await screen.findByTestId('barra-fuera-de-plazo');
-    expect(screen.queryByTestId('boton-cambiar-hora')).toBeNull();
+    expect(screen.queryByTestId('boton-cambiar-cita')).toBeNull();
   });
 
   it('oculta Cambiar hora cuando puedeCancelar es false', async () => {
@@ -439,7 +440,7 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
     });
     await montarApp(`/citas/${CITA_ID}`);
     await screen.findByTestId('barra-fuera-de-plazo');
-    expect(screen.queryByTestId('boton-cambiar-hora')).toBeNull();
+    expect(screen.queryByTestId('boton-cambiar-cita')).toBeNull();
   });
 
   it('ante HORARIO_OCUPADO al confirmar vuelve a Fecha y hora con el aviso ocupado', async () => {
