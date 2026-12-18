@@ -2,8 +2,9 @@
 import { Image } from 'expo-image';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   type LayoutChangeEvent,
   Linking,
   Pressable,
@@ -63,7 +64,15 @@ import { TransicionDetalleBarberia } from '@/explorar/transicion-detalle-barberi
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { colores as paleta, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import {
+  colores as paleta,
+  coloresDeSeleccion,
+  espacios,
+  movimiento,
+  radios,
+  tipografia,
+  useTema,
+} from '@/tema';
 import { estadoAperturaBarberia, estadoHorarioBarberia } from '@/utilidades/apertura';
 import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
 import { cuandoLocal, diaMesLocal, fechaLocal, sumarDias } from '@/utilidades/fechas';
@@ -135,6 +144,18 @@ function EstadoDetalle() {
         servicioId,
         barberoId: null,
         sinPasoServicio: true,
+      }),
+    );
+  };
+  const reservarResena = (resena: Resena) => {
+    if (!enLinea) return;
+    router.push(
+      rutaPaso('fecha-hora', {
+        barberiaId: id,
+        servicioId: resena.servicio.id,
+        barberoId: resena.barbero.id,
+        sinPasoServicio: true,
+        desdeResena: true,
       }),
     );
   };
@@ -213,6 +234,7 @@ function EstadoDetalle() {
       alVolver={volver}
       alReservar={reservar}
       alReservarServicio={reservarServicio}
+      alReservarResena={reservarResena}
       alAbrirAsesor={abrirAsesor}
       alVerTrabajos={(barbero) =>
         router.push({
@@ -237,6 +259,7 @@ interface PropiedadesPantallaDetalle {
   alVolver: () => void;
   alReservar: () => void;
   alReservarServicio: (servicioId: string) => void;
+  alReservarResena: (resena: Resena) => void;
   alAbrirAsesor: () => void;
   alVerTrabajos: (barbero: BarberoBarberia) => void;
 }
@@ -254,6 +277,7 @@ function PantallaDetalle({
   alVolver,
   alReservar,
   alReservarServicio,
+  alReservarResena,
   alAbrirAsesor,
   alVerTrabajos,
 }: PropiedadesPantallaDetalle) {
@@ -262,6 +286,46 @@ function PantallaDetalle({
   const enfocada = useIsFocused();
   const favorita = useAlternarFavorita();
   const [pestana, setPestana] = useState<Pestana>('servicios');
+  const [resenaElegidaId, setResenaElegidaId] = useState<string | null>(null);
+  const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
+  const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const resenaElegida =
+    enfocada && pestana === 'resenas' && barberia.visibleParaClientes
+      ? resenas.find((resena) => resena.id === resenaElegidaId)
+      : undefined;
+  const servicioElegido = servicios.find((servicio) => servicio.id === resenaElegida?.servicio.id);
+  const corteElegido =
+    resenaElegida && servicioElegido
+      ? {
+          resena: resenaElegida,
+          nombre: t.corteResena(servicioElegido.nombre, resenaElegida.barbero.nombreVisible),
+          precio: t.precio(servicioElegido.precio),
+        }
+      : null;
+  const idCorteActivo = corteElegido?.resena.id ?? null;
+  const anuncioBarra = corteElegido
+    ? t.anuncioReservaResena(corteElegido.nombre, corteElegido.precio)
+    : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
+  const seleccionAnterior = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (enfocada) return () => setResenaElegidaId(null);
+  }, [enfocada]);
+
+  useEffect(() => {
+    const cambio = seleccionAnterior.current !== idCorteActivo;
+    seleccionAnterior.current = idCorteActivo;
+    if (enfocada && cambio) AccessibilityInfo.announceForAccessibility(anuncioBarra);
+  }, [anuncioBarra, enfocada, idCorteActivo]);
+
+  const elegirPestana = (siguiente: Pestana) => {
+    if (siguiente !== 'resenas') setResenaElegidaId(null);
+    setPestana(siguiente);
+  };
+  const elegirResena = (id: string) => {
+    haptica.toque();
+    setResenaElegidaId((actual) => (actual === id ? null : id));
+  };
   const reducir = useReducedMotion();
   const scrollY = useSharedValue(0);
   const alturaPortada = useSharedValue(altoPortada);
@@ -326,9 +390,12 @@ function PantallaDetalle({
           barberia={barberia}
           servicios={servicios}
           barberos={barberos}
-          enLinea={enLinea}
           pestana={pestana}
-          alElegirPestana={setPestana}
+          alElegirPestana={elegirPestana}
+          consultaResenas={consultaResenas}
+          resenas={resenas}
+          idResenaElegida={idCorteActivo}
+          alElegirResena={elegirResena}
           alMedirPestanas={alMedirPestanas}
           altoPortada={altoPortada}
           alMedirPortada={alMedirPortada}
@@ -378,7 +445,7 @@ function PantallaDetalle({
               <Segmentado
                 opciones={PESTANAS}
                 activa={pestana}
-                alElegir={setPestana}
+                alElegir={elegirPestana}
                 testID="pestanas-fijas"
               />
             </View>
@@ -389,14 +456,15 @@ function PantallaDetalle({
         <BarraInferior
           compacta
           testID="barra-reserva-barberia"
-          etiqueta={desde ? t.desde : undefined}
-          valor={desde ? t.precio(desde) : undefined}
+          etiqueta={corteElegido?.nombre ?? (desde ? t.desde : undefined)}
+          valor={corteElegido?.precio ?? (desde ? t.precio(desde) : undefined)}
+          lineasEtiqueta={corteElegido ? 2 : undefined}
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton
-            etiqueta={t.reservar}
+            etiqueta={corteElegido ? t.reservarEsteCorte : t.reservar}
             deshabilitado={!enLinea}
-            alPresionar={alReservar}
+            alPresionar={corteElegido ? () => alReservarResena(corteElegido.resena) : alReservar}
             testID="boton-reservar"
           />
         </BarraInferior>
@@ -451,9 +519,12 @@ interface PropiedadesContenido {
   barberia: Detalle;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
-  enLinea: boolean;
   pestana: Pestana;
   alElegirPestana: (pestana: Pestana) => void;
+  consultaResenas: ReturnType<typeof useResenasBarberia>;
+  resenas: Resena[];
+  idResenaElegida: string | null;
+  alElegirResena: (id: string) => void;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
   altoPortada: number;
   alMedirPortada: (evento: LayoutChangeEvent) => void;
@@ -470,9 +541,12 @@ function Contenido({
   barberia,
   servicios,
   barberos,
-  enLinea,
   pestana,
   alElegirPestana,
+  consultaResenas,
+  resenas,
+  idResenaElegida,
+  alElegirResena,
   alMedirPestanas,
   altoPortada,
   alMedirPortada,
@@ -485,7 +559,6 @@ function Contenido({
   alVerTrabajos,
 }: PropiedadesContenido) {
   const { colores } = useTema();
-  const router = useRouter();
   const margenes = useSafeAreaInsets();
   const foto = barberia.urlPortada;
   const oscuro = paleta.oscuro;
@@ -493,18 +566,8 @@ function Contenido({
   const tipoTitulo = fontScale > 1.3 ? tipografia.tituloDetalle : tipografia.nombrePortada;
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const pausada = !barberia.visibleParaClientes;
-  const reservarResena = (resena: Resena) => {
-    if (!enLinea) return;
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: barberia.id,
-        servicioId: resena.servicio.id,
-        barberoId: resena.barbero.id,
-        sinPasoServicio: true,
-        desdeResena: true,
-      }),
-    );
-  };
+  const resenaSeleccionable = (resena: Resena) =>
+    !pausada && nombresServicios.has(resena.servicio.id);
   const estado = estadoAperturaBarberia(barberia);
   const avisoPausada = pausada
     ? barberia.fechaRegresoEn
@@ -543,8 +606,6 @@ function Contenido({
     return lista;
   })();
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
-  const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
-  const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const metaResenas = consultaResenas.data?.pages[0]?.meta;
   const promedioResumen = formatearPromedioCorto(
     metaResenas?.promedio ?? barberia.calificacionPromedio,
@@ -927,15 +988,20 @@ function Contenido({
                 <Vacio texto={t.sinResenas} />
               ) : (
                 <>
+                  {resenas.some(resenaSeleccionable) ? (
+                    <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                      {t.guiaElegirResena}
+                    </Text>
+                  ) : null}
                   <Lista>
                     {resenas.map((resena) => (
                       <Separada key={resena.id}>
                         <FilaResena
                           resena={resena}
-                          enLinea={enLinea}
-                          alReservar={
-                            !pausada && nombresServicios.has(resena.servicio.id)
-                              ? () => reservarResena(resena)
+                          seleccionada={idResenaElegida === resena.id}
+                          alElegir={
+                            resenaSeleccionable(resena)
+                              ? () => alElegirResena(resena.id)
                               : undefined
                           }
                         />
@@ -1040,22 +1106,28 @@ function formatearFechaResena(iso: string): string {
 
 function FilaResena({
   resena,
-  enLinea,
-  alReservar,
+  seleccionada,
+  alElegir,
 }: {
   resena: Resena;
-  enLinea: boolean;
-  alReservar?: () => void;
+  seleccionada: boolean;
+  alElegir?: () => void;
 }) {
-  const { colores } = useTema();
+  const { colores, modo } = useTema();
+  const reducir = useReducedMotion();
+  const seleccion = coloresDeSeleccion(modo, colores);
+  const invertida = seleccionada && modo === 'oscuro';
+  const tinta = invertida ? seleccion.texto : colores.colorTinta;
+  const secundario = invertida ? seleccion.texto : colores.colorTextoSecundario;
+  const estrellaLlena = invertida ? seleccion.texto : colores.colorAcentoTexto;
+  const estrellaVacia = invertida ? seleccion.texto : colores.colorBorde;
   const fecha = formatearFechaResena(resena.creadoEn);
-  return (
-    <View style={estilos.filaResena} testID={`resena-${resena.id}`}>
+  const testID = `resena-${resena.id}`;
+  const contenido = (
+    <>
       <View style={estilos.cabeceraResena}>
         <View style={estilos.autorResena}>
-          <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-            {resena.autor}
-          </Text>
+          <Text style={[tipografia.cuerpoFuerte, { color: tinta }]}>{resena.autor}</Text>
           {resena.esPropia ? (
             <View
               style={[
@@ -1070,9 +1142,7 @@ function FilaResena({
             </View>
           ) : null}
         </View>
-        {fecha ? (
-          <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{fecha}</Text>
-        ) : null}
+        {fecha ? <Text style={[tipografia.ayuda, { color: secundario }]}>{fecha}</Text> : null}
       </View>
       <View
         accessibilityLabel={textos.resenar.estrellaEtiqueta(resena.calificacion)}
@@ -1083,52 +1153,57 @@ function FilaResena({
             key={n}
             nombre="estrella"
             tamano={14}
-            color={n <= resena.calificacion ? colores.colorAcentoTexto : colores.colorBorde}
-            relleno={n <= resena.calificacion ? colores.colorAcentoTexto : 'none'}
+            color={n <= resena.calificacion ? estrellaLlena : estrellaVacia}
+            relleno={n <= resena.calificacion ? estrellaLlena : 'none'}
           />
         ))}
-        <Text
-          style={[
-            tipografia.ayuda,
-            estilos.servicioResena,
-            { color: colores.colorTextoSecundario },
-          ]}
-        >
+        <Text style={[tipografia.ayuda, estilos.servicioResena, { color: secundario }]}>
           {`${resena.servicio.nombre} · ${resena.barbero.nombreVisible}`}
         </Text>
       </View>
       {resena.comentario ? (
-        <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
-          {resena.comentario}
-        </Text>
+        <Text style={[tipografia.textoChico, { color: tinta }]}>{resena.comentario}</Text>
       ) : null}
-      {alReservar ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel={t.etiquetaReservarResena(
-            resena.servicio.nombre,
-            resena.barbero.nombreVisible,
-          )}
-          accessibilityState={{ disabled: !enLinea }}
-          disabled={!enLinea}
-          onPress={() => {
-            haptica.toque();
-            alReservar();
-          }}
-          style={({ pressed }) => [estilos.enlaceResena, pressed && estilos.presionado]}
-        >
-          <Text
-            style={[
-              tipografia.textoChicoMedio,
-              estilos.textoEnlaceResena,
-              { color: enLinea ? colores.colorTinta : colores.colorTextoSecundario },
-            ]}
-          >
-            {t.reservarResena(resena.servicio.nombre, resena.barbero.nombreVisible)}
-          </Text>
-        </Pressable>
+    </>
+  );
+
+  if (!alElegir) {
+    return (
+      <View style={estilos.filaResena} testID={testID}>
+        {contenido}
+      </View>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: seleccionada }}
+      accessibilityLabel={t.etiquetaElegirResena(
+        resena.autor,
+        resena.calificacion,
+        resena.servicio.nombre,
+        resena.barbero.nombreVisible,
+      )}
+      accessibilityHint={resena.comentario ?? undefined}
+      onPress={alElegir}
+      style={({ pressed }) => [
+        estilos.filaResena,
+        seleccionada && { backgroundColor: seleccion.fondo },
+        pressed && estilos.presionado,
+      ]}
+      testID={testID}
+    >
+      {seleccionada ? (
+        <Animated.View
+          pointerEvents="none"
+          importantForAccessibility="no"
+          entering={reducir ? undefined : FadeIn.duration(movimiento.duracionRapida)}
+          style={[StyleSheet.absoluteFill, estilos.bordeResena, { borderColor: seleccion.borde }]}
+        />
       ) : null}
-    </View>
+      {contenido}
+    </Pressable>
   );
 }
 
@@ -1441,7 +1516,13 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio3,
   },
-  filaResena: { gap: espacios.espacio2, paddingVertical: espacios.espacio3 },
+  filaResena: {
+    borderRadius: radios.radioTarjeta,
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio2,
+    paddingVertical: espacios.espacio3,
+  },
+  bordeResena: { borderRadius: radios.radioTarjeta, borderWidth: 1 },
   cabeceraResena: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -1452,6 +1533,7 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
+    flexShrink: 1,
     gap: espacios.espacio2,
   },
   etiquetaPropia: {
@@ -1462,12 +1544,6 @@ const estilos = StyleSheet.create({
   },
   filaEstrellas: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio1 },
   servicioResena: { flexShrink: 1, marginLeft: espacios.espacio2 },
-  enlaceResena: {
-    justifyContent: 'center',
-    minHeight: espacios.espacio7,
-    paddingVertical: espacios.espacio1,
-  },
-  textoEnlaceResena: { textDecorationLine: 'underline' },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   metaTexto: { flexShrink: 1 },
