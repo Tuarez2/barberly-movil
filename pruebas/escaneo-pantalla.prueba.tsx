@@ -792,3 +792,18 @@ describe('T10.84: «Revisar mis fotos» en el paso del perfil', () => {
     expect(screen.getByTestId('agregar-perfil')).toBeTruthy();
   });
 });
+
+describe('Disparador visible en el escaneo automático', () => {
+  it('conserva el círculo claro con el centro rojo de siempre, sin ser un botón', async () => {
+    await renderConConsultas(<Asesor />);
+    const disparador = await screen.findByTestId('escaneo-automatico');
+    expect(StyleSheet.flatten(disparador.props.style)).toEqual(
+      expect.objectContaining({ borderColor: '#F4EFE6', borderWidth: 3 }),
+    );
+    const interior = disparador.children[0] as unknown as { props: { style: unknown } };
+    expect(StyleSheet.flatten(interior.props.style as object)).toEqual(
+      expect.objectContaining({ backgroundColor: '#B3262E' }),
+    );
+    expect(screen.queryByTestId('boton-capturar')).toBeNull();
+  });
+});

@@ -1243,7 +1243,13 @@ export function PantallaAsesor({
             <Icono nombre="imagen" color={colores.colorTinta} tamano={22} />
           </Pressable>
           {escaneoAutomatico ? (
-            <View style={estilos.disparador} testID="escaneo-automatico" />
+            // Con el escaneo automático no se toca: conserva el aspecto del disparador de siempre.
+            <View
+              style={[estilos.disparador, { borderColor: colores.colorTinta }]}
+              testID="escaneo-automatico"
+            >
+              <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
+            </View>
           ) : (
             <Pressable
               accessibilityRole="button"
