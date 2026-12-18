@@ -235,7 +235,10 @@ export const textos = {
     // diaSemana: 0 = domingo a 6 = sábado (busqueda.md, Modelo).
     dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
     rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
-    pausa: (desde: string, hasta: string) => `Pausa ${desde} – ${hasta}`,
+    diasAgrupados: (desde: string, hasta: string) => `${desde} a ${hasta.toLowerCase()}`,
+    diaYHorario: (dia: string, horario: string) => `${dia} · ${horario}`,
+    pausa: (desde: string, hasta: string) => `Pausa de ${desde} a ${hasta}`,
+    pausaDiaria: (desde: string, hasta: string) => `Pausa diaria de ${desde} a ${hasta}`,
     cerradoDia: 'Cerrado',
     etiquetaDiaCerrado: (dia: string) => `${dia}, cerrado`,
     etiquetaRango: (desde: string, hasta: string, pausa?: [string, string]) =>
@@ -243,7 +246,14 @@ export const textos = {
         ? `de ${desde} a ${hasta}, pausa de ${pausa[0]} a ${pausa[1]}`
         : `de ${desde} a ${hasta}`,
     cierres: 'Cierres próximos',
-    cierre: (desde: string, hasta: string) => `${desde} a ${hasta}`,
+    cierre: (fecha: string) => `Cerrado el ${fecha}`,
+    cierreVariosDias: (desde: string, hasta: string) => `Cerrado del ${desde} al ${hasta}`,
+    hoy: 'Hoy',
+    hoyAbierto: (hora: string) => `Abierto ahora · Cierra a las ${hora}`,
+    hoyEnPausa: (hora: string) => `En pausa · Vuelve a las ${hora}`,
+    hoyAbre: (hora: string) => `Cerrado · Abre hoy a las ${hora}`,
+    hoyAbreManana: (hora: string) => `Cerrado · Abre mañana a las ${hora}`,
+    hoyAbreDia: (dia: string, hora: string) => `Cerrado · Abre el ${dia} a las ${hora}`,
     sinServicios: 'Esta barbería aún no publica servicios.',
     duracion: (minutos: number) => `${minutos} min`,
     precio: (precio: string) => `$${precio}`,
