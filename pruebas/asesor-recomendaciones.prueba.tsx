@@ -13,6 +13,10 @@ import {
   type DatosConsultaEstilo,
 } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
+import {
+  olvidarSimulacionesAutomaticas,
+  reclamarSimulacionAutomatica,
+} from '@/asesor/simulacion-automatica';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { colores } from '@/tema';
 
@@ -91,7 +95,7 @@ const RESULTADO: DatosConsultaEstilo = {
     recomendacion('s3', 'Quiff corto', []),
     recomendacion('s4', 'Cuarto corte', ['Mario']),
   ],
-  consultasRestantes: 4,
+  pruebasRestantes: 4,
   renuevaEn: '2027-01-01T05:00:00.000Z',
   pruebateloDisponible: false,
 };
@@ -116,6 +120,7 @@ beforeEach(() => {
     return respuesta(404, {});
   });
   descartarFotoAsesor();
+  olvidarSimulacionesAutomaticas();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
 });
 
@@ -304,7 +309,12 @@ function llamadasPruebatelo() {
   );
 }
 
-async function renderPruebatelo(resultado: DatosConsultaEstilo = CON_PRUEBATELO) {
+// Por defecto, la simulación automática de 'c1' ya se pidió: se prueba el Pruébatelo manual.
+async function renderPruebatelo(
+  resultado: DatosConsultaEstilo = CON_PRUEBATELO,
+  { automatica = false }: { automatica?: boolean } = {},
+) {
+  if (!automatica) reclamarSimulacionAutomatica(resultado.consultaId);
   guardarFotoAsesor('b1', FOTO);
   const cliente = crearClienteConsultas();
   cliente.setQueryData(claveResultadoAsesor('b1'), resultado);
@@ -351,7 +361,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
 
     // Generando: aviso corto de 1 línea sobre el botón en estado cargando.
     expect(await screen.findByTestId('pruebatelo-generando-s1')).toBeTruthy();
-    expect(screen.getByText('Generando tu simulación. Esto toma unos segundos.')).toBeTruthy();
+    expect(screen.getByText('Generando tu simulación…')).toBeTruthy();
     const [[url, opciones]] = llamadasPruebatelo() as [[string, RequestInit]];
     expect(url).toBe('http://api.prueba/api/v1/asesor-estilo/pruebatelo');
     expect(opciones.method).toBe('POST');
@@ -431,7 +441,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
 
     expect(await screen.findByTestId('pruebatelo-apagado-s1')).toBeTruthy();
     expect(
-      screen.getByText('Pruébatelo no está disponible ahora. No se descontó tu prueba.'),
+      screen.getByText('La simulación no está disponible ahora. No se descontó tu prueba.'),
     ).toBeTruthy();
     expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
     await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
@@ -536,5 +546,163 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     expect(fotoAsesor('b1')).toBeNull();
     await waitFor(() => expect(screen.queryByTestId('pruebatelo-resultado-s1')).toBeNull());
     expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+  });
+});
+
+describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)', () => {
+  const AUTOMATICA = { automatica: true } as const;
+
+  it('pide sola la simulación del primer corte con la foto en memoria, muestra el esqueleto y luego el antes/después, sin tocar nada', async () => {
+    let responder: (valor: Response) => void = () => undefined;
+    responderPruebatelo(() => new Promise<Response>((resolver) => (responder = resolver)));
+    await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
+
+    const esqueleto = await screen.findByTestId('pruebatelo-esqueleto-s1');
+    expect(esqueleto).toBeTruthy();
+    expect(screen.getByTestId('pruebatelo-generando-s1')).toHaveTextContent(
+      'Generando tu simulación…',
+    );
+    // Las tres tarjetas ya están: los cortes no esperan a la simulación (RNF-19).
+    expect(screen.getByTestId('recomendacion-s1')).toBeTruthy();
+    expect(screen.getByTestId('puntos-carrusel')).toBeTruthy();
+    expect(llamadasPruebatelo()).toHaveLength(1);
+
+    await act(async () => responder(exito(3)));
+
+    expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
+    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+    expect(screen.getByTestId('deslizador-s1-despues').props.source).toEqual({
+      uri: `data:image/png;base64,${SIMULADA_BASE64}`,
+    });
+    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent(
+      'Te quedan 3 pruebas este mes',
+    );
+    expect(llamadasPruebatelo()).toHaveLength(1);
+    // «Ver opción 2 / 3» sigue bajo demanda: pasar al siguiente corte no pide nada.
+    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
+    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    expect(llamadasPruebatelo()).toHaveLength(1);
+  });
+
+  it('una sola vez por análisis: no se repite al volver a la pantalla, al volver a mostrarla ni tras un fallo', async () => {
+    const anexar = jest.spyOn(FormData.prototype, 'append');
+    responderPruebatelo(async () => fallo('IA_NO_DISPONIBLE', 503));
+    const { cliente, vista } = await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
+    await waitFor(() => expect(llamadasPruebatelo()).toHaveLength(1));
+    expect(await screen.findByTestId('pruebatelo-noDisponible-s1')).toBeTruthy();
+    expect(anexar).toHaveBeenCalledWith('estilo', 'texturizado');
+
+    // Volver a mostrar la misma pantalla (el efecto de foco corre otra vez al montar).
+    await vista.unmount();
+    guardarFotoAsesor('b1', FOTO);
+    responderPruebatelo(async () => exito(3));
+    await renderConConsultas(<Recomendaciones />, cliente);
+    expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
+    await act(async () => undefined);
+
+    expect(llamadasPruebatelo()).toHaveLength(1);
+    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+    // El reintento es manual, con el mismo botón.
+    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    anexar.mockRestore();
+  });
+
+  it('otro análisis (otro consultaId) sí pide su propia simulación', async () => {
+    responderPruebatelo(async () => exito(3));
+    const { vista } = await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
+    await waitFor(() => expect(llamadasPruebatelo()).toHaveLength(1));
+    await vista.unmount();
+
+    await renderPruebatelo({ ...CON_PRUEBATELO, consultaId: 'c2' }, AUTOMATICA);
+    await waitFor(() => expect(llamadasPruebatelo()).toHaveLength(2));
+  });
+
+  it('si el cliente sale antes de que termine, cancela la petición y descarta foto y resultado', async () => {
+    let responder: (valor: Response) => void = () => undefined;
+    responderPruebatelo(() => new Promise<Response>((resolver) => (responder = resolver)));
+    const { vista } = await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
+    await screen.findByTestId('pruebatelo-esqueleto-s1');
+    const [[, opciones]] = llamadasPruebatelo() as [[string, RequestInit]];
+    expect(opciones.signal?.aborted).toBe(false);
+
+    await vista.unmount();
+
+    expect(opciones.signal?.aborted).toBe(true);
+    expect(fotoAsesor('b1')).toBeNull();
+    // Una respuesta tardía no vuelve a escribir nada ni lanza errores.
+    await act(async () => responder(exito(3)));
+    expect(fotoAsesor('b1')).toBeNull();
+  });
+
+  it('IA_NO_DISPONIBLE (también por saldo agotado): aviso amable, sin esqueleto girando y con Pruébatelo manual', async () => {
+    responderPruebatelo(async () => fallo('IA_NO_DISPONIBLE', 503));
+    await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
+
+    expect(await screen.findByTestId('pruebatelo-noDisponible-s1')).toBeTruthy();
+    expect(
+      screen.getByText('La simulación no está disponible ahora. No se descontó tu prueba.'),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+    expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
+    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    // Los cortes y la reserva no se bloquean.
+    expect(screen.getByTestId('recomendacion-s1')).toBeTruthy();
+    expect(screen.getByTestId('boton-reservar-corte')).toBeTruthy();
+  });
+
+  it('sin simulaciones restantes no pide nada y avisa cuándo se renuevan', async () => {
+    responderPruebatelo(async () => exito(0));
+    await renderPruebatelo({ ...CON_PRUEBATELO, pruebasRestantes: 0 }, AUTOMATICA);
+
+    expect(await screen.findByTestId('pruebatelo-limite-s1')).toBeTruthy();
+    expect(
+      screen.getByText('Usaste tus pruebas de este mes. Se renuevan el 1 de enero.'),
+    ).toBeTruthy();
+    await act(async () => undefined);
+    expect(llamadasPruebatelo()).toHaveLength(0);
+    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+  });
+
+  it('con la bandera apagada no pide nada', async () => {
+    responderPruebatelo(async () => exito(3));
+    await renderPruebatelo({ ...CON_PRUEBATELO, pruebateloDisponible: false }, AUTOMATICA);
+
+    expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
+    await act(async () => undefined);
+    expect(llamadasPruebatelo()).toHaveLength(0);
+    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+  });
+
+  it('sin la foto en memoria no pide nada y no gasta la clave del análisis', async () => {
+    responderPruebatelo(async () => exito(3));
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveResultadoAsesor('b1'), CON_PRUEBATELO);
+    await renderConConsultas(<Recomendaciones />, cliente);
+    expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
+    await act(async () => undefined);
+    expect(llamadasPruebatelo()).toHaveLength(0);
+
+    // Con la foto de ese análisis, la simulación aún se puede pedir una vez.
+    expect(reclamarSimulacionAutomatica('c1')).toBe(true);
+  });
+
+  it('RN-IA-B: ni la foto ni la imagen simulada quedan en la caché de consultas ni de mutaciones', async () => {
+    responderPruebatelo(async () => exito(3));
+    const { cliente } = await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
+    expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
+
+    const enCache = JSON.stringify([
+      cliente
+        .getQueryCache()
+        .getAll()
+        .map((consulta) => consulta.state.data),
+      cliente
+        .getMutationCache()
+        .getAll()
+        .map((mutacion) => [mutacion.state.data, mutacion.state.variables]),
+    ]);
+    expect(enCache).not.toContain(SIMULADA_BASE64);
+    expect(enCache).not.toContain(FOTO);
   });
 });

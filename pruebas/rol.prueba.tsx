@@ -62,7 +62,6 @@ function perfilCon(roles: ('PROPIETARIO' | 'BARBERO')[]): PerfilUsuario {
     terminosVigentes: true,
     versionTerminosVigente: '2026-12',
     consentimientoIaEn: null,
-    consultasIaRestantes: 5,
     pruebasIaRestantes: 2,
     renuevaEn: '2026-11-30T05:00:00.000Z',
     notificacionesNoLeidas: 0,

@@ -131,6 +131,9 @@ export default function Recomendaciones() {
   return (
     <PantallaRecomendaciones
       ambitoFoto={id}
+      consultaId={resultado?.consultaId ?? ''}
+      pruebasRestantes={resultado?.pruebasRestantes ?? 0}
+      renuevaEn={resultado?.renuevaEn ?? null}
       rasgos={resultado?.rasgos ?? null}
       elementos={elementos}
       pruebateloDisponible={resultado?.pruebateloDisponible ?? false}

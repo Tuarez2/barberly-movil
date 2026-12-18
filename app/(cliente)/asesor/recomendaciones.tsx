@@ -97,6 +97,9 @@ export default function RecomendacionesApp() {
   return (
     <PantallaRecomendaciones
       ambitoFoto={AMBITO_ASESOR_APP}
+      consultaId={resultado?.consultaId ?? ''}
+      pruebasRestantes={resultado?.pruebasRestantes ?? 0}
+      renuevaEn={resultado?.renuevaEn ?? null}
       rasgos={resultado?.rasgos ?? null}
       elementos={elementos}
       pruebateloDisponible={resultado?.pruebateloDisponible ?? false}

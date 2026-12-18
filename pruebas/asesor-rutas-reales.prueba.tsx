@@ -115,7 +115,6 @@ const PERFIL: PerfilUsuario = {
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-12-01T15:00:00.000Z',
-  consultasIaRestantes: 5,
   pruebasIaRestantes: 2,
   renuevaEn: '2026-12-05T05:00:00.000Z',
   notificacionesNoLeidas: 0,
@@ -149,7 +148,7 @@ const RESULTADO: DatosConsultaEstiloApp = {
       motivo: 'Aprovecha tu cabello ondulado',
     },
   ],
-  consultasRestantes: 4,
+  pruebasRestantes: 4,
   renuevaEn: '2026-12-05T05:00:00.000Z',
   pruebateloDisponible: true,
 };

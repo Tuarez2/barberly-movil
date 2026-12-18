@@ -17,6 +17,10 @@ import {
 import type { CitaConFoto, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
 import { AMBITO_ASESOR_APP, descartarFotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
 import {
+  olvidarSimulacionesAutomaticas,
+  reclamarSimulacionAutomatica,
+} from '@/asesor/simulacion-automatica';
+import {
   descartarFotoPruebateloReserva,
   fotoPruebateloReserva,
   guardarFotoPruebateloReserva,
@@ -158,7 +162,7 @@ const RESULTADO_APP: DatosConsultaEstiloApp = {
       motivo: 'Equilibra el contorno del rostro.',
     },
   ],
-  consultasRestantes: 4,
+  pruebasRestantes: 4,
   renuevaEn: '2026-12-07T05:00:00.000Z',
   pruebateloDisponible: true,
 };
@@ -306,6 +310,9 @@ beforeEach(() => {
   mockEscritos.length = 0;
   mockBorrados.length = 0;
   mockParametros = {};
+  // Estas pruebas cubren el Pruébatelo manual: la simulación automática ya se pidió.
+  olvidarSimulacionesAutomaticas();
+  reclamarSimulacionAutomatica(CONSULTA_ID);
   descartarFotoAsesor();
   descartarFotoPruebateloReserva();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
@@ -581,7 +588,7 @@ describe('D-72 (T10.12): foto de Pruébatelo preseleccionada en la reserva', () 
           barberos: [],
         },
       ],
-      consultasRestantes: 4,
+      pruebasRestantes: 4,
       renuevaEn: RESULTADO_APP.renuevaEn,
       pruebateloDisponible: true,
     };
