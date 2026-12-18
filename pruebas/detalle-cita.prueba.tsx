@@ -1,7 +1,7 @@
 // T3.9 parte 2: detalle de una cita del cliente y su cancelación (RES-09, RES-10, RN-13, HU-RES-02,
 // PO-08, PO-09) y "Ver mi cita" desde Cita lista. Se simula fetch para usar las consultas y la
 // mutación reales contra GET /citas/:id y PATCH /citas/:id/cancelar.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import { claveCita } from '@/api/citas';
 import type { Cita, EstadoCita } from '@/api/contrato';
@@ -215,19 +215,14 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
   });
 
-  it('en cita activa muestra Cambiar hora y Cancelar cita lado a lado sin flex: 1 en el contenedor', async () => {
+  it('en cita activa muestra Cambiar cita sobre Cancelar cita, cada una en una línea', async () => {
     await abrirDetalle();
 
     const acciones = screen.getByTestId('acciones-barra-cita');
-    expect(acciones.props.style).toMatchObject({ flexDirection: 'row' });
-    expect(acciones.props.style.flex).toBeUndefined();
-
-    const textoCambiar = screen.getByText(textos.detalleCita.cambiarHora);
-    const textoCancelar = screen.getByText(textos.detalleCita.cancelar);
-    expect(textoCambiar.props.numberOfLines).toBe(1);
-    expect(textoCambiar.props.ellipsizeMode).toBe('tail');
-    expect(textoCancelar.props.numberOfLines).toBe(1);
-    expect(textoCancelar.props.ellipsizeMode).toBe('tail');
+    expect(acciones).not.toHaveStyle({ flexDirection: 'row' });
+    for (const etiqueta of [textos.detalleCita.cambiarCita.boton, textos.detalleCita.cancelar]) {
+      expect(within(acciones).getByText(etiqueta).props.numberOfLines).toBe(1);
+    }
   });
 
   it('RES-09: una cita cancelada muestra la nota y Reservar de nuevo consulta la barbería', async () => {

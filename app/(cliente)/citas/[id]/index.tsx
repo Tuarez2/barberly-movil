@@ -43,13 +43,15 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { ZONA_CITAS } from '@/componentes/fila-cita';
-import { FotoReferenciaGuardada } from '@/componentes/foto-referencia-cita';
-import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
+import { HojaCambiarCita } from '@/componentes/hoja-cambiar-cita';
 import { HojaInferior } from '@/componentes/hoja-inferior';
+import { Icono } from '@/componentes/icono';
+import { ParaTuBarbero } from '@/componentes/para-tu-barbero';
 import { TarjetaBarberiaCita } from '@/componentes/tarjeta-barberia-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
+import { tiempoQueFalta } from '@/reserva/tiempo-que-falta';
 import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { textos } from '@/textos';
 import { erroresPorCampo, MENSAJES_CITA, mensajeDeError } from '@/textos/errores';
@@ -58,11 +60,13 @@ import { agregarAlCalendario } from '@/utilidades/calendario';
 import { cuandoLocal, fechaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { urlComoLlegar } from '@/utilidades/mapas';
+import { INTERVALO_MINUTO_MS, useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 
 const t = textos.detalleCita;
 const MIS_CITAS = '/citas';
 
 const TAMANO_ATRAS = 44;
+const TAMANO_ICONO_CALENDARIO = 16;
 // setTimeout falla con esperas mayores a 2^31 - 1 ms.
 const MAXIMO_ESPERA = 2_147_483_647;
 
@@ -227,7 +231,9 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
-  const [hojaServicioAbierta, setHojaServicioAbierta] = useState(false);
+  const [hojaCambioAbierta, setHojaCambioAbierta] = useState(false);
+  // Reloj del "En 2 h" del ticket: cada minuto con la pantalla visible y al volver (RES-07).
+  const instante = useAhoraVisible(INTERVALO_MINUTO_MS);
   // CANCELACION_TARDIA al intentar cancelar: el plazo venció con la pantalla abierta.
   const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
   const [avisoCancelar, setAvisoCancelar] = useState<string | null>(null);
@@ -364,11 +370,37 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo, paddingTop: margenes.top }]}
       testID="detalle-cita"
     >
-      <ScrollView contentContainerStyle={estilos.contenido}>
+      <ScrollView style={estilos.desplazable} contentContainerStyle={estilos.contenido}>
         <View style={estilos.atras}>
           <BotonAtras alPresionar={alVolver} />
         </View>
-        <TicketConfirmado cita={cita} zona={zona} variante="detalle" />
+        <TicketConfirmado
+          cita={cita}
+          zona={zona}
+          variante="detalle"
+          falta={activa ? tiempoQueFalta(cita.iniciaEn, zona, instante) : null}
+        />
+        {activa ? (
+          <View style={estilos.calendario}>
+            <Boton
+              etiqueta={t.calendario}
+              etiquetaAccesible={t.agregarAlCalendario}
+              tipo="texto"
+              iconoIzquierdo={
+                <Icono
+                  nombre="calendario"
+                  color={colores.colorTextoPrimario}
+                  tamano={TAMANO_ICONO_CALENDARIO}
+                />
+              }
+              alPresionar={() => void agregarCalendario()}
+              testID="boton-agregar-calendario"
+            />
+          </View>
+        ) : null}
+        {sinCalendario ? (
+          <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
+        ) : null}
 
         <BandaSinConexion actualizadoEn={actualizadoEn} zona={zona} />
         {errorRefresco && enLinea ? (
@@ -381,16 +413,6 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           </View>
         ) : null}
         {avisoCancelar ? <Aviso mensaje={avisoCancelar} testID="aviso-cancelar" /> : null}
-        {puedeCambiarServicio ? (
-          <Boton
-            etiqueta={t.cambiarServicio.boton}
-            tipo="secundario"
-            deshabilitado={!enLinea}
-            alPresionar={() => setHojaServicioAbierta(true)}
-            testID="boton-cambiar-servicio"
-          />
-        ) : null}
-
         <Entrada indice={1}>
           <TarjetaBarberiaCita
             nombre={cita.barberia.nombre}
@@ -398,35 +420,21 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
             telefono={telefono}
             alComoLlegar={comoLlegar}
             alAbrir={abrir}
-            alAgregarCalendario={activa ? () => void agregarCalendario() : undefined}
           />
         </Entrada>
         {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
-        {sinCalendario ? (
-          <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
-        ) : null}
         {reserva.mensaje ? (
           <Aviso mensaje={reserva.mensaje} testID="error-reservar-de-nuevo" />
         ) : null}
 
-        {cita.notas ? (
-          <Entrada indice={2}>
-            <View style={estilos.notas}>
-              <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
-                {t.notas}
-              </Text>
-              <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
-                {cita.notas}
-              </Text>
-            </View>
-          </Entrada>
-        ) : null}
-
-        {activa ? (
-          <Entrada indice={3}>
-            <FotoReferenciaGuardada citaId={cita.id} url={cita.urlFotoReferencia} />
-          </Entrada>
-        ) : null}
+        <Entrada indice={2}>
+          <ParaTuBarbero
+            citaId={cita.id}
+            notas={cita.notas}
+            conFoto={activa}
+            urlFoto={cita.urlFotoReferencia}
+          />
+        </Entrada>
       </ScrollView>
 
       <BarraCita
@@ -440,23 +448,22 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         puedeResenar={Boolean(cita.puedeResenar)}
         tieneResena={Boolean(cita.tieneResena || cita.resena)}
         reservando={reserva.cargandoId === cita.id}
-        alCambiarHora={abrirReprogramar}
+        alCambiarCita={puedeCambiarServicio ? () => setHojaCambioAbierta(true) : abrirReprogramar}
         alCancelar={abrirHoja}
         alResenar={abrirResenar}
         alReservarDeNuevo={reservarDeNuevo}
       />
 
-      <HojaCambiarServicio
-        visible={hojaServicioAbierta}
+      <HojaCambiarCita
+        visible={hojaCambioAbierta && puedeCambiarServicio}
         citaId={cita.id}
         barberiaId={cita.barberia.id}
         barberoId={cita.barbero.id}
         servicioActualId={cita.servicio.id}
         anticipoPagado={cita.anticipoPagado ?? null}
-        puedeReprogramar
-        alReprogramar={abrirReprogramar}
+        alCambiarHora={abrirReprogramar}
         alCambiar={() => avisoBreve.mostrar(t.cambiarServicio.avisoExito)}
-        alCerrar={() => setHojaServicioAbierta(false)}
+        alCerrar={() => setHojaCambioAbierta(false)}
       />
 
       <HojaInferior
@@ -518,14 +525,16 @@ const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   marco: { flex: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   esqueleto: { gap: espacios.espacioOpcion, paddingTop: espacios.espacio4 },
+  // La barra va debajo, no encima: el contenido termina sobre ella con aire.
+  desplazable: { flex: 1 },
   contenido: {
     gap: espacios.espacioOpcion,
-    paddingBottom: espacios.espacio5,
+    paddingBottom: espacios.espacio6,
     paddingHorizontal: espacios.espacio5,
     paddingTop: espacios.espacio2,
   },
   atras: { alignSelf: 'flex-start' },
   anticipo: { gap: espacios.espacioOpcion },
-  notas: { gap: espacios.espacio1, paddingLeft: espacios.espacio1 },
+  calendario: { flexDirection: 'row', justifyContent: 'flex-end' },
   cabeceraHoja: { gap: espacios.espacioIcono },
 });

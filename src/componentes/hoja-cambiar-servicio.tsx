@@ -48,12 +48,12 @@ export function HojaCambiarServicio(propiedades: PropiedadesHojaCambiarServicio)
       etiquetaCerrar={t.cancelar}
       testID="hoja-cambiar-servicio"
     >
-      {propiedades.visible ? <ContenidoHoja {...propiedades} /> : null}
+      {propiedades.visible ? <ContenidoCambiarServicio {...propiedades} /> : null}
     </HojaInferior>
   );
 }
 
-function ContenidoHoja({
+export function ContenidoCambiarServicio({
   citaId,
   barberiaId,
   barberoId,

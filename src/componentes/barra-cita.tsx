@@ -1,5 +1,5 @@
-// Barra inferior del detalle de cita (72:590, 72:696 y 72:751). Activa y dentro del plazo: cambiar
-// hora y cancelar. Fuera de plazo (RN-13): aviso y el contacto que la tarjeta de la barbería no
+// Barra inferior del detalle de cita (72:590, 72:696 y 72:751). Activa y dentro del plazo: "Cambiar
+// cita" y "Cancelar cita" como texto en color de error. Fuera de plazo (RN-13): aviso y el contacto que la tarjeta de la barbería no
 // muestra ("Llamar" cuando ella ofrece WhatsApp, D-101). Terminada o cancelada: reseña y reservar de
 // nuevo (RES-09).
 import { StyleSheet, Text, View } from 'react-native';
@@ -29,7 +29,7 @@ export function BarraCita({
   puedeResenar,
   tieneResena,
   reservando,
-  alCambiarHora,
+  alCambiarCita,
   alCancelar,
   alResenar,
   alReservarDeNuevo,
@@ -46,7 +46,7 @@ export function BarraCita({
   puedeResenar: boolean;
   tieneResena: boolean;
   reservando: boolean;
-  alCambiarHora: () => void;
+  alCambiarCita: () => void;
   alCancelar: () => void;
   alResenar: () => void;
   alReservarDeNuevo: () => void;
@@ -84,27 +84,23 @@ export function BarraCita({
           ) : undefined
         }
       >
-        <View style={estilos.acciones} testID="acciones-barra-cita">
-          <View style={estilos.accion}>
-            <Boton
-              etiqueta={t.cambiarHora}
-              tipo="secundario"
-              unaLinea
-              deshabilitado={!enLinea}
-              alPresionar={alCambiarHora}
-              testID="boton-cambiar-hora"
-            />
-          </View>
-          <View style={estilos.accion}>
-            <Boton
-              etiqueta={t.cancelar}
-              tipo="peligro"
-              unaLinea
-              deshabilitado={!enLinea}
-              alPresionar={alCancelar}
-              testID="boton-cancelar"
-            />
-          </View>
+        <View testID="acciones-barra-cita">
+          <Boton
+            etiqueta={t.cambiarCita.boton}
+            tipo="secundario"
+            unaLinea
+            deshabilitado={!enLinea}
+            alPresionar={alCambiarCita}
+            testID="boton-cambiar-cita"
+          />
+          <Boton
+            etiqueta={t.cancelar}
+            tipo="textoPeligro"
+            unaLinea
+            deshabilitado={!enLinea}
+            alPresionar={alCancelar}
+            testID="boton-cancelar"
+          />
         </View>
       </BarraInferior>
     );

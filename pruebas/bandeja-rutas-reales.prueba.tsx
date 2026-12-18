@@ -297,8 +297,7 @@ describe('E4B.D (T8.10): rutas reales de bandeja en modo cliente y modo barbero'
     await fireEvent.press(screen.getByTestId(`notificacion-${NOTIF_CLIENTE_ID}`));
 
     expect(await screen.findByText(/^Corte clásico · /)).toBeTruthy();
-    // D-101: la barbería va en el ticket y en su tarjeta.
-    expect(screen.getAllByText('Barbería Centro')).toHaveLength(2);
+    expect(screen.getByText('Barbería Centro')).toBeTruthy();
     await waitFor(() => {
       expect(fetchSimulado).toHaveBeenCalledWith(
         expect.stringContaining(`/notificaciones/${NOTIF_CLIENTE_ID}/leida`),

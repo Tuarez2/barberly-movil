@@ -1,10 +1,11 @@
 // E4B.H app (D-59, RES-09, RES-10) y D-101: Detalle de cita 72:590 con ticket, plazo, contacto, Cómo llegar,
 // Agregar al calendario, Reservar de nuevo y reseña. Se simula fetch y el módulo expo-calendar.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { Linking } from 'react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { AppState, Linking } from 'react-native';
 
 import type { CitaConFoto, EstadoCita } from '@/api/contrato';
 import { textos } from '@/textos';
+import { colores } from '@/tema';
 import { agregarAlCalendario } from '@/utilidades/calendario';
 import { haptica } from '@/utilidades/haptica';
 import { cuandoLocal } from '@/utilidades/fechas';
@@ -273,15 +274,19 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
 });
 
 describe('E4B.H app: Agregar al calendario', () => {
-  it('T8.28: es una acción redonda con icono junto a Cómo llegar y Llamar, sin texto visible', async () => {
+  it('D-101: es una acción pequeña bajo el ticket, fuera de la tarjeta de la barbería', async () => {
     await abrir(cita('CONFIRMADA'));
 
     const calendario = screen.getByRole('button', { name: 'Agregar al calendario' });
     expect(calendario.props.testID).toBe('boton-agregar-calendario');
-    expect(screen.queryByText('Agregar al calendario')).toBeNull();
+    expect(screen.getByText('Calendario')).toBeTruthy();
     const tarjeta = screen.getByTestId('tarjeta-barberia-cita');
+    expect(within(tarjeta).queryByTestId('boton-agregar-calendario')).toBeNull();
     expect(within(tarjeta).getByTestId('boton-como-llegar')).toBeTruthy();
     expect(within(tarjeta).getByTestId('boton-whatsapp-barberia')).toBeTruthy();
+    // Sin repetir el nombre de la barbería, que ya va en el ticket.
+    expect(within(tarjeta).queryByText('Barbería Urdesa')).toBeNull();
+    expect(within(tarjeta).getByText('Av. Víctor Emilio Estrada 123')).toBeTruthy();
   });
 
   it('abre la pantalla del sistema con el evento real de la cita', async () => {
@@ -416,7 +421,7 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
 
     expect(
       screen.getByRole('header', {
-        name: 'Confirmada, Mar 1 dic · 10:30, Degradado con Andrés · 45 min, Precio $18.00',
+        name: 'Confirmada, Mar 1 dic · 10:30, Degradado con Andrés · 45 min, Precio $18.00, En 3 h',
       }),
     ).toBeTruthy();
   });
@@ -444,7 +449,7 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
     expect(screen.getByTestId('hora-ticket')).toHaveStyle({ textDecorationLine: 'line-through' });
   });
 
-  it('debajo del ticket van el anticipo, "Cambiar servicio" y la barbería, en ese orden', async () => {
+  it('debajo del ticket van Calendario, el anticipo y la barbería, en ese orden', async () => {
     const conAnticipo = cita('CONFIRMADA', {
       politicaAnticipo: {
         monto: '4.00',
@@ -460,15 +465,133 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
     await screen.findByTestId('detalle-cita');
 
     const orden = identificadores(vista.toJSON()).filter((id) =>
-      ['ticket-cita', 'anticipo-cita', 'boton-cambiar-servicio', 'tarjeta-barberia-cita'].includes(
-        id,
-      ),
+      [
+        'ticket-cita',
+        'boton-agregar-calendario',
+        'anticipo-cita',
+        'tarjeta-barberia-cita',
+        'tarjeta-para-tu-barbero',
+      ].includes(id),
     );
     expect(orden).toEqual([
       'ticket-cita',
+      'boton-agregar-calendario',
       'anticipo-cita',
-      'boton-cambiar-servicio',
       'tarjeta-barberia-cita',
+      'tarjeta-para-tu-barbero',
     ]);
+  });
+});
+
+describe('T10.65: acciones de la barra (D-101)', () => {
+  it('con las dos opciones, "Cambiar cita" abre la hoja y "Cambiar hora" reprograma', async () => {
+    await abrir(cita('CONFIRMADA'));
+    expect(screen.queryByTestId('boton-cambiar-hora')).toBeNull();
+    expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cambiar cita' }));
+    expect(screen.getByTestId('boton-cambiar-servicio')).toBeTruthy();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: expect.objectContaining({ reprogramarCitaId: ID }),
+    });
+  });
+
+  it('con una sola opción (PENDIENTE), "Cambiar cita" va directo a reprogramar', async () => {
+    await abrir(cita('PENDIENTE'));
+
+    await fireEvent.press(screen.getByTestId('boton-cambiar-cita'));
+
+    expect(screen.queryByTestId('boton-cambiar-hora')).toBeNull();
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: expect.objectContaining({ reprogramarCitaId: ID }),
+    });
+  });
+
+  it('"Cancelar cita" es texto en color de error y abre la confirmación de siempre', async () => {
+    await abrir(cita('CONFIRMADA'));
+
+    expect(screen.getByText('Cancelar cita')).toHaveStyle({ color: colores.claro.colorError });
+    expect(screen.getByTestId('boton-cancelar')).not.toHaveStyle({ borderWidth: 1 });
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    expect(screen.getByTestId('campo-motivo')).toBeTruthy();
+    expect(screen.getByTestId('boton-confirmar-cancelar')).toBeTruthy();
+  });
+});
+
+describe('T10.65: tiempo que falta junto a la fecha (D-101, RES-07)', () => {
+  // El reloj de la prueba arranca el 1 dic a las 07:00 de Guayaquil.
+  it.each([
+    ['2026-12-02T15:30:00.000Z', 'Mañana'],
+    ['2026-12-04T15:30:00.000Z', 'En 3 días'],
+    ['2026-12-01T14:05:00.000Z', 'En 2 h'],
+    ['2026-12-01T12:40:30.000Z', 'En 40 min'],
+  ])('una cita de %s dice "%s"', async (iniciaEn, texto) => {
+    await abrir(cita('CONFIRMADA', { iniciaEn }));
+
+    expect(screen.getByTestId('falta-ticket')).toHaveTextContent(texto);
+  });
+
+  it('se actualiza cada minuto', async () => {
+    await abrir(cita('CONFIRMADA', { iniciaEn: '2026-12-01T14:05:00.000Z' }));
+    expect(screen.getByTestId('falta-ticket')).toHaveTextContent('En 2 h');
+
+    jest.setSystemTime(Date.parse('2026-12-01T13:05:30.000Z'));
+    await act(async () => {
+      jest.advanceTimersByTime(60_000);
+    });
+
+    expect(screen.getByTestId('falta-ticket')).toHaveTextContent(/En 5\d min/);
+  });
+
+  it('se actualiza al volver a primer plano', async () => {
+    await abrir(cita('CONFIRMADA', { iniciaEn: '2026-12-01T14:05:00.000Z' }));
+    // El preset de React Native ya simula AppState: se toman los oyentes que registró la pantalla.
+    const oyentes = jest.mocked(AppState.addEventListener).mock.calls.map(([, oyente]) => oyente);
+
+    jest.setSystemTime(Date.parse('2026-12-01T13:20:00.000Z'));
+    await act(async () => oyentes.forEach((oyente) => oyente('active')));
+
+    expect(screen.getByTestId('falta-ticket')).toHaveTextContent(/En 4\d min/);
+  });
+
+  it.each(['COMPLETADA', 'CANCELADA', 'AUSENTE'] as const)('%s: no lo muestra', async (estado) => {
+    await abrir(cita(estado, { iniciaEn: '2026-12-04T15:30:00.000Z' }));
+
+    expect(screen.queryByTestId('falta-ticket')).toBeNull();
+  });
+});
+
+describe('T10.65: tarjeta "Para tu barbero" (D-101)', () => {
+  it('activa con notas: las notas y la foto en la misma tarjeta', async () => {
+    await abrir(cita('CONFIRMADA', { notas: 'Degradado bajo' }));
+
+    const tarjeta = screen.getByTestId('tarjeta-para-tu-barbero');
+    expect(within(tarjeta).getByText('Para tu barbero')).toBeTruthy();
+    expect(within(tarjeta).getByText('Degradado bajo')).toBeTruthy();
+    expect(within(tarjeta).getByTestId('foto-referencia')).toBeTruthy();
+  });
+
+  it('activa sin notas ni foto: solo ofrece agregar la foto', async () => {
+    await abrir(cita('CONFIRMADA'));
+
+    expect(
+      within(screen.getByTestId('tarjeta-para-tu-barbero')).getByTestId('foto-referencia'),
+    ).toBeTruthy();
+  });
+
+  it('terminada: solo las notas; sin notas, no hay tarjeta', async () => {
+    await abrir(cita('COMPLETADA', { notas: 'Degradado bajo' }));
+    expect(screen.getByText('Degradado bajo')).toBeTruthy();
+    expect(screen.queryByTestId('foto-referencia')).toBeNull();
+  });
+
+  it('cancelada sin notas: no hay tarjeta', async () => {
+    await abrir(cita('CANCELADA'));
+    expect(screen.queryByTestId('tarjeta-para-tu-barbero')).toBeNull();
   });
 });
