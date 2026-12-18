@@ -101,7 +101,11 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
   }
   if (respuesta.status === 204) return { datos: undefined as T };
 
-  const cuerpo: unknown = await respuesta.json().catch(() => null);
+  const cuerpo: unknown = await respuesta.json().catch((fallo: unknown) => {
+    // Un aborto durante la lectura del cuerpo no es un cuerpo vacío: se propaga (D-102).
+    if (opciones.senal?.aborted) throw fallo;
+    return null;
+  });
   if (!respuesta.ok) {
     const error = (cuerpo as RespuestaError | null)?.error;
     throw new ErrorApi(
