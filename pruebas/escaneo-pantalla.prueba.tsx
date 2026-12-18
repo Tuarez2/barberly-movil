@@ -1,6 +1,6 @@
 // T10.75: escaneo guiado en la pantalla del asesor (D-103, IA-02, RN-27). La cámara y el detector
 // se simulan publicando lecturas en el almacén; la lógica de captura y la guía son las reales.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
 import {
@@ -127,7 +127,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByTestId('escaneo-automatico')).toBeTruthy();
     expect(screen.queryByTestId('boton-capturar')).toBeNull();
     expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
-      'Ubica tu rostro dentro del óvalo',
+      'Ubica tu rostro en la pantalla',
     );
     // La cámara recibe el detector solo durante el escaneo.
     expect(camara.renders.at(-1)).toMatchObject({ facing: 'front', escaneo: true });
@@ -475,7 +475,92 @@ describe('T10.75: escaneo automático (D-103)', () => {
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
     const { leerLecturas } = require('@/asesor/escaneo/lecturas');
     for (const valor of Object.values(leerLecturas())) {
-      expect(valor === null || typeof valor === 'number' || typeof valor === 'string').toBe(true);
+      expect(
+        valor === null ||
+          typeof valor === 'number' ||
+          typeof valor === 'string' ||
+          typeof valor === 'boolean',
+      ).toBe(true);
     }
+  });
+});
+
+describe('T10.82: guía que sigue el rostro (D-103)', () => {
+  it('un rostro bien encuadrado pero no concéntrico dispara sin pedir centrar', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    // Cara a la derecha y arriba, dentro de la zona central de la vista previa.
+    const descentrado = () => ({
+      ...rostro(0),
+      bounds: { x: 540, y: 200, width: 250, height: 500 },
+    });
+    const publicar = () => {
+      publicarRostros([descentrado()], Date.now());
+      publicarBrillo(130, Date.now());
+    };
+    publicar();
+    const intervalo = setInterval(publicar, 200);
+    try {
+      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    } finally {
+      clearInterval(intervalo);
+    }
+  });
+
+  it('muestra el anillo que sigue al rostro y la silueta fija no está durante el escaneo', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    expect(await screen.findByTestId('escaneo-anillo')).toBeTruthy();
+    expect(screen.queryByTestId('silueta-frente')).toBeNull();
+  });
+
+  it('con el rostro muy lejos pide «Acércate» y con la cara descentrada «Muévete al centro»', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    const publicarCaja = (bounds: { x: number; y: number; width: number; height: number }) => {
+      if (lecturas) clearInterval(lecturas);
+      const publicar = () => {
+        publicarRostros([{ ...rostro(0), bounds }], Date.now());
+        publicarBrillo(130, Date.now());
+      };
+      publicar();
+      lecturas = setInterval(publicar, 200);
+    };
+    publicarCaja({ x: 450, y: 450, width: 100, height: 150 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Acércate'),
+    );
+    publicarCaja({ x: 800, y: 250, width: 190, height: 500 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Muévete al centro'),
+    );
+  });
+
+  it('el mensaje se anuncia al lector de pantalla como región en vivo, sin repetirse', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    const anuncio = await screen.findByTestId('escaneo-anuncio', OCULTOS);
+    expect(anuncio.props.accessibilityLiveRegion).toBe('polite');
+    simular({ yaw: null, brillo: 130 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-anuncio', OCULTOS)).toHaveTextContent(
+        'Ubica tu rostro en la pantalla',
+      ),
+    );
+  });
+
+  it('«Tomar las fotos manualmente» queda fuera de la vista previa, no sobre la cara', async () => {
+    const reloj = jest.spyOn(Date, 'now');
+    const inicio = Date.now();
+    reloj.mockImplementation(() => inicio + relojDelta);
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: null, brillo: 130 });
+    relojDelta = 20_500;
+    const manual = await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 });
+    expect(manual).toBeTruthy();
+    expect(
+      within(screen.getByTestId('escaneo-capa')).queryByTestId('boton-escaneo-manual'),
+    ).toBeNull();
   });
 });

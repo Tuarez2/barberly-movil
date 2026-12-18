@@ -83,6 +83,9 @@ export function useAnalisisEscaneo(nivel: NivelAnalisis): CameraOutput {
           },
           frameWidth: rostro.frameWidth,
           frameHeight: rostro.frameHeight,
+          // Para convertir la caja a la vista previa (vista.ts): solo un texto y un booleano.
+          orientacion: cuadro.orientation,
+          espejo: cuadro.isMirrored,
         }));
         scheduleOnRN(publicarRostros, rostros);
         if (conBrillo.value && ahora - ultimoBrillo.value >= 1000 / MEDICIONES_POR_SEGUNDO) {

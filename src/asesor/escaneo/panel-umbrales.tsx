@@ -17,6 +17,7 @@ import {
   UMBRALES_AJUSTABLES,
 } from './logica';
 import { useLecturas } from './lecturas';
+import { CALIBRACION_VISTA, cambiarCalibracionVista, restaurarCalibracionVista } from './vista';
 
 const AJUSTABLES = Object.keys(UMBRALES_AJUSTABLES) as UmbralAjustable[];
 
@@ -62,9 +63,15 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
         ISO {numero(lecturas.iso, 0)} · exposición {numero(lecturas.exposicion * 1000, 1, ' ms')}
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-posicion">
-        Centro {numero(lecturas.centroX, 2)}, {numero(lecturas.centroY, 2)} (±
-        {CONFIG_ESCANEO.centroTolerancia}) · tamaño {numero(lecturas.tamano, 2)} (
+        Centro {numero(lecturas.centroX, 2)}, {numero(lecturas.centroY, 2)} (zona{' '}
+        {CONFIG_ESCANEO.zonaCentral}) · tamaño {numero(lecturas.tamano, 2)} (
         {CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
+      </Text>
+      <Text style={estilos.linea} testID="panel-umbrales-vista">
+        Vista {numero(lecturas.vistaX, 2)},{numero(lecturas.vistaY, 2)}{' '}
+        {numero(lecturas.vistaAncho, 2)}×{numero(lecturas.vistaAlto, 2)} · cuadro{' '}
+        {lecturas.cuadroOrientacion ?? '—'}
+        {lecturas.cuadroEspejo ? ' espejo' : ''}
       </Text>
       <Text style={estilos.linea}>
         Caja {numero(lecturas.cajaX, 0)},{numero(lecturas.cajaY, 0)} {numero(lecturas.cajaAncho, 0)}
@@ -102,9 +109,36 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
           </View>
         ))}
         <Pressable
+          accessibilityLabel="Cambiar si la caja del detector viene vertical o en el buffer"
+          onPress={() => {
+            cambiarCalibracionVista({
+              cajaEn: CALIBRACION_VISTA.cajaEn === 'vertical' ? 'buffer' : 'vertical',
+            });
+            repintar((n) => n + 1);
+          }}
+          style={estilos.restaurar}
+          testID="panel-calibracion-caja"
+        >
+          <Text style={estilos.textoBoton}>Caja: {CALIBRACION_VISTA.cajaEn}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Invertir el espejo de la caja"
+          onPress={() => {
+            cambiarCalibracionVista({ invertirEspejo: !CALIBRACION_VISTA.invertirEspejo });
+            repintar((n) => n + 1);
+          }}
+          style={estilos.restaurar}
+          testID="panel-calibracion-espejo"
+        >
+          <Text style={estilos.textoBoton}>
+            Espejo: {CALIBRACION_VISTA.invertirEspejo ? 'invertido' : 'normal'}
+          </Text>
+        </Pressable>
+        <Pressable
           accessibilityLabel="Restaurar umbrales"
           onPress={() => {
             restaurarUmbrales();
+            restaurarCalibracionVista();
             repintar((n) => n + 1);
           }}
           style={estilos.restaurar}
