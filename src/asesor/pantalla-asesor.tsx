@@ -822,7 +822,7 @@ export function PantallaAsesor({
                     activo={escaneoActivo}
                     alDisparar={() => void dispararDesdeGuia()}
                     alElegirManual={() => setModoManual(true)}
-                    lado="izquierda"
+                    trasera={false}
                     pose={pose}
                   />
                 ) : null}

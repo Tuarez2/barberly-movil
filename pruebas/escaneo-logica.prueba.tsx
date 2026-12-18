@@ -1,16 +1,20 @@
 // T10.73: lógica pura del escaneo guiado (D-103, IA-02, RN-27) con lecturas simuladas.
 import {
+  ajustarUmbral,
   CONFIG_ESCANEO,
   type Diagnostico,
   estadoInicial,
   evaluarEscaneo,
   type EstadoEscaneo,
   hayLuz,
+  ladoDeGiro,
+  leerUmbral,
   type LecturaEscaneo,
   lecturaDeRostro,
+  rangoGiro,
   reiniciarPose,
+  restaurarUmbrales,
   SIGNO_YAW_IZQUIERDA,
-  yawObjetivo,
 } from '@/asesor/escaneo/logica';
 
 const BUENA: LecturaEscaneo = {
@@ -22,6 +26,8 @@ const BUENA: LecturaEscaneo = {
   brillo: 120,
   luzRespaldo: null,
 };
+
+beforeEach(() => restaurarUmbrales());
 
 function con(cambios: Partial<LecturaEscaneo>): LecturaEscaneo {
   return { ...BUENA, ...cambios };
@@ -40,6 +46,7 @@ function correr(
     disparar: false,
     ofrecerManual: false,
     progreso: 0,
+    ladoGiro: null,
   };
   let disparoEn: number | null = null;
   for (let tiempo = inicial.desde; tiempo <= inicial.desde + hasta; tiempo += paso) {
@@ -119,49 +126,66 @@ describe('T10.73: captura automática (D-103)', () => {
     expect(disparoEn).toBeNull();
   });
 
-  it('de frente: tolera el yaw dentro del margen y pide mirar al frente fuera de él', () => {
-    const dentro = correr(estadoInicial('frente', 0), con({ yaw: 7 }), 2000);
-    expect(dentro.disparoEn).not.toBeNull();
-    const fuera = correr(estadoInicial('frente', 0), con({ yaw: 20 }), 2000);
-    expect(fuera.diagnostico.indicacion).toBe('mirarFrente');
-    expect(fuera.disparoEn).toBeNull();
+  it('de frente: acepta un giro menor de 10° hacia cualquier lado y rechaza 10° o más', () => {
+    for (const yaw of [0, 7, -7, 9.9, -9.9]) {
+      expect(correr(estadoInicial('frente', 0), con({ yaw }), 2000).disparoEn).not.toBeNull();
+    }
+    for (const yaw of [10, -10, 20, -35]) {
+      const fuera = correr(estadoInicial('frente', 0), con({ yaw }), 2000);
+      expect(fuera.diagnostico.indicacion).toBe('mirarFrente');
+      expect(fuera.disparoEn).toBeNull();
+    }
   });
 
-  it('perfil a la izquierda: pide girar hasta unos 45° y dispara al llegar', () => {
-    const objetivo = yawObjetivo('perfil', 'izquierda');
-    expect(Math.abs(objetivo)).toBe(45);
-    const sinGirar = correr(estadoInicial('perfil', 0, 'izquierda'), con({ yaw: 0 }), 2000);
-    expect(sinGirar.diagnostico.indicacion).toBe('girarIzquierda');
-    const poco = correr(
-      estadoInicial('perfil', 0, 'izquierda'),
-      con({ yaw: objetivo * 0.5 }),
-      2000,
-    );
-    expect(poco.diagnostico.indicacion).toBe('girarIzquierda');
-    const listo = correr(estadoInicial('perfil', 0, 'izquierda'), con({ yaw: objetivo }), 2000);
-    expect(listo.disparoEn).toBe(CONFIG_ESCANEO.estableMs);
+  it('perfil: los valores iniciales son 20°–40° y estabilidad de 0,6 s', () => {
+    expect(rangoGiro('perfil')).toEqual({ minimo: 20, maximo: 40 });
+    expect(rangoGiro('frente')).toEqual({ minimo: 0, maximo: 10 });
+    expect(CONFIG_ESCANEO.estableMs).toBe(600);
+    expect(CONFIG_ESCANEO.saltoMaximoYaw).toBe(4);
   });
 
-  it('perfil: si se pasa de giro pide girar menos', () => {
-    const objetivo = yawObjetivo('perfil', 'izquierda');
-    const { diagnostico } = correr(
-      estadoInicial('perfil', 0, 'izquierda'),
-      con({ yaw: objetivo * 1.6 }),
-      2000,
-    );
-    expect(diagnostico.indicacion).toBe('giraMenos');
+  it('perfil: acepta el giro hacia cualquiera de los dos lados entre 20° y 40°', () => {
+    for (const yaw of [20, 30, 40, -20, -30, -40]) {
+      const listo = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
+      expect(listo.disparoEn).toBe(CONFIG_ESCANEO.estableMs);
+    }
   });
 
-  it('perfil a la derecha: el objetivo tiene el signo contrario y la indicación es la del otro lado', () => {
-    expect(yawObjetivo('perfil', 'derecha')).toBe(-yawObjetivo('perfil', 'izquierda'));
-    const { diagnostico } = correr(estadoInicial('perfil', 0, 'derecha'), con({ yaw: 0 }), 1000);
-    expect(diagnostico.indicacion).toBe('girarDerecha');
-    const listo = correr(
-      estadoInicial('perfil', 0, 'derecha'),
-      con({ yaw: yawObjetivo('perfil', 'derecha') }),
-      2000,
-    );
-    expect(listo.disparoEn).not.toBeNull();
+  it('perfil: sin giro suficiente pide girar a un lado, y si se pasa pide girar menos', () => {
+    for (const yaw of [0, 10, 19.9, -19.9]) {
+      const poco = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
+      expect(poco.diagnostico.indicacion).toBe('girarLado');
+      expect(poco.disparoEn).toBeNull();
+    }
+    for (const yaw of [40.1, 55, -55]) {
+      const mucho = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
+      expect(mucho.diagnostico.indicacion).toBe('giraMenos');
+      expect(mucho.disparoEn).toBeNull();
+    }
+  });
+
+  it('perfil: un cliente que gira primero a un lado y luego al otro también dispara', () => {
+    const lectura = (tiempo: number) => con({ yaw: tiempo < 500 ? 30 : -30 });
+    const { disparoEn } = correr(estadoInicial('perfil', 0), lectura, 4000);
+    // El salto de 60° reinicia la estabilidad (t=500); el conteo empieza en t=600 y se cumple 0,6 s después.
+    expect(disparoEn).toBe(600 + CONFIG_ESCANEO.estableMs);
+  });
+
+  it('indica hacia qué lado gira (para la flecha) con la frontal y al revés con la trasera', () => {
+    const frontal = correr(estadoInicial('perfil', 0), con({ yaw: 15 }), 200);
+    const trasera = correr(estadoInicial('perfil', 0, true), con({ yaw: 15 }), 200);
+    expect(frontal.diagnostico.ladoGiro).toBe(ladoDeGiro(15, false));
+    expect(trasera.diagnostico.ladoGiro).toBe(ladoDeGiro(15, true));
+    expect(frontal.diagnostico.ladoGiro).not.toBe(trasera.diagnostico.ladoGiro);
+    // Con el signo calibrado en +1, un yaw positivo con la frontal es girar a la izquierda.
+    expect(ladoDeGiro(15 * SIGNO_YAW_IZQUIERDA, false)).toBe('izquierda');
+    expect(ladoDeGiro(-15 * SIGNO_YAW_IZQUIERDA, false)).toBe('derecha');
+    // Casi sin giro todavía no se sabe el lado.
+    expect(ladoDeGiro(2, false)).toBeNull();
+    // El frente nunca marca lado.
+    expect(
+      correr(estadoInicial('frente', 0), con({ yaw: 15 }), 200).diagnostico.ladoGiro,
+    ).toBeNull();
   });
 
   it('el signo del yaw es una constante que se calibra en el teléfono', () => {
@@ -169,9 +193,9 @@ describe('T10.73: captura automática (D-103)', () => {
   });
 
   it('un movimiento brusco reinicia la estabilidad', () => {
-    const lectura = (tiempo: number) => con({ yaw: tiempo === 600 ? 6 : 0 });
+    const lectura = (tiempo: number) => con({ yaw: tiempo === 300 ? 6 : 0 });
     const { disparoEn } = correr(estadoInicial('frente', 0), lectura, 3000);
-    // El salto de 6° en t=600 reinicia el conteo: dispara más tarde que sin salto.
+    // El salto de 6° en t=300 reinicia el conteo: dispara más tarde que sin salto.
     expect(disparoEn).toBeGreaterThan(CONFIG_ESCANEO.estableMs);
   });
 
@@ -206,6 +230,7 @@ describe('T10.73: plan B manual a los 20 s (D-103)', () => {
   it('cada pose cuenta sus propios 20 s', () => {
     const primera = correr(estadoInicial('frente', 0), BUENA, 1500);
     const perfil = reiniciarPose(primera.estado, 'perfil', 30_000);
+    expect(perfil.trasera).toBe(false);
     const { diagnostico } = correr(perfil, con({ yaw: 0 }), 5000);
     expect(diagnostico.ofrecerManual).toBe(false);
   });
@@ -216,5 +241,38 @@ describe('T10.73: lectura del detector', () => {
     expect(
       lecturaDeRostro({ x: 300, y: 400, width: 200, height: 400 }, { ancho: 800, alto: 1000 }),
     ).toEqual({ centroX: 0.5, centroY: 0.6, tamano: 0.4 });
+  });
+});
+
+describe('T10.79: umbrales ajustables en desarrollo', () => {
+  it('ajustarUmbral cambia el umbral que usa la lógica y restaurar vuelve a los iniciales', () => {
+    ajustarUmbral('frenteGiroMaximo', -5);
+    expect(leerUmbral('frenteGiroMaximo')).toBe(5);
+    expect(correr(estadoInicial('frente', 0), con({ yaw: 7 }), 2000).disparoEn).toBeNull();
+    ajustarUmbral('perfilGiroMinimo', -10);
+    expect(rangoGiro('perfil').minimo).toBe(10);
+    expect(correr(estadoInicial('perfil', 0), con({ yaw: 12 }), 2000).disparoEn).not.toBeNull();
+    ajustarUmbral('estableMs', 5);
+    expect(CONFIG_ESCANEO.estableMs).toBe(1100);
+    restaurarUmbrales();
+    expect(leerUmbral('frenteGiroMaximo')).toBe(10);
+    expect(rangoGiro('perfil').minimo).toBe(20);
+    expect(CONFIG_ESCANEO.estableMs).toBe(600);
+  });
+
+  it('un umbral nunca baja de 0', () => {
+    ajustarUmbral('saltoMaximoYaw', -100);
+    expect(leerUmbral('saltoMaximoYaw')).toBe(0);
+  });
+
+  it('en producción no cambia nada', () => {
+    const anterior = (globalThis as { __DEV__?: boolean }).__DEV__;
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    try {
+      ajustarUmbral('frenteGiroMaximo', 5);
+      expect(leerUmbral('frenteGiroMaximo')).toBe(10);
+    } finally {
+      (globalThis as { __DEV__?: boolean }).__DEV__ = anterior;
+    }
   });
 });

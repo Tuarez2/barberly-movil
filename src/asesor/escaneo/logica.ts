@@ -5,31 +5,118 @@
 
 export type PoseEscaneo = 'frente' | 'perfil';
 
-// Lado al que se gira en el perfil tres cuartos. El signo del yaw de ML Kit depende de la cámara
-// frontal espejada: se calibra con el panel de desarrollo (SIGNO_YAW_IZQUIERDA).
+// Lado hacia el que gira la persona en el perfil tres cuartos (D-103): vale cualquiera de los dos, el
+// que gire primero. El signo del yaw de ML Kit depende de la cámara frontal espejada: se calibra con
+// el panel de desarrollo (SIGNO_YAW_IZQUIERDA).
 export type LadoPerfil = 'izquierda' | 'derecha';
 
-export const CONFIG_ESCANEO = {
-  frente: { yawObjetivo: 0, tolerancia: 8 },
-  perfil: { yawObjetivo: 45, tolerancia: 10 },
+export interface ConfigEscaneo {
+  // Frente: el giro debe ser menor que este valor (grados), para no aceptar una cara girada.
+  frente: { giroMaximo: number };
+  // Perfil: el giro, hacia cualquiera de los dos lados, debe estar entre estos valores (grados).
+  perfil: { giroMinimo: number; giroMaximo: number };
   // Cuántos grados puede moverse el yaw entre dos lecturas y seguir contando como «estable».
-  saltoMaximoYaw: 3,
+  saltoMaximoYaw: number;
   // Tiempo que las condiciones deben cumplirse seguidas antes de disparar.
-  estableMs: 1000,
+  estableMs: number;
   // Sin captura en este tiempo se ofrece «Tomar las fotos manualmente» (plan B).
-  esperaManualMs: 20_000,
+  esperaManualMs: number;
   // Luminancia media 0–255 dentro del óvalo por debajo de la cual no se dispara.
-  brilloMinimo: 70,
+  brilloMinimo: number;
   // El centro del rostro debe estar cerca del centro del óvalo (fracción del cuadro, 0–1).
-  centroTolerancia: 0.12,
+  centroTolerancia: number;
   // Alto del rostro respecto al alto del cuadro: fuera de este rango, muy lejos o muy cerca.
-  tamanoMinimo: 0.28,
-  tamanoMaximo: 0.75,
-} as const;
+  tamanoMinimo: number;
+  tamanoMaximo: number;
+}
 
-// +1 si un yaw positivo es girar hacia la izquierda de la persona; -1 si es al revés. Con la
-// cámara frontal espejada suele ser -1; se confirma en el teléfono.
+function valoresIniciales(): ConfigEscaneo {
+  return {
+    frente: { giroMaximo: 10 },
+    perfil: { giroMinimo: 20, giroMaximo: 40 },
+    saltoMaximoYaw: 4,
+    estableMs: 600,
+    esperaManualMs: 20_000,
+    brilloMinimo: 70,
+    centroTolerancia: 0.12,
+    tamanoMinimo: 0.28,
+    tamanoMaximo: 0.75,
+  };
+}
+
+// Umbrales vigentes. Solo en builds de desarrollo el panel puede cambiarlos (`ajustarUmbral`).
+export const CONFIG_ESCANEO: ConfigEscaneo = valoresIniciales();
+
+export type UmbralAjustable =
+  | 'frenteGiroMaximo'
+  | 'perfilGiroMinimo'
+  | 'perfilGiroMaximo'
+  | 'saltoMaximoYaw'
+  | 'estableMs'
+  | 'brilloMinimo';
+
+export const UMBRALES_AJUSTABLES: Record<
+  UmbralAjustable,
+  { nombre: string; paso: number; unidad: string }
+> = {
+  frenteGiroMaximo: { nombre: 'Frente <', paso: 1, unidad: '°' },
+  perfilGiroMinimo: { nombre: 'Perfil desde', paso: 1, unidad: '°' },
+  perfilGiroMaximo: { nombre: 'Perfil hasta', paso: 1, unidad: '°' },
+  saltoMaximoYaw: { nombre: 'Salto máx.', paso: 1, unidad: '°' },
+  estableMs: { nombre: 'Estable', paso: 100, unidad: ' ms' },
+  brilloMinimo: { nombre: 'Brillo mín.', paso: 5, unidad: '' },
+};
+
+export function leerUmbral(clave: UmbralAjustable): number {
+  switch (clave) {
+    case 'frenteGiroMaximo':
+      return CONFIG_ESCANEO.frente.giroMaximo;
+    case 'perfilGiroMinimo':
+      return CONFIG_ESCANEO.perfil.giroMinimo;
+    case 'perfilGiroMaximo':
+      return CONFIG_ESCANEO.perfil.giroMaximo;
+    default:
+      return CONFIG_ESCANEO[clave];
+  }
+}
+
+// Solo desarrollo: sube o baja un umbral (nunca por debajo de 0). En producción no hace nada.
+export function ajustarUmbral(clave: UmbralAjustable, pasos: number): void {
+  if (!__DEV__) return;
+  const valor = Math.max(0, leerUmbral(clave) + pasos * UMBRALES_AJUSTABLES[clave].paso);
+  switch (clave) {
+    case 'frenteGiroMaximo':
+      CONFIG_ESCANEO.frente.giroMaximo = valor;
+      break;
+    case 'perfilGiroMinimo':
+      CONFIG_ESCANEO.perfil.giroMinimo = valor;
+      break;
+    case 'perfilGiroMaximo':
+      CONFIG_ESCANEO.perfil.giroMaximo = valor;
+      break;
+    default:
+      CONFIG_ESCANEO[clave] = valor;
+  }
+}
+
+// Vuelve a los valores iniciales (desarrollo y pruebas).
+export function restaurarUmbrales(): void {
+  Object.assign(CONFIG_ESCANEO, valoresIniciales());
+}
+
+// +1 si un yaw positivo es girar hacia la izquierda de la persona con la cámara frontal (espejada);
+// -1 si es al revés. Con la trasera, que no va en espejo, el signo es el contrario. Solo decide hacia
+// dónde apunta la flecha de la guía: el perfil vale hacia cualquiera de los dos lados.
 export const SIGNO_YAW_IZQUIERDA = 1;
+
+// Por debajo de este giro (grados) todavía no se sabe hacia qué lado gira.
+const GIRO_PARA_SABER_LADO = 5;
+
+export function ladoDeGiro(yaw: number, trasera: boolean): LadoPerfil | null {
+  if (Math.abs(yaw) < GIRO_PARA_SABER_LADO) return null;
+  const signo = SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1);
+  return yaw * signo > 0 ? 'izquierda' : 'derecha';
+}
 
 export interface LecturaEscaneo {
   // Cuántos rostros ve el detector; solo uno vale.
@@ -47,7 +134,8 @@ export interface LecturaEscaneo {
 
 export interface EstadoEscaneo {
   pose: PoseEscaneo;
-  lado: LadoPerfil;
+  // Se escanea con la cámara trasera: el yaw no va en espejo.
+  trasera: boolean;
   // Marca de tiempo en que empezó esta pose (para el plan B de 20 s).
   desde: number;
   // Desde cuándo se cumplen seguidas todas las condiciones; null si no se cumplen.
@@ -65,8 +153,7 @@ export type Indicacion =
   | 'alejar'
   | 'centrar'
   | 'mirarFrente'
-  | 'girarIzquierda'
-  | 'girarDerecha'
+  | 'girarLado'
   | 'giraMenos'
   | 'quieto'
   | 'listo';
@@ -79,12 +166,14 @@ export interface Diagnostico {
   ofrecerManual: boolean;
   // Avance de la estabilidad, 0–1 (para el anillo del óvalo).
   progreso: number;
+  // En el perfil, hacia qué lado gira la persona ahora (null si aún no se sabe); para la flecha.
+  ladoGiro: LadoPerfil | null;
 }
 
-export function estadoInicial(pose: PoseEscaneo, ahora: number, lado: LadoPerfil = 'izquierda') {
+export function estadoInicial(pose: PoseEscaneo, ahora: number, trasera = false) {
   const estado: EstadoEscaneo = {
     pose,
-    lado,
+    trasera,
     desde: ahora,
     cumpleDesde: null,
     ultimoYaw: null,
@@ -99,23 +188,19 @@ export function hayLuz(lectura: Pick<LecturaEscaneo, 'brillo' | 'luzRespaldo'>):
   return lectura.luzRespaldo === 'suficiente';
 }
 
-// Yaw que se espera en la pose, con el signo del lado (la pose de frente no tiene lado).
-export function yawObjetivo(pose: PoseEscaneo, lado: LadoPerfil): number {
-  if (pose === 'frente') return CONFIG_ESCANEO.frente.yawObjetivo;
-  const signo = lado === 'izquierda' ? SIGNO_YAW_IZQUIERDA : -SIGNO_YAW_IZQUIERDA;
-  return signo * CONFIG_ESCANEO.perfil.yawObjetivo;
+// Rango de giro (grados, en valor absoluto) que vale en la pose: frente de 0 a `giroMaximo` (sin
+// incluirlo), perfil entre `giroMinimo` y `giroMaximo`.
+export function rangoGiro(pose: PoseEscaneo): { minimo: number; maximo: number } {
+  if (pose === 'frente') return { minimo: 0, maximo: CONFIG_ESCANEO.frente.giroMaximo };
+  return { minimo: CONFIG_ESCANEO.perfil.giroMinimo, maximo: CONFIG_ESCANEO.perfil.giroMaximo };
 }
 
-function indicacionDeYaw(pose: PoseEscaneo, lado: LadoPerfil, yaw: number): Indicacion | null {
-  const objetivo = yawObjetivo(pose, lado);
-  const tolerancia = CONFIG_ESCANEO[pose].tolerancia;
-  const diferencia = yaw - objetivo;
-  if (Math.abs(diferencia) <= tolerancia) return null;
-  if (pose === 'frente') return 'mirarFrente';
-  // Faltan o sobran grados hacia el lado del perfil.
-  const haciaElLado = Math.sign(objetivo) * diferencia;
-  if (haciaElLado < 0) return lado === 'izquierda' ? 'girarIzquierda' : 'girarDerecha';
-  return 'giraMenos';
+function indicacionDeYaw(pose: PoseEscaneo, yaw: number): Indicacion | null {
+  const giro = Math.abs(yaw);
+  if (pose === 'frente') return giro < CONFIG_ESCANEO.frente.giroMaximo ? null : 'mirarFrente';
+  if (giro < CONFIG_ESCANEO.perfil.giroMinimo) return 'girarLado';
+  if (giro > CONFIG_ESCANEO.perfil.giroMaximo) return 'giraMenos';
+  return null;
 }
 
 // Una pasada del escaneo: devuelve el estado siguiente y el diagnóstico. `ahora` en milisegundos.
@@ -126,15 +211,25 @@ export function evaluarEscaneo(
 ): { estado: EstadoEscaneo; diagnostico: Diagnostico } {
   const ofrecerManual = ahora - estado.desde >= CONFIG_ESCANEO.esperaManualMs;
 
+  const ladoGiro =
+    estado.pose === 'perfil' && lectura.yaw !== null
+      ? ladoDeGiro(lectura.yaw, estado.trasera)
+      : null;
   const sinCumplir = (indicacion: Indicacion) => ({
     estado: { ...estado, cumpleDesde: null, ultimoYaw: lectura.yaw },
-    diagnostico: { indicacion, disparar: false, ofrecerManual, progreso: 0 },
+    diagnostico: { indicacion, disparar: false, ofrecerManual, progreso: 0, ladoGiro },
   });
 
   if (estado.disparado) {
     return {
       estado,
-      diagnostico: { indicacion: 'listo', disparar: false, ofrecerManual: false, progreso: 1 },
+      diagnostico: {
+        indicacion: 'listo',
+        disparar: false,
+        ofrecerManual: false,
+        progreso: 1,
+        ladoGiro,
+      },
     };
   }
   // La luz va primero: el detector encuentra el rostro a oscuras, pero la foto no sirve.
@@ -154,7 +249,7 @@ export function evaluarEscaneo(
   ) {
     return sinCumplir('centrar');
   }
-  const deYaw = indicacionDeYaw(estado.pose, estado.lado, yaw);
+  const deYaw = indicacionDeYaw(estado.pose, yaw);
   if (deYaw) return sinCumplir(deYaw);
 
   // Todo en su sitio: falta que se mantenga quieto el tiempo pedido.
@@ -177,6 +272,7 @@ export function evaluarEscaneo(
       disparar,
       ofrecerManual: disparar ? false : ofrecerManual,
       progreso: Math.min(1, transcurrido / CONFIG_ESCANEO.estableMs),
+      ladoGiro,
     },
   };
 }
@@ -187,7 +283,7 @@ export function reiniciarPose(
   pose: PoseEscaneo,
   ahora: number,
 ): EstadoEscaneo {
-  return estadoInicial(pose, ahora, estado.lado);
+  return estadoInicial(pose, ahora, estado.trasera);
 }
 
 // Pasa de la lectura cruda del detector (en píxeles del cuadro) a la fracción que usa la lógica.

@@ -1,14 +1,28 @@
-// Panel para ajustar los umbrales del escaneo guiado en el teléfono (D-103). Solo existe en builds
-// de desarrollo (__DEV__): en producción no se renderiza ni se muestra nada. Solo lee números.
-import { StyleSheet, Text, View } from 'react-native';
+// Panel para ver y ajustar los umbrales del escaneo guiado en el teléfono (D-103). Solo existe en
+// builds de desarrollo (__DEV__): en producción no se renderiza ni se muestra nada. Lee números y
+// cambia umbrales en memoria; no guarda nada.
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { CONFIG_ESCANEO, type Diagnostico, SIGNO_YAW_IZQUIERDA, yawObjetivo } from './logica';
-import { type LadoPerfil, type PoseEscaneo } from './logica';
+import {
+  ajustarUmbral,
+  CONFIG_ESCANEO,
+  type Diagnostico,
+  leerUmbral,
+  type PoseEscaneo,
+  rangoGiro,
+  restaurarUmbrales,
+  SIGNO_YAW_IZQUIERDA,
+  type UmbralAjustable,
+  UMBRALES_AJUSTABLES,
+} from './logica';
 import { useLecturas } from './lecturas';
+
+const AJUSTABLES = Object.keys(UMBRALES_AJUSTABLES) as UmbralAjustable[];
 
 interface Props {
   pose: PoseEscaneo;
-  lado: LadoPerfil;
+  trasera: boolean;
   diagnostico: Diagnostico | null;
 }
 
@@ -16,21 +30,26 @@ function numero(valor: number | null, decimales = 1, unidad = ''): string {
   return valor === null ? '—' : `${valor.toFixed(decimales)}${unidad}`;
 }
 
-export function PanelUmbrales({ pose, lado, diagnostico }: Props) {
+export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
   const lecturas = useLecturas();
+  // Los umbrales viven fuera de React: este contador solo vuelve a pintar el panel al ajustarlos.
+  const [, repintar] = useState(0);
   if (!__DEV__) return null;
-  const objetivo = yawObjetivo(pose, lado);
-  const tolerancia = CONFIG_ESCANEO[pose].tolerancia;
+  const rango = rangoGiro(pose);
+  const ajustar = (clave: UmbralAjustable, pasos: number) => {
+    ajustarUmbral(clave, pasos);
+    repintar((n) => n + 1);
+  };
   return (
-    <View pointerEvents="none" style={estilos.panel} testID="panel-umbrales">
+    <View pointerEvents="box-none" style={estilos.panel} testID="panel-umbrales">
       <Text style={estilos.titulo}>Umbrales (solo desarrollo)</Text>
       <Text style={estilos.linea} testID="panel-umbrales-rostro">
-        Rostros {lecturas.rostros} · pose {pose}
-        {pose === 'perfil' ? ` (${lado})` : ''}
+        Rostros {lecturas.rostros} · pose {pose} · cámara {trasera ? 'trasera' : 'frontal'}
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-yaw">
-        Yaw {numero(lecturas.yaw)}° · objetivo {objetivo}° ±{tolerancia}° · signo izq.{' '}
-        {SIGNO_YAW_IZQUIERDA}
+        Yaw {numero(lecturas.yaw)}° · vale |yaw| {pose === 'frente' ? '<' : ''}
+        {pose === 'frente' ? rango.maximo : `${rango.minimo}–${rango.maximo}`}° · lado{' '}
+        {diagnostico?.ladoGiro ?? '—'} · signo izq. {SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1)}
       </Text>
       <Text style={estilos.linea}>
         Pitch {numero(lecturas.pitch)}° · Roll {numero(lecturas.roll)}°
@@ -57,6 +76,43 @@ export function PanelUmbrales({ pose, lado, diagnostico }: Props) {
           ? `Estado: ${diagnostico.indicacion} · disparar ${diagnostico.disparar ? 'sí' : 'no'} · ${Math.round(diagnostico.progreso * 100)}%`
           : 'Estado: —'}
       </Text>
+      <View style={estilos.ajustes}>
+        {AJUSTABLES.map((clave) => (
+          <View key={clave} style={estilos.ajuste}>
+            <Pressable
+              accessibilityLabel={`Bajar ${UMBRALES_AJUSTABLES[clave].nombre}`}
+              onPress={() => ajustar(clave, -1)}
+              style={estilos.boton}
+              testID={`panel-ajuste-${clave}-menos`}
+            >
+              <Text style={estilos.textoBoton}>−</Text>
+            </Pressable>
+            <Text style={estilos.valor} testID={`panel-ajuste-${clave}`}>
+              {UMBRALES_AJUSTABLES[clave].nombre} {leerUmbral(clave)}
+              {UMBRALES_AJUSTABLES[clave].unidad}
+            </Text>
+            <Pressable
+              accessibilityLabel={`Subir ${UMBRALES_AJUSTABLES[clave].nombre}`}
+              onPress={() => ajustar(clave, 1)}
+              style={estilos.boton}
+              testID={`panel-ajuste-${clave}-mas`}
+            >
+              <Text style={estilos.textoBoton}>+</Text>
+            </Pressable>
+          </View>
+        ))}
+        <Pressable
+          accessibilityLabel="Restaurar umbrales"
+          onPress={() => {
+            restaurarUmbrales();
+            repintar((n) => n + 1);
+          }}
+          style={estilos.restaurar}
+          testID="panel-ajuste-restaurar"
+        >
+          <Text style={estilos.textoBoton}>Restaurar</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -73,4 +129,24 @@ const estilos = StyleSheet.create({
   },
   titulo: { color: '#f5c451', fontSize: 12, fontWeight: '700', marginBottom: 2 },
   linea: { color: '#fff', fontSize: 11 },
+  ajustes: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 },
+  ajuste: { alignItems: 'center', flexDirection: 'row', gap: 4 },
+  boton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderRadius: 6,
+    height: 28,
+    justifyContent: 'center',
+    width: 28,
+  },
+  restaurar: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(245,196,81,0.4)',
+    borderRadius: 6,
+    height: 28,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  textoBoton: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  valor: { color: '#fff', fontSize: 11 },
 });
