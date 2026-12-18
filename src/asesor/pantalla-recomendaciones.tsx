@@ -9,9 +9,11 @@
 // - D-102: al llegar, la app pide sola la simulación del primer corte (una vez por consultaId, con la
 //   foto en memoria) y muestra el esqueleto «Generando tu simulación…»; si el cliente sale antes de
 //   que termine, la petición se cancela y se descartan resultado y foto.
+// - D-103 (T10.81): la foto y la simulación viven solo en memoria mientras el cliente siga en el flujo
+//   del asesor (ir a «Dónde hacértelo» o a reservar y volver no las pierde); se descartan al salir del
+//   asesor, al cerrar sesión o tras 10 minutos en segundo plano (`flujo-asesor.ts`).
 import { Image } from 'expo-image';
-import { useFocusEffect } from 'expo-router';
-import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   type NativeScrollEvent,
@@ -33,13 +35,18 @@ import {
 } from '@/api/asesor';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
-import { descartarFotoAsesor, useFotoAsesor } from '@/asesor/foto-asesor';
-import { descartarFotoPruebateloReserva } from '@/asesor/foto-pruebatelo-reserva';
+import { descartarFlujoAsesor, vigilarSegundoPlano } from '@/asesor/flujo-asesor';
+import { useFotoAsesor } from '@/asesor/foto-asesor';
 import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
+import {
+  guardarRestantes,
+  guardarSimulacion,
+  useRestantesAsesor,
+  useSimulacionesAsesor,
+} from '@/asesor/simulaciones-asesor';
 import {
   type FalloPrueba,
   falloPruebateloDe,
-  type PruebasRestantes,
   renovacionDe,
   textoAgotadas,
   textoUltimaPrueba,
@@ -132,8 +139,9 @@ export function PantallaRecomendaciones({
   const [analisisAbierto, setAnalisisAbierto] = useState(false);
   // T8.60: "Ver más" abierto por defecto; solo se guarda cuando el usuario colapsa una tarjeta.
   const [descripcionesCerradas, setDescripcionesCerradas] = useState<Record<string, boolean>>({});
-  const [simuladas, setSimuladas] = useState<Record<string, SimulacionPruebatelo>>({});
-  const [restantes, setRestantes] = useState<PruebasRestantes | null>(null);
+  // T10.81: en memoria fuera del componente, para que sobrevivan a ir a «Dónde hacértelo» y volver.
+  const simuladas = useSimulacionesAsesor(consultaId);
+  const restantes = useRestantesAsesor(consultaId);
   const [fallo, setFallo] = useState<FalloPrueba | null>(null);
   const [apagado, setApagado] = useState(false);
   const [guardandoGaleria, setGuardandoGaleria] = useState(false);
@@ -151,32 +159,21 @@ export function PantallaRecomendaciones({
   const foto = useFotoAsesor(ambitoFoto);
   const pruebatelo = useGenerarPruebatelo(ambitoFoto);
 
-  // RN-27, RN-IA-B: al perder el foco o desmontarse se descartan la foto del rostro y el estado local.
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        epoca.current += 1;
-        controlador.current?.abort();
-        controlador.current = null;
-        descartarFotoAsesor();
-        setSimuladas({});
-        setFallo(null);
-        setAvisoGaleria(null);
-      },
-      [],
-    ),
-  );
-
-  // D-72: la simulación preseleccionada para reservar vive mientras Recomendaciones siga montada
-  // debajo (Dónde hacértelo, pasos de reserva y volver entre ellos) y se descarta al salir del flujo.
+  // RN-27, RN-IA-B: al salir del asesor (la pantalla se desmonta) se cancela la petición en curso y se
+  // descarta todo lo que el flujo guarda en memoria: la foto del rostro, las simulaciones y la elegida
+  // para reservar. Perder el foco (ir a «Dónde hacértelo» o a reservar) NO descarta nada (D-103).
   useEffect(
     () => () => {
       epoca.current += 1;
       controlador.current?.abort();
-      descartarFotoPruebateloReserva();
+      controlador.current = null;
+      descartarFlujoAsesor();
     },
     [],
   );
+
+  // D-103: pasados 10 minutos en segundo plano se descarta todo (se comprueba también al volver).
+  useEffect(() => vigilarSegundoPlano(), []);
 
   const primero = elementos[0];
   const cantidadRestante = restantes?.cantidad ?? pruebasRestantes;
@@ -199,16 +196,13 @@ export function PantallaRecomendaciones({
             return;
           }
           haptica.exito();
-          setSimuladas((actuales) => ({
-            ...actuales,
-            [elemento.clave]: {
-              dataUri: `data:${datos.tipoMime};base64,${datos.imagen}`,
-              base64: datos.imagen,
-              tipoMime: datos.tipoMime,
-            },
-          }));
+          guardarSimulacion(consultaId, elemento.clave, {
+            dataUri: `data:${datos.tipoMime};base64,${datos.imagen}`,
+            base64: datos.imagen,
+            tipoMime: datos.tipoMime,
+          });
           setAvisoGaleria((previo) => (previo?.clave === elemento.clave ? null : previo));
-          setRestantes({
+          guardarRestantes(consultaId, {
             clave: elemento.clave,
             cantidad: datos.pruebasRestantes,
             renuevaEn: datos.renuevaEn,
@@ -222,7 +216,7 @@ export function PantallaRecomendaciones({
           setFallo(nuevo);
           if (nuevo.tipo === 'apagado') setApagado(true);
           if (nuevo.tipo === 'limite') {
-            setRestantes({
+            guardarRestantes(consultaId, {
               clave: elemento.clave,
               cantidad: 0,
               renuevaEn: error instanceof ErrorApi ? renovacionDe(error) : null,
@@ -324,8 +318,7 @@ export function PantallaRecomendaciones({
   const ejecutarAccionPrincipal = () => {
     const simulacionActual = simuladas[actual.clave] ?? null;
     haptica.toque();
-    descartarFotoAsesor();
-    setSimuladas({});
+    // T10.81: la foto y las simulaciones se conservan: se puede volver de «Dónde hacértelo» y seguir.
     setFallo(null);
     setAvisoGaleria(null);
     alAccionPrincipal(actual, simulacionActual);
@@ -368,6 +361,15 @@ export function PantallaRecomendaciones({
             despues={simulada.dataUri}
             testID={`deslizador-${actual.clave}`}
           />
+          {/* D-72: «Guardar en mi galería» va justo bajo la imagen, siempre a la vista mientras exista. */}
+          <Boton
+            etiqueta={t.guardarEnGaleria}
+            tipo="secundario"
+            cargando={guardandoGaleria}
+            deshabilitado={guardandoGaleria}
+            alPresionar={() => void guardarEnGaleria(actual.clave, simulada)}
+            testID="boton-guardar-galeria"
+          />
           {restantes?.clave === actual.clave ? (
             <Text
               accessibilityLiveRegion="polite"
@@ -379,14 +381,6 @@ export function PantallaRecomendaciones({
                 : textoUltimaPrueba(restantes.renuevaEn)}
             </Text>
           ) : null}
-          <Boton
-            etiqueta={t.guardarEnGaleria}
-            tipo="secundario"
-            cargando={guardandoGaleria}
-            deshabilitado={guardandoGaleria}
-            alPresionar={() => void guardarEnGaleria(actual.clave, simulada)}
-            testID="boton-guardar-galeria"
-          />
           {avisoEste ? (
             <Text
               accessibilityRole={avisoEste.tipo === 'aviso' ? 'alert' : 'text'}

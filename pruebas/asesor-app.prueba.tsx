@@ -341,7 +341,8 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
 
-    expect(fotoAsesor(AMBITO_ASESOR_APP)).toBeNull();
+    // T10.81: ir a «Dónde hacértelo» no descarta la foto (se puede volver); salir del asesor sí.
+    expect(fotoAsesor(AMBITO_ASESOR_APP)).not.toBeNull();
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/asesor/donde-hacertelo',
       params: { estilo: 'pompadour', consultaEstiloId: 'c-app-1' },
