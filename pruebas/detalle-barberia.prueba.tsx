@@ -13,6 +13,9 @@ import { pausarRespuestas, renderConConsultas } from './utilidades';
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
+const mockAhoraHorario = jest.fn(() => new Date('2026-12-21T18:30:00.000Z'));
+
+jest.mock('@/utilidades/usar-ahora-visible', () => ({ useAhoraVisible: () => mockAhoraHorario() }));
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
@@ -44,6 +47,14 @@ const BARBA: ServicioBarberia = {
   duracionMinutos: 20,
 };
 
+const HORARIO_LUNES = {
+  diaSemana: 1,
+  horaApertura: '09:00',
+  horaCierre: '18:00',
+  inicioPausa: '13:00',
+  finPausa: '14:00',
+};
+
 const BARBERIA: DetalleBarberia = {
   id: ID,
   nombre: 'Clásica Norte',
@@ -62,13 +73,7 @@ const BARBERIA: DetalleBarberia = {
   latitud: null,
   longitud: null,
   horarios: [
-    {
-      diaSemana: 1,
-      horaApertura: '09:00',
-      horaCierre: '18:00',
-      inicioPausa: '13:00',
-      finPausa: '14:00',
-    },
+    HORARIO_LUNES,
     { diaSemana: 6, horaApertura: '10:00', horaCierre: '14:00', inicioPausa: null, finPausa: null },
   ],
   zonaHoraria: 'America/Guayaquil',
@@ -192,19 +197,35 @@ describe('T2.13: Detalle de barbería', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     const lunes = within(screen.getByTestId('horario-1'));
-    expect(lunes.getByText('Lunes')).toBeTruthy();
-    expect(lunes.getByText('09:00 – 18:00')).toBeTruthy();
-    expect(lunes.getByText('Pausa 13:00 – 14:00')).toBeTruthy();
+    expect(lunes.getByText('Lunes · 09:00 – 18:00')).toBeTruthy();
+    expect(lunes.getByText('Pausa de 13:00 a 14:00')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('horario-hoy')).getByText('En pausa · Vuelve a las 14:00'),
+    ).toBeTruthy();
 
     const sabado = within(screen.getByTestId('horario-6'));
-    expect(sabado.getByText('10:00 – 14:00')).toBeTruthy();
+    expect(sabado.getByText('Sábado · 10:00 – 14:00')).toBeTruthy();
     expect(sabado.queryByText(/Pausa/)).toBeNull();
 
-    expect(within(screen.getByTestId('horario-0')).getByText('Cerrado')).toBeTruthy();
-    expect(within(screen.getByTestId('horario-3')).getByText('Cerrado')).toBeTruthy();
+    expect(screen.getByText('Domingo · Cerrado')).toBeTruthy();
+    expect(screen.getByText('Martes a viernes · Cerrado')).toBeTruthy();
 
     const cierres = within(screen.getByTestId('seccion-cierres'));
-    expect(cierres.getByText(/24 dic.*08:00 a 18:00$/)).toBeTruthy();
+    expect(cierres.getByText('Cerrado el jue 24 dic')).toBeTruthy();
+  });
+
+  it('T10.86: muestra una sola pausa cuando todos los días abiertos la comparten', async () => {
+    api({
+      ...BARBERIA,
+      horarios: [HORARIO_LUNES, { ...HORARIO_LUNES, diaSemana: 2, horaCierre: '20:00' }],
+    });
+    await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
+
+    expect(screen.getAllByText('Pausa diaria de 13:00 a 14:00')).toHaveLength(1);
+    expect(within(screen.getByTestId('horario-1')).queryByText(/Pausa/)).toBeNull();
+    expect(within(screen.getByTestId('horario-2')).queryByText(/Pausa/)).toBeNull();
   });
 
   it('IA-05: Descubre tu estilo abre el asesor de la barbería actual', async () => {
@@ -381,7 +402,7 @@ describe('T2.13: Detalle de barbería', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     expect(screen.getByTestId('horario-1').props.accessibilityLabel).toBe(
-      'Lunes, de 09:00 a 18:00, pausa de 13:00 a 14:00',
+      'Hoy, Lunes, de 09:00 a 18:00, pausa de 13:00 a 14:00',
     );
     expect(screen.getByTestId('horario-6').props.accessibilityLabel).toBe(
       'Sábado, de 10:00 a 14:00',
@@ -390,14 +411,22 @@ describe('T2.13: Detalle de barbería', () => {
   });
 
   it('T3.7: los cierres se muestran en la zona horaria de la barbería', async () => {
-    // Madrid en diciembre es UTC+1: 13:00Z a 23:00Z son 14:00 a 24:00 locales.
-    api({ ...BARBERIA, zonaHoraria: 'Europe/Madrid' });
+    // En Madrid ya es 25 de diciembre cuando empieza. El cierre termina a medianoche local.
+    api({
+      ...BARBERIA,
+      zonaHoraria: 'Europe/Madrid',
+      cierres: [
+        { iniciaEn: '2026-12-24T23:00:00.000Z', terminaEn: '2026-12-25T23:00:00.000Z' },
+        { iniciaEn: '2027-02-01T05:00:00.000Z', terminaEn: '2027-02-02T05:00:00.000Z' },
+      ],
+    });
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     const cierres = within(screen.getByTestId('seccion-cierres'));
-    expect(cierres.getByText(/24 dic.*14:00 a 24:00$/)).toBeTruthy();
+    expect(cierres.getByText('Cerrado el vie 25 dic')).toBeTruthy();
+    expect(cierres.queryByText(/feb/)).toBeNull();
   });
 
   it('BUS-10 (T3.7): Reservar abre el paso 1 de la reserva', async () => {

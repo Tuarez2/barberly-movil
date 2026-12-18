@@ -69,62 +69,144 @@ export interface DatosAperturaBarberia {
   fechaRegresoEn?: string | null;
 }
 
+type HorarioConCierres = Pick<DatosAperturaBarberia, 'horarios' | 'cierres' | 'zonaHoraria'>;
+
+function intervalosDeCierre(cierres: readonly CierreBarberia[]): Intervalo[] {
+  return cierres
+    .map((c): Intervalo => [Date.parse(c.iniciaEn), Date.parse(c.terminaEn)])
+    .filter(([inicio, fin]) => Number.isFinite(inicio) && Number.isFinite(fin) && fin > inicio);
+}
+
+function jornada(
+  horario: HorarioBarberia,
+  fecha: string,
+  zona: string,
+  cierres: Intervalo[],
+): { tramos: Intervalo[]; pausa: Intervalo | undefined } {
+  const apertura = instanteEnZona(fecha, horario.horaApertura, zona);
+  const cierre = instanteEnZona(fecha, horario.horaCierre, zona);
+  if (cierre <= apertura) return { tramos: [], pausa: undefined };
+
+  const pausa: Intervalo | undefined =
+    horario.inicioPausa && horario.finPausa
+      ? [
+          instanteEnZona(fecha, horario.inicioPausa, zona),
+          instanteEnZona(fecha, horario.finPausa, zona),
+        ]
+      : undefined;
+  const tramos: Intervalo[] = pausa
+    ? [
+        [apertura, pausa[0]],
+        [pausa[1], cierre],
+      ]
+    : [[apertura, cierre]];
+  const tramosValidos = tramos.filter(([inicio, fin]) => fin > inicio);
+  return { tramos: cierres.reduce(restarIntervalo, tramosValidos), pausa };
+}
+
+function buscarProximaApertura(
+  horarios: readonly HorarioBarberia[],
+  cierres: Intervalo[],
+  zona: string,
+  ahoraMs: number,
+  hoy: string,
+): number | undefined {
+  // Examina una semana desde hoy y desde el fin de cada cierre que pueda tapar la semana entera.
+  const inicios = new Set([
+    hoy,
+    ...cierres.filter(([, fin]) => fin > ahoraMs).map(([, fin]) => fechaLocal(new Date(fin), zona)),
+  ]);
+  let fechaRevisada = '';
+  for (const inicio of [...inicios].sort()) {
+    for (let offset = 0; offset < HORIZONTE_DIAS; offset += 1) {
+      const fecha = sumarDias(inicio, offset);
+      if (fecha <= fechaRevisada) continue;
+      fechaRevisada = fecha;
+      const horario = horarios.find((h) => h.diaSemana === diaSemanaDeFecha(fecha));
+      if (!horario) continue;
+
+      const siguiente = jornada(horario, fecha, zona, cierres).tramos.find(
+        ([abre]) => abre > ahoraMs,
+      );
+      if (siguiente) return siguiente[0];
+    }
+  }
+  return undefined;
+}
+
+function datosProximaApertura(instante: number, hoy: string, zona: string) {
+  const apertura = new Date(instante);
+  const fecha = fechaLocal(apertura, zona);
+  return {
+    dias: diferenciaDias(hoy, fecha),
+    hora: horaLocal(apertura.toISOString(), zona),
+    nombreDia: DIAS_SEMANA_MINUSCULA[diaSemanaDeFecha(fecha)] ?? '',
+  };
+}
+
 export function proximaAperturaBarberia(
-  barberia: Pick<DatosAperturaBarberia, 'horarios' | 'cierres' | 'zonaHoraria'>,
+  barberia: HorarioConCierres,
   ahora: Date = new Date(),
 ): string | null {
   if (barberia.horarios.length === 0) return null;
-
   const zona = barberia.zonaHoraria || 'America/Guayaquil';
-  const ahoraMs = ahora.getTime();
-  const hoyIso = fechaLocal(ahora, zona);
-  const cierresMs: Intervalo[] = barberia.cierres
-    .map((c): Intervalo => [Date.parse(c.iniciaEn), Date.parse(c.terminaEn)])
-    .filter(([ini, fin]) => Number.isFinite(ini) && Number.isFinite(fin) && fin > ini);
+  const hoy = fechaLocal(ahora, zona);
+  const instante = buscarProximaApertura(
+    barberia.horarios,
+    intervalosDeCierre(barberia.cierres),
+    zona,
+    ahora.getTime(),
+    hoy,
+  );
+  if (instante === undefined) return null;
 
-  for (let offset = 0; offset < HORIZONTE_DIAS; offset += 1) {
-    const fecha = sumarDias(hoyIso, offset);
-    const diaSemana = diaSemanaDeFecha(fecha);
-    const horario = barberia.horarios.find((h) => h.diaSemana === diaSemana);
-    if (!horario) continue;
+  const { dias, hora, nombreDia } = datosProximaApertura(instante, hoy, zona);
+  const horaCorta = formatearHoraSinCeroInicial(hora);
+  if (dias === 0) return textos.detalleBarberia.cerradaAbreHoy(horaCorta);
+  if (dias === 1) return textos.detalleBarberia.cerradaAbreManana(horaCorta);
+  return textos.detalleBarberia.cerradaAbreDia(nombreDia, horaCorta);
+}
 
-    let tramos: Intervalo[] = [];
-    const aperturaMs = instanteEnZona(fecha, horario.horaApertura, zona);
-    const cierreMs = instanteEnZona(fecha, horario.horaCierre, zona);
-    if (cierreMs <= aperturaMs) continue;
-
-    if (horario.inicioPausa && horario.finPausa) {
-      const inicioPausaMs = instanteEnZona(fecha, horario.inicioPausa, zona);
-      const finPausaMs = instanteEnZona(fecha, horario.finPausa, zona);
-      if (inicioPausaMs > aperturaMs) tramos.push([aperturaMs, inicioPausaMs]);
-      if (cierreMs > finPausaMs) tramos.push([finPausaMs, cierreMs]);
-    } else {
-      tramos.push([aperturaMs, cierreMs]);
-    }
-
-    for (const cierre of cierresMs) {
-      tramos = restarIntervalo(tramos, cierre);
-    }
-
-    const siguiente = tramos.find(([inicio, fin]) => fin > ahoraMs && inicio > ahoraMs);
-    if (!siguiente) continue;
-
-    const instanteApertura = new Date(siguiente[0]);
-    const fechaApertura = fechaLocal(instanteApertura, zona);
-    const horaCorta = formatearHoraSinCeroInicial(horaLocal(instanteApertura.toISOString(), zona));
-    const dias = diferenciaDias(hoyIso, fechaApertura);
-
-    if (dias <= 0) {
-      return textos.detalleBarberia.cerradaAbreHoy(horaCorta);
-    }
-    if (dias === 1) {
-      return textos.detalleBarberia.cerradaAbreManana(horaCorta);
-    }
-    const nombreDia = DIAS_SEMANA_MINUSCULA[diaSemanaDeFecha(fechaApertura)] ?? '';
-    return textos.detalleBarberia.cerradaAbreDia(nombreDia, horaCorta);
+export function estadoHorarioBarberia(
+  barberia: DatosAperturaBarberia,
+  ahora: Date,
+): { diaSemana: number; estado: 'abierto' | 'pausa' | 'cerrado'; texto: string } {
+  const zona = barberia.zonaHoraria || 'America/Guayaquil';
+  const hoy = fechaLocal(ahora, zona);
+  const diaSemana = diaSemanaDeFecha(hoy);
+  const t = textos.detalleBarberia;
+  if (barberia.visibleParaClientes === false) {
+    return { diaSemana, estado: 'cerrado', texto: estadoAperturaBarberia(barberia, ahora) };
   }
 
-  return null;
+  const ahoraMs = ahora.getTime();
+  const cierres = intervalosDeCierre(barberia.cierres);
+  const horario = barberia.horarios.find((h) => h.diaSemana === diaSemana);
+  const jornadaHoy = horario ? jornada(horario, hoy, zona, cierres) : undefined;
+  const tramoActual = jornadaHoy?.tramos.find(
+    ([inicio, fin]) => inicio <= ahoraMs && ahoraMs < fin,
+  );
+  if (tramoActual) {
+    const hora = horaLocal(new Date(tramoActual[1]).toISOString(), zona);
+    return { diaSemana, estado: 'abierto', texto: t.hoyAbierto(hora) };
+  }
+
+  const instante = buscarProximaApertura(barberia.horarios, cierres, zona, ahoraMs, hoy);
+  if (instante === undefined) return { diaSemana, estado: 'cerrado', texto: t.cerradoDia };
+  const { dias, hora, nombreDia } = datosProximaApertura(instante, hoy, zona);
+  const pausa = jornadaHoy?.pausa;
+  const enCierre = cierres.some(([inicio, fin]) => inicio <= ahoraMs && ahoraMs < fin);
+  if (dias === 0 && pausa && pausa[0] <= ahoraMs && ahoraMs < pausa[1] && !enCierre) {
+    return { diaSemana, estado: 'pausa', texto: t.hoyEnPausa(hora) };
+  }
+
+  const texto =
+    dias === 0
+      ? t.hoyAbre(hora)
+      : dias === 1
+        ? t.hoyAbreManana(hora)
+        : t.hoyAbreDia(nombreDia, hora);
+  return { diaSemana, estado: 'cerrado', texto };
 }
 
 export function estadoAperturaBarberia(
