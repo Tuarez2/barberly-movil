@@ -145,6 +145,7 @@ export function PantallaAsesor({
   // La cámara avisa con onCameraReady cuando termina de (re)conectarse; mientras tanto no se captura.
   const [camaraLista, setCamaraLista] = useState(false);
   const alIniciarCamara = useCallback(() => setCamaraLista(true), []);
+  const alDetenerCamara = useCallback(() => setCamaraLista(false), []);
   // D-103: a los 20 s sin captura el cliente pasa al modo manual (disparador); vale para todo el intento.
   const [modoManual, setModoManual] = useState(false);
   // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
@@ -342,21 +343,23 @@ export function PantallaAsesor({
     }
   };
 
-  const registrarFoto = (uri: string, numero: number) => {
+  // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false.
+  const registrarFoto = (uri: string, numero: number): boolean => {
     // RN-27: una foto que llega después de salir de la pantalla o de descartar el intento se
     // borra sin usarse.
     if (!montado.current || numero !== numeroIntento.current) {
       borrarTemporales([uri]);
-      return;
+      return false;
     }
     temporalesIntento.current.push(uri);
     const tomadas = { ...fotos, [pose]: uri };
     if (pose === 'nuca') {
       enviar(tomadas);
-      return;
+      return true;
     }
     setFotos(tomadas);
     pasarA(pose === 'frente' ? 'perfil' : 'nuca');
+    return true;
   };
 
   const omitirPose = () => {
@@ -367,7 +370,9 @@ export function PantallaAsesor({
     else if (pose === 'nuca') enviar(fotos);
   };
 
-  const capturar = async () => {
+  // Devuelve true solo si la foto entró en el intento: la guía automática usa el false para volver a
+  // empezar la pose en vez de quedarse en «¡Listo!».
+  const capturar = async (): Promise<boolean> => {
     if (
       !camara.current ||
       !camaraLista ||
@@ -375,7 +380,7 @@ export function PantallaAsesor({
       consulta.isPending ||
       eligiendoGaleria.current
     )
-      return;
+      return false;
     haptica.toque();
     setCapturando(true);
     const numero = numeroIntento.current;
@@ -385,28 +390,34 @@ export function PantallaAsesor({
       if (lado === 'front' && flashFrontal === 'on') {
         setVeloFlash(true);
         await esperarVeloVisible();
-        if (!montado.current || !camara.current) return;
+        if (!montado.current || !camara.current) return false;
       }
       const foto = await camara.current.tomarFoto();
       if (!foto?.uri) {
         setFallaFoto(true);
-        setReinicioEscaneo((n) => n + 1);
         haptica.error();
-        return;
+        return false;
       }
-      registrarFoto(foto.uri, numero);
+      return registrarFoto(foto.uri, numero);
     } catch {
       // Si se perdió el foco durante la captura, la cámara la rechaza al desmontarse: no es un
       // fallo del usuario y no se avisa.
-      if (numero !== numeroIntento.current) return;
+      if (numero !== numeroIntento.current) return false;
       setFallaFoto(true);
-      setReinicioEscaneo((n) => n + 1);
       haptica.error();
+      return false;
     } finally {
       // El velo se quita apenas termina la toma, también si falló.
       setVeloFlash(false);
       setCapturando(false);
     }
+  };
+
+  // Captura pedida por el escaneo automático: si no entra ninguna foto (falló, llegó tarde o la
+  // cámara no estaba lista), la guía empieza de nuevo la pose.
+  const dispararDesdeGuia = async () => {
+    const entro = await capturar();
+    if (!entro && montado.current) setReinicioEscaneo((n) => n + 1);
   };
 
   // Espera a que el velo ya esté en pantalla (onShow del Modal) y luego TIEMPO_ILUMINAR_MS. Si
@@ -787,6 +798,7 @@ export function PantallaAsesor({
                   <CamaraEscaneo
                     ref={camara}
                     accessibilityLabel={t.poses[pose].camara}
+                    alDetener={alDetenerCamara}
                     alIniciar={alIniciarCamara}
                     escaneo={escaneoAutomatico}
                     flash={lado === 'back' ? flashTrasero : 'off'}
@@ -797,9 +809,10 @@ export function PantallaAsesor({
                 <GuiaEncuadre pose={pose} conPista={!escaneoAutomatico} />
                 {escaneoAutomatico ? (
                   <GuiaEscaneo
-                    key={`${pose}-${reinicioEscaneo}`}
+                    key={pose}
+                    reinicio={reinicioEscaneo}
                     activo={escaneoActivo}
-                    alDisparar={() => void capturar()}
+                    alDisparar={() => void dispararDesdeGuia()}
                     alElegirManual={() => setModoManual(true)}
                     lado="izquierda"
                     pose={pose}

@@ -4,7 +4,7 @@
 // cuando el padre se renderiza). Solo números: ni rostros nativos ni fotogramas ni fotos (RN-27).
 import { useSyncExternalStore } from 'react';
 
-import { BRILLO_CADUCA_MS, luzDeExposicion } from './brillo';
+import { BRILLO_CADUCA_MS, luzDeExposicion, RESPALDO_CADUCA_MS, ROSTRO_CADUCA_MS } from './brillo';
 import { type LecturaEscaneo, lecturaDeRostro } from './logica';
 
 export interface LecturasCrudas {
@@ -27,6 +27,7 @@ export interface LecturasCrudas {
   iso: number;
   exposicion: number;
   luzRespaldo: LecturaEscaneo['luzRespaldo'];
+  exposicionEn: number;
   rostrosEn: number;
 }
 
@@ -59,6 +60,7 @@ const VACIAS: LecturasCrudas = {
   iso: 0,
   exposicion: 0,
   luzRespaldo: null,
+  exposicionEn: 0,
   rostrosEn: 0,
 };
 
@@ -132,25 +134,33 @@ export function publicarBrillo(brillo: number | null, ahora = Date.now()) {
   cambiar({ brillo, brilloEn: ahora });
 }
 
-export function publicarExposicion(iso: number, exposicion: number) {
-  cambiar({ iso, exposicion, luzRespaldo: luzDeExposicion(iso, exposicion) });
+export function publicarExposicion(iso: number, exposicion: number, ahora = Date.now()) {
+  cambiar({
+    iso,
+    exposicion,
+    luzRespaldo: luzDeExposicion(iso, exposicion),
+    exposicionEn: ahora,
+  });
 }
 
-// Lo que consume la lógica pura. Un brillo viejo se descarta: si la cámara dejó de entregar
-// cuadros, vale el respaldo de exposición y, sin él, no se dispara.
+// Lo que consume la lógica pura. Una lectura vieja se descarta: si la cámara dejó de entregar
+// cuadros, no queda un rostro congelado que parezca estable; vale el respaldo de exposición si está
+// vigente y, sin él, no se dispara.
 export function aLecturaEscaneo(lecturas: LecturasCrudas, ahora = Date.now()): LecturaEscaneo {
   const brilloVigente =
     lecturas.brillo !== null && ahora - lecturas.brilloEn <= BRILLO_CADUCA_MS
       ? lecturas.brillo
       : null;
+  const rostroVigente = ahora - lecturas.rostrosEn <= ROSTRO_CADUCA_MS;
+  const respaldoVigente = ahora - lecturas.exposicionEn <= RESPALDO_CADUCA_MS;
   return {
-    rostros: lecturas.rostros,
-    yaw: lecturas.yaw,
-    centroX: lecturas.centroX,
-    centroY: lecturas.centroY,
-    tamano: lecturas.tamano,
+    rostros: rostroVigente ? lecturas.rostros : 0,
+    yaw: rostroVigente ? lecturas.yaw : null,
+    centroX: rostroVigente ? lecturas.centroX : null,
+    centroY: rostroVigente ? lecturas.centroY : null,
+    tamano: rostroVigente ? lecturas.tamano : null,
     brillo: brilloVigente,
-    luzRespaldo: lecturas.luzRespaldo,
+    luzRespaldo: respaldoVigente ? lecturas.luzRespaldo : null,
   };
 }
 

@@ -1,6 +1,7 @@
 // T10.75: escaneo guiado en la pantalla del asesor (D-103, IA-02, RN-27). La cámara y el detector
 // se simulan publicando lecturas en el almacén; la lógica de captura y la guía son las reales.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 
 import {
   limpiarLecturas,
@@ -242,6 +243,47 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
   });
 
+  it('una foto automática que no trae archivo vuelve a empezar la pose y no se queda en «¡Listo!»', async () => {
+    mockTomarFoto.mockResolvedValueOnce(null).mockResolvedValue({ uri: FOTO });
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 0, brillo: 130 });
+
+    expect(await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 })).toBeTruthy();
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
+    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+  });
+
+  it('RN-27: una foto automática que llega tras pasar la app a segundo plano se borra y el escaneo sigue', async () => {
+    let entregar: (valor: { uri: string }) => void = () => undefined;
+    mockTomarFoto
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolver) => {
+            entregar = resolver;
+          }),
+      )
+      .mockResolvedValue({ uri: 'file:///cache/Camera/segunda.jpg' });
+    let alCambiarEstado: ((estado: string) => void) | null = null;
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_tipo, oyente) => {
+      alCambiarEstado = oyente as (estado: string) => void;
+      return { remove: () => undefined };
+    });
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 0, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+
+    // El intento se descarta mientras la foto sigue en camino.
+    await act(async () => alCambiarEstado?.('background'));
+    await act(async () => entregar({ uri: FOTO }));
+
+    expect(mockBorrados).toContain(FOTO);
+    // La guía no queda bloqueada: con lecturas buenas toma otra foto y avanza.
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
+    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+  });
+
   it('cambiar a la cámara trasera desactiva el escaneo y muestra el disparador', async () => {
     await renderConConsultas(<Asesor />);
     await screen.findByTestId('escaneo-automatico');
@@ -281,7 +323,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
     const { leerLecturas } = require('@/asesor/escaneo/lecturas');
     for (const valor of Object.values(leerLecturas())) {
-      expect(['number', 'string', 'object']).toContain(typeof valor);
+      expect(valor === null || typeof valor === 'number' || typeof valor === 'string').toBe(true);
     }
   });
 });

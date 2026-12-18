@@ -19,6 +19,12 @@ export const RESPALDO_EXPOSICION = { isoBajaDesde: 1600, duracionBajaDesde: 1 / 
 // Una medición más vieja que esto se considera perdida (la cámara dejó de entregar cuadros).
 export const BRILLO_CADUCA_MS = 2500;
 
+// El detector entrega un resultado por cuadro: un rostro sin novedades en este tiempo está congelado.
+export const ROSTRO_CADUCA_MS = 1000;
+
+// El respaldo de exposición se lee cada 500 ms.
+export const RESPALDO_CADUCA_MS = 2000;
+
 // Brillo medio (0–255) de la luminancia dentro de la elipse centrada. `luminancia` es el plano Y
 // del cuadro, `bytesPorFila` su zancada. La cámara frontal entrega el cuadro girado (más ancho que
 // alto) con el teléfono en vertical: en ese caso los ejes del óvalo se intercambian.

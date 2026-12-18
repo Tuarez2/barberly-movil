@@ -35,6 +35,8 @@ interface Props {
   lado: LadoPerfil;
   // Escaneo en marcha: cámara lista, frontal, sin modo manual ni captura en curso.
   activo: boolean;
+  // Sube cuando una captura automática no entró: se reinicia la estabilidad pero no los 20 s del plan B.
+  reinicio: number;
   alDisparar: () => void;
   alElegirManual: () => void;
 }
@@ -43,7 +45,7 @@ function textoDe(indicacion: Indicacion): string {
   return t.escaneo[indicacion];
 }
 
-export function GuiaEscaneo({ pose, lado, activo, alDisparar, alElegirManual }: Props) {
+export function GuiaEscaneo({ pose, lado, activo, reinicio, alDisparar, alElegirManual }: Props) {
   const { colores } = useTema();
   const [diagnostico, setDiagnostico] = useState<Diagnostico | null>(null);
   const [panel, setPanel] = useState(false);
@@ -55,11 +57,15 @@ export function GuiaEscaneo({ pose, lado, activo, alDisparar, alElegirManual }: 
   }, [alDisparar]);
   const anterior = useRef<{ indicacion: Indicacion; paso: number; manual: boolean } | null>(null);
 
-  // El padre monta esta capa con una `key` por pose y reintento: cada una cuenta sus propios 20 s y
-  // su propia estabilidad, y el estado visible vuelve a cero sin efectos.
+  // El padre monta esta capa con una `key` por pose: cada una cuenta sus propios 20 s. Un `reinicio`
+  // (la foto automática no entró) vuelve a empezar la estabilidad sin reiniciar esos 20 s.
   useEffect(() => {
-    estado.current = estadoInicial(pose, Date.now(), lado);
-  }, [pose, lado]);
+    const ahora = Date.now();
+    estado.current = {
+      ...estadoInicial(pose, ahora, lado),
+      desde: estado.current?.desde ?? ahora,
+    };
+  }, [pose, lado, reinicio]);
 
   useEffect(() => {
     if (!activo) return undefined;
