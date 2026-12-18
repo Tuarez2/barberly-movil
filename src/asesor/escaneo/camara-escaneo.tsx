@@ -40,13 +40,18 @@ export function reiniciarNivelCamara() {
 }
 
 // RN-27: la librería deja la foto en la carpeta temporal del sistema, que no siempre es la caché que
-// conoce `borrarTemporales`. Se mueve a `Paths.cache` apenas llega para que se borre con el resto
-// de los temporales del intento; si no se puede mover, se borra en el acto y la captura falla.
-function moverACache(rutaArchivo: string): string {
+// conoce `borrarTemporales`. Se mueve a `Paths.cache` apenas llega, con un nombre único (nunca el
+// original, que chocaría con una foto anterior) y esperando a que el movimiento termine: `move` de
+// expo-file-system es asíncrono. Si falla, se borra el original en el acto y la captura falla.
+async function moverACache(rutaArchivo: string): Promise<string> {
   const origen = new File(`file://${rutaArchivo}`);
+  const destino = new File(
+    Paths.cache,
+    `asesor-${Date.now()}-${Math.random().toString(36).slice(2, 10)}.jpg`,
+  );
   try {
-    origen.move(Paths.cache);
-    return origen.uri;
+    await origen.move(destino);
+    return destino.uri;
   } catch (error) {
     try {
       if (origen.exists) origen.delete();
@@ -131,7 +136,7 @@ function CamaraEscaneoBase({
           { flashMode: lado === 'back' ? flash : 'off' },
           {},
         );
-        return archivo?.filePath ? { uri: moverACache(archivo.filePath) } : null;
+        return archivo?.filePath ? { uri: await moverACache(archivo.filePath) } : null;
       },
     }),
     [salidaFoto, lado, flash],

@@ -10,10 +10,9 @@ import {
 } from '@/asesor/escaneo/camara-escaneo';
 import { borrarTemporales } from '@/api/asesor';
 
+import { sistema, URI_CACHE } from './archivos-simulados';
+
 const mockCapturar = jest.fn();
-const mockMoverFalla = { activo: false };
-const mockBorrados: string[] = [];
-const mockMovidos: { de: string; a: string }[] = [];
 
 const mockCamara = {
   props: null as null | { outputs: unknown[]; onError: (error: Error) => void },
@@ -43,33 +42,13 @@ jest.mock('react-native-vision-camera', () => ({
 jest.mock('react-native-vision-camera-face-detector', () => ({
   useFaceDetector: () => ({ detectFaces: () => [] }),
 }));
-jest.mock('expo-file-system', () => ({
-  Paths: { cache: { uri: 'file:///data/user/0/app.barlis/cache/' } },
-  File: class {
-    uri: string;
-    exists = true;
-    constructor(uri: string) {
-      this.uri = uri;
-    }
-    move(destino: { uri: string }) {
-      if (mockMoverFalla.activo) throw new Error('no se pudo mover');
-      const nombre = this.uri.split('/').pop() ?? '';
-      mockMovidos.push({ de: this.uri, a: `${destino.uri}${nombre}` });
-      this.uri = `${destino.uri}${nombre}`;
-    }
-    delete() {
-      mockBorrados.push(this.uri);
-    }
-  },
-}));
+jest.mock('expo-file-system', () => require('./archivos-simulados').modulo);
 
 beforeEach(() => {
   jest.clearAllMocks();
   reiniciarNivelCamara();
   mockCamara.props = null;
-  mockBorrados.length = 0;
-  mockMovidos.length = 0;
-  mockMoverFalla.activo = false;
+  sistema.reiniciar();
 });
 
 const alSinAnalisis = jest.fn();
@@ -91,36 +70,87 @@ async function montar(opciones: { escaneo?: boolean; lado?: 'front' | 'back' } =
   return ref;
 }
 
-describe('T10.75: temporal de la foto de la cámara (RN-27)', () => {
-  it('mueve la foto de la carpeta temporal del sistema a la caché de la app', async () => {
-    mockCapturar.mockResolvedValue({ filePath: '/data/data/app.barlis/tmp/VisionCamera_1.jpg' });
+const TMP = '/data/data/app.barlis/tmp/VisionCamera_1.jpg';
+const TMP_URI = `file://${TMP}`;
+const NOMBRE_UNICO = /^file:\/\/\/data\/user\/0\/app\.barlis\/cache\/asesor-\d+-[a-z0-9]+\.jpg$/;
+
+describe('T10.75/T10.78: temporal de la foto de la cámara (RN-27)', () => {
+  it('mueve la foto a la caché con nombre único y espera a que termine', async () => {
+    sistema.archivos.add(TMP_URI);
+    mockCapturar.mockResolvedValue({ filePath: TMP });
     const ref = await montar();
 
     const foto = await ref.current?.tomarFoto();
 
-    expect(mockMovidos).toEqual([
-      {
-        de: 'file:///data/data/app.barlis/tmp/VisionCamera_1.jpg',
-        a: 'file:///data/user/0/app.barlis/cache/VisionCamera_1.jpg',
-      },
-    ]);
-    expect(foto?.uri).toBe('file:///data/user/0/app.barlis/cache/VisionCamera_1.jpg');
-    // Y desde ahí `borrarTemporales` sí la reconoce y la borra.
+    // La URI devuelta apunta a la caché, con nombre propio (no el de la librería) y ya existe.
+    expect(foto?.uri).toMatch(NOMBRE_UNICO);
+    expect(foto?.uri.startsWith(URI_CACHE)).toBe(true);
+    expect(foto?.uri).not.toContain('VisionCamera');
+    expect(sistema.archivos.has(foto?.uri ?? '')).toBe(true);
+    // El original ya no está en la carpeta temporal del sistema.
+    expect(sistema.archivos.has(TMP_URI)).toBe(false);
+    // Y desde la caché `borrarTemporales` sí la reconoce y la borra.
     borrarTemporales([foto?.uri ?? '']);
-    expect(mockBorrados).toEqual(['file:///data/user/0/app.barlis/cache/VisionCamera_1.jpg']);
+    expect(sistema.archivos.size).toBe(0);
   });
 
-  it('si no se puede mover borra el original en el acto y falla la captura', async () => {
-    mockMoverFalla.activo = true;
-    mockCapturar.mockResolvedValue({ filePath: '/private/tmp/VisionCamera_2.jpg' });
+  it('dos fotos seguidas con el mismo nombre de origen no chocan', async () => {
+    mockCapturar.mockResolvedValue({ filePath: TMP });
+    const ref = await montar();
+    sistema.archivos.add(TMP_URI);
+    const primera = await ref.current?.tomarFoto();
+    // La librería reutiliza el mismo nombre de archivo temporal.
+    sistema.archivos.add(TMP_URI);
+    const segunda = await ref.current?.tomarFoto();
+
+    expect(primera?.uri).toMatch(NOMBRE_UNICO);
+    expect(segunda?.uri).toMatch(NOMBRE_UNICO);
+    expect(segunda?.uri).not.toBe(primera?.uri);
+    expect(sistema.archivos.size).toBe(2);
+  });
+
+  it('si el destino ya existe, la captura falla limpia y la foto anterior queda intacta', async () => {
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+    const azar = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    mockCapturar.mockResolvedValue({ filePath: TMP });
+    const ref = await montar();
+    sistema.archivos.add(TMP_URI);
+    const primera = await ref.current?.tomarFoto();
+    sistema.archivos.add(TMP_URI);
+
+    await expect(ref.current?.tomarFoto()).rejects.toThrow('Destination already exists');
+
+    // El original se borró en el acto y no queda nada fuera de la caché.
+    expect(sistema.archivos.has(TMP_URI)).toBe(false);
+    expect([...sistema.archivos]).toEqual([primera?.uri]);
+    reloj.mockRestore();
+    azar.mockRestore();
+  });
+
+  it('si no se puede mover borra el original en el acto y la captura falla sin dejar rastro', async () => {
+    sistema.archivos.add(TMP_URI);
+    sistema.fallarMover = true;
+    mockCapturar.mockResolvedValue({ filePath: TMP });
     const ref = await montar();
 
-    await expect(ref.current?.tomarFoto()).rejects.toThrow('no se pudo mover');
+    await expect(ref.current?.tomarFoto()).rejects.toThrow('disco lleno');
 
-    expect(mockBorrados).toEqual(['file:///private/tmp/VisionCamera_2.jpg']);
+    expect(sistema.borrados).toEqual([TMP_URI]);
+    expect(sistema.archivos.size).toBe(0);
+  });
+
+  it('si el original ya no existe, no intenta borrarlo y rechaza con el error del movimiento', async () => {
+    // El original no está (otro proceso lo borró): `delete` no se llama y no se enmascara el error.
+    sistema.fallarMover = true;
+    mockCapturar.mockResolvedValue({ filePath: TMP });
+    const ref = await montar();
+
+    await expect(ref.current?.tomarFoto()).rejects.toThrow('disco lleno');
+    expect(sistema.borrados).toEqual([]);
   });
 
   it('pasa el flash solo con la trasera y sin ubicación', async () => {
+    sistema.archivos.add('file:///tmp/VisionCamera_3.jpg');
     mockCapturar.mockResolvedValue({ filePath: '/tmp/VisionCamera_3.jpg' });
     const ref = await montar();
     await ref.current?.tomarFoto();
