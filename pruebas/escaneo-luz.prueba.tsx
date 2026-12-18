@@ -6,7 +6,9 @@ import {
   BRILLO_CADUCA_MS,
   brilloDelOvalo,
   luzDeExposicion,
+  RESPALDO_CADUCA_MS,
   RESPALDO_EXPOSICION,
+  ROSTRO_CADUCA_MS,
 } from '@/asesor/escaneo/brillo';
 import {
   aLecturaEscaneo,
@@ -148,8 +150,9 @@ describe('T10.74: lecturas fuera del render', () => {
       centroY: 0.6,
       tamano: 0.4,
     });
+    // Solo números (o null): ni un rostro nativo, ni un fotograma, ni una foto (RN-27).
     for (const valor of Object.values(leerLecturas())) {
-      expect(['number', 'object', 'string']).toContain(typeof valor);
+      expect(valor === null || typeof valor === 'number' || typeof valor === 'string').toBe(true);
     }
   });
 
@@ -167,6 +170,23 @@ describe('T10.74: lecturas fuera del render', () => {
     const vencida = aLecturaEscaneo(leerLecturas(), 1000 + BRILLO_CADUCA_MS + 1);
     expect(vigente.brillo).toBe(120);
     expect(vencida).toMatchObject({ brillo: null, luzRespaldo: 'baja' });
+  });
+
+  it('un rostro congelado caduca: con la cámara en pausa no queda un yaw que parezca estable', () => {
+    publicarRostros([rostro], 1000);
+    publicarBrillo(120, 1000);
+    const vigente = aLecturaEscaneo(leerLecturas(), 1000 + ROSTRO_CADUCA_MS);
+    const vencida = aLecturaEscaneo(leerLecturas(), 1000 + ROSTRO_CADUCA_MS + 1);
+    expect(vigente).toMatchObject({ rostros: 1, yaw: 4 });
+    expect(vencida).toMatchObject({ rostros: 0, yaw: null, centroX: null, tamano: null });
+  });
+
+  it('el respaldo de exposición también caduca', () => {
+    publicarExposicion(200, 0.01, 1000);
+    expect(aLecturaEscaneo(leerLecturas(), 1000 + RESPALDO_CADUCA_MS).luzRespaldo).toBe(
+      'suficiente',
+    );
+    expect(aLecturaEscaneo(leerLecturas(), 1000 + RESPALDO_CADUCA_MS + 1).luzRespaldo).toBeNull();
   });
 
   it('sin brillo ni respaldo la lógica no dispara (no hay comprobación de luz)', () => {
@@ -254,14 +274,14 @@ describe('T10.74: salidas de la cámara', () => {
     reloj.mockRestore();
   });
 
-  it('libera el cuadro aunque falle la lectura y no publica nada', async () => {
+  it('libera el cuadro aunque falle la lectura, no publica nada y no lanza', async () => {
     const reloj = jest.spyOn(Date, 'now').mockReturnValue(50_000);
     await montarSalidas();
     const roto = cuadroDe(10);
     roto.cuadro.getPlanes = () => {
       throw new Error('cuadro inválido');
     };
-    await expect(act(async () => mockSalidas.frame?.onFrame(roto.cuadro))).rejects.toThrow();
+    await act(async () => mockSalidas.frame?.onFrame(roto.cuadro));
     expect(roto.liberados.n).toBe(1);
     expect(leerLecturas().brillo).toBeNull();
     reloj.mockRestore();

@@ -67,6 +67,8 @@ export function useSalidasEscaneo(): [CameraOutput, CameraOutput] {
           luminancia.bytesPerRow,
         );
         scheduleOnRN(publicarBrillo, brillo);
+      } catch {
+        // Un cuadro ilegible no publica nada; la luz queda como estaba y caduca sola.
       } finally {
         cuadro.dispose();
       }

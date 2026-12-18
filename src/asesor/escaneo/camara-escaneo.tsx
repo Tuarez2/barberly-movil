@@ -13,6 +13,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { File, Paths } from 'expo-file-system';
 import { AppState, type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import {
   Camera,
@@ -23,6 +24,24 @@ import {
 
 import { limpiarLecturas } from './lecturas';
 import { RESTRICCIONES_CAMARA, useRespaldoExposicion, useSalidasEscaneo } from './salidas';
+
+// RN-27: la librería deja la foto en la carpeta temporal del sistema, que no siempre es la caché que
+// conoce `borrarTemporales`. Se mueve a `Paths.cache` apenas llega para que se borre con el resto
+// de los temporales del intento; si no se puede mover, se borra en el acto y la captura falla.
+function moverACache(rutaArchivo: string): string {
+  const origen = new File(`file://${rutaArchivo}`);
+  try {
+    origen.move(Paths.cache);
+    return origen.uri;
+  } catch (error) {
+    try {
+      if (origen.exists) origen.delete();
+    } catch {
+      // Sin registro: ni la ruta ni la foto van a los logs (RN-27).
+    }
+    throw error;
+  }
+}
 
 export type LadoCamara = 'front' | 'back';
 export type ModoFlashCamara = 'off' | 'on' | 'auto';
@@ -40,6 +59,8 @@ interface Props {
   // Un escaneo automático en curso: conecta el detector de rostro y la medición de luz.
   escaneo: boolean;
   alIniciar: () => void;
+  // La sesión se detuvo (segundo plano, cambio de cámara): no se captura hasta que vuelva a iniciar.
+  alDetener: () => void;
   accessibilityLabel: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -51,6 +72,7 @@ function CamaraEscaneoBase({
   flash,
   escaneo,
   alIniciar,
+  alDetener,
   accessibilityLabel,
   testID,
   style,
@@ -73,6 +95,10 @@ function CamaraEscaneoBase({
     if (!escaneo) limpiarLecturas();
     return limpiarLecturas;
   }, [escaneo]);
+  // En pausa (segundo plano, galería) no queda ninguna lectura vieja que pueda disparar a ciegas.
+  useEffect(() => {
+    if (!primerPlano) limpiarLecturas();
+  }, [primerPlano]);
   useRespaldoExposicion(camara, escaneo && primerPlano);
 
   useImperativeHandle(
@@ -83,13 +109,14 @@ function CamaraEscaneoBase({
           { flashMode: lado === 'back' ? flash : 'off' },
           {},
         );
-        return archivo?.filePath ? { uri: `file://${archivo.filePath}` } : null;
+        return archivo?.filePath ? { uri: moverACache(archivo.filePath) } : null;
       },
     }),
     [salidaFoto, lado, flash],
   );
 
   const alIniciarEstable = useCallback(() => alIniciar(), [alIniciar]);
+  const alDetenerEstable = useCallback(() => alDetener(), [alDetener]);
   const salidas = escaneo && lado === 'front' ? [salidaFoto, detector, luz] : [salidaFoto];
 
   return (
@@ -105,6 +132,7 @@ function CamaraEscaneoBase({
           device={dispositivo}
           isActive={primerPlano}
           onStarted={alIniciarEstable}
+          onStopped={alDetenerEstable}
           outputs={salidas}
           style={StyleSheet.absoluteFill}
         />
