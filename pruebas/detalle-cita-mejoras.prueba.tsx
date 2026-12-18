@@ -274,19 +274,31 @@ describe('E4B.H app: lugar, llamar y Cómo llegar', () => {
 });
 
 describe('E4B.H app: Agregar al calendario', () => {
-  it('D-101: es una acción pequeña bajo el ticket, fuera de la tarjeta de la barbería', async () => {
+  it('D-101: es el tercer botón de la tarjeta de la barbería, repartido con los otros', async () => {
     await abrir(cita('CONFIRMADA'));
 
     const calendario = screen.getByRole('button', { name: 'Agregar al calendario' });
     expect(calendario.props.testID).toBe('boton-agregar-calendario');
     expect(screen.getByText('Calendario')).toBeTruthy();
-    const tarjeta = screen.getByTestId('tarjeta-barberia-cita');
-    expect(within(tarjeta).queryByTestId('boton-agregar-calendario')).toBeNull();
-    expect(within(tarjeta).getByTestId('boton-como-llegar')).toBeTruthy();
-    expect(within(tarjeta).getByTestId('boton-whatsapp-barberia')).toBeTruthy();
+    const acciones = screen.getByTestId('acciones-barberia-cita');
+    expect(acciones).toHaveStyle({ flexDirection: 'row', justifyContent: 'space-evenly' });
+    expect(
+      within(acciones)
+        .getAllByRole('button')
+        .map((boton) => boton.props.testID),
+    ).toEqual(['boton-como-llegar', 'boton-whatsapp-barberia', 'boton-agregar-calendario']);
     // Sin repetir el nombre de la barbería, que ya va en el ticket.
+    const tarjeta = screen.getByTestId('tarjeta-barberia-cita');
     expect(within(tarjeta).queryByText('Barbería Urdesa')).toBeNull();
     expect(within(tarjeta).getByText('Av. Víctor Emilio Estrada 123')).toBeTruthy();
+  });
+
+  it('D-101: sin cita activa quedan dos botones, repartidos igual', async () => {
+    await abrir(cita('COMPLETADA'));
+
+    const acciones = screen.getByTestId('acciones-barberia-cita');
+    expect(acciones).toHaveStyle({ justifyContent: 'space-evenly' });
+    expect(within(acciones).getAllByRole('button')).toHaveLength(2);
   });
 
   it('abre la pantalla del sistema con el evento real de la cita', async () => {
@@ -449,7 +461,7 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
     expect(screen.getByTestId('hora-ticket')).toHaveStyle({ textDecorationLine: 'line-through' });
   });
 
-  it('debajo del ticket van Calendario, el anticipo y la barbería, en ese orden', async () => {
+  it('debajo del ticket van el anticipo, la barbería y "Para tu barbero", en ese orden', async () => {
     const conAnticipo = cita('CONFIRMADA', {
       politicaAnticipo: {
         monto: '4.00',
@@ -465,17 +477,12 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
     await screen.findByTestId('detalle-cita');
 
     const orden = identificadores(vista.toJSON()).filter((id) =>
-      [
-        'ticket-cita',
-        'boton-agregar-calendario',
-        'anticipo-cita',
-        'tarjeta-barberia-cita',
-        'tarjeta-para-tu-barbero',
-      ].includes(id),
+      ['ticket-cita', 'anticipo-cita', 'tarjeta-barberia-cita', 'tarjeta-para-tu-barbero'].includes(
+        id,
+      ),
     );
     expect(orden).toEqual([
       'ticket-cita',
-      'boton-agregar-calendario',
       'anticipo-cita',
       'tarjeta-barberia-cita',
       'tarjeta-para-tu-barbero',

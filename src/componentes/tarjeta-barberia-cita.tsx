@@ -1,6 +1,7 @@
 // Barbería de una cita en el detalle (72:590, D-101): la dirección a todo el ancho (el nombre ya va
-// en el ticket) y debajo las acciones redondas. El contacto es WhatsApp con un celular ecuatoriano y
-// "Llamar" con un fijo u otro número; sin teléfono no se muestra.
+// en el ticket) y debajo las acciones redondas, repartidas a lo ancho. El contacto es WhatsApp con un
+// celular ecuatoriano y "Llamar" con un fijo u otro número; sin teléfono no se muestra. El calendario
+// solo llega con la cita activa (T8.28).
 import { StyleSheet, Text, View } from 'react-native';
 
 import { textos } from '@/textos';
@@ -18,6 +19,7 @@ export function TarjetaBarberiaCita({
   telefono,
   alComoLlegar,
   alAbrir,
+  alAgregarCalendario,
 }: {
   nombre: string;
   direccion: string;
@@ -25,6 +27,7 @@ export function TarjetaBarberiaCita({
   alComoLlegar: () => void;
   // Abre un enlace tel: o wa.me.
   alAbrir: (url: string) => void;
+  alAgregarCalendario?: () => void;
 }) {
   const { colores } = useTema();
   const numero = numeroParaLlamar(telefono);
@@ -33,7 +36,7 @@ export function TarjetaBarberiaCita({
   return (
     <Tarjeta relleno="ninguno" estilo={estilos.tarjeta} testID="tarjeta-barberia-cita">
       <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>{direccion}</Text>
-      <View style={estilos.acciones}>
+      <View style={estilos.acciones} testID="acciones-barberia-cita">
         <BotonCircular
           icono="ubicacion"
           etiqueta={t.comoLlegar(nombre)}
@@ -58,6 +61,15 @@ export function TarjetaBarberiaCita({
             testID="boton-llamar-barberia"
           />
         ) : null}
+        {alAgregarCalendario ? (
+          <BotonCircular
+            icono="calendario"
+            etiqueta={t.agregarAlCalendario}
+            etiquetaVisible={t.etiquetaCalendario}
+            alPresionar={alAgregarCalendario}
+            testID="boton-agregar-calendario"
+          />
+        ) : null}
       </View>
     </Tarjeta>
   );
@@ -69,5 +81,10 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     padding: espacios.espacio4,
   },
-  acciones: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio6 },
+  acciones: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio3,
+    justifyContent: 'space-evenly',
+  },
 });

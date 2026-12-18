@@ -709,7 +709,7 @@ export const textos = {
     whatsappA: (barberia: string) => `Escribir por WhatsApp a ${barberia}`,
     etiquetaWhatsapp: 'WhatsApp',
     paraTuBarbero: 'Para tu barbero',
-    calendario: 'Calendario',
+    etiquetaCalendario: 'Calendario',
     cambiarCita: {
       boton: 'Cambiar cita',
       titulo: ['¿Qué quieres\n', 'cambiar?'] as const,

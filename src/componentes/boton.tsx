@@ -17,8 +17,6 @@ import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 interface PropiedadesBoton {
   etiqueta: string;
   tipo?: 'primario' | 'secundario' | 'peligro' | 'texto' | 'textoPeligro';
-  // Para el lector de pantalla cuando la etiqueta visible es corta ("Calendario").
-  etiquetaAccesible?: string;
   cargando?: boolean;
   deshabilitado?: boolean;
   unaLinea?: boolean;
@@ -42,7 +40,6 @@ export function Boton({
   iconoIzquierdo,
   alPresionar,
   testID,
-  etiquetaAccesible,
 }: PropiedadesBoton) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -89,7 +86,7 @@ export function Boton({
     <Animated.View style={[estilos.envoltorio, esTexto && estilos.envoltorioTexto]}>
       <PresionableAnimado
         accessibilityRole="button"
-        accessibilityLabel={etiquetaAccesible ?? etiqueta}
+        accessibilityLabel={etiqueta}
         accessibilityState={{ disabled: inactivo, busy: cargando }}
         disabled={inactivo}
         testID={testID}
