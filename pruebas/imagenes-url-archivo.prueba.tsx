@@ -16,9 +16,12 @@ const path = jest.requireActual<{
   resolve: (...partes: string[]) => string;
 }>('node:path');
 
-// Único componente con <Image source={{ uri }}> que solo muestra fotos locales/en memoria del
-// asesor de estilo (RN-27) y nunca URLs del almacén de la API.
-const EXCEPCIONES_LOCALES = new Set(['src/componentes/deslizador-antes-despues.tsx']);
+// Componentes con <Image source={{ uri }}> que solo muestran fotos locales/en memoria del asesor de
+// estilo (RN-27: archivos temporales de la caché, sin copia en disco) y nunca URLs del almacén de la API.
+const EXCEPCIONES_LOCALES = new Set([
+  'src/componentes/deslizador-antes-despues.tsx',
+  'src/asesor/revision-fotos.tsx',
+]);
 
 function listarTsx(raiz: string, prefijo: string): string[] {
   const resultado: string[] = [];

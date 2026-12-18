@@ -49,6 +49,7 @@ import type { Indicacion } from '@/asesor/escaneo/logica';
 import { MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
+import { AccionesRevision, FotoTemporal, RevisionFotos } from '@/asesor/revision-fotos';
 import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
 import { SiluetaPose } from '@/asesor/silueta-pose';
 import { AnalisisAsesor } from '@/componentes/analisis-asesor';
@@ -94,6 +95,8 @@ const GROSOR_ESQUINA = 3;
 const TAMANO_DISPARADOR = 76;
 const TAMANO_INTERIOR = 64;
 const TAMANO_LATERAL = 48;
+// Miniaturas de la tira de fotos tomadas (T10.84).
+const TAMANO_TIRA = { ancho: 36, alto: 48 } as const;
 // Objetivo táctil mínimo del botón de flash (expo-pantallas: ≥ 44 pt).
 const ALTO_FLASH = 44;
 const TAMANO_PUNTO_VIVO = 8;
@@ -210,6 +213,12 @@ export function PantallaAsesor({
   // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
   const [pose, setPose] = useState<PoseAsesor>('frente');
   const [fotos, setFotos] = useState<Partial<FotosAsesor>>({});
+  // T10.84: tras frente y perfil se abre «Revisa tus fotos»; desde ahí se repite o se agrega una pose
+  // y, al tomarla, se vuelve a la revisión (`desdeRevision`). El análisis solo sale de la revisión.
+  const [fase, setFase] = useState<'captura' | 'revision'>('captura');
+  const [desdeRevision, setDesdeRevision] = useState(false);
+  // Pose de la última foto tomada (para anunciarla al lector de pantalla).
+  const [poseTomada, setPoseTomada] = useState<PoseAsesor>('frente');
   const temporalesIntento = useRef<string[]>([]);
   const montado = useRef(true);
   // Número del intento en curso: sube al descartarlo o enviarlo. Una foto que llega con otro
@@ -228,6 +237,8 @@ export function PantallaAsesor({
     temporalesIntento.current = [];
     setPose('frente');
     setFotos({});
+    setFase('captura');
+    setDesdeRevision(false);
   }, []);
 
   useEffect(() => {
@@ -247,6 +258,8 @@ export function PantallaAsesor({
     if (!enfocada) {
       setPose('frente');
       setFotos({});
+      setFase('captura');
+      setDesdeRevision(false);
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
       setCamaraLista(false);
       setVeloFlash(false);
@@ -296,7 +309,11 @@ export function PantallaAsesor({
     consulta.error,
     Boolean(consulta.data?.sinCoincidencias),
   );
-  const camaraVisible = !noEncontrada && Boolean(perfil?.consentimientoIaEn) && vista === 'camara';
+  const camaraVisible =
+    !noEncontrada &&
+    Boolean(perfil?.consentimientoIaEn) &&
+    vista === 'camara' &&
+    fase === 'captura';
   const modo = camaraVisible ? 'oscuro' : tema.modo;
   const colores = paletas[modo];
   // Sin mirar el foco: al volver a la pestaña la barra ya está del color de la cámara.
@@ -317,6 +334,8 @@ export function PantallaAsesor({
   };
 
   const reiniciarIntento = () => {
+    setFase('captura');
+    setDesdeRevision(false);
     setPose('frente');
     setModoManual(false);
     setFotos({});
@@ -378,41 +397,74 @@ export function PantallaAsesor({
     });
   };
 
-  // D-76: guarda la foto de la pose en curso y pasa a la siguiente; con la nuca, envía todo.
+  // T10.84: del frente se pasa solo al perfil; al terminar el perfil se abre la revisión.
   const pasarA = (siguiente: PoseAsesor) => {
     setPose(siguiente);
-    // La nuca casi siempre la toma otra persona con la cámara trasera.
-    if (siguiente === 'nuca') {
-      setCamaraLista(false);
-      setLado('back');
-    }
   };
 
-  // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false.
-  const registrarFoto = (uri: string, numero: number): boolean => {
+  // Abre «Revisa tus fotos»: la cámara se desmonta y al volver a una pose se monta de nuevo.
+  const irARevision = () => {
+    setFase('revision');
+    setDesdeRevision(false);
+    setModoManual(false);
+    setCamaraLista(false);
+    setFallaFoto(false);
+  };
+
+  // Vuelve a la cámara para repetir o agregar una pose desde la revisión. La nuca la toma otra
+  // persona con la trasera (manual); frente y perfil se escanean con la frontal.
+  const irACapturar = (destino: PoseAsesor) => {
+    setFase('captura');
+    setDesdeRevision(true);
+    setPose(destino);
+    setModoManual(false);
+    setCamaraLista(false);
+    setFallaFoto(false);
+    setLado(destino === 'nuca' ? 'back' : 'front');
+    setReinicioEscaneo((n) => n + 1);
+  };
+
+  // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false. Una foto
+  // nueva de una pose que ya existía reemplaza solo esa y borra el archivo anterior.
+  const registrarFoto = (
+    uri: string,
+    numero: number,
+    destino: PoseAsesor = pose,
+    aRevision: boolean = desdeRevision,
+  ): boolean => {
     // RN-27: una foto que llega después de salir de la pantalla o de descartar el intento se
     // borra sin usarse.
     if (!montado.current || numero !== numeroIntento.current) {
       borrarTemporales([uri]);
       return false;
     }
-    temporalesIntento.current.push(uri);
-    const tomadas = { ...fotos, [pose]: uri };
-    if (pose === 'nuca') {
-      enviar(tomadas);
-      return true;
+    const anterior = fotos[destino];
+    if (anterior) {
+      borrarTemporales([anterior]);
+      temporalesIntento.current = temporalesIntento.current.filter((otra) => otra !== anterior);
     }
-    setFotos(tomadas);
-    pasarA(pose === 'frente' ? 'perfil' : 'nuca');
+    temporalesIntento.current.push(uri);
+    setFotos({ ...fotos, [destino]: uri });
+    setPoseTomada(destino);
+    if (aRevision || destino !== 'frente') irARevision();
+    else pasarA('perfil');
     return true;
   };
 
-  const omitirPose = () => {
-    // Mientras se toma una foto o se consulta, omitir enviaría dos veces (dos consultas del mes).
-    if (capturando || consulta.isPending) return;
+  // La revisión se cancela: se borran las fotos y no se consulta nada (no descuenta).
+  const cancelarRevision = () => {
     haptica.toque();
-    if (pose === 'perfil') pasarA('nuca');
-    else if (pose === 'nuca') enviar(fotos);
+    descartarIntento();
+    reiniciarIntento();
+  };
+
+  const quitarNuca = () => {
+    haptica.toque();
+    const nuca = fotos.nuca;
+    if (!nuca) return;
+    borrarTemporales([nuca]);
+    temporalesIntento.current = temporalesIntento.current.filter((otra) => otra !== nuca);
+    setFotos({ frente: fotos.frente, ...(fotos.perfil ? { perfil: fotos.perfil } : {}) });
   };
 
   // Devuelve true solo si la foto entró en el intento: la guía automática usa el false para volver a
@@ -485,7 +537,8 @@ export function PantallaAsesor({
       alMostrarVelo.current = iluminar;
     });
 
-  const elegirGaleria = async () => {
+  // `destino` y `aRevision` los fija la revisión al agregar o repetir una pose desde la galería.
+  const elegirGaleria = async (destino: PoseAsesor = pose, aRevision: boolean = desdeRevision) => {
     if (capturando || consulta.isPending || eligiendoGaleria.current) return;
     haptica.toque();
     eligiendoGaleria.current = true;
@@ -499,7 +552,10 @@ export function PantallaAsesor({
         eligiendoGaleria.current = false;
       });
       const foto = eleccion.canceled ? undefined : eleccion.assets[0];
-      if (foto) registrarFoto(foto.uri, numero);
+      if (foto && registrarFoto(foto.uri, numero, destino, aRevision)) {
+        haptica.exito();
+        setFotoTomada((n) => n + 1);
+      }
     } catch {
       setFallaFoto(true);
       haptica.error();
@@ -832,6 +888,32 @@ export function PantallaAsesor({
       );
     }
 
+    // T10.84: «Revisa tus fotos». Sin la cámara montada; si no cabe, desplazamiento normal.
+    if (fase === 'revision' && fotos.frente) {
+      return marco(
+        <RevisionFotos
+          alAgregar={(destino, origen) => {
+            if (origen === 'galeria') void elegirGaleria(destino, true);
+            else irACapturar(destino);
+          }}
+          alQuitarNuca={quitarNuca}
+          alRepetir={irACapturar}
+          fotos={fotos}
+        />,
+        <AccionesRevision
+          alAnalizar={() => {
+            // Mientras se consulta, tocar otra vez enviaría dos veces (dos consultas del mes).
+            if (consulta.isPending || !enLinea) return;
+            haptica.toque();
+            enviar(fotos);
+          }}
+          alCancelar={cancelarRevision}
+          enLinea={enLinea}
+        />,
+        { subtitulo: t.revision.subtitulo },
+      );
+    }
+
     const conPermiso = hasPermission;
     // D-103: escaneo automático con la frontal o la trasera en frente y perfil; la nuca y el modo
     // manual usan el disparador.
@@ -896,7 +978,7 @@ export function PantallaAsesor({
                     conPista={!escaneoAutomatico}
                     conSilueta={!escaneoAutomatico}
                   />
-                  <SenalFotoTomada disparo={fotoTomada} />
+                  <SenalFotoTomada disparo={fotoTomada} pose={poseTomada} />
                   {escaneoAutomatico ? (
                     <GuiaEscaneo
                       key={`${pose}-${lado}`}
@@ -1084,15 +1166,47 @@ export function PantallaAsesor({
               </Pressable>
             ) : null}
           </View>
-          {pose === 'frente' ? null : (
-            <Boton
-              etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
-              tipo="texto"
-              deshabilitado={capturando || consulta.isPending || (pose === 'nuca' && !enLinea)}
-              alPresionar={omitirPose}
-              testID="boton-omitir-pose"
-            />
-          )}
+          {/* T10.84: tira con las fotos ya tomadas (archivos temporales, sin copia en disco) y el paso
+              a la revisión; ya no hay «Omitir». */}
+          <View style={estilos.tira} testID="tira-fotos">
+            {(['frente', 'perfil', 'nuca'] as const).map((miniatura) =>
+              fotos[miniatura] ? (
+                <View key={miniatura} style={estilos.miniaturaTira}>
+                  <FotoTemporal
+                    uri={fotos[miniatura]}
+                    pose={miniatura}
+                    ancho={TAMANO_TIRA.ancho}
+                    alto={TAMANO_TIRA.alto}
+                    testID={`miniatura-tira-${miniatura}`}
+                  />
+                </View>
+              ) : null,
+            )}
+            {fotos.frente && (pose === 'perfil' || desdeRevision) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={desdeRevision ? t.revision.volver : t.revision.revisar}
+                onPress={() => {
+                  haptica.toque();
+                  irARevision();
+                }}
+                style={estilos.enlace}
+                testID="boton-ir-a-revision"
+              >
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    tipografia.ayudaFuerte,
+                    estilos.enlaceTexto,
+                    estilos.textoDerecha,
+                    { color: colores.colorAcentoTexto },
+                  ]}
+                >
+                  {desdeRevision ? t.revision.volver : t.revision.revisar}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
         </View>
         {/* D-102: sobre la fila del disparador y sin recortar (dos líneas con fuente grande). */}
         <View style={estilos.seAnaliza} testID="se-analiza">
@@ -1427,7 +1541,7 @@ function Muestra() {
 // instante. Sirve sobre todo a quien sostiene el teléfono con la trasera y no ve la cara de quien posa.
 const DURACION_SENAL_MS = 1200;
 
-function SenalFotoTomada({ disparo }: { disparo: number }) {
+function SenalFotoTomada({ disparo, pose }: { disparo: number; pose: PoseAsesor }) {
   const { colores } = useTema();
   const [visible, setVisible] = useState(false);
   // Ajuste durante el render: un disparo nuevo muestra la señal (sin efecto que cambie estado).
@@ -1445,7 +1559,7 @@ function SenalFotoTomada({ disparo }: { disparo: number }) {
   return (
     <View pointerEvents="none" style={estilos.senalCaptura}>
       <View
-        accessibilityLabel={t.escaneo.fotoTomada}
+        accessibilityLabel={t.revision.tomada(t.revision.fotoDe[pose])}
         accessibilityLiveRegion="assertive"
         style={[estilos.senalCirculo, { backgroundColor: colores.colorExito }]}
         testID="senal-foto-tomada"
@@ -1569,6 +1683,9 @@ const estilos = StyleSheet.create({
   zonaMensaje: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   filaEnlaces: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
   enlaceManual: { flex: 1, justifyContent: 'center' },
+  tira: { alignItems: 'center', flexDirection: 'row', flexShrink: 1, gap: espacios.espacio2 },
+  miniaturaTira: { borderRadius: radios.radioChico, overflow: 'hidden' },
+  textoDerecha: { textAlign: 'right' },
   enlace: { justifyContent: 'center', minHeight: ALTO_ENLACE_MINIMO },
   enlaceTexto: { textDecorationLine: 'underline' },
   encuadre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },

@@ -154,7 +154,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     simular({ yaw: 0, brillo: 130 });
 
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
     // Una sola foto por pose, aunque las lecturas sigan siendo buenas.
     await act(async () => new Promise((resolver) => setTimeout(resolver, 600)));
     expect(mockTomarFoto).toHaveBeenCalledTimes(1);
@@ -193,7 +193,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     await screen.findByTestId('escaneo-automatico');
     simular({ yaw: 0, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    await screen.findByText('Paso 2 de 3 · Perfil');
+    await screen.findByText('Paso 2 de 2 · Perfil');
 
     // Sigue de frente: la guía pide girar a un lado, sin flecha todavía.
     await waitFor(() =>
@@ -214,8 +214,12 @@ describe('T10.75: escaneo automático (D-103)', () => {
     // Con 30° de giro dispara la segunda foto.
     simular({ yaw: 30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    // La nuca es opcional y manual: sin escaneo y con el disparador a la vista.
-    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
+    // Al terminar frente y perfil se abre «Revisa tus fotos». La nuca es opcional, manual y con la
+    // trasera: se agrega desde la revisión, con el disparador a la vista.
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('agregar-nuca'));
+    await fireEvent.press(await screen.findByTestId('agregar-con-camara'));
+    expect(await screen.findByText('Nuca (opcional)')).toBeTruthy();
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
   });
@@ -225,14 +229,14 @@ describe('T10.75: escaneo automático (D-103)', () => {
     await screen.findByTestId('escaneo-automatico');
     simular({ yaw: 0, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    await screen.findByText('Paso 2 de 3 · Perfil');
+    await screen.findByText('Paso 2 de 2 · Perfil');
 
     const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
     simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/);
     simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
   });
 
   it('de frente no acepta una cara girada 15° y sí una girada menos de 10°', async () => {
@@ -263,7 +267,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(camara.renders.at(-1)).toMatchObject({ escaneo: false });
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
   });
 
   it('antes de los 20 s no se ofrece el modo manual', async () => {
@@ -285,7 +289,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 })).toBeTruthy();
     // Reintenta solo y esta vez avanza al perfil.
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
   });
 
   it('una foto automática que no trae archivo vuelve a empezar la pose y no se queda en «¡Listo!»', async () => {
@@ -296,7 +300,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
 
     expect(await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 })).toBeTruthy();
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
   });
 
   it('RN-27: una foto automática que llega tras pasar la app a segundo plano se borra y el escaneo sigue', async () => {
@@ -326,7 +330,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(mockBorrados).toContain(FOTO);
     // La guía no queda bloqueada: con lecturas buenas toma otra foto y avanza.
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
   });
 
   it('T10.77: si la cámara no admite ningún análisis, cae al modo manual con un aviso amable y la captura sigue funcionando', async () => {
@@ -354,7 +358,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
     // En el perfil sigue en manual: no vuelve a intentar el escaneo.
     expect(screen.getByTestId('boton-capturar')).toBeTruthy();
     expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
@@ -390,7 +394,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     simular({ yaw: 0, brillo: 130 });
 
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
     expect(exito).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
     expect(screen.getByText('Foto tomada')).toBeTruthy();
@@ -408,9 +412,9 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/);
     simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
-    // La nuca sigue manual.
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    // Tras frente y perfil se abre la revisión; la nuca sigue siendo manual y opcional.
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
+    expect(screen.queryByTestId('boton-capturar')).toBeNull();
     exito.mockRestore();
   });
 
@@ -431,7 +435,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
     // También una captura manual da háptica y la señal visible.
     expect(exito).toHaveBeenCalledTimes(1);
     expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
@@ -481,7 +485,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-galeria'));
 
-    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
@@ -596,7 +600,7 @@ async function irAlPerfil(trasera: boolean) {
   }
   simular({ yaw: 0, brillo: 130 });
   await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-  await screen.findByText('Paso 2 de 3 · Perfil');
+  await screen.findByText('Paso 2 de 2 · Perfil');
 }
 
 describe('T10.83: esquinas con la diagonal de 9° y perfil sin tope (D-103)', () => {
@@ -647,7 +651,7 @@ describe('T10.83: esquinas con la diagonal de 9° y perfil sin tope (D-103)', ()
     const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
     simular({ yaw: 85 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
   });
 
   it('la flecha sigue a la nariz con la frontal, aunque el signo del yaw diga lo contrario', async () => {
