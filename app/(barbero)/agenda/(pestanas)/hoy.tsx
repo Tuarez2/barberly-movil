@@ -4,7 +4,7 @@
 // app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar
 // una cita abre su detalle (T4.7).
 import { useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -84,6 +84,7 @@ function AgendaDia({
   zona: string;
 }) {
   const router = useRouter();
+  const enfocada = useIsFocused();
   const clienteConsultas = useQueryClient();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -326,6 +327,7 @@ function AgendaDia({
             <ResumenCifras
               key={dia.fecha}
               animar
+              enfocada={enfocada}
               pie={<ProgresoCitasDia hechas={resumen.hechas} total={resumen.citas} />}
               testID="resumen-dia"
               cifras={[

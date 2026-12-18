@@ -1,11 +1,6 @@
-import { type ReactNode, useEffect } from 'react';
-import { StyleSheet, Text, TextInput, type TextInputProps, View } from 'react-native';
-import Animated, {
-  useAnimatedProps,
-  useReducedMotion,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -23,42 +18,70 @@ interface PropiedadesResumenCifras {
   cifras: readonly Cifra[];
   testID?: string;
   animar?: boolean;
+  enfocada?: boolean;
   pie?: ReactNode;
 }
 
 // Resumen del día o de la semana del barbero (App 2.0, 60:157 y 77:1124): tres cifras en tarjetas
 // iguales; cada una se lee como "8 citas".
-const CifraNativa = Animated.createAnimatedComponent(TextInput);
-
-function CifraAscendente({ valor, color }: { valor: string; color: string }) {
-  const progreso = useSharedValue(0);
-  const dinero = valor.startsWith('$');
-  const destino = dinero ? Math.round(Number(valor.slice(1)) * 100) : Number(valor);
+export function useCifraAnimada(destino: number, animar: boolean): number {
+  const reducir = useReducedMotion();
+  const animacionActiva = animar && !reducir;
+  const [visible, setVisible] = useState(() => (animacionActiva ? 0 : destino));
+  const ultimo = useRef(visible);
 
   useEffect(() => {
-    progreso.set(withTiming(1, { duration: movimiento.duracionCifras }));
-  }, [progreso]);
+    if (!animacionActiva) ultimo.current = destino;
+    const desde = ultimo.current;
+    const inicio = performance.now();
+    let cuadro = requestAnimationFrame(function avanzar() {
+      const progreso =
+        animacionActiva && desde !== destino
+          ? Math.min(1, (performance.now() - inicio) / movimiento.duracionCifras)
+          : 1;
+      const valor = Math.round(desde + (destino - desde) * progreso);
+      ultimo.current = valor;
+      setVisible(valor);
+      if (progreso < 1) cuadro = requestAnimationFrame(avanzar);
+    });
+    return () => cancelAnimationFrame(cuadro);
+  }, [animacionActiva, destino]);
 
-  const propiedades = useAnimatedProps<TextInputProps & { text: string }>(() => {
-    const numero = Math.round(progreso.get() * destino);
-    return { text: dinero ? `$${(numero / 100).toFixed(2)}` : String(numero) };
-  });
+  return animacionActiva ? visible : destino;
+}
+
+export function CifraAscendente({
+  valor,
+  color,
+  animar = true,
+}: {
+  valor: string;
+  color: string;
+  animar?: boolean;
+}) {
+  const dinero = valor.startsWith('$');
+  const destino = dinero ? Math.round(Number(valor.slice(1)) * 100) : Number(valor);
+  const visible = useCifraAnimada(destino, animar);
 
   return (
-    <CifraNativa
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      editable={false}
-      defaultValue={dinero ? '$0.00' : '0'}
-      underlineColorAndroid="transparent"
-      animatedProps={propiedades}
-      style={[tipografia.cifraAgenda, estilos.cifraEditable, { color }]}
+    <Text
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      style={[tipografia.cifraAgenda, { color }]}
       testID="cifra-ascendente"
-    />
+    >
+      {dinero ? `$${(visible / 100).toFixed(2)}` : String(visible)}
+    </Text>
   );
 }
 
-export function ResumenCifras({ cifras, testID, animar = false, pie }: PropiedadesResumenCifras) {
+export function ResumenCifras({
+  cifras,
+  testID,
+  animar = false,
+  enfocada = true,
+  pie,
+}: PropiedadesResumenCifras) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const color: Record<TonoCifra, string> = {
@@ -83,7 +106,11 @@ export function ResumenCifras({ cifras, testID, animar = false, pie }: Propiedad
             testID={testID ? `${testID}-${cifra.clave}` : undefined}
           >
             {animar && !reducir ? (
-              <CifraAscendente valor={cifra.valor} color={color[cifra.tono ?? 'tinta']} />
+              <CifraAscendente
+                valor={cifra.valor}
+                color={color[cifra.tono ?? 'tinta']}
+                animar={enfocada}
+              />
             ) : (
               <Text
                 numberOfLines={1}
@@ -112,7 +139,6 @@ export function ResumenCifras({ cifras, testID, animar = false, pie }: Propiedad
 
 const estilos = StyleSheet.create({
   bloque: { gap: espacios.espacio2 },
-  cifraEditable: { padding: 0, includeFontPadding: false },
   fila: { flexDirection: 'row', gap: espacios.espacio2 },
   tarjeta: {
     borderRadius: radios.radioTarjeta,
@@ -122,5 +148,10 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacioCompacto,
   },
   tarjetaImporte: { flex: 1.55 },
-  valor: { ...tipografia.titulo, fontVariant: ['tabular-nums'], letterSpacing: -0.24 },
+  valor: {
+    ...tipografia.titulo,
+    fontFamily: tipografia.cifraAgenda.fontFamily,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.24,
+  },
 });

@@ -16,6 +16,7 @@ const BARBERO_ID = '00000000-0000-4000-8000-0000000000a1';
 let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParametros,
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
