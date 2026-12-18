@@ -45,7 +45,6 @@ import { EstadoVacio } from '@/componentes/estado-vacio';
 import { ZONA_CITAS } from '@/componentes/fila-cita';
 import { HojaCambiarCita } from '@/componentes/hoja-cambiar-cita';
 import { HojaInferior } from '@/componentes/hoja-inferior';
-import { Icono } from '@/componentes/icono';
 import { ParaTuBarbero } from '@/componentes/para-tu-barbero';
 import { TarjetaBarberiaCita } from '@/componentes/tarjeta-barberia-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -66,7 +65,6 @@ const t = textos.detalleCita;
 const MIS_CITAS = '/citas';
 
 const TAMANO_ATRAS = 44;
-const TAMANO_ICONO_CALENDARIO = 16;
 // setTimeout falla con esperas mayores a 2^31 - 1 ms.
 const MAXIMO_ESPERA = 2_147_483_647;
 
@@ -380,28 +378,6 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           variante="detalle"
           falta={activa ? tiempoQueFalta(cita.iniciaEn, zona, instante) : null}
         />
-        {activa ? (
-          <View style={estilos.calendario}>
-            <Boton
-              etiqueta={t.calendario}
-              etiquetaAccesible={t.agregarAlCalendario}
-              tipo="texto"
-              iconoIzquierdo={
-                <Icono
-                  nombre="calendario"
-                  color={colores.colorTextoPrimario}
-                  tamano={TAMANO_ICONO_CALENDARIO}
-                />
-              }
-              alPresionar={() => void agregarCalendario()}
-              testID="boton-agregar-calendario"
-            />
-          </View>
-        ) : null}
-        {sinCalendario ? (
-          <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
-        ) : null}
-
         <BandaSinConexion actualizadoEn={actualizadoEn} zona={zona} />
         {errorRefresco && enLinea ? (
           <Aviso mensaje={mensajeDeError(errorRefresco, MENSAJES_CITA)} testID="error-refresco" />
@@ -420,9 +396,13 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
             telefono={telefono}
             alComoLlegar={comoLlegar}
             alAbrir={abrir}
+            alAgregarCalendario={activa ? () => void agregarCalendario() : undefined}
           />
         </Entrada>
         {sinApp ? <Aviso tipo="informacion" mensaje={t.sinApp} testID="aviso-sin-app" /> : null}
+        {sinCalendario ? (
+          <Aviso tipo="informacion" mensaje={t.sinCalendario} testID="aviso-sin-calendario" />
+        ) : null}
         {reserva.mensaje ? (
           <Aviso mensaje={reserva.mensaje} testID="error-reservar-de-nuevo" />
         ) : null}
@@ -535,6 +515,5 @@ const estilos = StyleSheet.create({
   },
   atras: { alignSelf: 'flex-start' },
   anticipo: { gap: espacios.espacioOpcion },
-  calendario: { flexDirection: 'row', justifyContent: 'flex-end' },
   cabeceraHoja: { gap: espacios.espacioIcono },
 });
