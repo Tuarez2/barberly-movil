@@ -14,6 +14,7 @@ import {
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
 import { limpiarDestinoPendiente } from './destino-pendiente';
 import { CLAVE_PERFIL } from '@/api/claves-sesion';
 import {
@@ -175,6 +176,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       fijarRenovacionPendiente(false);
       fijarUsuarioCache(null);
       clienteConsultas.clear();
+      // D-103: lo que el asesor guarda en memoria (foto, simulaciones) se va con la sesión.
+      descartarFlujoAsesor();
       void borrarCacheUsuario(idActual);
       setGuardada(undefined);
       setEstado('sin-sesion');
@@ -296,6 +299,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       }
       if (anterior !== datos.usuario.id) {
         clienteConsultas.clear();
+        descartarFlujoAsesor();
       }
       // AUT-09: la eleccion guardada puede ser de otra cuenta; esta empieza por la automatica.
       await almacenSesion.olvidarMembresiaActiva().catch(() => undefined);
@@ -324,6 +328,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     fijarRenovacionPendiente(false);
     await almacenSesion.limpiar();
     clienteConsultas.clear();
+    // D-103: al cerrar sesión se descartan la foto y las simulaciones del asesor (RN-27).
+    descartarFlujoAsesor();
     await borrarCacheUsuario(idActual);
     setGuardada(undefined);
     setEstado('sin-sesion');

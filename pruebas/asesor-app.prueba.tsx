@@ -31,11 +31,12 @@ import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import DondeHacertelo from '../app/(cliente)/asesor/donde-hacertelo';
 import RecomendacionesApp from '../app/(cliente)/asesor/recomendaciones';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 const mockVolver = jest.fn();
-const mockTomarFoto = jest.fn();
+const mockTomarFoto = camara.tomarFoto;
 const mockBorrados: string[] = [];
 const mockAlmacen = new Map<string, string>();
 let mockParametros: Record<string, string> = {};
@@ -69,23 +70,9 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({ perfil: mockPerfil }),
 }));
-jest.mock('expo-camera', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  function CameraView(propiedades: {
-    ref?: React.Ref<unknown>;
-    onCameraReady?: () => void;
-    testID?: string;
-  }) {
-    React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
-    return React.createElement(View, { testID: propiedades.testID });
-  }
-  return {
-    CameraView,
-    useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
-  };
-});
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => {
   const contexto = {
@@ -213,6 +200,7 @@ function respuesta(status: number, cuerpo: unknown) {
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 
 beforeEach(async () => {
+  reiniciarCamaraSimulada();
   jest.clearAllMocks();
   // Estas pruebas cubren el Pruébatelo manual: la simulación automática de 'c-app-1' ya se pidió.
   olvidarSimulacionesAutomaticas();
@@ -249,9 +237,9 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     await renderConConsultas(<PestanaAsesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    // D-76: solo la foto de frente; se omiten perfil y nuca.
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     await waitFor(() =>
       expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/asesor/recomendaciones'),
@@ -353,7 +341,8 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
 
-    expect(fotoAsesor(AMBITO_ASESOR_APP)).toBeNull();
+    // T10.81: ir a «Dónde hacértelo» no descarta la foto (se puede volver); salir del asesor sí.
+    expect(fotoAsesor(AMBITO_ASESOR_APP)).not.toBeNull();
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/asesor/donde-hacertelo',
       params: { estilo: 'pompadour', consultaEstiloId: 'c-app-1' },

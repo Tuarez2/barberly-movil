@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import type { FotoPreparada } from '@/componentes/foto-referencia-cita';
 
+import { registrarDescarteDelFlujo } from './flujo-asesor';
 import { escribirImagenTemporal } from './guardar-galeria';
 
 export interface FotoPruebateloReserva {
@@ -51,6 +52,8 @@ export function descartarFotoPruebateloReserva(): void {
   actual = null;
   avisar();
 }
+
+registrarDescarteDelFlujo(descartarFotoPruebateloReserva);
 
 // Solo devuelve la imagen si corresponde a la misma consulta del asesor (o si no se exige filtro).
 export function fotoPruebateloReserva(

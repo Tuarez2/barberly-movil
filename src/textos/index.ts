@@ -305,6 +305,10 @@ export const textos = {
     titulo: 'Asesor de estilo',
     ia: 'IA',
     cerrar: 'Cerrar el asesor',
+    // T10.83: los avisos importantes de la cámara se leen completos en una hoja inferior.
+    entendido: 'Entendido',
+    sinConexionCamara:
+      'Sin conexión. Necesitas conexión para analizar tus fotos. Revisa tu internet e intenta de nuevo.',
     // App 2.0 (73:693): "Descubre tu" y, en cursiva, "estilo."
     descubre: ['Descubre tu ', 'estilo.'] as const,
     muestraRostro: 'Rostro ovalado',
@@ -323,27 +327,95 @@ export const textos = {
     // omitir) → nuca (opcional). Sin detección de rostro en el teléfono: la silueta solo orienta.
     poses: {
       frente: {
-        paso: 'Paso 1 de 3 · Frente',
+        paso: 'Paso 1 de 2 · Frente',
         guia: 'Centra tu rostro en la guía',
         camara: 'Vista previa de la cámara con la guía para la foto de frente',
         consejos: ['Mira al frente', 'Sin gorra', 'Pelo seco'],
       },
       perfil: {
-        paso: 'Paso 2 de 3 · Perfil',
+        paso: 'Paso 2 de 2 · Perfil',
         guia: 'Gira la cabeza y muestra un lado',
         camara: 'Vista previa de la cámara con la guía para la foto de perfil',
         consejos: ['De lado', 'Oreja visible', 'Sin gorra'],
       },
       nuca: {
-        paso: 'Paso 3 de 3 · Nuca (opcional)',
+        paso: 'Nuca (opcional)',
         guia: 'Pídele a alguien que te la tome',
         camara: 'Vista previa de la cámara con la guía para la foto de la nuca',
         consejos: ['De espaldas', 'Cuello despejado', 'Pelo seco'],
       },
     },
-    ayudaNuca: 'Usa la cámara trasera o elige una foto de la galería.',
-    omitirPerfil: 'Omitir',
-    omitirNuca: 'Omitir y analizar',
+    // Quien sostiene el teléfono toma la nuca con la cámara trasera (T10.84).
+    ayudaNuca:
+      'Para quien sostiene el teléfono: toma la foto de la nuca, de espaldas y con el cuello despejado.',
+    // Pantalla «Revisa tus fotos» (T10.84, D-103): el análisis se envía solo con «Analizar mis fotos».
+    revision: {
+      subtitulo: 'Revisa tus fotos',
+      titulo: ['Revisa tus ', 'fotos.'],
+      ayuda:
+        'Toca una foto para verla en grande. Se analizan solo al tocar «Analizar mis fotos» y no se guardan.',
+      analizar: 'Analizar mis fotos',
+      cancelar: 'Cancelar',
+      repetir: 'Repetir',
+      repetirFoto: (foto: string) => `Repetir ${foto.toLowerCase()}`,
+      verEnGrande: (foto: string) => `${foto}. Toca para verla en grande`,
+      cerrarFoto: 'Cerrar la foto',
+      fotoDe: { frente: 'Foto de frente', perfil: 'Foto de perfil', nuca: 'Foto de la nuca' },
+      tomada: (foto: string) => `${foto} tomada`,
+      agregarPerfil: '+ Agregar perfil (recomendado)',
+      agregarNuca: '+ Agregar la nuca (opcional)',
+      quitarNuca: 'Quitar la nuca',
+      revisar: 'Revisar mis fotos',
+      volver: 'Volver a la revisión',
+      hoja: {
+        titulo: ['Agregar ', 'foto.'],
+        perfil: 'Escanea el perfil con la cámara o elige una foto de la galería.',
+        nuca: 'Pide a otra persona que tome la nuca con la cámara trasera, o elige una foto de la galería.',
+        camaraPerfil: 'Escanear con la cámara',
+        camaraNuca: 'Tomar con la cámara trasera',
+        galeria: 'Elegir de la galería',
+        cerrar: 'Cerrar',
+      },
+    },
+    // Escaneo guiado (D-103): indicación según lo que ve el detector del teléfono.
+    escaneo: {
+      sinRostro: 'Ubica tu rostro en la pantalla',
+      variosRostros: 'Que se vea solo un rostro',
+      sinLuz: 'Busca más luz',
+      acercar: 'Acércate',
+      alejar: 'Aléjate',
+      centrar: 'Muévete al centro',
+      mirarFrente: 'Mira al frente',
+      girarLado: 'Gira la cabeza a un lado',
+      giraMas: 'Gira un poco más',
+      giraMenos: 'Gira un poco menos',
+      quieto: 'Quieto…',
+      listo: '¡Listo!',
+      manual: 'Tomar las fotos manualmente',
+      pistaManual: 'Desactiva el escaneo automático y usa el disparador',
+      progreso: 'Avance del escaneo',
+      fotoTomada: 'Foto tomada',
+      // T10.80: con la cámara trasera quien mira la pantalla es otra persona; las instrucciones van a quien
+      // sostiene el teléfono.
+      trasera: {
+        sinRostro: 'Apunta la cámara al rostro',
+        variosRostros: 'Que se vea solo un rostro',
+        sinLuz: 'Busca más luz',
+        acercar: 'Acércate',
+        alejar: 'Aléjate',
+        centrar: 'Centra el rostro en la pantalla',
+        mirarFrente: 'Pídele que mire al frente',
+        girarLado: 'Pídele que gire la cabeza a un lado',
+        giraMas: 'Pídele que gire un poco más',
+        giraMenos: 'Pídele que gire un poco menos',
+        quieto: 'Pídele que se quede quieto…',
+        listo: '¡Listo!',
+      },
+      sinAnalisis:
+        'Esta cámara no admite el escaneo automático. Toma las fotos con el disparador o elige una de la galería.',
+      // Versión corta para la zona fija; la completa va en accessibilityLabel.
+      sinAnalisisCorto: 'Sin escaneo en esta cámara: usa el disparador',
+    },
     pasoAnalisis: 'Análisis',
     seAnaliza: 'Tus fotos solo se analizan y no se guardan.',
     capturar: 'Tomar la foto',

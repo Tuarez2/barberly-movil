@@ -7,6 +7,7 @@ import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 import {
   descartarFotoPruebateloReserva,
   fotoPruebateloReserva,
@@ -15,7 +16,7 @@ import {
 jest.setTimeout(30_000);
 
 const mockAlmacen = new Map<string, string>();
-const mockTomarFoto = jest.fn();
+const mockTomarFoto = camara.tomarFoto;
 
 jest.mock('expo-font', () => ({
   useFonts: () => [true, null],
@@ -49,23 +50,9 @@ jest.mock('react-native-worklets', () => ({
   ...jest.requireActual('react-native-worklets'),
   getUIRuntimeHolder: () => ({}),
 }));
-jest.mock('expo-camera', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  function CameraView(propiedades: {
-    ref?: React.Ref<unknown>;
-    onCameraReady?: () => void;
-    testID?: string;
-  }) {
-    React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
-    return React.createElement(View, { testID: propiedades.testID });
-  }
-  return {
-    CameraView,
-    useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
-  };
-});
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => {
   const contexto = {
@@ -176,6 +163,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  reiniciarCamaraSimulada();
   jest.clearAllMocks();
   mockAlmacen.clear();
   mockAlmacen.set('barberly.tokenRenovacion', 'token-renovacion');
@@ -216,9 +204,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
 
     const disparador = await screen.findByTestId('boton-capturar');
     await fireEvent.press(disparador);
-    // D-76: solo la foto de frente; se omiten perfil y nuca.
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
     expect(await screen.findByText('Tu corte ideal')).toBeTruthy();
@@ -284,18 +272,17 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     jest.useRealTimers();
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    // D-76: solo la foto de frente; se omiten perfil y nuca.
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     expect(await screen.findByTestId('aviso-asesor')).toBeTruthy();
     expect(
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
-    const orden = screen
-      .getAllByTestId(/^(aviso-asesor|camara-asesor)$/)
-      .map((nodo) => nodo.props.testID);
-    expect(orden).toEqual(['aviso-asesor', 'camara-asesor']);
+    // T10.83: el aviso va en una hoja inferior, completo, y la cámara sigue montada detrás.
+    expect(screen.getByTestId('camara-asesor')).toBeTruthy();
+    expect(screen.getByTestId('hoja-aviso-asesor')).toBeTruthy();
   });
 
   it('D-72 (rutas reales): Recomendaciones sigue montada al reservar y volver atrás a otra barbería, y al salir descarta la foto', async () => {
@@ -449,9 +436,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
 
     // Captura → Recomendaciones → Pruébatelo → Dónde hacértelo.
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    // D-76: solo la foto de frente; se omiten perfil y nuca.
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
     await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
     await screen.findByTestId('pruebatelo-resultado-fade-bajo');

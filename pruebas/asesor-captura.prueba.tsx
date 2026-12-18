@@ -4,6 +4,7 @@
 // temporales se borran siempre.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { claveResultadoAsesor, type DatosConsultaEstilo } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
@@ -11,25 +12,17 @@ import type { PerfilUsuario } from '@/api/contrato';
 
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 const mockIrA = jest.fn();
-const mockTomarFoto = jest.fn();
 const mockGaleria = jest.fn();
-const mockPedirPermiso = jest.fn();
+const mockTomarFoto = camara.tomarFoto;
 const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
 let mockEnfocada = true;
-let mockCamaraListaAuto = true;
-let mockUltimoOnCameraReady: (() => void) | null = null;
-let mockMontajesCamara = 0;
-const mockRendersCamara: { facing?: string; flash?: string }[] = [];
-let mockPermiso: { granted: boolean; canAskAgain: boolean } | null = {
-  granted: true,
-  canAskAgain: true,
-};
 
 const FOTO_CAMARA = 'file:///cache/Camera/selfie.jpg';
 const FOTO_GALERIA = 'file:///cache/ImagePicker/elegida.jpg';
@@ -53,36 +46,9 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({ perfil: mockPerfil }),
 }));
-jest.mock('expo-camera', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  function CameraView(propiedades: {
-    ref?: React.Ref<unknown>;
-    onCameraReady?: () => void;
-    testID?: string;
-    facing?: string;
-    flash?: string;
-  }) {
-    mockRendersCamara.push({ facing: propiedades.facing, flash: propiedades.flash });
-    React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    // T8.66: cuenta los montajes para comprobar que girar no monta otra CameraView.
-    React.useEffect(() => {
-      mockMontajesCamara += 1;
-    }, []);
-    React.useEffect(() => {
-      mockUltimoOnCameraReady = propiedades.onCameraReady ?? null;
-      if (mockCamaraListaAuto) propiedades.onCameraReady?.();
-    }, [propiedades]);
-    // nativeID expone qué cámara está activa (frontal o trasera) a las pruebas.
-    // accessibilityValue expone el modo del flash que recibe la cámara.
-    return React.createElement(View, {
-      testID: propiedades.testID,
-      nativeID: propiedades.facing,
-      accessibilityValue: { text: propiedades.flash },
-    });
-  }
-  return { CameraView, useCameraPermissions: () => [mockPermiso, mockPedirPermiso] };
-});
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
 }));
@@ -196,11 +162,20 @@ function llamadasConsulta() {
   return fetchSimulado.mock.calls.filter(([url]) => url.endsWith('/asesor-estilo'));
 }
 
-// D-76: la captura guiada pide frente, perfil (se puede omitir) y nuca (opcional). Estas pruebas
-// envían solo la de frente: se toma y se omiten las otras dos.
+// T10.84: la captura pide frente y perfil (recomendado) y termina en «Revisa tus fotos»; la nuca es
+// opcional y se agrega desde la revisión. El análisis solo sale de «Analizar mis fotos». Estas
+// pruebas envían solo la de frente: se pasa a la revisión sin perfil y se analiza.
 async function omitirPerfilYNuca() {
-  await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-  await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+  await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+  await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+}
+
+// Desde la revisión: agrega la nuca con la cámara trasera (manual) y vuelve a la revisión.
+async function agregarNucaConCamara() {
+  await fireEvent.press(await screen.findByTestId('agregar-nuca'));
+  await fireEvent.press(await screen.findByTestId('agregar-con-camara'));
+  await screen.findByTestId('silueta-nuca');
+  await fireEvent.press(await screen.findByTestId('boton-capturar'));
 }
 
 async function tomarSelfie() {
@@ -210,11 +185,10 @@ async function tomarSelfie() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockMontajesCamara = 0;
+  reiniciarCamaraSimulada();
   mockBorrados.length = 0;
   mockEnfocada = true;
   mockPerfil = mockPerfilConConsentimiento;
-  mockPermiso = { granted: true, canAskAgain: true };
   mockTomarFoto.mockResolvedValue({ uri: FOTO_CAMARA });
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
@@ -327,13 +301,13 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
   });
 
   it('sin permiso de cámara lo pide y deja elegir de la galería', async () => {
-    mockPermiso = { granted: false, canAskAgain: true };
+    camara.permiso = { hasPermission: false, canRequestPermission: true };
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-permitir-camara'));
 
-    expect(mockPedirPermiso).toHaveBeenCalled();
+    expect(camara.pedirPermiso).toHaveBeenCalled();
     expect(screen.getByTestId('boton-capturar')).toBeDisabled();
     expect(screen.getByTestId('boton-galeria')).toBeEnabled();
   });
@@ -501,7 +475,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
   const FOTO_PERFIL = 'file:///cache/Camera/perfil.jpg';
   const FOTO_NUCA = 'file:///cache/Camera/nuca.jpg';
 
-  it('toma las 3 poses con su silueta, sugiere la cámara trasera para la nuca y las envía juntas en una consulta', async () => {
+  it('toma frente y perfil, agrega la nuca desde la revisión con la cámara trasera y las envía juntas en una consulta', async () => {
     const anexar = jest.spyOn(FormData.prototype, 'append');
     mockTomarFoto
       .mockResolvedValueOnce({ uri: FOTO_CAMARA })
@@ -510,30 +484,40 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
-    // Frente: obligatoria, sin "Omitir", con la cámara frontal.
+    // Frente: con la cámara frontal y sin ningún «Omitir».
     expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
-    expect(screen.getByText('Paso 1 de 3 · Frente')).toBeTruthy();
+    expect(screen.getByText('Paso 1 de 2 · Frente')).toBeTruthy();
     expect(screen.queryByTestId('boton-omitir-pose')).toBeNull();
     expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('front');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
 
-    // Perfil: se puede omitir.
+    // Perfil: sin «Omitir»; la tira ya muestra la foto de frente.
     expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
-    expect(screen.getByText('Paso 2 de 3 · Perfil')).toBeTruthy();
-    expect(screen.getByTestId('boton-omitir-pose')).toHaveTextContent('Omitir');
+    expect(screen.getByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    expect(screen.queryByTestId('boton-omitir-pose')).toBeNull();
+    expect(screen.getByTestId('miniatura-tira-frente')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-capturar'));
 
-    // Nuca: opcional, con la cámara trasera y la ayuda para pedirla o usar la galería.
+    // Al terminar frente y perfil: «Revisa tus fotos». Todavía no se analiza nada.
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
+    expect(screen.getByText('Revisa tus fotos')).toBeTruthy();
+    expect(llamadasConsulta()).toHaveLength(0);
+
+    // Nuca: opcional, desde la revisión, con la cámara trasera y el texto para quien sostiene el teléfono.
+    await fireEvent.press(await screen.findByTestId('agregar-nuca'));
+    await fireEvent.press(await screen.findByTestId('agregar-con-camara'));
     expect(await screen.findByTestId('silueta-nuca')).toBeTruthy();
-    expect(screen.getByText('Pídele a alguien que te la tome')).toBeTruthy();
-    expect(screen.getByTestId('ayuda-nuca')).toHaveTextContent(
-      'Usa la cámara trasera o elige una foto de la galería.',
-    );
+    expect(screen.getByTestId('ayuda-nuca')).toHaveTextContent(/Para quien sostiene el teléfono/);
     expect(screen.getByTestId('boton-galeria')).toBeEnabled();
-    expect(screen.getByTestId('boton-omitir-pose')).toHaveTextContent('Omitir y analizar');
+    expect(screen.queryByTestId('boton-omitir-pose')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back'));
     expect(llamadasConsulta()).toHaveLength(0);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
+
+    // De vuelta en la revisión, con las 3 fotos; recién ahora se analiza.
+    expect(await screen.findByTestId('revision-nuca')).toBeTruthy();
+    expect(llamadasConsulta()).toHaveLength(0);
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
 
     await waitFor(() => expect(mockEmpujar).toHaveBeenCalled());
     expect(llamadasConsulta()).toHaveLength(1);
@@ -612,8 +596,8 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     await screen.findByTestId('silueta-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-nuca');
-    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await agregarNucaConCamara();
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     await waitFor(() =>
       expect(mockBorrados).toEqual(expect.arrayContaining([FOTO_CAMARA, FOTO_PERFIL, FOTO_NUCA])),
@@ -672,27 +656,20 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     expect(llamadasConsulta()).toHaveLength(0);
   });
 
-  it('"Omitir y analizar" no se puede tocar mientras se toma la foto de la nuca: una sola consulta', async () => {
-    let entregarNuca: (foto: { uri: string }) => void = () => undefined;
-    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_CAMARA }).mockReturnValueOnce(
-      new Promise((resolver) => {
-        entregarNuca = resolver;
-      }),
-    );
+  it('«Analizar mis fotos» no se puede tocar dos veces: una sola consulta', async () => {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: FOTO_PERFIL });
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-    await screen.findByTestId('silueta-nuca');
+    await screen.findByTestId('silueta-perfil');
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    const analizar = await screen.findByTestId('boton-analizar-fotos');
+    await fireEvent.press(analizar);
+    await fireEvent.press(analizar);
 
-    expect(screen.getByTestId('boton-omitir-pose')).toBeDisabled();
-    expect(screen.getByTestId('boton-galeria')).toBeDisabled();
-    await fireEvent.press(screen.getByTestId('boton-omitir-pose'));
-    expect(llamadasConsulta()).toHaveLength(0);
-
-    await act(async () => entregarNuca({ uri: FOTO_NUCA }));
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
     await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
   });
@@ -701,7 +678,10 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 1 };
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByText('Te queda 1 simulación este mes')).toBeTruthy();
+    // T10.83: en la cámara el contador va compacto (rayas) y el texto completo, en la etiqueta.
+    expect((await screen.findByTestId('contador-simulaciones')).props.accessibilityLabel).toBe(
+      'Te queda 1 simulación este mes',
+    );
   });
 });
 
@@ -763,7 +743,7 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
   it('T8.66: girar varias veces no vuelve a montar la cámara: misma instancia, solo cambia facing', async () => {
     await renderConConsultas(<Asesor />);
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
-    const montajesIniciales = mockMontajesCamara;
+    const montajesIniciales = camara.montajes;
     expect(montajesIniciales).toBe(1);
 
     const lados = ['back', 'front', 'back', 'front'];
@@ -772,11 +752,11 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
       expect(screen.getByTestId('camara-asesor').props.nativeID).toBe(esperado);
     }
 
-    expect(mockMontajesCamara).toBe(montajesIniciales);
+    expect(camara.montajes).toBe(montajesIniciales);
   });
 
   it('T8.66: ninguna combinación de lado y flash le pasa flash="screen" a la cámara', async () => {
-    mockRendersCamara.length = 0;
+    camara.renders.length = 0;
     await renderConConsultas(<Asesor />);
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
 
@@ -791,36 +771,34 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
       await fireEvent.press(screen.getByTestId('boton-flash')); // alterna la frontal
     }
 
-    expect(mockRendersCamara.length).toBeGreaterThan(10);
-    expect(mockRendersCamara.some((render) => render.flash === 'screen')).toBe(false);
+    expect(camara.renders.length).toBeGreaterThan(10);
+    expect(camara.renders.some((render) => render.flash === 'screen')).toBe(false);
     expect(
-      mockRendersCamara
-        .filter((render) => render.facing === 'front')
-        .every((r) => r.flash === 'off'),
+      camara.renders.filter((render) => render.facing === 'front').every((r) => r.flash === 'off'),
     ).toBe(true);
     expect(
-      mockRendersCamara
+      camara.renders
         .filter((render) => render.facing === 'back')
         .every((r) => ['off', 'on', 'auto'].includes(r.flash ?? '')),
     ).toBe(true);
   });
 
   it('T8.66: al girar, camaraLista vuelve a false y onCameraReady la reactiva (no se captura antes)', async () => {
-    mockCamaraListaAuto = false;
+    camara.listaAuto = false;
     try {
       await renderConConsultas(<Asesor />);
       expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
-      await act(async () => mockUltimoOnCameraReady?.());
+      await act(async () => camara.alIniciar?.());
 
       await fireEvent.press(screen.getByTestId('boton-girar-camara'));
       await fireEvent.press(screen.getByTestId('boton-capturar'));
       expect(mockTomarFoto).not.toHaveBeenCalled();
 
-      await act(async () => mockUltimoOnCameraReady?.());
+      await act(async () => camara.alIniciar?.());
       await fireEvent.press(screen.getByTestId('boton-capturar'));
       await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
     } finally {
-      mockCamaraListaAuto = true;
+      camara.listaAuto = true;
     }
   });
 
@@ -1011,8 +989,7 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     await screen.findByTestId('silueta-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-nuca');
-    await fireEvent.press(screen.getByTestId('boton-omitir-pose'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     await waitFor(() => expect(fotoAsesor('b1')).toBe(`data:image/jpeg;base64,${BASE64_PERFIL}`));
     expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([false, true]);
@@ -1029,9 +1006,9 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     await screen.findByTestId('silueta-perfil');
-    await fireEvent.press(screen.getByTestId('boton-omitir-pose'));
-    await screen.findByTestId('silueta-nuca');
-    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    await agregarNucaConCamara();
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,RlJFTlRF'));
     expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true, false]);
@@ -1042,7 +1019,7 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     );
   });
 
-  it('sin perfil (omitida) usa la de frente', async () => {
+  it('sin perfil (recomendado, no obligatorio) usa la de frente', async () => {
     mockGuardar.mockImplementation(() => ({ base64: 'RlJFTlRF' }));
     api({ status: 200, cuerpo: { datos: { ...RESULTADO, pruebateloDisponible: true } } });
     await renderConConsultas(<Asesor />);
@@ -1051,5 +1028,187 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
 
     await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,RlJFTlRF'));
     expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true]);
+  });
+});
+
+describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => {
+  const FOTO_PERFIL = 'file:///cache/Camera/perfil.jpg';
+  const FOTO_PERFIL_2 = 'file:///cache/Camera/perfil-2.jpg';
+  const FOTO_NUCA = 'file:///cache/Camera/nuca.jpg';
+
+  async function hastaLaRevision() {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: FOTO_PERFIL });
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await screen.findByTestId('revision-perfil');
+  }
+
+  it('no se llama al análisis hasta «Analizar mis fotos»', async () => {
+    await hastaLaRevision();
+    expect(screen.getByTestId('boton-analizar-fotos')).toHaveTextContent('Analizar mis fotos');
+    expect(llamadasConsulta()).toHaveLength(0);
+    expect(mockBorrados).toEqual([]);
+
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
+  });
+
+  it('cancelar borra las fotos temporales, no consulta (no descuenta) y vuelve a la cámara de frente', async () => {
+    await hastaLaRevision();
+    await fireEvent.press(screen.getByTestId('boton-cancelar-revision'));
+
+    expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
+    expect(mockBorrados).toEqual(expect.arrayContaining([FOTO_CAMARA, FOTO_PERFIL]));
+    expect(llamadasConsulta()).toHaveLength(0);
+  });
+
+  it('salir de la pantalla en la revisión descarta las fotos y no consulta', async () => {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: FOTO_PERFIL });
+    const vista = await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await screen.findByTestId('revision-perfil');
+
+    await vista.unmount();
+    expect(mockBorrados).toEqual(expect.arrayContaining([FOTO_CAMARA, FOTO_PERFIL]));
+    expect(llamadasConsulta()).toHaveLength(0);
+  });
+
+  it('«Repetir» reemplaza solo esa foto y borra el archivo anterior', async () => {
+    await hastaLaRevision();
+    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_PERFIL_2 });
+    await fireEvent.press(screen.getByTestId('repetir-perfil'));
+    // Vuelve a la cámara solo para el perfil, con un camino de regreso a la revisión.
+    expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-ir-a-revision')).toHaveTextContent('Volver a la revisión');
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+
+    await screen.findByTestId('revision-perfil');
+    expect(mockBorrados).toEqual([FOTO_PERFIL]);
+    expect(screen.getByTestId('imagen-perfil').props.source).toEqual([{ uri: FOTO_PERFIL_2 }]);
+    expect(screen.getByTestId('imagen-frente').props.source).toEqual([{ uri: FOTO_CAMARA }]);
+    expect(llamadasConsulta()).toHaveLength(0);
+  });
+
+  it('el perfil es recomendado: sin él «Analizar mis fotos» envía solo la de frente', async () => {
+    const anexar = jest.spyOn(FormData.prototype, 'append');
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+
+    expect(await screen.findByTestId('agregar-perfil')).toHaveTextContent(
+      '+ Agregar perfil (recomendado)',
+    );
+    expect(screen.getByTestId('agregar-nuca')).toHaveTextContent('+ Agregar la nuca (opcional)');
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
+
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
+    expect(anexar.mock.calls.map(([campo]) => campo)).toEqual(['frente']);
+    anexar.mockRestore();
+  });
+
+  it('el perfil que falta se agrega desde la galería sin pasar por la cámara', async () => {
+    const anexar = jest.spyOn(FormData.prototype, 'append');
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('agregar-perfil'));
+    await fireEvent.press(await screen.findByTestId('agregar-con-galeria'));
+
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
+    expect(anexar.mock.calls.map(([campo]) => campo)).toEqual(['frente', 'perfil']);
+    anexar.mockRestore();
+  });
+
+  it('con frente, perfil y nuca envía los tres campos, y se puede quitar la nuca antes', async () => {
+    const anexar = jest.spyOn(FormData.prototype, 'append');
+    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_CAMARA }).mockResolvedValueOnce({
+      uri: FOTO_PERFIL,
+    });
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await screen.findByTestId('revision-perfil');
+
+    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_NUCA });
+    await agregarNucaConCamara();
+    expect(await screen.findByTestId('revision-nuca')).toBeTruthy();
+    // Quitar la nuca borra su archivo y deja el botón para volver a agregarla.
+    await fireEvent.press(screen.getByTestId('quitar-nuca'));
+    expect(screen.queryByTestId('revision-nuca')).toBeNull();
+    expect(mockBorrados).toEqual([FOTO_NUCA]);
+    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_NUCA });
+    await agregarNucaConCamara();
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
+    expect(anexar.mock.calls.map(([campo]) => campo)).toEqual(['frente', 'perfil', 'nuca']);
+    anexar.mockRestore();
+  });
+
+  it('RN-27: las miniaturas y la vista en grande no escriben copias en disco (cachePolicy none)', async () => {
+    await hastaLaRevision();
+    // La tira de la cámara se probó antes de pasar a la revisión; aquí, las de la revisión.
+    expect(screen.getByTestId('imagen-frente').props.cachePolicy).toBe('none');
+    expect(screen.getByTestId('imagen-perfil').props.cachePolicy).toBe('none');
+    await fireEvent.press(screen.getByTestId('miniatura-perfil'));
+    const grande = await screen.findByTestId('imagen-grande');
+    expect(grande.props.cachePolicy).toBe('none');
+    expect(grande.props.source).toEqual([{ uri: FOTO_PERFIL }]);
+    await fireEvent.press(screen.getByTestId('cerrar-foto-grande'));
+    await waitFor(() => expect(screen.queryByTestId('imagen-grande')).toBeNull());
+    // No se llegó a ninguna consulta ni se borró nada por mirar una foto.
+    expect(llamadasConsulta()).toHaveLength(0);
+    expect(mockBorrados).toEqual([]);
+  });
+
+  it('la tira de la cámara muestra la foto tomada sin copia en disco', async () => {
+    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_CAMARA });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('silueta-perfil');
+    const tira = screen.getByTestId('miniatura-tira-frente');
+    expect(tira.props.cachePolicy).toBe('none');
+    expect(tira.props.accessibilityLabel).toBe('Foto de frente');
+  });
+
+  it('accesibilidad: miniaturas con etiqueta, botones de 48 dp y anuncio de la foto tomada', async () => {
+    await hastaLaRevision();
+    expect(screen.getByTestId('miniatura-frente').props.accessibilityLabel).toBe(
+      'Foto de frente. Toca para verla en grande',
+    );
+    expect(screen.getByTestId('imagen-frente').props.accessibilityLabel).toBe('Foto de frente');
+    expect(screen.getByTestId('imagen-perfil').props.accessibilityLabel).toBe('Foto de perfil');
+    for (const id of ['repetir-frente', 'repetir-perfil', 'agregar-nuca']) {
+      expect(
+        StyleSheet.flatten(screen.getByTestId(id).props.style).minHeight,
+      ).toBeGreaterThanOrEqual(48);
+    }
+  });
+
+  it('cada foto tomada se anuncia al lector de pantalla', async () => {
+    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_CAMARA });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    const senal = await screen.findByTestId('senal-foto-tomada');
+    expect(senal.props.accessibilityLabel).toBe('Foto de frente tomada');
+    expect(senal.props.accessibilityLiveRegion).toBe('assertive');
   });
 });

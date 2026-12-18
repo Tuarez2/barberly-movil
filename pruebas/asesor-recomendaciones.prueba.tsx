@@ -2,6 +2,8 @@
 // la caché (sin la foto, RN-27); "Reservar este corte" abre la reserva en el paso 2 con el servicio
 // y la consulta, y sin resultado vuelve al asesor sin llamar a la API.
 // T5.7: Pruébatelo (IA-10, D-36, RN-27, RN-IA-B) con la API simulada en cada estado.
+import { File } from 'expo-file-system';
+import { guardarRestantes, guardarSimulacion, simulacionesDe } from '@/asesor/simulaciones-asesor';
 import 'react-native-gesture-handler/jestSetup';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
@@ -534,7 +536,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     expect(fotoAsesor('b1')).toBeNull();
   });
 
-  it('RN-27, RN-IA-B: reservar descarta la foto y las imágenes simuladas', async () => {
+  it('T10.81: reservar conserva la foto y la simulación (se puede volver); salir del asesor las descarta (RN-27)', async () => {
     responderPruebatelo(async () => exito(1));
     await renderPruebatelo();
     await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
@@ -543,9 +545,61 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
 
     expect(mockEmpujar).toHaveBeenCalled();
+    expect(fotoAsesor('b1')).not.toBeNull();
+    expect(screen.getByTestId('pruebatelo-resultado-s1')).toBeTruthy();
+    // El botón de guardar en la galería sigue visible bajo la imagen.
+    expect(screen.getByTestId('boton-guardar-galeria')).toBeTruthy();
+
+    await screen.unmount();
+
     expect(fotoAsesor('b1')).toBeNull();
-    await waitFor(() => expect(screen.queryByTestId('pruebatelo-resultado-s1')).toBeNull());
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(simulacionesDe('c1')).toEqual({});
+  });
+});
+
+describe('T10.81: la simulación sobrevive al flujo del asesor (D-103, D-72, RN-27)', () => {
+  it('al volver a la pantalla con la simulación en memoria la muestra sin pedir otra ni descontar', async () => {
+    guardarSimulacion('c1', 's1', {
+      dataUri: `data:image/png;base64,${SIMULADA_BASE64}`,
+      base64: SIMULADA_BASE64,
+      tipoMime: 'image/png',
+    });
+    guardarRestantes('c1', { clave: 's1', cantidad: 3, renuevaEn: null });
+    responderPruebatelo(async () => exito(2));
+
+    await renderPruebatelo();
+
+    expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
+    expect(screen.getByTestId('deslizador-s1-despues').props.source).toEqual({
+      uri: `data:image/png;base64,${SIMULADA_BASE64}`,
+    });
+    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent(/3/);
+    // «Guardar en mi galería» está a la vista y no se pidió ninguna simulación nueva.
+    expect(screen.getByTestId('boton-guardar-galeria')).toBeTruthy();
+    expect(llamadasPruebatelo()).toHaveLength(0);
+  });
+
+  it('la imagen no se guarda en disco: solo en el almacén en memoria', async () => {
+    const escribir = jest.spyOn(File.prototype, 'write');
+    const crear = jest.spyOn(File.prototype, 'create');
+    responderPruebatelo(async () => exito(1));
+    await renderPruebatelo();
+    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
+
+    expect(simulacionesDe('c1').s1?.base64).toBe(SIMULADA_BASE64);
+    expect(escribir).not.toHaveBeenCalled();
+    expect(crear).not.toHaveBeenCalled();
+    escribir.mockRestore();
+    crear.mockRestore();
+  });
+
+  it('una consulta nueva empieza sin las simulaciones de la anterior', () => {
+    guardarSimulacion('c1', 's1', { dataUri: 'a', base64: 'a', tipoMime: 'image/png' });
+    expect(simulacionesDe('c1').s1).toBeDefined();
+    guardarSimulacion('c2', 's9', { dataUri: 'b', base64: 'b', tipoMime: 'image/png' });
+    expect(simulacionesDe('c1')).toEqual({});
+    expect(simulacionesDe('c2').s9).toBeDefined();
   });
 });
 

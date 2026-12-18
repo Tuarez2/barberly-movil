@@ -6,13 +6,23 @@
 // - Sin barberiaId (pestaña Asesor): llama a POST /asesor-estilo y navega a /(cliente)/asesor/recomendaciones.
 // - Con barberiaId (desde una barbería): llama a POST /barberias/:id/asesor-estilo y navega a
 //   /(cliente)/barberias/[id]/asesor/recomendaciones.
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  type LayoutChangeEvent,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useCameraPermission } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -25,7 +35,21 @@ import {
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
+import { CamaraEscaneo, type CamaraEscaneoRef } from '@/asesor/escaneo/camara-escaneo';
+import {
+  altoFilaEnlaces,
+  ALTO_ENLACE_MINIMO,
+  altoMensajeGuia,
+  type Medidas,
+  SEPARACION_ZONA,
+  medidasVista,
+} from '@/asesor/escaneo/distribucion';
+import { GuiaEscaneo } from '@/asesor/escaneo/guia-escaneo';
+import type { Indicacion } from '@/asesor/escaneo/logica';
+import { MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
+import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
+import { AccionesRevision, FotoTemporal, RevisionFotos } from '@/asesor/revision-fotos';
 import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
 import { SiluetaPose } from '@/asesor/silueta-pose';
 import { AnalisisAsesor } from '@/componentes/analisis-asesor';
@@ -33,6 +57,7 @@ import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
+import { HojaInferior } from '@/componentes/hoja-inferior';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { useAvisarCamaraVisible, useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
@@ -64,12 +89,14 @@ const GUIA = { ancho: 120, alto: 160, arriba: 22 } as const;
 const TAMANO_CASILLA = 24;
 const ALFA_INSIGNIA = 0.18;
 const ALFA_GUIA = 0.7;
-const PROPORCION_CAMARA = 0.7;
+const PROPORCION_CAMARA = ASPECTO_VISTA;
 const ESQUINA = 28;
 const GROSOR_ESQUINA = 3;
 const TAMANO_DISPARADOR = 76;
 const TAMANO_INTERIOR = 64;
 const TAMANO_LATERAL = 48;
+// Miniaturas de la tira de fotos tomadas (T10.84).
+const TAMANO_TIRA = { ancho: 36, alto: 48 } as const;
 // Objetivo táctil mínimo del botón de flash (expo-pantallas: ≥ 44 pt).
 const ALTO_FLASH = 44;
 const TAMANO_PUNTO_VIVO = 8;
@@ -137,11 +164,40 @@ export function PantallaAsesor({
   const consultaBarberia = useConsultarEstilo(barberiaId ?? '');
   const consultaApp = useConsultarEstiloApp();
   const consulta = barberiaId ? consultaBarberia : consultaApp;
-  const [permiso, pedirPermiso] = useCameraPermissions();
-  const camara = useRef<CameraView>(null);
+  const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
+  const camara = useRef<CamaraEscaneoRef>(null);
   const [lado, setLado] = useState<'front' | 'back'>('front');
   // La cámara avisa con onCameraReady cuando termina de (re)conectarse; mientras tanto no se captura.
   const [camaraLista, setCamaraLista] = useState(false);
+  const alIniciarCamara = useCallback(() => setCamaraLista(true), []);
+  const alDetenerCamara = useCallback(() => setCamaraLista(false), []);
+  // D-103: a los 20 s sin captura el cliente pasa al modo manual (disparador); vale para todo el intento.
+  const [modoManual, setModoManual] = useState(false);
+  // D-103: la cámara no aceptó ninguna combinación con análisis (frontal de gama baja): modo manual con aviso.
+  // Se lleva por lado: la trasera puede aceptar el análisis aunque la frontal no.
+  // T10.82: a los 20 s sin captura la guía pide ofrecer «Tomar las fotos manualmente»; el enlace va
+  // fuera de la vista previa para no tapar la cara.
+  const [ofrecerManual, setOfrecerManual] = useState(false);
+  // T10.83: indicación de la guía (el mensaje vive en la zona fija bajo la cámara) y panel de desarrollo.
+  const [indicacionGuia, setIndicacionGuia] = useState<Indicacion | null>(null);
+  const [panelDesarrollo, setPanelDesarrollo] = useState(false);
+  // Avisos importantes de la cámara: hoja inferior que se puede cerrar; vuelve a salir si el aviso
+  // desaparece y reaparece.
+  const [avisoCerrado, setAvisoCerrado] = useState(false);
+  // Espacio libre para la vista previa (etapa de cámara fija, sin desplazamiento).
+  const [espacioCamara, setEspacioCamara] = useState<Medidas | null>(null);
+  const { fontScale } = useWindowDimensions();
+  const [sinAnalisisLados, setSinAnalisisLados] = useState({ front: false, back: false });
+  const alSinAnalisis = useCallback(
+    (ladoSinAnalisis: 'front' | 'back') =>
+      setSinAnalisisLados((previos) => ({ ...previos, [ladoSinAnalisis]: true })),
+    [],
+  );
+  const sinAnalisis = sinAnalisisLados[lado];
+  // T10.80: señal visible de cada captura (junto con la háptica), para quien sostiene el teléfono.
+  const [fotoTomada, setFotoTomada] = useState(0);
+  // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
+  const [reinicioEscaneo, setReinicioEscaneo] = useState(0);
   // T8.35 / T8.66: un modo de flash por cámara. Trasera: flash del teléfono (off | on | auto).
   // Frontal: flash de pantalla propio (velo blanco al capturar); a la cámara nunca se le pasa
   // flash="screen" porque el nativo falla al cambiar de lado.
@@ -157,6 +213,12 @@ export function PantallaAsesor({
   // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
   const [pose, setPose] = useState<PoseAsesor>('frente');
   const [fotos, setFotos] = useState<Partial<FotosAsesor>>({});
+  // T10.84: tras frente y perfil se abre «Revisa tus fotos»; desde ahí se repite o se agrega una pose
+  // y, al tomarla, se vuelve a la revisión (`desdeRevision`). El análisis solo sale de la revisión.
+  const [fase, setFase] = useState<'captura' | 'revision'>('captura');
+  const [desdeRevision, setDesdeRevision] = useState(false);
+  // Pose de la última foto tomada (para anunciarla al lector de pantalla).
+  const [poseTomada, setPoseTomada] = useState<PoseAsesor>('frente');
   const temporalesIntento = useRef<string[]>([]);
   const montado = useRef(true);
   // Número del intento en curso: sube al descartarlo o enviarlo. Una foto que llega con otro
@@ -175,6 +237,8 @@ export function PantallaAsesor({
     temporalesIntento.current = [];
     setPose('frente');
     setFotos({});
+    setFase('captura');
+    setDesdeRevision(false);
   }, []);
 
   useEffect(() => {
@@ -194,6 +258,8 @@ export function PantallaAsesor({
     if (!enfocada) {
       setPose('frente');
       setFotos({});
+      setFase('captura');
+      setDesdeRevision(false);
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
       setCamaraLista(false);
       setVeloFlash(false);
@@ -243,7 +309,11 @@ export function PantallaAsesor({
     consulta.error,
     Boolean(consulta.data?.sinCoincidencias),
   );
-  const camaraVisible = !noEncontrada && Boolean(perfil?.consentimientoIaEn) && vista === 'camara';
+  const camaraVisible =
+    !noEncontrada &&
+    Boolean(perfil?.consentimientoIaEn) &&
+    vista === 'camara' &&
+    fase === 'captura';
   const modo = camaraVisible ? 'oscuro' : tema.modo;
   const colores = paletas[modo];
   // Sin mirar el foco: al volver a la pestaña la barra ya está del color de la cámara.
@@ -264,7 +334,10 @@ export function PantallaAsesor({
   };
 
   const reiniciarIntento = () => {
+    setFase('captura');
+    setDesdeRevision(false);
     setPose('frente');
+    setModoManual(false);
     setFotos({});
     setCamaraLista(false);
     setLado('front');
@@ -324,42 +397,79 @@ export function PantallaAsesor({
     });
   };
 
-  // D-76: guarda la foto de la pose en curso y pasa a la siguiente; con la nuca, envía todo.
+  // T10.84: del frente se pasa solo al perfil; al terminar el perfil se abre la revisión.
   const pasarA = (siguiente: PoseAsesor) => {
     setPose(siguiente);
-    // La nuca casi siempre la toma otra persona con la cámara trasera.
-    if (siguiente === 'nuca') {
-      setCamaraLista(false);
-      setLado('back');
-    }
   };
 
-  const registrarFoto = (uri: string, numero: number) => {
+  // Abre «Revisa tus fotos»: la cámara se desmonta y al volver a una pose se monta de nuevo.
+  const irARevision = () => {
+    setFase('revision');
+    setDesdeRevision(false);
+    setModoManual(false);
+    setCamaraLista(false);
+    setFallaFoto(false);
+  };
+
+  // Vuelve a la cámara para repetir o agregar una pose desde la revisión. La nuca la toma otra
+  // persona con la trasera (manual); frente y perfil se escanean con la frontal.
+  const irACapturar = (destino: PoseAsesor) => {
+    setFase('captura');
+    setDesdeRevision(true);
+    setPose(destino);
+    setModoManual(false);
+    setCamaraLista(false);
+    setFallaFoto(false);
+    setLado(destino === 'nuca' ? 'back' : 'front');
+    setReinicioEscaneo((n) => n + 1);
+  };
+
+  // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false. Una foto
+  // nueva de una pose que ya existía reemplaza solo esa y borra el archivo anterior.
+  const registrarFoto = (
+    uri: string,
+    numero: number,
+    destino: PoseAsesor = pose,
+    aRevision: boolean = desdeRevision,
+  ): boolean => {
     // RN-27: una foto que llega después de salir de la pantalla o de descartar el intento se
     // borra sin usarse.
     if (!montado.current || numero !== numeroIntento.current) {
       borrarTemporales([uri]);
-      return;
+      return false;
+    }
+    const anterior = fotos[destino];
+    if (anterior) {
+      borrarTemporales([anterior]);
+      temporalesIntento.current = temporalesIntento.current.filter((otra) => otra !== anterior);
     }
     temporalesIntento.current.push(uri);
-    const tomadas = { ...fotos, [pose]: uri };
-    if (pose === 'nuca') {
-      enviar(tomadas);
-      return;
-    }
-    setFotos(tomadas);
-    pasarA(pose === 'frente' ? 'perfil' : 'nuca');
+    setFotos({ ...fotos, [destino]: uri });
+    setPoseTomada(destino);
+    if (aRevision || destino !== 'frente') irARevision();
+    else pasarA('perfil');
+    return true;
   };
 
-  const omitirPose = () => {
-    // Mientras se toma una foto o se consulta, omitir enviaría dos veces (dos consultas del mes).
-    if (capturando || consulta.isPending) return;
+  // La revisión se cancela: se borran las fotos y no se consulta nada (no descuenta).
+  const cancelarRevision = () => {
     haptica.toque();
-    if (pose === 'perfil') pasarA('nuca');
-    else if (pose === 'nuca') enviar(fotos);
+    descartarIntento();
+    reiniciarIntento();
   };
 
-  const capturar = async () => {
+  const quitarNuca = () => {
+    haptica.toque();
+    const nuca = fotos.nuca;
+    if (!nuca) return;
+    borrarTemporales([nuca]);
+    temporalesIntento.current = temporalesIntento.current.filter((otra) => otra !== nuca);
+    setFotos({ frente: fotos.frente, ...(fotos.perfil ? { perfil: fotos.perfil } : {}) });
+  };
+
+  // Devuelve true solo si la foto entró en el intento: la guía automática usa el false para volver a
+  // empezar la pose en vez de quedarse en «¡Listo!».
+  const capturar = async (): Promise<boolean> => {
     if (
       !camara.current ||
       !camaraLista ||
@@ -367,7 +477,7 @@ export function PantallaAsesor({
       consulta.isPending ||
       eligiendoGaleria.current
     )
-      return;
+      return false;
     haptica.toque();
     setCapturando(true);
     const numero = numeroIntento.current;
@@ -377,26 +487,40 @@ export function PantallaAsesor({
       if (lado === 'front' && flashFrontal === 'on') {
         setVeloFlash(true);
         await esperarVeloVisible();
-        if (!montado.current || !camara.current) return;
+        if (!montado.current || !camara.current) return false;
       }
-      const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
+      const foto = await camara.current.tomarFoto();
       if (!foto?.uri) {
         setFallaFoto(true);
         haptica.error();
-        return;
+        return false;
       }
-      registrarFoto(foto.uri, numero);
+      const entro = registrarFoto(foto.uri, numero);
+      // T10.80: cada foto que entra da háptica y una señal visible clara, con cualquier cámara.
+      if (entro) {
+        haptica.exito();
+        setFotoTomada((n) => n + 1);
+      }
+      return entro;
     } catch {
-      // Si se perdió el foco durante la captura, expo-camera la rechaza al desmontarse: no es un
+      // Si se perdió el foco durante la captura, la cámara la rechaza al desmontarse: no es un
       // fallo del usuario y no se avisa.
-      if (numero !== numeroIntento.current) return;
+      if (numero !== numeroIntento.current) return false;
       setFallaFoto(true);
       haptica.error();
+      return false;
     } finally {
       // El velo se quita apenas termina la toma, también si falló.
       setVeloFlash(false);
       setCapturando(false);
     }
+  };
+
+  // Captura pedida por el escaneo automático: si no entra ninguna foto (falló, llegó tarde o la
+  // cámara no estaba lista), la guía empieza de nuevo la pose.
+  const dispararDesdeGuia = async () => {
+    const entro = await capturar();
+    if (!entro && montado.current) setReinicioEscaneo((n) => n + 1);
   };
 
   // Espera a que el velo ya esté en pantalla (onShow del Modal) y luego TIEMPO_ILUMINAR_MS. Si
@@ -413,7 +537,8 @@ export function PantallaAsesor({
       alMostrarVelo.current = iluminar;
     });
 
-  const elegirGaleria = async () => {
+  // `destino` y `aRevision` los fija la revisión al agregar o repetir una pose desde la galería.
+  const elegirGaleria = async (destino: PoseAsesor = pose, aRevision: boolean = desdeRevision) => {
     if (capturando || consulta.isPending || eligiendoGaleria.current) return;
     haptica.toque();
     eligiendoGaleria.current = true;
@@ -427,7 +552,10 @@ export function PantallaAsesor({
         eligiendoGaleria.current = false;
       });
       const foto = eleccion.canceled ? undefined : eleccion.assets[0];
-      if (foto) registrarFoto(foto.uri, numero);
+      if (foto && registrarFoto(foto.uri, numero, destino, aRevision)) {
+        haptica.exito();
+        setFotoTomada((n) => n + 1);
+      }
     } catch {
       setFallaFoto(true);
       haptica.error();
@@ -467,7 +595,7 @@ export function PantallaAsesor({
   const marco = (
     contenido: ReactNode,
     acciones?: ReactNode,
-    opciones: { subtitulo?: string; soloCerrar?: boolean } = {},
+    opciones: { subtitulo?: string; soloCerrar?: boolean; fijo?: boolean } = {},
   ) => (
     <ForzarModo modo={modo}>
       {camaraVisible && enfocada ? <StatusBar style="light" /> : null}
@@ -540,18 +668,29 @@ export function PantallaAsesor({
             </>
           )}
         </View>
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[
-            estilos.contenido,
-            !acciones ? { paddingBottom: espacioInferior } : null,
-          ]}
-        >
-          {contenido}
-        </ScrollView>
+        {opciones.fijo ? (
+          // T10.83: la etapa de cámara no se desplaza; la vista previa ocupa el espacio libre.
+          <View style={estilos.cuerpoFijo} testID="cuerpo-camara">
+            {contenido}
+          </View>
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={[
+              estilos.contenido,
+              !acciones ? { paddingBottom: espacioInferior } : null,
+            ]}
+          >
+            {contenido}
+          </ScrollView>
+        )}
         {acciones ? (
           <View
-            style={[estilos.acciones, { paddingBottom: espacioInferior }]}
+            style={[
+              estilos.acciones,
+              opciones.fijo && estilos.accionesFijas,
+              { paddingBottom: espacioInferior },
+            ]}
             testID="acciones-asesor"
           >
             {acciones}
@@ -749,7 +888,38 @@ export function PantallaAsesor({
       );
     }
 
-    const conPermiso = permiso?.granted === true;
+    // T10.84: «Revisa tus fotos». Sin la cámara montada; si no cabe, desplazamiento normal.
+    if (fase === 'revision' && fotos.frente) {
+      return marco(
+        <RevisionFotos
+          alAgregar={(destino, origen) => {
+            if (origen === 'galeria') void elegirGaleria(destino, true);
+            else irACapturar(destino);
+          }}
+          alQuitarNuca={quitarNuca}
+          alRepetir={irACapturar}
+          fotos={fotos}
+        />,
+        <AccionesRevision
+          alAnalizar={() => {
+            // Mientras se consulta, tocar otra vez enviaría dos veces (dos consultas del mes).
+            if (consulta.isPending || !enLinea) return;
+            haptica.toque();
+            enviar(fotos);
+          }}
+          alCancelar={cancelarRevision}
+          enLinea={enLinea}
+        />,
+        { subtitulo: t.revision.subtitulo },
+      );
+    }
+
+    const conPermiso = hasPermission;
+    // D-103: escaneo automático con la frontal o la trasera en frente y perfil; la nuca y el modo
+    // manual usan el disparador.
+    const escaneoAutomatico = conPermiso && pose !== 'nuca' && !modoManual && !sinAnalisis;
+    const escaneoActivo =
+      escaneoAutomatico && camaraLista && !capturando && !veloFlash && !consulta.isPending;
     const avisoError = fallaFoto
       ? t.errorFoto
       : consulta.isError
@@ -757,113 +927,291 @@ export function PantallaAsesor({
           ? mensajeDeError(consulta.error)
           : t.errorFoto
         : null;
+    // Avisos importantes (error al tomar la foto, límite, sin conexión): en una hoja inferior para que
+    // se lean completos, sin mover la vista previa ni los controles.
+    const mensajeHoja = avisoError ?? (!enLinea ? t.sinConexionCamara : null);
+    if (!mensajeHoja && avisoCerrado) setAvisoCerrado(false);
+    const medidas = espacioCamara ? medidasVista(espacioCamara) : null;
+    // «Revisar mis fotos» en el paso del perfil sale junto a «Tomar las fotos manualmente» (a los 20 s
+    // sin captura), o ya en modo manual: no es un atajo para saltarse el perfil.
+    const puedeRevisarYa = ofrecerManual || modoManual || sinAnalisis;
+    const medirEspacio = (evento: LayoutChangeEvent) => {
+      const { width, height } = evento.nativeEvent.layout;
+      setEspacioCamara((actual) =>
+        actual && actual.ancho === width && actual.alto === height
+          ? actual
+          : { ancho: width, alto: height },
+      );
+    };
     return marco(
       <>
-        {avisoError ? <Aviso mensaje={avisoError} testID="aviso-asesor" /> : null}
-        <Entrada indice={0}>
-          <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
-            {conPermiso ? (
-              <>
-                {/* T8.35 / T8.66: una sola CameraView que solo cambia facing (montar otra en Android
+        <View onLayout={medirEspacio} style={estilos.espacioCamara} testID="espacio-camara">
+          <Entrada indice={0}>
+            <View
+              style={[
+                estilos.camara,
+                medidas
+                  ? { width: medidas.ancho, height: medidas.alto }
+                  : { width: '100%', aspectRatio: PROPORCION_CAMARA },
+                { backgroundColor: colores.colorSuperficie },
+              ]}
+              testID="vista-camara"
+            >
+              {conPermiso ? (
+                <>
+                  {/* T8.35 / T8.66: una sola cámara que solo cambia de lado (montar otra en Android
                     arranca antes de que la anterior suelte el hardware y deja la vista en negro).
-                    El flash nativo solo se usa con la trasera; con la frontal siempre "off" y el
-                    flash de pantalla es el velo blanco de abajo. */}
-                {enfocada ? (
-                  <CameraView
-                    ref={camara}
-                    accessibilityLabel={t.poses[pose].camara}
-                    facing={lado}
-                    flash={lado === 'back' ? flashTrasero : 'off'}
-                    mirror={lado === 'front'}
-                    onCameraReady={() => setCamaraLista(true)}
-                    style={StyleSheet.absoluteFill}
-                    testID="camara-asesor"
+                    El flash nativo solo se usa con la trasera; con la frontal el flash de pantalla es
+                    el velo blanco de abajo. D-103: react-native-vision-camera con detector de rostro. */}
+                  {enfocada ? (
+                    <CamaraEscaneo
+                      ref={camara}
+                      accessibilityLabel={t.poses[pose].camara}
+                      alDetener={alDetenerCamara}
+                      alSinAnalisis={alSinAnalisis}
+                      alIniciar={alIniciarCamara}
+                      escaneo={escaneoAutomatico}
+                      flash={lado === 'back' ? flashTrasero : 'off'}
+                      lado={lado}
+                      testID="camara-asesor"
+                    />
+                  ) : null}
+                  <GuiaEncuadre
+                    pose={pose}
+                    conPista={!escaneoAutomatico}
+                    conSilueta={!escaneoAutomatico}
                   />
-                ) : null}
-                <GuiaEncuadre pose={pose} />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
-                  accessibilityHint={lado === 'back' ? t.pistaFlash : t.pistaFlashFrontal}
-                  onPress={() => {
-                    haptica.toque();
-                    if (lado === 'back') setFlashTrasero(SIGUIENTE_FLASH_TRASERO[flash]);
-                    else setFlashFrontal(SIGUIENTE_FLASH_FRONTAL[flash]);
-                  }}
-                  style={[
-                    estilos.flash,
-                    { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
-                  ]}
-                  testID="boton-flash"
-                >
-                  <Icono
-                    nombre={flash === 'off' ? 'flashApagado' : 'flash'}
-                    color={colores.colorTinta}
-                    tamano={18}
-                  />
-                  <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                    {t.flash[flash]}
-                  </Text>
-                </Pressable>
-                {/* T8.66: flash de pantalla de la frontal. Solo existe durante la captura. Modal para
+                  <SenalFotoTomada disparo={fotoTomada} pose={poseTomada} />
+                  {escaneoAutomatico ? (
+                    <GuiaEscaneo
+                      key={`${pose}-${lado}`}
+                      reinicio={reinicioEscaneo}
+                      activo={escaneoActivo}
+                      disparo={fotoTomada}
+                      alDisparar={() => void dispararDesdeGuia()}
+                      alElegirManual={() => setModoManual(true)}
+                      alOfrecerManual={setOfrecerManual}
+                      alCambiarIndicacion={setIndicacionGuia}
+                      panel={panelDesarrollo}
+                      trasera={lado === 'back'}
+                      pose={pose}
+                    />
+                  ) : null}
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      estilos.contadorCamara,
+                      { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+                    ]}
+                  >
+                    <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} compacto />
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
+                    accessibilityHint={lado === 'back' ? t.pistaFlash : t.pistaFlashFrontal}
+                    onPress={() => {
+                      haptica.toque();
+                      if (lado === 'back') setFlashTrasero(SIGUIENTE_FLASH_TRASERO[flash]);
+                      else setFlashFrontal(SIGUIENTE_FLASH_FRONTAL[flash]);
+                    }}
+                    style={[
+                      estilos.flash,
+                      { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+                    ]}
+                    testID="boton-flash"
+                  >
+                    <Icono
+                      nombre={flash === 'off' ? 'flashApagado' : 'flash'}
+                      color={colores.colorTinta}
+                      tamano={18}
+                    />
+                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+                      {t.flash[flash]}
+                    </Text>
+                  </Pressable>
+                  {/* T8.66: flash de pantalla de la frontal. Solo existe durante la captura. Modal para
                     cubrir también barra de estado, de navegación y pestañas; sin animación (un fade
                     retrasaría la iluminación y respeta "reducir movimiento" por construcción). */}
-                <Modal
-                  visible={veloFlash}
-                  transparent
-                  animationType="none"
-                  statusBarTranslucent
-                  navigationBarTranslucent
-                  onShow={() => alMostrarVelo.current?.()}
-                  onRequestClose={() => undefined}
-                  testID="velo-flash"
-                >
-                  <View style={estilos.veloFlash} />
-                </Modal>
-              </>
-            ) : (
-              <View style={estilos.permiso} testID="asesor-permiso-camara">
-                <TituloDestacado tramos={[t.permisoTitulo[0], { texto: t.permisoTitulo[1] }]} />
-                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                  {permiso && !permiso.canAskAgain ? t.permisoBloqueado : t.permiso}
-                </Text>
-                {permiso && !permiso.canAskAgain ? null : (
-                  <Boton
-                    etiqueta={t.permitirCamara}
-                    tipo="secundario"
-                    alPresionar={() => void pedirPermiso()}
-                    testID="boton-permitir-camara"
-                  />
-                )}
-              </View>
-            )}
-          </View>
-        </Entrada>
-        <Entrada indice={1}>
-          <View style={estilos.chips}>
-            {t.poses[pose].consejos.map((consejo) => (
-              <View key={consejo} style={[estilos.chip, { borderColor: colores.colorBorde }]}>
-                <Text style={[tipografia.ayuda, { color: colores.colorTinta }]}>{consejo}</Text>
-              </View>
-            ))}
-          </View>
-        </Entrada>
-        {pose === 'nuca' ? (
-          <Text
-            style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
-            testID="ayuda-nuca"
-          >
-            {t.ayudaNuca}
-          </Text>
-        ) : null}
-        <Entrada indice={1}>
-          <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} />
-        </Entrada>
+                  <Modal
+                    visible={veloFlash}
+                    transparent
+                    animationType="none"
+                    statusBarTranslucent
+                    navigationBarTranslucent
+                    onShow={() => alMostrarVelo.current?.()}
+                    onRequestClose={() => undefined}
+                    testID="velo-flash"
+                  >
+                    <View style={estilos.veloFlash} />
+                  </Modal>
+                </>
+              ) : (
+                <View style={estilos.permiso} testID="asesor-permiso-camara">
+                  <TituloDestacado tramos={[t.permisoTitulo[0], { texto: t.permisoTitulo[1] }]} />
+                  <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                    {!canRequestPermission ? t.permisoBloqueado : t.permiso}
+                  </Text>
+                  {!canRequestPermission ? null : (
+                    <Boton
+                      etiqueta={t.permitirCamara}
+                      tipo="secundario"
+                      alPresionar={() => void requestPermission()}
+                      testID="boton-permitir-camara"
+                    />
+                  )}
+                </View>
+              )}
+            </View>
+          </Entrada>
+        </View>
+        <HojaInferior
+          visible={Boolean(mensajeHoja) && !avisoCerrado}
+          alCerrar={() => setAvisoCerrado(true)}
+          etiquetaCerrar={t.entendido}
+          testID="hoja-aviso-asesor"
+        >
+          {mensajeHoja ? (
+            <Aviso
+              mensaje={mensajeHoja}
+              testID={avisoError ? 'aviso-asesor' : 'aviso-sin-conexion-asesor'}
+            />
+          ) : null}
+          <Boton
+            etiqueta={t.entendido}
+            tipo="secundario"
+            alPresionar={() => setAvisoCerrado(true)}
+            testID="boton-entendido-aviso"
+          />
+        </HojaInferior>
       </>,
       <>
-        <NotaSinConexion />
-        {/* D-102: fijo sobre la fila del disparador y sin recortar (más líneas con fuente grande), así
-            se lee completo a 720×1280 y con font_scale 1,3. */}
+        {/* T10.83: zona de controles de alto fijo. El mensaje de la guía y los enlaces tienen su espacio
+            reservado (con la fuente grande del sistema), así que aparecer o desaparecer no mueve nada. */}
+        <View
+          style={[estilos.zonaMensaje, { height: altoMensajeGuia(fontScale) }]}
+          testID="zona-mensaje"
+        >
+          {pose === 'nuca' ? (
+            <Text
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.centrado,
+                { color: colores.colorTextoSecundario },
+              ]}
+              testID="ayuda-nuca"
+            >
+              {t.ayudaNuca}
+            </Text>
+          ) : sinAnalisis ? (
+            <Text
+              accessibilityLabel={t.escaneo.sinAnalisis}
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.centrado,
+                { color: colores.colorTextoSecundario },
+              ]}
+              testID="aviso-escaneo-manual"
+            >
+              {t.escaneo.sinAnalisisCorto}
+            </Text>
+          ) : escaneoAutomatico ? (
+            <MensajeGuia
+              alto={altoMensajeGuia(fontScale)}
+              alElegirManual={() => setModoManual(true)}
+              alPulsarLargo={() => setPanelDesarrollo((actual) => !actual)}
+              indicacion={indicacionGuia ?? 'sinRostro'}
+              trasera={lado === 'back'}
+            />
+          ) : (
+            <Text
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.centrado,
+                { color: colores.colorTextoSecundario },
+              ]}
+              testID="consejos-pose"
+            >
+              {t.poses[pose].consejos.join(' · ')}
+            </Text>
+          )}
+        </View>
+        <View
+          style={[estilos.filaEnlaces, { height: altoFilaEnlaces(fontScale) }]}
+          testID="fila-enlaces"
+        >
+          <View style={estilos.enlaceManual}>
+            {escaneoAutomatico && ofrecerManual ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.escaneo.manual}
+                accessibilityHint={t.escaneo.pistaManual}
+                onPress={() => {
+                  haptica.toque();
+                  setModoManual(true);
+                }}
+                style={estilos.enlace}
+                testID="boton-escaneo-manual"
+              >
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    tipografia.ayudaFuerte,
+                    estilos.enlaceTexto,
+                    { color: colores.colorAcentoTexto },
+                  ]}
+                >
+                  {t.escaneo.manual}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {/* T10.84: tira con las fotos ya tomadas (archivos temporales, sin copia en disco) y el paso
+              a la revisión; ya no hay «Omitir». */}
+          <View style={estilos.tira} testID="tira-fotos">
+            {(['frente', 'perfil', 'nuca'] as const).map((miniatura) =>
+              fotos[miniatura] ? (
+                <View key={miniatura} style={estilos.miniaturaTira}>
+                  <FotoTemporal
+                    uri={fotos[miniatura]}
+                    pose={miniatura}
+                    ancho={TAMANO_TIRA.ancho}
+                    alto={TAMANO_TIRA.alto}
+                    testID={`miniatura-tira-${miniatura}`}
+                  />
+                </View>
+              ) : null,
+            )}
+            {fotos.frente && (desdeRevision || (pose === 'perfil' && puedeRevisarYa)) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={desdeRevision ? t.revision.volver : t.revision.revisar}
+                onPress={() => {
+                  haptica.toque();
+                  irARevision();
+                }}
+                style={estilos.enlace}
+                testID="boton-ir-a-revision"
+              >
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    tipografia.ayudaFuerte,
+                    estilos.enlaceTexto,
+                    estilos.textoDerecha,
+                    { color: colores.colorAcentoTexto },
+                  ]}
+                >
+                  {desdeRevision ? t.revision.volver : t.revision.revisar}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+        {/* D-102: sobre la fila del disparador y sin recortar (dos líneas con fuente grande). */}
         <View style={estilos.seAnaliza} testID="se-analiza">
           <Icono nombre="escudo" color={colores.colorExito} tamano={14} />
           <Text
@@ -878,15 +1226,6 @@ export function PantallaAsesor({
             {t.seAnaliza}
           </Text>
         </View>
-        {pose === 'frente' ? null : (
-          <Boton
-            etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
-            tipo="texto"
-            deshabilitado={capturando || consulta.isPending || (pose === 'nuca' && !enLinea)}
-            alPresionar={omitirPose}
-            testID="boton-omitir-pose"
-          />
-        )}
         <View style={estilos.controles}>
           <Pressable
             accessibilityRole="button"
@@ -903,22 +1242,32 @@ export function PantallaAsesor({
           >
             <Icono nombre="imagen" color={colores.colorTinta} tamano={22} />
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.capturar}
-            accessibilityHint={t.pistaCapturar}
-            accessibilityState={{ disabled: !enLinea || !conPermiso || capturando }}
-            disabled={!enLinea || !conPermiso || capturando}
-            onPress={() => void capturar()}
-            style={[
-              estilos.disparador,
-              { borderColor: colores.colorTinta },
-              (!enLinea || !conPermiso) && estilos.inactivo,
-            ]}
-            testID="boton-capturar"
-          >
-            <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
-          </Pressable>
+          {escaneoAutomatico ? (
+            // Con el escaneo automático no se toca: conserva el aspecto del disparador de siempre.
+            <View
+              style={[estilos.disparador, { borderColor: colores.colorTinta }]}
+              testID="escaneo-automatico"
+            >
+              <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
+            </View>
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.capturar}
+              accessibilityHint={t.pistaCapturar}
+              accessibilityState={{ disabled: !enLinea || !conPermiso || capturando }}
+              disabled={!enLinea || !conPermiso || capturando}
+              onPress={() => void capturar()}
+              style={[
+                estilos.disparador,
+                { borderColor: colores.colorTinta },
+                (!enLinea || !conPermiso) && estilos.inactivo,
+              ]}
+              testID="boton-capturar"
+            >
+              <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.girarCamara}
@@ -942,7 +1291,7 @@ export function PantallaAsesor({
           </Pressable>
         </View>
       </>,
-      { subtitulo: t.poses[pose].paso },
+      { subtitulo: t.poses[pose].paso, fijo: true },
     );
   }
 
@@ -1014,7 +1363,14 @@ export function PantallaAsesor({
 
 const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
 
-function ContadorSimulaciones({ restantes }: { restantes: number }) {
+function ContadorSimulaciones({
+  restantes,
+  compacto = false,
+}: {
+  restantes: number;
+  // En la cámara va solo con las rayas (el texto completo queda en accessibilityLabel).
+  compacto?: boolean;
+}) {
   const { colores } = useTema();
   const texto = t.simulacionesRestantes(restantes);
   const rayas = Math.max(SIMULACIONES_MENSUALES, restantes);
@@ -1034,12 +1390,23 @@ function ContadorSimulaciones({ restantes }: { restantes: number }) {
           ]}
         />
       ))}
-      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
+      {compacto ? null : (
+        <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
+      )}
     </View>
   );
 }
 
-function GuiaEncuadre({ pose }: { pose: PoseAsesor }) {
+function GuiaEncuadre({
+  pose,
+  conPista = true,
+  conSilueta = true,
+}: {
+  pose: PoseAsesor;
+  conPista?: boolean;
+  // D-103: durante el escaneo automático un anillo sigue al rostro y la silueta fija se retira.
+  conSilueta?: boolean;
+}) {
   const { colores } = useTema();
   const esquinas = [
     {
@@ -1075,15 +1442,20 @@ function GuiaEncuadre({ pose }: { pose: PoseAsesor }) {
           style={[estilos.esquina, esquina, { borderColor: colores.colorTinta }]}
         />
       ))}
-      <SiluetaPose pose={pose} />
-      <View
-        style={[estilos.pista, { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) }]}
-      >
-        <View style={[estilos.puntoVivo, { backgroundColor: colores.colorExito }]} />
-        <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-          {t.poses[pose].guia}
-        </Text>
-      </View>
+      {conSilueta ? <SiluetaPose pose={pose} /> : null}
+      {conPista ? (
+        <View
+          style={[
+            estilos.pista,
+            { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+          ]}
+        >
+          <View style={[estilos.puntoVivo, { backgroundColor: colores.colorExito }]} />
+          <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+            {t.poses[pose].guia}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1174,7 +1546,52 @@ function Muestra() {
   );
 }
 
+// T10.80: tras cada foto que entra, una señal grande y clara (un visto y «Foto tomada») durante un
+// instante. Sirve sobre todo a quien sostiene el teléfono con la trasera y no ve la cara de quien posa.
+const DURACION_SENAL_MS = 1200;
+
+function SenalFotoTomada({ disparo, pose }: { disparo: number; pose: PoseAsesor }) {
+  const { colores } = useTema();
+  const [visible, setVisible] = useState(false);
+  // Ajuste durante el render: un disparo nuevo muestra la señal (sin efecto que cambie estado).
+  const [ultimoDisparo, setUltimoDisparo] = useState(disparo);
+  if (disparo !== ultimoDisparo) {
+    setUltimoDisparo(disparo);
+    setVisible(disparo > 0);
+  }
+  useEffect(() => {
+    if (!visible) return undefined;
+    const temporizador = setTimeout(() => setVisible(false), DURACION_SENAL_MS);
+    return () => clearTimeout(temporizador);
+  }, [visible, disparo]);
+  if (!visible) return null;
+  return (
+    <View pointerEvents="none" style={estilos.senalCaptura}>
+      <View
+        accessibilityLabel={t.revision.tomada(t.revision.fotoDe[pose])}
+        accessibilityLiveRegion="assertive"
+        style={[estilos.senalCirculo, { backgroundColor: colores.colorExito }]}
+        testID="senal-foto-tomada"
+      >
+        <Icono nombre="check" color={colores.colorSobrePrimario} tamano={44} />
+        <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
+          {t.escaneo.fotoTomada}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 const estilos = StyleSheet.create({
+  senalCaptura: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  senalCirculo: {
+    alignItems: 'center',
+    borderRadius: 80,
+    gap: espacios.espacioIcono,
+    height: 160,
+    justifyContent: 'center',
+    width: 160,
+  },
   veloFlash: { flex: 1, backgroundColor: BLANCO_FLASH, opacity: 1 },
   pantalla: { flex: 1 },
   cabecera: {
@@ -1255,12 +1672,31 @@ const estilos = StyleSheet.create({
     width: TAMANO_CASILLA,
   },
   acciones: { gap: espacios.espacio3, paddingHorizontal: espacios.espacio4 },
-  camara: {
-    aspectRatio: PROPORCION_CAMARA,
-    borderRadius: radios.radioPestana,
-    overflow: 'hidden',
-    width: '100%',
+  accionesFijas: { gap: SEPARACION_ZONA },
+  // Etapa de cámara fija: el cuerpo no se desplaza y la vista previa se acomoda en el espacio libre.
+  cuerpoFijo: {
+    flex: 1,
+    paddingHorizontal: espacios.espacio5,
+    paddingVertical: espacios.espacio2,
   },
+  espacioCamara: { alignItems: 'center', flex: 1, justifyContent: 'center', overflow: 'hidden' },
+  camara: { borderRadius: radios.radioPestana, overflow: 'hidden' },
+  contadorCamara: {
+    borderRadius: radios.radioHora,
+    left: espacios.espacio3,
+    paddingHorizontal: espacios.espacioCompacto,
+    paddingVertical: espacios.espacioIcono,
+    position: 'absolute',
+    top: espacios.espacio3,
+  },
+  zonaMensaje: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  filaEnlaces: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  enlaceManual: { flex: 1, justifyContent: 'center' },
+  tira: { alignItems: 'center', flexDirection: 'row', flexShrink: 1, gap: espacios.espacio2 },
+  miniaturaTira: { borderRadius: radios.radioChico, overflow: 'hidden' },
+  textoDerecha: { textAlign: 'right' },
+  enlace: { justifyContent: 'center', minHeight: ALTO_ENLACE_MINIMO },
+  enlaceTexto: { textDecorationLine: 'underline' },
   encuadre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   esquina: { height: ESQUINA, position: 'absolute', width: ESQUINA },
   flash: {
