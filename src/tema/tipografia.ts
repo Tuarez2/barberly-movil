@@ -60,7 +60,7 @@ export const tipografia = {
     letterSpacing: -1,
   },
   cifraAgenda: {
-    fontFamily: fuentes.fraunces600,
+    fontFamily: fuentes.dmSans600,
     fontSize: 37,
     lineHeight: 44,
     fontVariant: ['tabular-nums'],

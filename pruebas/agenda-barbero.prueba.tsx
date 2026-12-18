@@ -1,5 +1,6 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
@@ -17,6 +18,7 @@ const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 let mockParametros: Record<string, string> = {};
 let mockReducir = false;
+let mockEnfocada = true;
 
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
@@ -25,6 +27,7 @@ jest.mock('react-native-reanimated', () => ({
 }));
 
 jest.mock('expo-router', () => ({
+  useIsFocused: () => mockEnfocada,
   useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParametros,
   useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: mockReemplazar }),
@@ -142,6 +145,7 @@ beforeEach(() => {
   fetchSimulado.mockReset();
   mockParametros = {};
   mockReducir = false;
+  mockEnfocada = true;
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   jest.useFakeTimers({
     now: AHORA,
@@ -165,6 +169,48 @@ beforeEach(() => {
 afterEach(() => jest.useRealTimers());
 
 describe('T4.6: Hoy del barbero', () => {
+  it('T10.88: conserva las cifras al perder el foco y volver a Hoy', async () => {
+    api([dia('2026-11-30', { totalCitas: 1, citas: [HECHA], ingresos: '15.00' })]);
+    const cliente = crearClienteConsultas();
+    const { rerender } = await renderConConsultas(<Hoy />, cliente);
+    expect(await screen.findByText('$15.00')).toBeTruthy();
+
+    mockEnfocada = false;
+    await rerender(
+      <QueryClientProvider client={cliente}>
+        <Hoy />
+      </QueryClientProvider>,
+    );
+    mockEnfocada = true;
+    await rerender(
+      <QueryClientProvider client={cliente}>
+        <Hoy />
+      </QueryClientProvider>,
+    );
+    expect(screen.getAllByText(/^1(?:\s*\/\s*1)?$/)).not.toHaveLength(0);
+    expect(screen.getByText('$15.00')).toBeTruthy();
+  });
+
+  it('T10.88: un refresco actualiza las citas hechas y el importe visible', async () => {
+    api([dia('2026-11-30', { totalCitas: 1, citas: [HECHA], ingresos: '15.00' })]);
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByText('$15.00')).toBeTruthy();
+
+    api([
+      dia('2026-11-30', {
+        totalCitas: 2,
+        citas: [HECHA, { ...EN_CURSO, estado: 'COMPLETADA' }],
+        ingresos: '30.00',
+      }),
+    ]);
+    await act(async () => {
+      const refresco = screen.getByTestId('agenda-hoy').props.refreshControl;
+      refresco.props.onRefresh();
+    });
+    expect(await screen.findByText('$30.00')).toBeTruthy();
+    expect(screen.getAllByText(/^2(?:\s*\/\s*2)?$/)).not.toHaveLength(0);
+  });
+
   it('AGE-01, AGE-06: resumen, línea de tiempo y la cita en curso destacada', async () => {
     api([HOY_CON_CITAS]);
     await renderConConsultas(<Hoy />);
