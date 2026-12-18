@@ -68,7 +68,7 @@ import { estadoAperturaBarberia, estadoHorarioBarberia } from '@/utilidades/aper
 import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
 import { cuandoLocal, diaMesLocal, fechaLocal, sumarDias } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
-import { agruparHorarioSemanal, pausaHorario } from '@/utilidades/horario-barberia';
+import { agruparHorarioSemanal, pausaVisible } from '@/utilidades/horario-barberia';
 import { urlComoLlegar } from '@/utilidades/mapas';
 import { useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 
@@ -1138,7 +1138,8 @@ function HorarioBarberia({ barberia }: { barberia: Detalle }) {
   const { colores } = useTema();
   const ahora = useAhoraVisible();
   const hoy = estadoHorarioBarberia(barberia, ahora);
-  const { grupos, pausaComun } = agruparHorarioSemanal(barberia.horarios);
+  const { grupos, pausaHabitual } = agruparHorarioSemanal(barberia.horarios);
+  const { fontScale } = useWindowDimensions();
   const zona = barberia.zonaHoraria;
   const limiteCierres = sumarDias(fechaLocal(ahora, zona), DIAS_CIERRES_PROXIMOS);
   const cierres = new Set<string>();
@@ -1176,6 +1177,18 @@ function HorarioBarberia({ barberia }: { barberia: Detalle }) {
         </Text>
       </Tarjeta>
       <Lista>
+        {pausaHabitual ? (
+          <Text
+            style={[
+              tipografia.textoChico,
+              estilos.filaSimple,
+              estilos.cifra,
+              { color: colores.colorTextoSecundario },
+            ]}
+          >
+            {t.pausaHabitual(...pausaHabitual)}
+          </Text>
+        ) : null}
         {grupos.map(({ dias, horarios }) => {
           const primerDia = dias[0];
           const nombre = t.dias[primerDia] ?? '';
@@ -1184,18 +1197,23 @@ function HorarioBarberia({ barberia }: { barberia: Detalle }) {
               ? t.diasAgrupados(nombre, t.dias[dias.at(-1) ?? primerDia] ?? '')
               : nombre;
           const esHoy = dias.includes(hoy.diaSemana);
+          const franjas = horarios.map((horario) => ({
+            horario,
+            pausa: pausaVisible(horario, pausaHabitual),
+          }));
           const etiqueta =
-            horarios.length === 0
+            franjas.length === 0
               ? t.etiquetaDiaCerrado(nombreGrupo)
               : [
                   nombreGrupo,
-                  ...horarios.map((horario) =>
-                    t.etiquetaRango(
+                  ...franjas.map(({ horario, pausa }) => {
+                    const rango = t.etiquetaRango(
                       horario.horaApertura,
                       horario.horaCierre,
-                      pausaComun ? undefined : pausaHorario(horario),
-                    ),
-                  ),
+                      pausa ?? undefined,
+                    );
+                    return pausa === null ? [rango, t.sinPausa].join(', ') : rango;
+                  }),
                 ].join(', ');
           return (
             <Separada key={primerDia}>
@@ -1205,66 +1223,60 @@ function HorarioBarberia({ barberia }: { barberia: Detalle }) {
                 testID={`horario-${primerDia}`}
                 style={[
                   estilos.filaHorario,
+                  fontScale >= 1.3 && estilos.filaHorarioApilada,
                   {
                     backgroundColor: esHoy ? colores.colorSuperficie : colores.colorFondo,
                     borderLeftColor: esHoy ? colores.colorAcentoTexto : colores.colorFondo,
                   },
                 ]}
               >
-                {horarios.length === 0 ? (
-                  <Text
-                    style={[tipografia.textoChicoFuerte, { color: colores.colorTextoSecundario }]}
-                  >
-                    {t.diaYHorario(nombreGrupo, t.cerradoDia)}
-                  </Text>
-                ) : (
-                  horarios.map((horario, indice) => {
-                    const rango = t.rango(horario.horaApertura, horario.horaCierre);
-                    const pausa = pausaComun ? undefined : pausaHorario(horario);
-                    return (
-                      <View key={horario.horaApertura}>
+                <Text
+                  style={[
+                    tipografia.textoChicoFuerte,
+                    estilos.diaHorario,
+                    { color: colores.colorTinta },
+                  ]}
+                >
+                  {nombreGrupo}
+                </Text>
+                <View style={estilos.horasHorario}>
+                  {franjas.length === 0 ? (
+                    <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                      {t.cerradoDia}
+                    </Text>
+                  ) : (
+                    franjas.map(({ horario, pausa }) => (
+                      <View style={estilos.horasHorario} key={horario.horaApertura}>
                         <Text
                           style={[
                             tipografia.textoChico,
                             estilos.cifra,
+                            estilos.horaHorario,
                             { color: colores.colorTinta },
                           ]}
                         >
-                          {indice === 0 ? t.diaYHorario(nombreGrupo, rango) : rango}
+                          {t.rango(horario.horaApertura, horario.horaCierre)}
                         </Text>
-                        {pausa ? (
+                        {pausa !== undefined ? (
                           <Text
                             style={[
                               tipografia.textoChico,
                               estilos.cifra,
+                              estilos.horaHorario,
                               { color: colores.colorTextoSecundario },
                             ]}
                           >
-                            {t.pausa(...pausa)}
+                            {pausa === null ? t.sinPausa : t.pausa(...pausa)}
                           </Text>
                         ) : null}
                       </View>
-                    );
-                  })
-                )}
+                    ))
+                  )}
+                </View>
               </View>
             </Separada>
           );
         })}
-        {pausaComun ? (
-          <Separada>
-            <Text
-              style={[
-                tipografia.textoChico,
-                estilos.filaSimple,
-                estilos.cifra,
-                { color: colores.colorTextoSecundario },
-              ]}
-            >
-              {t.pausaDiaria(...pausaComun)}
-            </Text>
-          </Separada>
-        ) : null}
       </Lista>
       {cierres.size > 0 ? (
         <View style={estilos.cierres} testID="seccion-cierres">
@@ -1465,11 +1477,18 @@ const estilos = StyleSheet.create({
   separador: { borderTopWidth: 1 },
   filaSimple: { paddingVertical: espacios.espacio3 },
   filaHorario: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
     borderLeftWidth: espacios.espacio1 / 2,
     gap: espacios.espacio1,
     paddingHorizontal: espacios.espacio2,
     paddingVertical: espacios.espacio2,
   },
+  filaHorarioApilada: { flexDirection: 'column', alignItems: 'stretch' },
+  diaHorario: { flexShrink: 1 },
+  horasHorario: { alignItems: 'flex-end' },
+  horaHorario: { textAlign: 'right' },
   cifra: { fontVariant: ['tabular-nums'] },
   filaEsqueleto: { gap: espacios.espacio2, paddingVertical: espacios.espacio2 },
 });
