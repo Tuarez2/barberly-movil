@@ -235,7 +235,10 @@ export const textos = {
     // diaSemana: 0 = domingo a 6 = sábado (busqueda.md, Modelo).
     dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
     rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
-    pausa: (desde: string, hasta: string) => `Pausa ${desde} – ${hasta}`,
+    diasAgrupados: (desde: string, hasta: string) => `${desde} a ${hasta.toLowerCase()}`,
+    pausa: (desde: string, hasta: string) => `pausa ${desde} a ${hasta}`,
+    pausaHabitual: (desde: string, hasta: string) => `Pausa habitual de ${desde} a ${hasta}`,
+    sinPausa: 'sin pausa',
     cerradoDia: 'Cerrado',
     etiquetaDiaCerrado: (dia: string) => `${dia}, cerrado`,
     etiquetaRango: (desde: string, hasta: string, pausa?: [string, string]) =>
@@ -243,7 +246,14 @@ export const textos = {
         ? `de ${desde} a ${hasta}, pausa de ${pausa[0]} a ${pausa[1]}`
         : `de ${desde} a ${hasta}`,
     cierres: 'Cierres próximos',
-    cierre: (desde: string, hasta: string) => `${desde} a ${hasta}`,
+    cierre: (fecha: string) => `Cerrado el ${fecha}`,
+    cierreVariosDias: (desde: string, hasta: string) => `Cerrado del ${desde} al ${hasta}`,
+    hoy: 'Hoy',
+    hoyAbierto: (hora: string) => `Abierto ahora · Cierra a las ${hora}`,
+    hoyEnPausa: (hora: string) => `En pausa · Vuelve a las ${hora}`,
+    hoyAbre: (hora: string) => `Cerrado · Abre hoy a las ${hora}`,
+    hoyAbreManana: (hora: string) => `Cerrado · Abre mañana a las ${hora}`,
+    hoyAbreDia: (dia: string, hora: string) => `Cerrado · Abre el ${dia} a las ${hora}`,
     sinServicios: 'Esta barbería aún no publica servicios.',
     duracion: (minutos: number) => `${minutos} min`,
     precio: (precio: string) => `$${precio}`,
@@ -283,6 +293,15 @@ export const textos = {
     cargandoResenas: 'Cargando reseñas',
     cargarMasResenas: 'Cargar más',
     tuResena: 'Tu reseña',
+    guiaElegirResena: 'Toca una reseña para reservar el mismo corte',
+    reservarEsteCorte: 'Reservar este corte',
+    corteResena: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
+    etiquetaElegirResena: (autor: string, estrellas: number, servicio: string, barbero: string) =>
+      `Reseña de ${autor}, ${estrellas === 1 ? '1 estrella' : `${estrellas} estrellas`}, ${servicio} con ${barbero}. Toca para elegir este corte`,
+    anuncioReservaResena: (corte: string, precio: string) =>
+      `${corte}, ${precio}. Reservar este corte.`,
+    anuncioReservaNormal: (precio?: string) =>
+      precio ? `Desde ${precio}. Reservar.` : 'Reservar.',
     resumenResenas: (promedio: string, total: number) =>
       `${promedio} · ${total === 1 ? '1 reseña' : `${total} reseñas`}`,
     etiquetaCalificacion: (promedio: string, total: number) =>

@@ -8,6 +8,7 @@ interface PropiedadesBarraInferior {
   // Dato a la izquierda del botón ("Desde $8,00", "Tu barbero Andrés"); sin él, el botón ocupa
   // todo el ancho.
   etiqueta?: string;
+  lineasEtiqueta?: number;
   valor?: string;
   // Texto corto encima del botón (política de cancelación del resumen).
   nota?: ReactNode;
@@ -22,6 +23,7 @@ const ALTO_BARRA = 96;
 // el dato que se está eligiendo y la acción principal.
 export function BarraInferior({
   etiqueta,
+  lineasEtiqueta,
   valor,
   nota,
   compacta = false,
@@ -51,9 +53,18 @@ export function BarraInferior({
       {nota}
       <View style={estilos.fila}>
         {valor !== undefined ? (
-          <View accessible style={estilos.dato}>
+          <View
+            accessible
+            accessibilityLabel={
+              lineasEtiqueta ? [etiqueta, valor].filter(Boolean).join(', ') : undefined
+            }
+            style={estilos.dato}
+          >
             {etiqueta ? (
-              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+              <Text
+                numberOfLines={lineasEtiqueta}
+                style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+              >
                 {etiqueta}
               </Text>
             ) : null}

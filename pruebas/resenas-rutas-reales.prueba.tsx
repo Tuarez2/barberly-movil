@@ -4,14 +4,17 @@
 // 2. Push RESENA_SOLICITADA de cita ya reseñada → /citas/[id]/resenar abre en edición (no duplica).
 // 3. Push CITA_CREADA → /citas/[id] sigue abriendo el detalle de la cita.
 import { notifyManager } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
+import { AccessibilityInfo } from 'react-native';
 
 import type {
   BarberiaListada,
   CitaConFoto,
   CitaResumida,
+  DetalleBarberia,
   PerfilUsuario,
   Resena,
 } from '@/api/contrato';
@@ -369,5 +372,209 @@ describe('E4B.F (T8.16): rutas reales de reseñas y /citas/[id]', () => {
 
     await abrirEn('/explorar');
     await waitFor(() => expect(screen.getByTestId('detalle-cita')).toBeTruthy());
+  });
+});
+
+describe('T10.87: reservar desde una reseña (BUS-10, RES-02, RN-23)', () => {
+  const OTRA_RESENA: Resena = {
+    ...RESENA_EXISTENTE,
+    id: '00000000-0000-4000-8000-0000000000f2',
+    autor: 'Sofía R.',
+    calificacion: 4,
+    comentario: 'Volveré.',
+    servicio: { id: '00000000-0000-4000-8000-0000000000a2', nombre: 'Barba larga a tijera' },
+    barbero: { id: '00000000-0000-4000-8000-0000000000e2', nombreVisible: 'Daniela' },
+  };
+  const ETIQUETA_RESENA =
+    'Reseña de Mateo V., 5 estrellas, Corte clásico con Carlos. Toca para elegir este corte';
+  const ETIQUETA_OTRA =
+    'Reseña de Sofía R., 4 estrellas, Barba larga a tijera con Daniela. Toca para elegir este corte';
+  const GUIA = 'Toca una reseña para reservar el mismo corte';
+
+  async function abrirResenas(
+    servicioActivo: boolean,
+    situacionBarbero: 'disponible' | 'sin servicio' | 'ausente',
+    conOtraResena = false,
+  ) {
+    const rutaBarberia = `/api/v1/barberias/${BARBERIA_ID}`;
+    const detalle: DetalleBarberia = {
+      ...BARBERIA_LISTADA,
+      descripcion: null,
+      telefono: '0991234567',
+      cierraA: null,
+      latitud: null,
+      longitud: null,
+      horarios: [],
+      cierres: [],
+      reglas: {
+        minutosMinCancelacion: 120,
+        minutosMinAnticipacion: 30,
+        diasMaxAnticipacion: 30,
+        maxCitasActivas: 3,
+      },
+    };
+    const servicio = {
+      ...RESENA_EXISTENTE.servicio,
+      descripcion: null,
+      precio: '12.00',
+      duracionMinutos: 30,
+    };
+    const barbero = {
+      ...RESENA_EXISTENTE.barbero,
+      urlFoto: null,
+      servicios: situacionBarbero === 'disponible' ? [SERVICIO_ID] : [],
+      calificacionPromedio: '0.00',
+      totalResenas: 0,
+      totalTrabajos: 0,
+      miniaturasPortafolio: [],
+    };
+    const servicios = servicioActivo ? [servicio] : [];
+    const resenas = [RESENA_EXISTENTE];
+    if (conOtraResena) {
+      servicios.push({ ...servicio, ...OTRA_RESENA.servicio, precio: '16.50' });
+      resenas.push(OTRA_RESENA);
+    }
+    fetchSimulado.mockImplementation(async (url) => {
+      const ruta = new URL(url).pathname;
+      switch (ruta) {
+        case '/api/v1/usuarios/yo':
+          return respuesta(200, { datos: PERFIL });
+        case '/api/v1/usuarios/yo/token-push':
+          return respuesta(204);
+        case rutaBarberia:
+          return respuesta(200, { datos: detalle });
+        case `${rutaBarberia}/servicios`:
+          return respuesta(200, {
+            datos: servicios,
+            meta: { total: servicios.length },
+          });
+        case `${rutaBarberia}/barberos`:
+          return respuesta(200, { datos: situacionBarbero === 'ausente' ? [] : [barbero] });
+        case `${rutaBarberia}/resenas`:
+          return respuesta(200, {
+            datos: resenas,
+            meta: {
+              pagina: 1,
+              limite: 10,
+              total: resenas.length,
+              promedio: '5.00',
+              totalResenas: resenas.length,
+            },
+          });
+        case `${rutaBarberia}/disponibilidad/dias`:
+          return respuesta(200, { datos: [] });
+        default:
+          return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontrado' } });
+      }
+    });
+
+    await abrirEn(`/barberias/${BARBERIA_ID}`);
+    await fireEvent.press(await screen.findByRole('tab', { name: 'Reseñas' }));
+    await screen.findByText('Buenísimo');
+  }
+
+  function consultasDisponibilidad() {
+    return fetchSimulado.mock.calls
+      .map(([url]) => new URL(url))
+      .filter((url) => url.pathname.endsWith('/disponibilidad/dias'))
+      .map((url) => Object.fromEntries(url.searchParams));
+  }
+
+  function comprobarBarraNormal() {
+    const barra = within(screen.getByTestId('barra-reserva-barberia'));
+    expect(barra.getByText('Desde')).toBeTruthy();
+    expect(barra.getByText('$8.00')).toBeTruthy();
+    expect(barra.getByRole('button', { name: 'Reservar' })).toBeTruthy();
+    expect(barra.queryByText('Reservar este corte')).toBeNull();
+  }
+
+  it('selecciona una reseña, cambia a otra y vuelve a la barra normal al deseleccionar', async () => {
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
+    try {
+      await abrirResenas(true, 'disponible', true);
+      comprobarBarraNormal();
+      expect(screen.getByText(GUIA)).toBeTruthy();
+      expect(screen.queryByText(/Quiero este corte/)).toBeNull();
+
+      await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_RESENA, selected: false }));
+      expect(screen.getByRole('button', { name: ETIQUETA_RESENA, selected: true })).toBeTruthy();
+      const barra = within(screen.getByTestId('barra-reserva-barberia'));
+      expect(barra.getByLabelText('Corte clásico con Carlos, $12.00')).toBeTruthy();
+      expect(barra.getByRole('button', { name: 'Reservar este corte' })).toBeTruthy();
+      expect(anunciar).toHaveBeenLastCalledWith(
+        'Corte clásico con Carlos, $12.00. Reservar este corte.',
+      );
+
+      await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_OTRA, selected: false }));
+      expect(screen.getByRole('button', { name: ETIQUETA_RESENA, selected: false })).toBeTruthy();
+      expect(barra.getByText('Barba larga a tijera con Daniela').props.numberOfLines).toBe(2);
+      expect(barra.getByLabelText('Barba larga a tijera con Daniela, $16.50')).toBeTruthy();
+      expect(barra.queryByText('Corte clásico con Carlos')).toBeNull();
+
+      await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_OTRA, selected: true }));
+      expect(screen.getByRole('button', { name: ETIQUETA_OTRA, selected: false })).toBeTruthy();
+      comprobarBarraNormal();
+      expect(anunciar).toHaveBeenLastCalledWith('Desde $8.00. Reservar.');
+    } finally {
+      anunciar.mockRestore();
+    }
+  });
+
+  it('limpia la selección y vuelve a la barra normal al cambiar de pestaña', async () => {
+    await abrirResenas(true, 'disponible');
+    await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_RESENA }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
+    comprobarBarraNormal();
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Reseñas' }));
+    expect(screen.getByRole('button', { name: ETIQUETA_RESENA, selected: false })).toBeTruthy();
+    comprobarBarraNormal();
+  });
+
+  it('abre Fecha y hora con los dos IDs y limpia la selección al volver al detalle', async () => {
+    await abrirResenas(true, 'disponible');
+    await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_RESENA }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Reservar este corte' }));
+
+    expect(await screen.findByTestId('reserva-fecha-hora')).toBeTruthy();
+    expect(screen.getByText('Corte clásico · con Carlos · 30 min')).toBeTruthy();
+    await waitFor(() =>
+      expect(consultasDisponibilidad()).toEqual([
+        expect.objectContaining({ servicioId: SERVICIO_ID, barberoId: BARBERO_ID }),
+      ]),
+    );
+
+    await act(async () => router.back());
+    expect(
+      await screen.findByRole('button', { name: ETIQUETA_RESENA, selected: false }),
+    ).toBeTruthy();
+    comprobarBarraNormal();
+  });
+
+  it.each(['ausente', 'sin servicio'] as const)(
+    'continúa con Cualquiera disponible y el mismo servicio si el barbero está %s',
+    async (situacion) => {
+      await abrirResenas(true, situacion);
+      await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_RESENA }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Reservar este corte' }));
+
+      expect(await screen.findByTestId('aviso-barbero-no-disponible')).toBeTruthy();
+      expect(screen.getByText('Corte clásico · con Cualquiera disponible · 30 min')).toBeTruthy();
+      await waitFor(() =>
+        expect(consultasDisponibilidad()).toEqual([
+          { servicioId: SERVICIO_ID, desde: '2026-12-04', hasta: '2027-01-03' },
+        ]),
+      );
+    },
+  );
+
+  it('conserva la reseña con servicio inactivo y omite la selección y la guía', async () => {
+    await abrirResenas(false, 'disponible');
+    expect(screen.getByText('Buenísimo')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: ETIQUETA_RESENA })).toBeNull();
+    expect(screen.queryByText(GUIA)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reservar' })).toBeTruthy();
   });
 });
