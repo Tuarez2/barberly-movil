@@ -115,8 +115,8 @@ describe('T10.73: captura automática (D-103)', () => {
       'sinRostro',
     ],
     ['varios rostros', con({ rostros: 2 }), 'variosRostros'],
-    ['rostro a un lado', con({ centroX: 0.8 }), 'centrar'],
-    ['rostro muy arriba', con({ centroY: 0.2 }), 'centrar'],
+    ['rostro a un lado', con({ centroX: 0.9 }), 'centrar'],
+    ['rostro muy arriba', con({ centroY: 0.1 }), 'centrar'],
     ['muy lejos', con({ tamano: 0.1 }), 'acercar'],
     ['muy cerca', con({ tamano: 0.95 }), 'alejar'],
     ['rostro sin yaw', con({ yaw: null }), 'sinRostro'],
@@ -152,9 +152,15 @@ describe('T10.73: captura automática (D-103)', () => {
   });
 
   it('perfil: sin giro suficiente pide girar a un lado, y si se pasa pide girar menos', () => {
-    for (const yaw of [0, 10, 19.9, -19.9]) {
+    // Sin girar (menos de 8°): «a un lado»; ya girando pero sin llegar a 20°: «un poco más».
+    for (const yaw of [0, 5, -7]) {
+      const sinGirar = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
+      expect(sinGirar.diagnostico.indicacion).toBe('girarLado');
+      expect(sinGirar.disparoEn).toBeNull();
+    }
+    for (const yaw of [10, 19.9, -19.9]) {
       const poco = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
-      expect(poco.diagnostico.indicacion).toBe('girarLado');
+      expect(poco.diagnostico.indicacion).toBe('giraMas');
       expect(poco.disparoEn).toBeNull();
     }
     for (const yaw of [40.1, 55, -55]) {
@@ -239,8 +245,15 @@ describe('T10.73: plan B manual a los 20 s (D-103)', () => {
 describe('T10.73: lectura del detector', () => {
   it('pasa la caja en píxeles a fracciones del cuadro', () => {
     expect(
-      lecturaDeRostro({ x: 300, y: 400, width: 200, height: 400 }, { ancho: 800, alto: 1000 }),
-    ).toEqual({ centroX: 0.5, centroY: 0.6, tamano: 0.4 });
+      lecturaDeRostro(
+        { x: 300, y: 400, width: 200, height: 400 },
+        { ancho: 800, alto: 1000, orientacion: 'up', espejo: false },
+      ),
+    ).toEqual({
+      centroX: expect.closeTo(0.5, 5),
+      centroY: expect.closeTo(0.6, 5),
+      tamano: expect.closeTo(0.4, 5),
+    });
   });
 });
 
@@ -274,5 +287,84 @@ describe('T10.79: umbrales ajustables en desarrollo', () => {
     } finally {
       (globalThis as { __DEV__?: boolean }).__DEV__ = anterior;
     }
+  });
+});
+
+describe('T10.82: zona central, tamaño y mensajes concretos (D-103)', () => {
+  it('un rostro bien encuadrado pero no concéntrico con la guía no pide centrar y dispara', () => {
+    // Antes (±0,12 alrededor del centro exacto) esto pedía «Centra tu rostro en el óvalo».
+    const { diagnostico, disparoEn } = correr(
+      estadoInicial('frente', 0),
+      con({ centroX: 0.65, centroY: 0.35 }),
+      3000,
+    );
+    expect(diagnostico.indicacion).not.toBe('centrar');
+    expect(disparoEn).not.toBeNull();
+  });
+
+  it('el centro vale hasta el borde de la zona central (65 %) y no más allá', () => {
+    expect(CONFIG_ESCANEO.zonaCentral).toBe(0.65);
+    const dentro = correr(estadoInicial('frente', 0), con({ centroX: 0.82 }), 1000);
+    expect(dentro.diagnostico.indicacion).not.toBe('centrar');
+    for (const lectura of [
+      con({ centroX: 0.84 }),
+      con({ centroX: 0.16 }),
+      con({ centroY: 0.84 }),
+    ]) {
+      expect(correr(estadoInicial('frente', 0), lectura, 1000).diagnostico.indicacion).toBe(
+        'centrar',
+      );
+    }
+  });
+
+  it('el tamaño vale entre 0,25 y 0,80 del alto de la vista', () => {
+    expect(CONFIG_ESCANEO.tamanoMinimo).toBe(0.25);
+    expect(CONFIG_ESCANEO.tamanoMaximo).toBe(0.8);
+    const indicacion = (tamano: number) =>
+      correr(estadoInicial('frente', 0), con({ tamano }), 1000).diagnostico.indicacion;
+    expect(indicacion(0.24)).toBe('acercar');
+    expect(indicacion(0.26)).not.toBe('acercar');
+    expect(indicacion(0.79)).not.toBe('alejar');
+    expect(indicacion(0.82)).toBe('alejar');
+  });
+
+  it('la zona central y el tamaño se ajustan en el panel de desarrollo', () => {
+    ajustarUmbral('zonaCentral', -3);
+    expect(leerUmbral('zonaCentral')).toBe(0.5);
+    expect(
+      correr(estadoInicial('frente', 0), con({ centroX: 0.8 }), 1000).diagnostico.indicacion,
+    ).toBe('centrar');
+    ajustarUmbral('tamanoMinimo', 2);
+    expect(leerUmbral('tamanoMinimo')).toBe(0.35);
+    expect(
+      correr(estadoInicial('frente', 0), con({ tamano: 0.3 }), 1000).diagnostico.indicacion,
+    ).toBe('acercar');
+    restaurarUmbrales();
+    expect(leerUmbral('zonaCentral')).toBe(0.65);
+  });
+
+  it('un solo mensaje a la vez, por prioridad: luz, rostro, tamaño, centrado y giro', () => {
+    const indicacion = (lectura: LecturaEscaneo) =>
+      correr(estadoInicial('frente', 0), lectura, 1000).diagnostico.indicacion;
+    expect(indicacion(con({ brillo: 10, tamano: 0.1, centroX: 0.95 }))).toBe('sinLuz');
+    expect(indicacion(con({ tamano: 0.1, centroX: 0.95, yaw: 30 }))).toBe('acercar');
+    expect(indicacion(con({ centroX: 0.95, yaw: 30 }))).toBe('centrar');
+    expect(indicacion(con({ yaw: 30 }))).toBe('mirarFrente');
+  });
+
+  it('de perfil, con el giro empezado pero corto, dice «Gira un poco más»', () => {
+    const indicacion = (yaw: number) =>
+      correr(estadoInicial('perfil', 0), con({ yaw }), 1000).diagnostico.indicacion;
+    expect(indicacion(3)).toBe('girarLado');
+    expect(indicacion(12)).toBe('giraMas');
+    expect(indicacion(-12)).toBe('giraMas');
+    expect(indicacion(25)).not.toBe('giraMas');
+  });
+
+  it('el lado del giro se conoce con más de 8° y la silueta/flecha se orienta a ese lado', () => {
+    expect(ladoDeGiro(6 * SIGNO_YAW_IZQUIERDA, false)).toBeNull();
+    expect(ladoDeGiro(9 * SIGNO_YAW_IZQUIERDA, false)).toBe('izquierda');
+    expect(ladoDeGiro(-9 * SIGNO_YAW_IZQUIERDA, false)).toBe('derecha');
+    expect(ladoDeGiro(9 * SIGNO_YAW_IZQUIERDA, true)).toBe('derecha');
   });
 });

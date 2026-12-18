@@ -2,6 +2,7 @@
 // posición, brillo y tiempo), si se puede disparar y qué indicación mostrar. No toca la cámara ni
 // guarda nada: lo que entra son lecturas y lo que sale es un diagnóstico, así que se prueba con
 // datos simulados. Los umbrales son iniciales y se ajustan en el teléfono (D-103).
+import { type CajaPixeles, cajaAVista, centroDeCaja, type CuadroRostro } from './vista';
 
 export type PoseEscaneo = 'frente' | 'perfil';
 
@@ -23,9 +24,10 @@ export interface ConfigEscaneo {
   esperaManualMs: number;
   // Luminancia media 0–255 dentro del óvalo por debajo de la cual no se dispara.
   brilloMinimo: number;
-  // El centro del rostro debe estar cerca del centro del óvalo (fracción del cuadro, 0–1).
-  centroTolerancia: number;
-  // Alto del rostro respecto al alto del cuadro: fuera de este rango, muy lejos o muy cerca.
+  // Zona central de la vista previa donde debe caer el centro del rostro (fracción del ancho y del
+  // alto, 0–1): 0,65 = el 65 % central. No hace falta encajar en una guía fija.
+  zonaCentral: number;
+  // Alto del rostro respecto al alto de la vista: fuera de este rango, muy lejos o muy cerca.
   tamanoMinimo: number;
   tamanoMaximo: number;
 }
@@ -38,9 +40,9 @@ function valoresIniciales(): ConfigEscaneo {
     estableMs: 600,
     esperaManualMs: 20_000,
     brilloMinimo: 70,
-    centroTolerancia: 0.12,
-    tamanoMinimo: 0.28,
-    tamanoMaximo: 0.75,
+    zonaCentral: 0.65,
+    tamanoMinimo: 0.25,
+    tamanoMaximo: 0.8,
   };
 }
 
@@ -53,7 +55,10 @@ export type UmbralAjustable =
   | 'perfilGiroMaximo'
   | 'saltoMaximoYaw'
   | 'estableMs'
-  | 'brilloMinimo';
+  | 'brilloMinimo'
+  | 'zonaCentral'
+  | 'tamanoMinimo'
+  | 'tamanoMaximo';
 
 export const UMBRALES_AJUSTABLES: Record<
   UmbralAjustable,
@@ -65,6 +70,9 @@ export const UMBRALES_AJUSTABLES: Record<
   saltoMaximoYaw: { nombre: 'Salto máx.', paso: 1, unidad: '°' },
   estableMs: { nombre: 'Estable', paso: 100, unidad: ' ms' },
   brilloMinimo: { nombre: 'Brillo mín.', paso: 5, unidad: '' },
+  zonaCentral: { nombre: 'Zona central', paso: 0.05, unidad: '' },
+  tamanoMinimo: { nombre: 'Tamaño mín.', paso: 0.05, unidad: '' },
+  tamanoMaximo: { nombre: 'Tamaño máx.', paso: 0.05, unidad: '' },
 };
 
 export function leerUmbral(clave: UmbralAjustable): number {
@@ -83,7 +91,11 @@ export function leerUmbral(clave: UmbralAjustable): number {
 // Solo desarrollo: sube o baja un umbral (nunca por debajo de 0). En producción no hace nada.
 export function ajustarUmbral(clave: UmbralAjustable, pasos: number): void {
   if (!__DEV__) return;
-  const valor = Math.max(0, leerUmbral(clave) + pasos * UMBRALES_AJUSTABLES[clave].paso);
+  // Se redondea a 2 decimales para que 0,65 + 0,05 no dé 0,7000000000000001.
+  const valor = Math.max(
+    0,
+    Math.round((leerUmbral(clave) + pasos * UMBRALES_AJUSTABLES[clave].paso) * 100) / 100,
+  );
   switch (clave) {
     case 'frenteGiroMaximo':
       CONFIG_ESCANEO.frente.giroMaximo = valor;
@@ -109,8 +121,8 @@ export function restaurarUmbrales(): void {
 // dónde apunta la flecha de la guía: el perfil vale hacia cualquiera de los dos lados.
 export const SIGNO_YAW_IZQUIERDA = 1;
 
-// Por debajo de este giro (grados) todavía no se sabe hacia qué lado gira.
-const GIRO_PARA_SABER_LADO = 5;
+// Por debajo de este giro (grados) todavía no se sabe hacia qué lado gira (y no se muestra flecha).
+export const GIRO_PARA_SABER_LADO = 8;
 
 export function ladoDeGiro(yaw: number, trasera: boolean): LadoPerfil | null {
   if (Math.abs(yaw) < GIRO_PARA_SABER_LADO) return null;
@@ -154,6 +166,7 @@ export type Indicacion =
   | 'centrar'
   | 'mirarFrente'
   | 'girarLado'
+  | 'giraMas'
   | 'giraMenos'
   | 'quieto'
   | 'listo';
@@ -198,7 +211,10 @@ export function rangoGiro(pose: PoseEscaneo): { minimo: number; maximo: number }
 function indicacionDeYaw(pose: PoseEscaneo, yaw: number): Indicacion | null {
   const giro = Math.abs(yaw);
   if (pose === 'frente') return giro < CONFIG_ESCANEO.frente.giroMaximo ? null : 'mirarFrente';
-  if (giro < CONFIG_ESCANEO.perfil.giroMinimo) return 'girarLado';
+  // Aún sin girar: «a un lado»; ya girando pero sin llegar: «un poco más».
+  if (giro < CONFIG_ESCANEO.perfil.giroMinimo) {
+    return giro >= GIRO_PARA_SABER_LADO ? 'giraMas' : 'girarLado';
+  }
   if (giro > CONFIG_ESCANEO.perfil.giroMaximo) return 'giraMenos';
   return null;
 }
@@ -243,10 +259,9 @@ export function evaluarEscaneo(
   }
   if (tamano < CONFIG_ESCANEO.tamanoMinimo) return sinCumplir('acercar');
   if (tamano > CONFIG_ESCANEO.tamanoMaximo) return sinCumplir('alejar');
-  if (
-    Math.abs(centroX - 0.5) > CONFIG_ESCANEO.centroTolerancia ||
-    Math.abs(centroY - 0.5) > CONFIG_ESCANEO.centroTolerancia
-  ) {
+  // El centro del rostro dentro de la zona central de la vista previa (no de una guía fija).
+  const mitadZona = CONFIG_ESCANEO.zonaCentral / 2;
+  if (Math.abs(centroX - 0.5) > mitadZona || Math.abs(centroY - 0.5) > mitadZona) {
     return sinCumplir('centrar');
   }
   const deYaw = indicacionDeYaw(estado.pose, yaw);
@@ -286,14 +301,13 @@ export function reiniciarPose(
   return estadoInicial(pose, ahora, estado.trasera);
 }
 
-// Pasa de la lectura cruda del detector (en píxeles del cuadro) a la fracción que usa la lógica.
+// Pasa de la caja cruda del detector (en el sistema del cuadro) a la vista previa: centro y alto como
+// fracción de la vista, con orientación, espejo y recorte `cover` (ver vista.ts).
 export function lecturaDeRostro(
-  caja: { x: number; y: number; width: number; height: number },
-  cuadro: { ancho: number; alto: number },
+  caja: CajaPixeles,
+  cuadro: CuadroRostro,
 ): Pick<LecturaEscaneo, 'centroX' | 'centroY' | 'tamano'> {
-  return {
-    centroX: (caja.x + caja.width / 2) / cuadro.ancho,
-    centroY: (caja.y + caja.height / 2) / cuadro.alto,
-    tamano: caja.height / cuadro.alto,
-  };
+  const enVista = cajaAVista(caja, cuadro);
+  if (!enVista) return { centroX: null, centroY: null, tamano: null };
+  return { ...centroDeCaja(enVista), tamano: enVista.alto };
 }

@@ -148,16 +148,19 @@ describe('T10.74: lecturas fuera del render', () => {
 
   it('copia solo números del primer rostro y los pasa a fracciones del cuadro', () => {
     publicarRostros([rostro, { ...rostro, yawAngle: 50 }], 1000);
-    expect(leerLecturas()).toMatchObject({
-      rostros: 2,
-      yaw: 4,
-      centroX: 0.5,
-      centroY: 0.6,
-      tamano: 0.4,
-    });
+    expect(leerLecturas()).toMatchObject({ rostros: 2, yaw: 4 });
+    // Convertido a la vista previa (T10.82): centro y alto como fracción de la vista.
+    expect(leerLecturas().centroX).toBeCloseTo(0.5, 5);
+    expect(leerLecturas().centroY).toBeCloseTo(0.6, 5);
+    expect(leerLecturas().tamano).toBeCloseTo(0.4, 5);
     // Solo números (o null): ni un rostro nativo, ni un fotograma, ni una foto (RN-27).
     for (const valor of Object.values(leerLecturas())) {
-      expect(valor === null || typeof valor === 'number' || typeof valor === 'string').toBe(true);
+      expect(
+        valor === null ||
+          typeof valor === 'number' ||
+          typeof valor === 'string' ||
+          typeof valor === 'boolean',
+      ).toBe(true);
     }
   });
 
@@ -279,7 +282,9 @@ describe('T10.77: un solo flujo de análisis (D-103)', () => {
 
     expect(mockSalidas.detectarRostros).toHaveBeenCalledTimes(1);
     expect(mockSalidas.detectarRostros).toHaveBeenCalledWith(uno.cuadro);
-    expect(leerLecturas()).toMatchObject({ rostros: 1, yaw: 12, centroX: 0.5, centroY: 0.6 });
+    expect(leerLecturas()).toMatchObject({ rostros: 1, yaw: 12 });
+    expect(leerLecturas().centroX).toBeCloseTo(0.5, 5);
+    expect(leerLecturas().centroY).toBeCloseTo(0.6, 5);
     expect(leerLecturas().brillo).toBeCloseTo(150, 0);
     expect(uno.liberados.n).toBe(1);
     reloj.mockRestore();
@@ -337,7 +342,12 @@ describe('T10.77: un solo flujo de análisis (D-103)', () => {
     await montar();
     await alimentar(cuadroDe(150).cuadro);
     for (const valor of Object.values(leerLecturas())) {
-      expect(valor === null || typeof valor === 'number' || typeof valor === 'string').toBe(true);
+      expect(
+        valor === null ||
+          typeof valor === 'number' ||
+          typeof valor === 'string' ||
+          typeof valor === 'boolean',
+      ).toBe(true);
     }
     reloj.mockRestore();
   });

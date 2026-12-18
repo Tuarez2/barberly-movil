@@ -5,16 +5,23 @@
 import { useSyncExternalStore } from 'react';
 
 import { BRILLO_CADUCA_MS, luzDeExposicion, RESPALDO_CADUCA_MS, ROSTRO_CADUCA_MS } from './brillo';
-import { type LecturaEscaneo, lecturaDeRostro } from './logica';
+import type { LecturaEscaneo } from './logica';
+import { cajaAVista, centroDeCaja, type OrientacionCuadro } from './vista';
 
 export interface LecturasCrudas {
   rostros: number;
   yaw: number | null;
   pitch: number | null;
   roll: number | null;
+  // Centro y alto del rostro como fracción de la VISTA PREVIA (ya convertidos, ver vista.ts).
   centroX: number | null;
   centroY: number | null;
   tamano: number | null;
+  // Recuadro del rostro en la vista previa (fracciones), para que el anillo de la guía lo siga.
+  vistaX: number | null;
+  vistaY: number | null;
+  vistaAncho: number | null;
+  vistaAlto: number | null;
   // Para el panel de desarrollo: la caja tal como la entrega el detector.
   cajaX: number | null;
   cajaY: number | null;
@@ -22,6 +29,8 @@ export interface LecturasCrudas {
   cajaAlto: number | null;
   cuadroAncho: number | null;
   cuadroAlto: number | null;
+  cuadroOrientacion: OrientacionCuadro | null;
+  cuadroEspejo: boolean | null;
   brillo: number | null;
   brilloEn: number;
   iso: number;
@@ -39,6 +48,9 @@ export interface RostroDetectado {
   bounds: { x: number; y: number; width: number; height: number };
   frameWidth: number;
   frameHeight: number;
+  // `Frame.orientation` e `isMirrored` del cuadro (T10.82); sin ellos se asume derecho y sin espejo.
+  orientacion?: OrientacionCuadro;
+  espejo?: boolean;
 }
 
 const VACIAS: LecturasCrudas = {
@@ -49,12 +61,18 @@ const VACIAS: LecturasCrudas = {
   centroX: null,
   centroY: null,
   tamano: null,
+  vistaX: null,
+  vistaY: null,
+  vistaAncho: null,
+  vistaAlto: null,
   cajaX: null,
   cajaY: null,
   cajaAncho: null,
   cajaAlto: null,
   cuadroAncho: null,
   cuadroAlto: null,
+  cuadroOrientacion: null,
+  cuadroEspejo: null,
   brillo: null,
   brilloEn: 0,
   iso: 0,
@@ -94,6 +112,10 @@ export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Dat
       centroX: null,
       centroY: null,
       tamano: null,
+      vistaX: null,
+      vistaY: null,
+      vistaAncho: null,
+      vistaAlto: null,
       cajaX: null,
       cajaY: null,
       cajaAncho: null,
@@ -110,22 +132,30 @@ export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Dat
   };
   const ancho = primero.frameWidth;
   const alto = primero.frameHeight;
-  const fracciones =
-    ancho > 0 && alto > 0
-      ? lecturaDeRostro(caja, { ancho, alto })
-      : { centroX: null, centroY: null, tamano: null };
+  const orientacion = primero.orientacion ?? 'up';
+  const espejo = primero.espejo ?? false;
+  // La caja del detector está en el sistema del cuadro: se convierte a la vista previa (vista.ts).
+  const enVista = cajaAVista(caja, { ancho, alto, orientacion, espejo });
+  const centro = enVista ? centroDeCaja(enVista) : { centroX: null, centroY: null };
   cambiar({
     rostros: rostros.length,
     yaw: primero.yawAngle,
     pitch: primero.pitchAngle,
     roll: primero.rollAngle,
-    ...fracciones,
+    ...centro,
+    tamano: enVista ? enVista.alto : null,
+    vistaX: enVista ? enVista.x : null,
+    vistaY: enVista ? enVista.y : null,
+    vistaAncho: enVista ? enVista.ancho : null,
+    vistaAlto: enVista ? enVista.alto : null,
     cajaX: caja.x,
     cajaY: caja.y,
     cajaAncho: caja.width,
     cajaAlto: caja.height,
     cuadroAncho: ancho,
     cuadroAlto: alto,
+    cuadroOrientacion: orientacion,
+    cuadroEspejo: espejo,
     rostrosEn: ahora,
   });
 }

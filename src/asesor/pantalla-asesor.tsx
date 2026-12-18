@@ -150,6 +150,9 @@ export function PantallaAsesor({
   const [modoManual, setModoManual] = useState(false);
   // D-103: la cámara no aceptó ninguna combinación con análisis (frontal de gama baja): modo manual con aviso.
   // Se lleva por lado: la trasera puede aceptar el análisis aunque la frontal no.
+  // T10.82: a los 20 s sin captura la guía pide ofrecer «Tomar las fotos manualmente»; el enlace va
+  // fuera de la vista previa para no tapar la cara.
+  const [ofrecerManual, setOfrecerManual] = useState(false);
   const [sinAnalisisLados, setSinAnalisisLados] = useState({ front: false, back: false });
   const alSinAnalisis = useCallback(
     (ladoSinAnalisis: 'front' | 'back') =>
@@ -827,7 +830,11 @@ export function PantallaAsesor({
                     testID="camara-asesor"
                   />
                 ) : null}
-                <GuiaEncuadre pose={pose} conPista={!escaneoAutomatico} />
+                <GuiaEncuadre
+                  pose={pose}
+                  conPista={!escaneoAutomatico}
+                  conSilueta={!escaneoAutomatico}
+                />
                 <SenalFotoTomada disparo={fotoTomada} />
                 {escaneoAutomatico ? (
                   <GuiaEscaneo
@@ -836,6 +843,7 @@ export function PantallaAsesor({
                     activo={escaneoActivo}
                     alDisparar={() => void dispararDesdeGuia()}
                     alElegirManual={() => setModoManual(true)}
+                    alOfrecerManual={setOfrecerManual}
                     trasera={lado === 'back'}
                     pose={pose}
                   />
@@ -937,6 +945,17 @@ export function PantallaAsesor({
             {t.seAnaliza}
           </Text>
         </View>
+        {escaneoAutomatico && ofrecerManual ? (
+          <Boton
+            etiqueta={t.escaneo.manual}
+            tipo="texto"
+            alPresionar={() => {
+              haptica.toque();
+              setModoManual(true);
+            }}
+            testID="boton-escaneo-manual"
+          />
+        ) : null}
         {pose === 'frente' ? null : (
           <Boton
             etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
@@ -1102,7 +1121,16 @@ function ContadorSimulaciones({ restantes }: { restantes: number }) {
   );
 }
 
-function GuiaEncuadre({ pose, conPista = true }: { pose: PoseAsesor; conPista?: boolean }) {
+function GuiaEncuadre({
+  pose,
+  conPista = true,
+  conSilueta = true,
+}: {
+  pose: PoseAsesor;
+  conPista?: boolean;
+  // D-103: durante el escaneo automático un anillo sigue al rostro y la silueta fija se retira.
+  conSilueta?: boolean;
+}) {
   const { colores } = useTema();
   const esquinas = [
     {
@@ -1138,7 +1166,7 @@ function GuiaEncuadre({ pose, conPista = true }: { pose: PoseAsesor; conPista?: 
           style={[estilos.esquina, esquina, { borderColor: colores.colorTinta }]}
         />
       ))}
-      <SiluetaPose pose={pose} />
+      {conSilueta ? <SiluetaPose pose={pose} /> : null}
       {conPista ? (
         <View
           style={[
