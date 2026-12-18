@@ -60,7 +60,6 @@ const mockPerfilBarbero: PerfilUsuario = {
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-12-01T10:00:00.000Z',
-  consultasIaRestantes: 5,
   pruebasIaRestantes: 2,
   renuevaEn: '2026-12-07T05:00:00.000Z',
   notificacionesNoLeidas: 0,
@@ -466,6 +465,9 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
     await renderConConsultas(
       <PantallaRecomendaciones
         ambitoFoto={AMBITO_ASESOR_APP}
+        consultaId="c-sin-conexion"
+        pruebasRestantes={2}
+        renuevaEn="2027-01-01T05:00:00.000Z"
         rasgos={{
           formaRostro: 'Ovalado',
           tipoCabello: 'Liso',

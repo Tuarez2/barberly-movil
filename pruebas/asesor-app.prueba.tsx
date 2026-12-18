@@ -22,6 +22,10 @@ import {
   fotoAsesor,
   guardarFotoAsesor,
 } from '@/asesor/foto-asesor';
+import {
+  olvidarSimulacionesAutomaticas,
+  reclamarSimulacionAutomatica,
+} from '@/asesor/simulacion-automatica';
 
 import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import DondeHacertelo from '../app/(cliente)/asesor/donde-hacertelo';
@@ -124,7 +128,6 @@ const mockPerfil: PerfilUsuario = {
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-11-28T10:00:00.000Z',
-  consultasIaRestantes: 5,
   pruebasIaRestantes: 2,
   renuevaEn: '2026-12-02T05:00:00.000Z',
   notificacionesNoLeidas: 0,
@@ -158,7 +161,7 @@ const RESULTADO_APP: DatosConsultaEstiloApp = {
       motivo: 'Aprovecha tu cabello ondulado',
     },
   ],
-  consultasRestantes: 4,
+  pruebasRestantes: 4,
   renuevaEn: '2026-12-02T05:00:00.000Z',
   pruebateloDisponible: true,
 };
@@ -211,6 +214,9 @@ const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  // Estas pruebas cubren el Pruébatelo manual: la simulación automática de 'c-app-1' ya se pidió.
+  olvidarSimulacionesAutomaticas();
+  reclamarSimulacionAutomatica('c-app-1');
   mockAlmacen.clear();
   mockBorrados.length = 0;
   mockParametros = {};

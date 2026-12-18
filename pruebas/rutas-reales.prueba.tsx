@@ -106,7 +106,6 @@ function crearPerfil(membresias: MembresiaUsuario[] = []): PerfilUsuario {
     terminosVigentes: true,
     versionTerminosVigente: '2026-12',
     consentimientoIaEn: null,
-    consultasIaRestantes: 5,
     pruebasIaRestantes: 2,
     renuevaEn: '2026-12-02T05:00:00.000Z',
     notificacionesNoLeidas: 0,

@@ -210,21 +210,14 @@ export const claveResultadoAsesor = (barberiaId: string) =>
 
 export const claveResultadoAsesorApp = ['asesor', 'resultado', 'app'] as const;
 
+// D-102: el contador visible es el de simulaciones del mes (pruebasIaRestantes). El analisis solo
+// tiene un tope diario antiabuso que no se muestra.
 function useActualizarContadorIa() {
   const clienteConsultas = useQueryClient();
-  return (consultasIaRestantes: number, renuevaEn: string) =>
+  return (pruebasIaRestantes: number, renuevaEn: string) =>
     clienteConsultas.setQueryData<PerfilUsuario>(CLAVE_PERFIL, (perfil) =>
-      perfil ? { ...perfil, consultasIaRestantes, renuevaEn } : perfil,
+      perfil ? { ...perfil, pruebasIaRestantes, renuevaEn } : perfil,
     );
-}
-
-function aplicarErrorLimite(
-  error: unknown,
-  actualizarContador: (restantes: number, renuevaEn: string) => void,
-) {
-  if (!(error instanceof ErrorApi) || error.codigo !== 'LIMITE_IA_ALCANZADO') return;
-  const detalles = error.detalles as { renuevaEn?: unknown } | undefined;
-  if (typeof detalles?.renuevaEn === 'string') actualizarContador(0, detalles.renuevaEn);
 }
 
 export function useConsultarEstilo(barberiaId: string) {
@@ -262,9 +255,8 @@ export function useConsultarEstilo(barberiaId: string) {
     },
     onSuccess: (datos) => {
       clienteConsultas.setQueryData(claveResultadoAsesor(barberiaId), datos);
-      actualizarContador(datos.consultasRestantes, datos.renuevaEn);
+      actualizarContador(datos.pruebasRestantes, datos.renuevaEn);
     },
-    onError: (error) => aplicarErrorLimite(error, actualizarContador),
   });
 }
 
@@ -303,9 +295,8 @@ export function useConsultarEstiloApp() {
     },
     onSuccess: (datos) => {
       clienteConsultas.setQueryData(claveResultadoAsesorApp, datos);
-      actualizarContador(datos.consultasRestantes, datos.renuevaEn);
+      actualizarContador(datos.pruebasRestantes, datos.renuevaEn);
     },
-    onError: (error) => aplicarErrorLimite(error, actualizarContador),
   });
 }
 
@@ -368,6 +359,7 @@ export function useBarberiasPorEstilo(estilo: CodigoEstiloCorte | null) {
 export async function generarPruebatelo(
   estilo: CodigoEstiloCorte,
   foto: string,
+  senal?: AbortSignal,
 ): Promise<DatosPruebatelo> {
   await asegurarTokenVigente();
   const formulario = crearFormularioImagen(foto, 'rostro.jpg', { estilo });
@@ -375,6 +367,7 @@ export async function generarPruebatelo(
     metodo: 'POST',
     cuerpo: formulario,
     autenticado: true,
+    ...(senal ? { senal } : {}),
   });
   return datos;
 }
@@ -382,17 +375,27 @@ export async function generarPruebatelo(
 export interface SolicitudPruebatelo {
   clave: string;
   estilo: CodigoEstiloCorte;
+  // D-102: la simulacion automatica se cancela si el cliente sale antes de que termine.
+  senal?: AbortSignal;
 }
 
 // La foto se lee de la memoria al enviar, así la mutación nunca la guarda. gcTime 0 y la pantalla
 // llama a reset() al recibir la imagen (RN-27, RN-IA-B).
 export function useGenerarPruebatelo(ambito: string) {
+  const actualizarContador = useActualizarContadorIa();
   return useMutation({
     gcTime: 0,
-    mutationFn: ({ estilo }: SolicitudPruebatelo) => {
+    mutationFn: ({ estilo, senal }: SolicitudPruebatelo) => {
       const foto = fotoAsesor(ambito);
       if (!foto) return Promise.reject(new ErrorFoto());
-      return generarPruebatelo(estilo, foto);
+      return generarPruebatelo(estilo, foto, senal);
+    },
+    // El contador de la camara y del perfil sigue a cada simulacion, manual o automatica.
+    onSuccess: (datos) => actualizarContador(datos.pruebasRestantes, datos.renuevaEn),
+    onError: (error) => {
+      if (!(error instanceof ErrorApi) || error.codigo !== 'LIMITE_IA_ALCANZADO') return;
+      const detalles = error.detalles as { renuevaEn?: unknown } | undefined;
+      if (typeof detalles?.renuevaEn === 'string') actualizarContador(0, detalles.renuevaEn);
     },
   });
 }

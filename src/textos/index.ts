@@ -312,9 +312,10 @@ export const textos = {
     descripcionMuestra: 'Ejemplo de análisis: rostro ovalado con un corte recomendado',
     // D-39, D-76: las fotos (frente, perfil y nuca) van a Google para analizarlas; no se guardan
     // ni se usan para entrenar. El mismo consentimiento cubre las tres.
+    // D-102: además del análisis, se genera sola una imagen simulada con la foto (en memoria).
     privacidad:
-      'Enviamos tus fotos (frente, perfil y nuca) a Google solo para analizarlas. No las guardamos y no se usan para entrenar a la IA.',
-    acepto: 'Acepto que una IA analice mis fotos.',
+      'Enviamos tus fotos (frente, perfil y nuca) a Google para analizarlas y, además, generamos automáticamente una imagen simulada de tu corte con tu foto. No las guardamos y no se usan para entrenar a la IA.',
+    acepto: 'Acepto que una IA analice mis fotos y genere una imagen simulada.',
     pistaAcepto: 'Necesario para usar el asesor',
     tomarSelfie: 'Tomar selfie',
     elegirGaleria: 'Elegir de la galería',
@@ -380,13 +381,18 @@ export const textos = {
       'Buena luz, sin contraluz',
       'Sin gorra ni lentes oscuros',
     ] as const,
-    // Contador de análisis del mes (73:694; IA-07, D-35, D-76), de GET /usuarios/yo.
-    consultasRestantes: (cantidad: number) =>
-      cantidad === 1 ? 'Te queda 1 este mes' : `Te quedan ${cantidad} este mes`,
-    // Límite alcanzado (74:726; LIMITE_IA_ALCANZADO, RN-29, D-76): se renueva el día 1.
-    limiteTitulo: ['Por este mes, ', 'es todo.'] as const,
-    limite: (fecha: string) => `Usaste tus consultas de este mes. Se renuevan el ${fecha}.`,
-    limiteSinHora: 'Usaste tus consultas de este mes. Se renuevan el 1 del próximo mes.',
+    // Contador de simulaciones del mes (73:694; IA-07, D-102), de GET /usuarios/yo. El análisis no
+    // tiene contador visible.
+    simulacionesRestantes: (cantidad: number) =>
+      cantidad === 0
+        ? 'Sin simulaciones este mes'
+        : cantidad === 1
+          ? 'Te queda 1 simulación este mes'
+          : `Te quedan ${cantidad} simulaciones este mes`,
+    // Tope antiabuso diario (74:726; LIMITE_IA_ALCANZADO, RN-29, D-102): se renueva a medianoche.
+    limiteTitulo: ['Por hoy, ', 'es todo.'] as const,
+    limite: (fecha: string) => `Hiciste muchos análisis hoy. Vuelve a intentarlo el ${fecha}.`,
+    limiteSinHora: 'Hiciste muchos análisis hoy. Vuelve a intentarlo mañana.',
     // Sin coincidencias (74:705; RN-30).
     sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
     sinCoincidencias:
@@ -396,7 +402,7 @@ export const textos = {
     otraFoto: 'Probar con otra foto',
     // No disponible (74:753; IA_NO_DISPONIBLE, CU-16 A4). La foto ya se borró: se toma otra.
     noDisponibleTitulo: ['El asesor ', 'no responde.'] as const,
-    noDisponible: 'No se descontó tu consulta. Intenta de nuevo en un momento.',
+    noDisponible: 'Hoy no pudimos analizar tu foto. Intenta de nuevo en un momento.',
     reservarCita: 'Reservar cita',
     volverBarberia: 'Volver a la barbería',
     explorarBarberias: 'Explorar barberías',
@@ -446,14 +452,16 @@ export const textos = {
     dondeHacerteloPista: 'Abre la reserva en esta barbería con el servicio elegido',
     // Pruébatelo (sin nodo; IA-10, D-36, RN-IA-B): imagen simulada, solo en memoria.
     pruebatelo: 'Pruébatelo',
-    pruebateloGenerando: 'Generando tu simulación. Esto toma unos segundos.',
+    // D-102: esqueleto de la tarjeta mientras se genera la simulación automática o manual.
+    pruebateloGenerando: 'Generando tu simulación…',
     pruebasRestantes: (cantidad: number) =>
       cantidad === 1 ? 'Te queda 1 prueba este mes' : `Te quedan ${cantidad} pruebas este mes`,
     pruebasAgotadas: (fecha: string) => `Usaste tus pruebas de este mes. Se renuevan el ${fecha}.`,
     pruebasAgotadasSinHora: 'Usaste tus pruebas de este mes. Se renuevan el 1 del próximo mes.',
     ultimaPrueba: (fecha: string) => `Esta fue tu última prueba del mes. Se renuevan el ${fecha}.`,
     ultimaPruebaSinHora: 'Esta fue tu última prueba del mes. Se renuevan el 1 del próximo mes.',
-    pruebateloNoDisponible: 'Pruébatelo no está disponible ahora. No se descontó tu prueba.',
+    // IA_NO_DISPONIBLE (también por saldo agotado del proveedor, D-102): aviso amable, sin descuento.
+    pruebateloNoDisponible: 'La simulación no está disponible ahora. No se descontó tu prueba.',
     // DATOS_INVALIDOS en Pruébatelo: la foto no sirve; se vuelve a tomar en el asesor.
     pruebateloFotoInvalida: 'No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.',
     // D-72: guardar la simulación de Pruébatelo en la galería del cliente por decisión explícita.

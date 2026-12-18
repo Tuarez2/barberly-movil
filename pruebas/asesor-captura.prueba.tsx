@@ -3,7 +3,7 @@
 // archivos para comprobar lo que llega a POST /barberias/:id/asesor-estilo y que los archivos
 // temporales se borran siempre.
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import { claveResultadoAsesor, type DatosConsultaEstilo } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
@@ -140,7 +140,6 @@ const mockPerfilConConsentimiento: PerfilUsuario = {
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: '2026-11-28T10:00:00.000Z',
-  consultasIaRestantes: 5,
   pruebasIaRestantes: 2,
   renuevaEn: '2027-01-01T05:00:00.000Z',
   notificacionesNoLeidas: 0,
@@ -166,7 +165,7 @@ const RESULTADO: DatosConsultaEstilo = {
       barberos: [{ id: 'br1', nombreVisible: 'Luis', urlFoto: null }],
     },
   ],
-  consultasRestantes: 4,
+  pruebasRestantes: 4,
   renuevaEn: '2027-01-01T05:00:00.000Z',
   pruebateloDisponible: false,
 };
@@ -377,7 +376,7 @@ describe('T5.4: estados del asesor', () => {
 
     expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
     expect(
-      screen.getByText('Usaste tus consultas de este mes. Se renuevan el 1 de enero.'),
+      screen.getByText('Hiciste muchos análisis hoy. Vuelve a intentarlo el 1 de enero.'),
     ).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-volver-barberia'));
     expect(mockIrA).toHaveBeenCalledWith({
@@ -431,47 +430,47 @@ describe('T5.4: estados del asesor', () => {
   });
 });
 
-describe('T5.8: contador de consultas del día (IA-07, D-35)', () => {
-  it('IA-07: antes de consultar muestra las consultas que quedan, de GET /usuarios/yo', async () => {
-    mockPerfil = { ...mockPerfilConConsentimiento, consultasIaRestantes: 3 };
+describe('T10.69: contador de simulaciones del mes (IA-07, D-102)', () => {
+  it('IA-07, D-102: antes de consultar muestra las simulaciones que quedan, de GET /usuarios/yo', async () => {
+    mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 3 };
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.getByTestId('contador-consultas').props.accessibilityLabel).toBe(
-      'Te quedan 3 este mes',
+    expect(screen.getByTestId('contador-simulaciones').props.accessibilityLabel).toBe(
+      'Te quedan 3 simulaciones este mes',
     );
   });
 
-  it('RN-29: con 0 consultas muestra el límite (74:726) con la hora del perfil y no deja consultar', async () => {
-    mockPerfil = { ...mockPerfilConConsentimiento, consultasIaRestantes: 0 };
+  it('D-102: «Tus fotos solo se analizan y no se guardan» queda fijo sobre la fila del disparador y sin recortar, para leerse completo a 720×1280 y con font_scale 1,3', async () => {
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
-    expect(
-      screen.getByText('Usaste tus consultas de este mes. Se renuevan el 1 de enero.'),
-    ).toBeTruthy();
-    expect(screen.queryByTestId('boton-capturar')).toBeNull();
-    expect(screen.queryByTestId('boton-galeria')).toBeNull();
-    expect(llamadasConsulta()).toHaveLength(0);
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    const acciones = screen.getByTestId('acciones-asesor');
+    // Vive en la zona fija de abajo (no en el scroll, donde la fila del disparador lo tapaba).
+    expect(within(acciones).getByTestId('se-analiza')).toBeTruthy();
+    expect(within(acciones).getByTestId('boton-capturar')).toBeTruthy();
+    const texto = within(acciones).getByTestId('texto-se-analiza');
+    expect(texto).toHaveTextContent('Tus fotos solo se analizan y no se guardan.');
+    // Sin límite de líneas: con letra grande se parte en más líneas en vez de cortarse.
+    expect(texto.props.numberOfLines).toBeUndefined();
+    expect(texto.props.ellipsizeMode).toBeUndefined();
   });
 
-  it('RN-29: sin consentimiento y con 0 consultas tampoco ofrece consultar', async () => {
-    mockPerfil = {
-      ...mockPerfilConConsentimiento,
-      consentimientoIaEn: null,
-      consultasIaRestantes: 0,
-      pruebasIaRestantes: 2,
-    };
+  it('D-102: sin simulaciones el análisis sigue disponible (no hay límite visible de análisis)', async () => {
+    mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 0 };
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
-    expect(screen.queryByTestId('casilla-consentimiento')).toBeNull();
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.queryByTestId('asesor-limite')).toBeNull();
+    expect(screen.getByTestId('contador-simulaciones').props.accessibilityLabel).toBe(
+      'Sin simulaciones este mes',
+    );
   });
 
-  it('IA-07: tras la consulta el perfil queda con consultasRestantes y renuevaEn de la respuesta', async () => {
+  it('IA-07: tras la consulta el perfil queda con pruebasRestantes y renuevaEn de la respuesta', async () => {
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     const cliente = crearClienteConsultas();
     cliente.setQueryData(['perfil'], mockPerfilConConsentimiento);
@@ -480,12 +479,12 @@ describe('T5.8: contador de consultas del día (IA-07, D-35)', () => {
     await tomarSelfie();
 
     await waitFor(() =>
-      expect(cliente.getQueryData<PerfilUsuario>(['perfil'])?.consultasIaRestantes).toBe(4),
+      expect(cliente.getQueryData<PerfilUsuario>(['perfil'])?.pruebasIaRestantes).toBe(4),
     );
     expect(cliente.getQueryData<PerfilUsuario>(['perfil'])?.renuevaEn).toBe(RESULTADO.renuevaEn);
   });
 
-  it('LIMITE_IA_ALCANZADO deja el contador del perfil en 0 hasta renuevaEn', async () => {
+  it('D-102: LIMITE_IA_ALCANZADO (tope diario) no toca el contador de simulaciones del perfil', async () => {
     api(error('LIMITE_IA_ALCANZADO', 429, { renuevaEn: '2027-01-01T05:00:00.000Z' }));
     const cliente = crearClienteConsultas();
     cliente.setQueryData(['perfil'], mockPerfilConConsentimiento);
@@ -494,11 +493,7 @@ describe('T5.8: contador de consultas del día (IA-07, D-35)', () => {
     await tomarSelfie();
 
     expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
-    expect(cliente.getQueryData<PerfilUsuario>(['perfil'])).toMatchObject({
-      consultasIaRestantes: 0,
-      pruebasIaRestantes: 2,
-      renuevaEn: '2027-01-01T05:00:00.000Z',
-    });
+    expect(cliente.getQueryData<PerfilUsuario>(['perfil'])?.pruebasIaRestantes).toBe(2);
   });
 });
 
@@ -702,11 +697,11 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
   });
 
-  it('IA-07: el contador dice "Te quedan N este mes" y "Te queda 1 este mes"', async () => {
-    mockPerfil = { ...mockPerfilConConsentimiento, consultasIaRestantes: 1 };
+  it('IA-07: el contador dice "Te quedan N simulaciones este mes" y "Te queda 1 simulación este mes"', async () => {
+    mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 1 };
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByText('Te queda 1 este mes')).toBeTruthy();
+    expect(await screen.findByText('Te queda 1 simulación este mes')).toBeTruthy();
   });
 });
 
