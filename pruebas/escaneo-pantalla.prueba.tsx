@@ -765,3 +765,30 @@ describe('T10.83: etapa de cámara fija, sin desplazamiento', () => {
     await waitFor(() => expect(screen.queryByTestId('aviso-asesor')).toBeNull());
   });
 });
+
+describe('T10.84: «Revisar mis fotos» en el paso del perfil', () => {
+  it('sale junto a «Tomar las fotos manualmente» a los 20 s sin captura, no desde el inicio', async () => {
+    await irAlPerfil(false);
+    // Desde aquí el reloj lo mueve la prueba, a partir del instante en que arrancó el perfil.
+    const reloj = jest.spyOn(Date, 'now');
+    const inicio = Date.now();
+    reloj.mockImplementation(() => inicio + relojDelta);
+    simular({ yaw: null, brillo: 130 });
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 500)));
+    expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
+    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
+
+    relojDelta = 20_500;
+    const revisar = await screen.findByTestId('boton-ir-a-revision', {}, { timeout: 3000 });
+    expect(await screen.findByTestId('boton-escaneo-manual')).toBeTruthy();
+    expect(revisar).toHaveTextContent('Revisar mis fotos');
+    // Con la guía en modo manual el enlace sigue ahí (no desaparece al pasar al disparador).
+    await fireEvent.press(screen.getByTestId('boton-escaneo-manual'));
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.getByTestId('boton-ir-a-revision')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    expect(await screen.findByTestId('revision-frente')).toBeTruthy();
+    expect(screen.getByTestId('agregar-perfil')).toBeTruthy();
+  });
+});

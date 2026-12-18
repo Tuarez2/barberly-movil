@@ -932,6 +932,9 @@ export function PantallaAsesor({
     const mensajeHoja = avisoError ?? (!enLinea ? t.sinConexionCamara : null);
     if (!mensajeHoja && avisoCerrado) setAvisoCerrado(false);
     const medidas = espacioCamara ? medidasVista(espacioCamara) : null;
+    // «Revisar mis fotos» en el paso del perfil sale junto a «Tomar las fotos manualmente» (a los 20 s
+    // sin captura), o ya en modo manual: no es un atajo para saltarse el perfil.
+    const puedeRevisarYa = ofrecerManual || modoManual || sinAnalisis;
     const medirEspacio = (evento: LayoutChangeEvent) => {
       const { width, height } = evento.nativeEvent.layout;
       setEspacioCamara((actual) =>
@@ -1182,7 +1185,7 @@ export function PantallaAsesor({
                 </View>
               ) : null,
             )}
-            {fotos.frente && (pose === 'perfil' || desdeRevision) ? (
+            {fotos.frente && (desdeRevision || (pose === 'perfil' && puedeRevisarYa)) ? (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={desdeRevision ? t.revision.volver : t.revision.revisar}
