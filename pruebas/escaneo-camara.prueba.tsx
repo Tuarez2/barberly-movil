@@ -15,21 +15,36 @@ import { sistema, URI_CACHE } from './archivos-simulados';
 const mockCapturar = jest.fn();
 
 const mockCamara = {
+  // Lo que expone el controlador de la cámara por la ref (null: todavía no hay controlador).
+  controlador: null as null | { device: { id: string } },
   props: null as null | { outputs: unknown[]; onError: (error: Error) => void },
   opcionesFoto: null as null | { targetResolution: unknown },
   opcionesAnalisis: null as null | { targetResolution: unknown },
 };
 
 jest.mock('react-native-vision-camera', () => ({
-  Camera: (props: { outputs: unknown[]; onError: (error: Error) => void }) => {
+  Camera: ({
+    ref,
+    ...props
+  }: {
+    ref?: unknown;
+    outputs: unknown[];
+    onError: (error: Error) => void;
+  }) => {
+    const React = jest.requireActual<typeof import('react')>('react');
     mockCamara.props = props;
+    React.useImperativeHandle(ref as never, () => ({
+      get controller() {
+        return mockCamara.controlador ?? undefined;
+      },
+    }));
     return null;
   },
   CommonResolutions: {
     VGA_4_3: { width: 480, height: 640 },
     HD_16_9: { width: 720, height: 1280 },
   },
-  useCameraDevice: () => ({ id: 'frontal' }),
+  useCameraDevice: (lado: string) => ({ id: lado === 'back' ? 'trasera' : 'frontal' }),
   usePhotoOutput: (opciones: { targetResolution: unknown }) => {
     mockCamara.opcionesFoto = opciones;
     return { tipo: 'foto', capturePhotoToFile: (...args: unknown[]) => mockCapturar(...args) };
@@ -48,19 +63,22 @@ beforeEach(() => {
   jest.clearAllMocks();
   reiniciarNivelCamara();
   mockCamara.props = null;
+  mockCamara.controlador = null;
   sistema.reiniciar();
 });
 
 const alSinAnalisis = jest.fn();
 
-async function montar(opciones: { escaneo?: boolean; lado?: 'front' | 'back' } = {}) {
+async function montar(
+  opciones: { escaneo?: boolean; lado?: 'front' | 'back'; alIniciar?: () => void } = {},
+) {
   const ref = createRef<CamaraEscaneoRef>();
   await render(
     <CamaraEscaneo
       ref={ref}
       accessibilityLabel="cámara"
       alDetener={() => undefined}
-      alIniciar={() => undefined}
+      alIniciar={opciones.alIniciar ?? (() => undefined)}
       alSinAnalisis={alSinAnalisis}
       escaneo={opciones.escaneo ?? false}
       flash="off"
@@ -171,11 +189,12 @@ describe('T10.77: un análisis, resoluciones moderadas y respaldo en niveles (D-
     expect(mockCamara.props?.outputs[1]).toEqual({ tipo: 'analisis' });
   });
 
-  it('sin escaneo (o con la trasera) solo se conecta la foto', async () => {
+  it('sin escaneo solo se conecta la foto; con escaneo la trasera también conecta el análisis', async () => {
     await montar({ escaneo: false });
     expect(mockCamara.props?.outputs).toHaveLength(1);
     await montar({ escaneo: true, lado: 'back' });
-    expect(mockCamara.props?.outputs).toHaveLength(1);
+    expect(mockCamara.props?.outputs).toHaveLength(2);
+    expect(mockCamara.props?.outputs[1]).toEqual({ tipo: 'analisis' });
   });
 
   it('si la cámara rechaza la combinación baja al nivel 1 (análisis más liviano) sin avisar todavía', async () => {
@@ -199,6 +218,7 @@ describe('T10.77: un análisis, resoluciones moderadas y respaldo en niveles (D-
 
     expect(mockCamara.props?.outputs).toHaveLength(1);
     expect(alSinAnalisis).toHaveBeenCalledTimes(1);
+    expect(alSinAnalisis).toHaveBeenCalledWith('front');
   });
 
   it('el nivel alcanzado se recuerda: la siguiente apertura ya va sin análisis y sin volver a fallar', async () => {
@@ -213,13 +233,52 @@ describe('T10.77: un análisis, resoluciones moderadas y respaldo en niveles (D-
     expect(alSinAnalisis).toHaveBeenCalledTimes(1);
   });
 
-  it('un error sin análisis conectado (manual o trasera) no baja el nivel', async () => {
+  it('un error sin análisis conectado (manual) no baja el nivel', async () => {
     await montar({ escaneo: false });
-    await fallar();
-    await montar({ escaneo: true, lado: 'back' });
     await fallar();
     await montar({ escaneo: true });
     expect(mockCamara.opcionesAnalisis?.targetResolution).toEqual({ width: 480, height: 640 });
     expect(alSinAnalisis).not.toHaveBeenCalled();
+  });
+
+  it('T10.80: el nivel se lleva por lado: si la frontal agota los niveles, la trasera aún los tiene', async () => {
+    await montar({ escaneo: true, lado: 'front' });
+    await fallar();
+    await fallar();
+    expect(alSinAnalisis).toHaveBeenCalledWith('front');
+    alSinAnalisis.mockClear();
+
+    await montar({ escaneo: true, lado: 'back' });
+
+    expect(mockCamara.props?.outputs).toHaveLength(2);
+    expect(mockCamara.opcionesAnalisis?.targetResolution).toEqual({ width: 480, height: 640 });
+    expect(alSinAnalisis).not.toHaveBeenCalled();
+    // Y la trasera baja sus propios niveles hasta el modo manual.
+    await fallar();
+    await fallar();
+    expect(mockCamara.props?.outputs).toHaveLength(1);
+    expect(alSinAnalisis).toHaveBeenCalledWith('back');
+  });
+});
+
+describe('T10.80: cámara lista tras cambiar de lado', () => {
+  it('avisa «lista» cuando el controlador ya es el del dispositivo, aunque onStarted no se repita', async () => {
+    const alIniciar = jest.fn();
+    await montar({ lado: 'back', alIniciar });
+    // Todavía no hay controlador: no se avisa.
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 400)));
+    expect(alIniciar).not.toHaveBeenCalled();
+
+    // El controlador es de la otra cámara: tampoco.
+    mockCamara.controlador = { device: { id: 'frontal' } };
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 400)));
+    expect(alIniciar).not.toHaveBeenCalled();
+
+    // Ya es el de la trasera: avisa una sola vez.
+    mockCamara.controlador = { device: { id: 'trasera' } };
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 400)));
+    expect(alIniciar).toHaveBeenCalledTimes(1);
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 400)));
+    expect(alIniciar).toHaveBeenCalledTimes(1);
   });
 });

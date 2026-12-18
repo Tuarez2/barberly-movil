@@ -12,6 +12,7 @@ import {
 import type { PerfilUsuario } from '@/api/contrato';
 
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
+import { haptica } from '@/utilidades/haptica';
 import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 import { renderConConsultas } from './utilidades';
 
@@ -324,7 +325,7 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(screen.queryByTestId('boton-capturar')).toBeNull();
 
     // La cámara agotó los niveles con análisis (frontal de gama baja).
-    await act(async () => camara.alSinAnalisis?.());
+    await act(async () => camara.alSinAnalisis?.('front'));
 
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
@@ -343,16 +344,108 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
   });
 
-  it('cambiar a la cámara trasera desactiva el escaneo y muestra el disparador', async () => {
+  it('T10.80: con la trasera el escaneo sigue activo y las instrucciones van a quien sostiene el teléfono', async () => {
     await renderConConsultas(<Asesor />);
     await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 20, brillo: 130 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(/Mira al frente/),
+    );
 
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
 
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(camara.renders.at(-1)).toMatchObject({ facing: 'back', escaneo: false });
-    // La luz y el rostro de la sesión anterior no disparan nada.
+    expect(await screen.findByTestId('escaneo-automatico')).toBeTruthy();
+    expect(camara.renders.at(-1)).toMatchObject({ facing: 'back', escaneo: true });
+    expect(screen.queryByTestId('boton-capturar')).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
+        /Pídele que mire al frente/,
+      ),
+    );
     expect(mockTomarFoto).not.toHaveBeenCalled();
+  });
+
+  it('T10.80: con la trasera dispara solo, con háptica y una señal visible, y pide el perfil a quien sostiene el teléfono', async () => {
+    const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
+    simular({ yaw: 0, brillo: 130 });
+
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    expect(exito).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
+    expect(screen.getByText('Foto tomada')).toBeTruthy();
+    // Sigue con la trasera en el perfil: «gire la cabeza» y la flecha va al lado contrario de la frontal.
+    simular({ yaw: 0, brillo: 130 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
+        /Pídele que gire la cabeza a un lado/,
+      ),
+    );
+    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
+    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    // Con la trasera (sin espejo) el signo se invierte: este yaw es el lado derecho, y la flecha se invierte.
+    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
+    simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
+    // La nuca sigue manual.
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    exito.mockRestore();
+  });
+
+  it('T10.80: el disparador manual funciona siempre en la trasera, también tras cambiar de lado', async () => {
+    const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
+    const reloj = jest.spyOn(Date, 'now');
+    const inicio = Date.now();
+    reloj.mockImplementation(() => inicio + relojDelta);
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
+    simular({ yaw: null, brillo: 130 });
+
+    relojDelta = 20_500;
+    await fireEvent.press(await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 }));
+
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    // También una captura manual da háptica y la señal visible.
+    expect(exito).toHaveBeenCalledTimes(1);
+    expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
+    exito.mockRestore();
+  });
+
+  it('T10.80: sin análisis en la frontal, la trasera todavía intenta el escaneo automático', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    await act(async () => camara.alSinAnalisis?.('front'));
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.getByTestId('aviso-escaneo-manual')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+
+    expect(await screen.findByTestId('escaneo-automatico')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-escaneo-manual')).toBeNull();
+    expect(camara.renders.at(-1)).toMatchObject({ facing: 'back', escaneo: true });
+  });
+
+  it('T10.80: la señal de foto tomada desaparece sola', async () => {
+    const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 0, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('senal-foto-tomada')).toBeNull(), {
+      timeout: 3000,
+    });
+    exito.mockRestore();
   });
 
   it('sin permiso de cámara no hay escaneo: se pide el permiso y la galería sigue disponible', async () => {

@@ -358,6 +358,22 @@ export const textos = {
       manual: 'Tomar las fotos manualmente',
       pistaManual: 'Desactiva el escaneo automático y usa el disparador',
       progreso: 'Avance del escaneo',
+      fotoTomada: 'Foto tomada',
+      // T10.80: con la cámara trasera quien mira la pantalla es otra persona; las instrucciones van a quien
+      // sostiene el teléfono.
+      trasera: {
+        sinRostro: 'Apunta la cámara al rostro dentro del óvalo',
+        variosRostros: 'Que se vea solo un rostro',
+        sinLuz: 'Busca más luz',
+        acercar: 'Acércate un poco',
+        alejar: 'Aléjate un poco',
+        centrar: 'Centra el rostro en el óvalo',
+        mirarFrente: 'Pídele que mire al frente',
+        girarLado: 'Pídele que gire la cabeza a un lado',
+        giraMenos: 'Pídele que gire un poco menos',
+        quieto: 'Pídele que se quede quieto…',
+        listo: '¡Listo!',
+      },
       sinAnalisis:
         'Esta cámara no admite el escaneo automático. Toma las fotos con el disparador o elige una de la galería.',
     },

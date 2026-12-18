@@ -31,13 +31,20 @@ import {
   useRespaldoExposicion,
 } from './salidas';
 
-// Nivel del respaldo que ya se alcanzó en esta sesión de la app: si la cámara rechazó una combinación,
-// no se vuelve a intentar (ni a fallar) en cada apertura. Se pierde al cerrar la app (D-103).
-let nivelAlcanzado: NivelAnalisis = 0;
+// Nivel del respaldo que ya se alcanzó en esta sesión de la app, POR LADO: si una cámara rechazó una
+// combinación, no se vuelve a intentar (ni a fallar) en cada apertura, pero la otra cámara sí puede
+// aceptarla. Se pierde al cerrar la app (D-103).
+const nivelesAlcanzados: Record<'front' | 'back', NivelAnalisis> = { front: 0, back: 0 };
 
 export function reiniciarNivelCamara() {
-  nivelAlcanzado = 0;
+  nivelesAlcanzados.front = 0;
+  nivelesAlcanzados.back = 0;
 }
+
+// Cada cuánto se comprueba, tras cambiar de lado, que la cámara ya tiene su controlador (ms), y hasta
+// cuándo se insiste.
+const COMPROBAR_LISTA_CADA_MS = 150;
+const COMPROBAR_LISTA_HASTA_MS = 6000;
 
 // RN-27: la librería deja la foto en la carpeta temporal del sistema, que no siempre es la caché que
 // conoce `borrarTemporales`. Se mueve a `Paths.cache` apenas llega, con un nombre único (nunca el
@@ -77,8 +84,8 @@ interface Props {
   flash: ModoFlashCamara;
   // Un escaneo automático en curso: conecta el análisis (detector de rostro y medición de luz).
   escaneo: boolean;
-  // La cámara no aceptó ninguna combinación con análisis: la pantalla pasa al modo manual (plan B).
-  alSinAnalisis: () => void;
+  // La cámara de este lado no aceptó ninguna combinación con análisis: la pantalla pasa al modo manual.
+  alSinAnalisis: (lado: LadoCamara) => void;
   alIniciar: () => void;
   // La sesión se detuvo (segundo plano, cambio de cámara): no se captura hasta que vuelva a iniciar.
   alDetener: () => void;
@@ -105,7 +112,8 @@ function CamaraEscaneoBase({
     quality: 0.9,
     qualityPrioritization: 'balanced',
   });
-  const [nivel, setNivel] = useState<NivelAnalisis>(nivelAlcanzado);
+  const [niveles, setNiveles] = useState({ ...nivelesAlcanzados });
+  const nivel = niveles[lado];
   const analisis = useAnalisisEscaneo(nivel);
   const camara = useRef<CameraRef>(null);
   const [primerPlano, setPrimerPlano] = useState(AppState.currentState === 'active');
@@ -142,23 +150,42 @@ function CamaraEscaneoBase({
     [salidaFoto, lado, flash],
   );
 
-  const conAnalisis = escaneo && lado === 'front' && nivel < 2;
+  // D-103: el análisis (detector y luz) vale con las dos cámaras en frente y perfil; la nuca no lo usa.
+  const conAnalisis = escaneo && nivel < 2;
   // Sin ninguna combinación con análisis (ya alcanzado antes o recién rechazada) se pasa al manual.
-  const sinAnalisis = escaneo && lado === 'front' && nivel === 2;
+  const sinAnalisis = escaneo && nivel === 2;
   useEffect(() => {
-    if (sinAnalisis) alSinAnalisis();
-  }, [sinAnalisis, alSinAnalisis]);
+    if (sinAnalisis) alSinAnalisis(lado);
+  }, [sinAnalisis, alSinAnalisis, lado]);
 
   // La cámara rechazó la combinación de usos (frontales de gama baja): se baja un nivel y se vuelve a
   // conectar, sin mostrar el error. Los errores sin análisis conectado no son de esta combinación.
   const alFallar = useCallback(() => {
     if (!conAnalisis) return;
     const siguiente: NivelAnalisis = nivel === 0 ? 1 : 2;
-    nivelAlcanzado = siguiente;
-    setNivel(siguiente);
-  }, [conAnalisis, nivel]);
+    nivelesAlcanzados[lado] = siguiente;
+    setNiveles((previos) => ({ ...previos, [lado]: siguiente }));
+  }, [conAnalisis, nivel, lado]);
 
   const alIniciarEstable = useCallback(() => alIniciar(), [alIniciar]);
+
+  // Al cambiar de cámara la sesión se reconfigura sin pararse y `onStarted` puede no repetirse; sin
+  // esto la pantalla se queda esperando «lista» y el disparador no hace nada. Se avisa cuando el
+  // controlador ya es el del dispositivo de este lado.
+  const idDispositivo = dispositivo?.id;
+  useEffect(() => {
+    if (!idDispositivo) return undefined;
+    const inicio = Date.now();
+    const temporizador = setInterval(() => {
+      if (camara.current?.controller?.device?.id === idDispositivo) {
+        clearInterval(temporizador);
+        alIniciar();
+      } else if (Date.now() - inicio >= COMPROBAR_LISTA_HASTA_MS) {
+        clearInterval(temporizador);
+      }
+    }, COMPROBAR_LISTA_CADA_MS);
+    return () => clearInterval(temporizador);
+  }, [idDispositivo, alIniciar]);
   const alDetenerEstable = useCallback(() => alDetener(), [alDetener]);
   const salidas = conAnalisis ? [salidaFoto, analisis] : [salidaFoto];
 
