@@ -21,17 +21,16 @@ export function tieneContactoBarberia(telefono: string): boolean {
 
 export function ContactoBarberia({
   telefono,
-  ocultarLlamar = false,
+  ocultarWhatsapp = false,
 }: {
   telefono: string;
-  ocultarLlamar?: boolean;
+  ocultarWhatsapp?: boolean;
 }) {
   const { colores } = useTema();
   const [sinApp, setSinApp] = useState(false);
   const numero = numeroParaLlamar(telefono);
-  const whatsapp = urlWhatsappBarberia(telefono);
-  const mostrarLlamar = Boolean(numero) && !ocultarLlamar;
-  if (!mostrarLlamar && !whatsapp) return null;
+  const whatsapp = ocultarWhatsapp ? null : urlWhatsappBarberia(telefono);
+  if (!numero && !whatsapp) return null;
 
   const abrir = (url: string) => {
     setSinApp(false);
@@ -41,7 +40,7 @@ export function ContactoBarberia({
   return (
     <View style={estilos.contenedor} testID="contacto-barberia">
       <View style={estilos.fila}>
-        {mostrarLlamar && numero ? (
+        {numero ? (
           <View style={estilos.accion}>
             <Boton
               etiqueta={t.llamar}

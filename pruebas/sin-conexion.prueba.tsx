@@ -326,7 +326,7 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
     expect(screen.queryByTestId('banda-sin-conexion')).toBeNull();
   });
 
-  it('Detalle de cita del cliente: muestra banda, deshabilita Cambiar hora y Cancelar, y deja activos Cómo llegar, Llamar y Agregar al calendario', async () => {
+  it('Detalle de cita del cliente: muestra banda, deshabilita Cambiar cita y Cancelar, y deja activos Cómo llegar, WhatsApp y Agregar al calendario', async () => {
     mockParametros = { id: CITA_ID };
     const cliente = crearClienteConsultas();
     const horaDatos = Date.parse('2026-12-06T16:40:00.000Z'); // 11:40 en Guayaquil
@@ -339,17 +339,19 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
       'Sin conexión · datos de las 11:40',
     );
     expect(screen.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
-    expect(screen.getByTestId('boton-cambiar-hora').props.accessibilityState).toMatchObject({
+    expect(screen.getByTestId('boton-cambiar-cita').props.accessibilityState).toMatchObject({
       disabled: true,
     });
     expect(screen.getByTestId('boton-cancelar').props.accessibilityState).toMatchObject({
       disabled: true,
     });
-    // Cómo llegar, Llamar y Agregar al calendario siguen activos.
+    // Cómo llegar, WhatsApp y Agregar al calendario siguen activos.
     expect(screen.getByTestId('boton-como-llegar').props.accessibilityState).not.toMatchObject({
       disabled: true,
     });
-    expect(screen.getByTestId('boton-llamar-barberia').props.accessibilityState).not.toMatchObject({
+    expect(
+      screen.getByTestId('boton-whatsapp-barberia').props.accessibilityState,
+    ).not.toMatchObject({
       disabled: true,
     });
     expect(

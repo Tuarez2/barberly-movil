@@ -122,6 +122,8 @@ interface PropiedadesFotoReferenciaCita {
   deshabilitada?: boolean;
   error?: string | null;
   testID?: string;
+  // Dentro de otra tarjeta, la miniatura va sin borde ni fondo propios.
+  sinMarco?: boolean;
 }
 
 // Vista de la foto: recuadro para agregarla o miniatura con Cambiar y Quitar.
@@ -133,6 +135,7 @@ export function FotoReferenciaCita({
   deshabilitada = false,
   error,
   testID = 'foto-referencia',
+  sinMarco = false,
 }: PropiedadesFotoReferenciaCita) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
@@ -145,6 +148,7 @@ export function FotoReferenciaCita({
           style={[
             estilos.tarjeta,
             { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            sinMarco && estilos.sinMarco,
           ]}
           testID={`${testID}-con-foto`}
         >
@@ -224,6 +228,7 @@ interface PropiedadesFotoReferenciaGuardada {
   // Error inicial, por ejemplo la subida que falló al reservar (CU-07 A6).
   errorInicial?: string | null;
   testID?: string;
+  sinMarco?: boolean;
 }
 
 // Foto de una cita ya creada (Cita lista y Detalle): elegir sube al instante con PUT (reemplaza la
@@ -234,6 +239,7 @@ export function FotoReferenciaGuardada({
   alCambiar,
   errorInicial = null,
   testID,
+  sinMarco,
 }: PropiedadesFotoReferenciaGuardada) {
   const subir = useSubirFotoReferencia();
   const quitar = useQuitarFotoReferencia();
@@ -296,6 +302,7 @@ export function FotoReferenciaGuardada({
       ocupada={ocupada}
       error={error}
       testID={testID}
+      sinMarco={sinMarco}
     />
   );
 }
@@ -309,6 +316,7 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio3,
     padding: espacios.espacio3,
   },
+  sinMarco: { backgroundColor: 'transparent', borderWidth: 0, padding: 0 },
   miniatura: {
     borderRadius: radios.radioBoton,
     height: TAMANO_MINIATURA,

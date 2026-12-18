@@ -13,6 +13,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { CitaEnCache } from '@/api/citas';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
+import { tonoEstadoCita } from '@/componentes/fila-cita';
+import { FilaDato } from '@/componentes/fila-dato';
 import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { Perforado } from '@/componentes/perforado';
 import { textos } from '@/textos';
@@ -24,9 +26,25 @@ const t = textos.reserva.exito;
 const RADIO_MUESCA = radios.radioTicket;
 const ALTO_CAIDA = espacios.espacio5;
 
-export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: string }) {
+// Ticket de Cita lista (70:556). La variante "detalle" (D-101, 72:590) es la misma ficha quieta: sin
+// línea diagonal, sin animaciones ni vibración, con precio, sello según el estado y, si la cita está
+// cancelada, la fecha tachada.
+export function TicketConfirmado({
+  cita,
+  zona,
+  variante = 'exito',
+  falta = null,
+}: {
+  cita: CitaEnCache;
+  zona: string;
+  variante?: 'exito' | 'detalle';
+  // Detalle: "Mañana", "En 2 h"… junto a la fecha; lo calcula tiempoQueFalta.
+  falta?: string | null;
+}) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
+  const enDetalle = variante === 'detalle';
+  const quieto = reducir || enDetalle;
   const [ancho, setAncho] = useState(0);
   const entrada = useSharedValue(0);
   const corte = useSharedValue(0);
@@ -42,6 +60,7 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
   }, []);
 
   useEffect(() => {
+    if (enDetalle) return;
     montado.current = true;
     if (reducir) {
       if (confirmado) vibrar();
@@ -82,10 +101,10 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
       cancelAnimation(corte);
       cancelAnimation(sello);
     };
-  }, [confirmado, corte, entrada, reducir, sello, vibrar]);
+  }, [confirmado, corte, enDetalle, entrada, reducir, sello, vibrar]);
 
   const estiloEntrada = useAnimatedStyle(() => {
-    const avance = reducir ? 1 : entrada.get();
+    const avance = quieto ? 1 : entrada.get();
     return {
       opacity: Math.min(avance * 2, 1),
       transform: [
@@ -96,7 +115,7 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
     };
   });
   const estiloSello = useAnimatedStyle(() => {
-    const avance = reducir ? 1 : sello.get();
+    const avance = quieto ? 1 : sello.get();
     return {
       opacity: avance,
       transform: [
@@ -115,6 +134,18 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
     cita.barbero.nombreVisible,
     textos.detalleBarberia.duracion(cita.duracionReserva),
   );
+  const estado = t.estados[cita.estado];
+  const precio = textos.detalleBarberia.precio(cita.precioReserva);
+  const etiqueta = t.etiquetaTicket(estado, t.cuando(fecha, hora), detalle);
+  const tono = tonoEstadoCita(cita.estado);
+  const colorEstado =
+    tono === 'exito'
+      ? colores.colorExito
+      : tono === 'error'
+        ? colores.colorError
+        : colores.colorTextoSecundario;
+  const tachada = enDetalle && cita.estado === 'CANCELADA';
+  const colorFecha = tachada ? colores.colorTextoSecundario : colores.colorTinta;
 
   return (
     <View>
@@ -131,11 +162,13 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
       </View>
       <Animated.View
         accessible
-        accessibilityLabel={t.etiquetaTicket(
-          t.estados[cita.estado],
-          t.cuando(fecha, hora),
-          detalle,
-        )}
+        // En el detalle el ticket es el encabezado de la pantalla.
+        accessibilityRole={enDetalle ? 'header' : undefined}
+        accessibilityLabel={
+          enDetalle
+            ? [etiqueta, `${textos.detalleCita.precio} ${precio}`, falta].filter(Boolean).join(', ')
+            : etiqueta
+        }
         onLayout={({ nativeEvent }) => setAncho(nativeEvent.layout.width)}
         style={[
           estilos.ticket,
@@ -148,20 +181,42 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
         testID="ticket-cita"
       >
         <View style={estilos.informacion}>
-          <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
-            {fecha}
-          </Text>
+          <View style={estilos.fecha}>
+            <Text
+              style={[
+                tipografia.etiqueta,
+                { color: colores.colorTextoSecundario },
+                tachada && estilos.tachada,
+              ]}
+              testID="fecha-ticket"
+            >
+              {fecha}
+            </Text>
+            {falta ? (
+              <Text
+                style={[tipografia.etiqueta, { color: colores.colorTextoPrimario }]}
+                testID="falta-ticket"
+              >
+                {falta}
+              </Text>
+            ) : null}
+          </View>
           <Text
             adjustsFontSizeToFit
             numberOfLines={1}
-            style={[tipografia.horaTicket, { color: colores.colorTinta }]}
+            style={[tipografia.horaTicket, { color: colorFecha }, tachada && estilos.tachada]}
             testID="hora-ticket"
           >
             {hora}
           </Text>
-          <View style={estilos.filo}>
-            <CorteDiagonal ancho={ancho ? ancho - espacios.espacio6 : 0} progresoExterno={corte} />
-          </View>
+          {enDetalle ? null : (
+            <View style={estilos.filo}>
+              <CorteDiagonal
+                ancho={ancho ? ancho - espacios.espacio6 : 0}
+                progresoExterno={corte}
+              />
+            </View>
+          )}
           <Text style={[tipografia.titulo, { color: colores.colorTinta }]}>
             {cita.barberia.nombre}
           </Text>
@@ -171,6 +226,7 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
               textos.detalleBarberia.duracion(cita.duracionReserva),
             )}
           </Text>
+          {enDetalle ? <FilaDato etiqueta={textos.detalleCita.precio} valor={precio} /> : null}
         </View>
 
         <View>
@@ -203,14 +259,23 @@ export function TicketConfirmado({ cita, zona }: { cita: CitaEnCache; zona: stri
           <Text style={[tipografia.tituloTarjeta, estilos.barbero, { color: colores.colorTinta }]}>
             {cita.barbero.nombreVisible}
           </Text>
-          {confirmado ? (
+          {confirmado || enDetalle ? (
             <Animated.View
               accessible={false}
-              style={[estilos.sello, estiloSello, { borderColor: colores.colorPrimario }]}
+              style={[
+                estilos.sello,
+                estiloSello,
+                { borderColor: enDetalle ? colorEstado : colores.colorPrimario },
+              ]}
               testID="sello-cita"
             >
-              <Text style={[tipografia.etiqueta, { color: colores.colorTextoPrimario }]}>
-                {t.sello}
+              <Text
+                style={[
+                  tipografia.etiqueta,
+                  { color: enDetalle ? colorEstado : colores.colorTextoPrimario },
+                ]}
+              >
+                {enDetalle ? estado : t.sello}
               </Text>
             </Animated.View>
           ) : null}
@@ -224,6 +289,13 @@ const estilos = StyleSheet.create({
   resplandor: { position: 'absolute', inset: -espacios.espacio5 },
   ticket: { borderRadius: radios.radioTicket, borderWidth: 1, overflow: 'hidden' },
   informacion: { gap: espacios.espacio2, padding: espacios.espacio5 },
+  tachada: { textDecorationLine: 'line-through' },
+  fecha: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    columnGap: espacios.espacio3,
+  },
   filo: { height: espacios.espacio4, justifyContent: 'center', alignSelf: 'center' },
   muesca: {
     position: 'absolute',

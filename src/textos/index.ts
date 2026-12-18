@@ -597,9 +597,6 @@ export const textos = {
         AUSENTE: 'Ausente',
       },
       anadirCalendario: 'Añadir al calendario',
-      compartir: 'Compartir',
-      mensajeCompartir: (barberia: string, cuando: string, direccion: string) =>
-        `Tengo cita en ${barberia} · ${cuando}\n${direccion}`,
       sello: 'RESERVADO',
       fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
       verMiCita: 'Ver mi cita',
@@ -704,17 +701,20 @@ export const textos = {
   detalleCita: {
     cargando: 'Cargando tu cita',
     reintentar: 'Reintentar',
-    conBarbero: (barbero: string, duracion: string) => `con ${barbero} · ${duracion}`,
-    etiquetaServicio: (servicio: string, barbero: string, duracion: string) =>
-      `${servicio}, con ${barbero}, ${duracion}`,
     precio: 'Precio',
-    etiquetaLugar: (barberia: string, direccion: string) => `${barberia}, ${direccion}`,
     comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     llamarA: (barberia: string) => `Llamar a ${barberia}`,
     etiquetaMapa: 'Mapa',
     etiquetaLlamar: 'Llamar',
+    whatsappA: (barberia: string) => `Escribir por WhatsApp a ${barberia}`,
+    etiquetaWhatsapp: 'WhatsApp',
+    paraTuBarbero: 'Para tu barbero',
     etiquetaCalendario: 'Calendario',
-    notas: 'Notas para tu barbero',
+    cambiarCita: {
+      boton: 'Cambiar cita',
+      titulo: ['¿Qué quieres\n', 'cambiar?'] as const,
+      cerrar: 'Volver a la cita',
+    },
     cambiarHora: 'Cambiar hora',
     cancelar: 'Cancelar cita',
     reprogramar: {
@@ -751,7 +751,6 @@ export const textos = {
     canceladaEl: (fecha: string, motivo: string | null) =>
       motivo ? `Cancelada el ${fecha} · ${motivo}` : `Cancelada el ${fecha}.`,
     fechaCorta: (dia: string, mes: string) => `${dia} ${mes}`,
-    etiquetaFecha: (estado: string, cuando: string) => `${estado}, ${cuando}`,
     reservarDeNuevo: 'Reservar de nuevo',
     // E4B.L, D-80: la barbería canceló con menos de 2 horas; una cancelada no se reprograma (D-71).
     canceladaTardia:
