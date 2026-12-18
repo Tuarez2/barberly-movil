@@ -88,6 +88,9 @@ let relojDelta = 0;
 let lecturas: ReturnType<typeof setInterval> | null = null;
 
 // Mantiene vigentes las lecturas (el brillo caduca) mientras el escaneo evalúa cada 100 ms.
+// La flecha es decorativa (oculta a la accesibilidad): se busca incluyendo los elementos ocultos.
+const OCULTOS = { includeHiddenElements: true } as const;
+
 function simular(opciones: { yaw: number | null; brillo: number | null }) {
   if (lecturas) clearInterval(lecturas);
   const publicar = () => {
@@ -174,30 +177,61 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('de perfil indica hacia qué lado girar y solo dispara con el giro pedido', async () => {
+  it('de perfil pide girar a un lado, muestra la flecha del giro real y dispara con el giro pedido', async () => {
     await renderConConsultas(<Asesor />);
     await screen.findByTestId('escaneo-automatico');
     simular({ yaw: 0, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
     await screen.findByText('Paso 2 de 3 · Perfil');
 
-    // Sigue de frente: la guía pide girar hacia la izquierda.
+    // Sigue de frente: la guía pide girar a un lado, sin flecha todavía.
     await waitFor(() =>
       expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
-        'Gira la cabeza hacia la izquierda',
+        'Gira la cabeza a un lado',
       ),
     );
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 1300)));
+    expect(screen.queryByTestId('escaneo-flecha', OCULTOS)).toBeNull();
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 1000)));
     expect(mockTomarFoto).toHaveBeenCalledTimes(1);
 
-    // Con unos 45° de giro (signo de la izquierda) dispara la segunda foto.
+    // Empieza a girar (poco): la flecha aparece hacia donde va (frontal en espejo: yaw + → izquierda).
     const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    simular({ yaw: 45 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+
+    // Con 30° de giro dispara la segunda foto.
+    simular({ yaw: 30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
     // La nuca es opcional y manual: sin escaneo y con el disparador a la vista.
     expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
+  });
+
+  it('de perfil también vale girar hacia el otro lado, con la flecha al otro lado', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 0, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    await screen.findByText('Paso 2 de 3 · Perfil');
+
+    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
+    simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/);
+    simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
+  });
+
+  it('de frente no acepta una cara girada 15° y sí una girada menos de 10°', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 15, brillo: 130 });
+    await act(async () => new Promise((resolver) => setTimeout(resolver, 1200)));
+    expect(mockTomarFoto).not.toHaveBeenCalled();
+    simular({ yaw: 9, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
   });
 
   it('a los 20 s sin captura ofrece «Tomar las fotos manualmente» y pasa al disparador', async () => {

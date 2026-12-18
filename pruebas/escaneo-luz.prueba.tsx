@@ -1,5 +1,5 @@
 // T10.74: medición de luz, lecturas fuera del render y panel de umbrales (D-103, RN-27).
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Text } from 'react-native';
 
 import {
@@ -19,7 +19,12 @@ import {
   publicarRostros,
   useLecturas,
 } from '@/asesor/escaneo/lecturas';
-import { evaluarEscaneo, estadoInicial } from '@/asesor/escaneo/logica';
+import {
+  CONFIG_ESCANEO,
+  estadoInicial,
+  evaluarEscaneo,
+  restaurarUmbrales,
+} from '@/asesor/escaneo/logica';
 import { PanelUmbrales } from '@/asesor/escaneo/panel-umbrales';
 
 const mockSalidas = {
@@ -381,6 +386,7 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
     disparar: false,
     ofrecerManual: false,
     progreso: 0,
+    ladoGiro: null,
   } as const;
 
   it('en desarrollo muestra yaw, brillo, ISO, exposición y los umbrales', async () => {
@@ -399,7 +405,7 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
     );
     publicarBrillo(64, Date.now());
     publicarExposicion(800, 0.02);
-    await render(<PanelUmbrales pose="perfil" lado="izquierda" diagnostico={diagnostico} />);
+    await render(<PanelUmbrales pose="perfil" trasera={false} diagnostico={diagnostico} />);
     expect(screen.getByTestId('panel-umbrales')).toBeTruthy();
     expect(screen.getByTestId('panel-umbrales-yaw').props.children.join('')).toContain('7.5°');
     expect(screen.getByTestId('panel-umbrales-brillo').props.children.join('')).toContain('64');
@@ -409,11 +415,37 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
     expect(screen.getByTestId('panel-umbrales-estado').props.children).toContain('sinLuz');
   });
 
+  it('T10.79: los botones ± cambian el umbral y se reflejan en el panel', async () => {
+    restaurarUmbrales();
+    await render(<PanelUmbrales pose="perfil" trasera={false} diagnostico={null} />);
+    expect(screen.getByTestId('panel-ajuste-perfilGiroMinimo')).toHaveTextContent(
+      'Perfil desde 20°',
+    );
+    await fireEvent.press(screen.getByTestId('panel-ajuste-perfilGiroMinimo-menos'));
+    expect(screen.getByTestId('panel-ajuste-perfilGiroMinimo')).toHaveTextContent(
+      'Perfil desde 19°',
+    );
+    expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(19);
+    await fireEvent.press(screen.getByTestId('panel-ajuste-estableMs-mas'));
+    expect(screen.getByTestId('panel-ajuste-estableMs')).toHaveTextContent(/Estable 700 ms/);
+    await fireEvent.press(screen.getByTestId('panel-ajuste-restaurar'));
+    expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(20);
+    expect(CONFIG_ESCANEO.estableMs).toBe(600);
+  });
+
+  it('T10.79: la trasera se ve en el panel con el signo contrario', async () => {
+    await render(<PanelUmbrales pose="perfil" trasera diagnostico={null} />);
+    expect(screen.getByTestId('panel-umbrales-rostro')).toHaveTextContent(/trasera/);
+    expect(screen.getByTestId('panel-umbrales-yaw').props.children.join('')).toContain(
+      'signo izq. -1',
+    );
+  });
+
   it('en producción no se renderiza nada', async () => {
     const anterior = (globalThis as { __DEV__?: boolean }).__DEV__;
     (globalThis as { __DEV__?: boolean }).__DEV__ = false;
     try {
-      await render(<PanelUmbrales pose="frente" lado="izquierda" diagnostico={null} />);
+      await render(<PanelUmbrales pose="frente" trasera={false} diagnostico={null} />);
       expect(screen.queryByTestId('panel-umbrales')).toBeNull();
     } finally {
       (globalThis as { __DEV__?: boolean }).__DEV__ = anterior;

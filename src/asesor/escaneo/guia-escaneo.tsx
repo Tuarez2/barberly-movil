@@ -32,7 +32,8 @@ const PASOS_AVANCE = 10;
 
 interface Props {
   pose: PoseEscaneo;
-  lado: LadoPerfil;
+  // Se escanea con la cámara trasera: el yaw no va en espejo y la flecha se invierte en pantalla.
+  trasera: boolean;
   // Escaneo en marcha: cámara lista, frontal, sin modo manual ni captura en curso.
   activo: boolean;
   // Sube cuando una captura automática no entró: se reinicia la estabilidad pero no los 20 s del plan B.
@@ -45,7 +46,22 @@ function textoDe(indicacion: Indicacion): string {
   return t.escaneo[indicacion];
 }
 
-export function GuiaEscaneo({ pose, lado, activo, reinicio, alDisparar, alElegirManual }: Props) {
+// Flecha hacia donde va la cabeza EN LA PANTALLA: con la frontal (espejo) la izquierda de la persona
+// está a la izquierda; con la trasera está a la derecha.
+export function flechaDe(lado: LadoPerfil | null, trasera: boolean): string | null {
+  if (!lado) return null;
+  const haciaLaIzquierda = (lado === 'izquierda') !== trasera;
+  return haciaLaIzquierda ? '←' : '→';
+}
+
+export function GuiaEscaneo({
+  pose,
+  trasera,
+  activo,
+  reinicio,
+  alDisparar,
+  alElegirManual,
+}: Props) {
   const { colores } = useTema();
   const [diagnostico, setDiagnostico] = useState<Diagnostico | null>(null);
   const [panel, setPanel] = useState(false);
@@ -55,23 +71,28 @@ export function GuiaEscaneo({ pose, lado, activo, reinicio, alDisparar, alElegir
   useEffect(() => {
     alDispararRef.current = alDisparar;
   }, [alDisparar]);
-  const anterior = useRef<{ indicacion: Indicacion; paso: number; manual: boolean } | null>(null);
+  const anterior = useRef<{
+    indicacion: Indicacion;
+    paso: number;
+    manual: boolean;
+    lado: LadoPerfil | null;
+  } | null>(null);
 
   // El padre monta esta capa con una `key` por pose: cada una cuenta sus propios 20 s. Un `reinicio`
   // (la foto automática no entró) vuelve a empezar la estabilidad sin reiniciar esos 20 s.
   useEffect(() => {
     const ahora = Date.now();
     estado.current = {
-      ...estadoInicial(pose, ahora, lado),
+      ...estadoInicial(pose, ahora, trasera),
       desde: estado.current?.desde ?? ahora,
     };
-  }, [pose, lado, reinicio]);
+  }, [pose, trasera, reinicio]);
 
   useEffect(() => {
     if (!activo) return undefined;
     const temporizador = setInterval(() => {
       const ahora = Date.now();
-      const actual = estado.current ?? estadoInicial(pose, ahora, lado);
+      const actual = estado.current ?? estadoInicial(pose, ahora, trasera);
       const salida = evaluarEscaneo(actual, aLecturaEscaneo(leerLecturas(), ahora), ahora);
       estado.current = salida.estado;
       const nuevo = salida.diagnostico;
@@ -82,20 +103,27 @@ export function GuiaEscaneo({ pose, lado, activo, reinicio, alDisparar, alElegir
         !previo ||
         previo.indicacion !== nuevo.indicacion ||
         previo.paso !== paso ||
-        previo.manual !== nuevo.ofrecerManual
+        previo.manual !== nuevo.ofrecerManual ||
+        previo.lado !== nuevo.ladoGiro
       ) {
         // Un toque suave cuando se cumplen todas las condiciones y empieza la cuenta de estabilidad.
         if (nuevo.indicacion === 'quieto' && previo?.indicacion !== 'quieto') haptica.toque();
-        anterior.current = { indicacion: nuevo.indicacion, paso, manual: nuevo.ofrecerManual };
+        anterior.current = {
+          indicacion: nuevo.indicacion,
+          paso,
+          manual: nuevo.ofrecerManual,
+          lado: nuevo.ladoGiro,
+        };
         setDiagnostico(nuevo);
       }
       if (nuevo.disparar) alDispararRef.current();
     }, EVALUAR_CADA_MS);
     return () => clearInterval(temporizador);
-  }, [activo, pose, lado]);
+  }, [activo, pose, trasera]);
 
   const indicacion = diagnostico?.indicacion ?? 'sinRostro';
   const aviso = indicacion === 'sinLuz';
+  const flecha = pose === 'perfil' ? flechaDe(diagnostico?.ladoGiro ?? null, trasera) : null;
   return (
     <>
       <View pointerEvents="box-none" style={estilos.capa}>
@@ -114,6 +142,16 @@ export function GuiaEscaneo({ pose, lado, activo, reinicio, alDisparar, alElegir
               { backgroundColor: aviso ? colores.colorAcento : colores.colorExito },
             ]}
           />
+          {flecha ? (
+            <Text
+              accessibilityElementsHidden
+              importantForAccessibility="no"
+              style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}
+              testID="escaneo-flecha"
+            >
+              {flecha}
+            </Text>
+          ) : null}
           <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
             {textoDe(indicacion)}
           </Text>
@@ -158,7 +196,7 @@ export function GuiaEscaneo({ pose, lado, activo, reinicio, alDisparar, alElegir
         ) : null}
       </View>
       {__DEV__ && panel ? (
-        <PanelUmbrales pose={pose} lado={lado} diagnostico={diagnostico} />
+        <PanelUmbrales pose={pose} trasera={trasera} diagnostico={diagnostico} />
       ) : null}
     </>
   );
