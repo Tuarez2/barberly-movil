@@ -1,6 +1,6 @@
 // T10.82: conversión de las coordenadas del detector a la vista previa, anillo y anuncio (D-103).
 // Lógica pura: sin cámara.
-import { anilloCompleto, ANILLO_EN_REPOSO, objetivoAnillo } from '@/asesor/escaneo/anillo';
+import { recuadroCompleto, RECUADRO_EN_REPOSO, objetivoRecuadro } from '@/asesor/escaneo/recuadro';
 import { ANUNCIO_MINIMO_MS, SIN_ANUNCIOS, siguienteAnuncio } from '@/asesor/escaneo/anuncio';
 import {
   ASPECTO_VISTA,
@@ -134,7 +134,7 @@ describe('T10.82: cajaAVista (caja del detector → vista previa)', () => {
   });
 });
 
-describe('T10.82: anillo que sigue el rostro', () => {
+describe('T10.82: recuadro de esquinas que sigue el rostro', () => {
   const lectura = {
     rostros: 1,
     rostrosEn: 1000,
@@ -144,8 +144,8 @@ describe('T10.82: anillo que sigue el rostro', () => {
     vistaAlto: 0.4,
   };
 
-  it('rodea el recuadro del rostro con margen y se centra en él', () => {
-    const objetivo = objetivoAnillo(lectura, 1100);
+  it('rodea el rostro con margen y se centra en él', () => {
+    const objetivo = objetivoRecuadro(lectura, 1100);
     expect(objetivo.cx).toBeCloseTo(0.45, 5);
     expect(objetivo.cy).toBeCloseTo(0.5, 5);
     expect(objetivo.ancho).toBeGreaterThan(0.3);
@@ -153,22 +153,22 @@ describe('T10.82: anillo que sigue el rostro', () => {
   });
 
   it('sin rostro, con varios o con la lectura caducada descansa en el centro', () => {
-    expect(objetivoAnillo({ ...lectura, rostros: 0 }, 1100)).toEqual(ANILLO_EN_REPOSO);
-    expect(objetivoAnillo({ ...lectura, rostros: 2 }, 1100)).toEqual(ANILLO_EN_REPOSO);
-    expect(objetivoAnillo(lectura, 9000)).toEqual(ANILLO_EN_REPOSO);
+    expect(objetivoRecuadro({ ...lectura, rostros: 0 }, 1100)).toEqual(RECUADRO_EN_REPOSO);
+    expect(objetivoRecuadro({ ...lectura, rostros: 2 }, 1100)).toEqual(RECUADRO_EN_REPOSO);
+    expect(objetivoRecuadro(lectura, 9000)).toEqual(RECUADRO_EN_REPOSO);
   });
 
   it('no se sale de la vista aunque el rostro esté en una esquina', () => {
-    const objetivo = objetivoAnillo({ ...lectura, vistaX: 0.9, vistaY: 0.9 }, 1100);
+    const objetivo = objetivoRecuadro({ ...lectura, vistaX: 0.9, vistaY: 0.9 }, 1100);
     expect(objetivo.cx + objetivo.ancho / 2).toBeLessThanOrEqual(1);
     expect(objetivo.cy + objetivo.alto / 2).toBeLessThanOrEqual(1);
   });
 
   it('es verde solo cuando se cumple todo (quieto o listo)', () => {
-    expect(anilloCompleto('quieto')).toBe(true);
-    expect(anilloCompleto('listo')).toBe(true);
+    expect(recuadroCompleto('quieto')).toBe(true);
+    expect(recuadroCompleto('listo')).toBe(true);
     for (const falta of ['acercar', 'centrar', 'girarLado', 'giraMas', 'sinLuz'] as const) {
-      expect(anilloCompleto(falta)).toBe(false);
+      expect(recuadroCompleto(falta)).toBe(false);
     }
   });
 });
@@ -193,5 +193,40 @@ describe('T10.82: anuncio al lector de pantalla', () => {
     const otro = siguienteAnuncio(primero.estado, 'Aléjate', 500);
     expect(otro.anunciar).toBeNull();
     expect(siguienteAnuncio(otro.estado, 'Acércate', 3000).anunciar).toBeNull();
+  });
+});
+
+describe('T10.83: desvío de la nariz respecto al centro de la cara', () => {
+  const { leerLecturas, limpiarLecturas, publicarRostros } = require('@/asesor/escaneo/lecturas');
+  const rostro = (narizX?: number, espejo = false) => ({
+    yawAngle: 20,
+    pitchAngle: 0,
+    rollAngle: 0,
+    bounds: { x: 140, y: 160, width: 200, height: 320 },
+    frameWidth: 480,
+    frameHeight: 640,
+    orientacion: 'up' as const,
+    espejo,
+    ...(narizX === undefined ? {} : { narizX, narizY: 320 }),
+  });
+  beforeEach(() => limpiarLecturas());
+
+  it('es negativo si la nariz queda a la izquierda del centro de la cara en la vista', () => {
+    publicarRostros([rostro(200)], 1000);
+    expect(leerLecturas().narizDesvio).toBeLessThan(-0.1);
+    publicarRostros([rostro(280)], 1100);
+    expect(leerLecturas().narizDesvio).toBeGreaterThan(0.1);
+  });
+
+  it('con el espejo del cuadro se voltea (la vista es la que manda)', () => {
+    publicarRostros([rostro(200, false)], 1000);
+    const normal = leerLecturas().narizDesvio;
+    publicarRostros([rostro(200, true)], 1100);
+    expect(leerLecturas().narizDesvio).toBeCloseTo(-normal, 5);
+  });
+
+  it('sin nariz del detector es null', () => {
+    publicarRostros([rostro()], 1000);
+    expect(leerLecturas().narizDesvio).toBeNull();
   });
 });

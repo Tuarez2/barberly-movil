@@ -280,10 +280,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     expect(
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
-    const orden = screen
-      .getAllByTestId(/^(aviso-asesor|camara-asesor)$/)
-      .map((nodo) => nodo.props.testID);
-    expect(orden).toEqual(['aviso-asesor', 'camara-asesor']);
+    // T10.83: el aviso va en una hoja inferior, completo, y la cámara sigue montada detrás.
+    expect(screen.getByTestId('camara-asesor')).toBeTruthy();
+    expect(screen.getByTestId('hoja-aviso-asesor')).toBeTruthy();
   });
 
   it('D-72 (rutas reales): Recomendaciones sigue montada al reservar y volver atrás a otra barbería, y al salir descarta la foto', async () => {

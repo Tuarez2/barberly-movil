@@ -137,21 +137,21 @@ describe('T10.73: captura automática (D-103)', () => {
     }
   });
 
-  it('perfil: los valores iniciales son 20°–40° y estabilidad de 0,6 s', () => {
-    expect(rangoGiro('perfil')).toEqual({ minimo: 20, maximo: 40 });
+  it('perfil: los valores iniciales son 20° sin tope y estabilidad de 0,6 s', () => {
+    expect(rangoGiro('perfil')).toEqual({ minimo: 20, maximo: null });
     expect(rangoGiro('frente')).toEqual({ minimo: 0, maximo: 10 });
     expect(CONFIG_ESCANEO.estableMs).toBe(600);
     expect(CONFIG_ESCANEO.saltoMaximoYaw).toBe(4);
   });
 
-  it('perfil: acepta el giro hacia cualquiera de los dos lados entre 20° y 40°', () => {
-    for (const yaw of [20, 30, 40, -20, -30, -40]) {
+  it('perfil: acepta 20° o más hacia cualquiera de los dos lados, sin tope (25°, 60°, 85°)', () => {
+    for (const yaw of [20, 25, 30, 40, 60, 85, -20, -25, -60, -85]) {
       const listo = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
       expect(listo.disparoEn).toBe(CONFIG_ESCANEO.estableMs);
     }
   });
 
-  it('perfil: sin giro suficiente pide girar a un lado, y si se pasa pide girar menos', () => {
+  it('perfil: sin giro suficiente pide girar a un lado y un poco más', () => {
     // Sin girar (menos de 8°): «a un lado»; ya girando pero sin llegar a 20°: «un poco más».
     for (const yaw of [0, 5, -7]) {
       const sinGirar = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
@@ -162,11 +162,6 @@ describe('T10.73: captura automática (D-103)', () => {
       const poco = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
       expect(poco.diagnostico.indicacion).toBe('giraMas');
       expect(poco.disparoEn).toBeNull();
-    }
-    for (const yaw of [40.1, 55, -55]) {
-      const mucho = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
-      expect(mucho.diagnostico.indicacion).toBe('giraMenos');
-      expect(mucho.disparoEn).toBeNull();
     }
   });
 
@@ -366,5 +361,55 @@ describe('T10.82: zona central, tamaño y mensajes concretos (D-103)', () => {
     expect(ladoDeGiro(9 * SIGNO_YAW_IZQUIERDA, false)).toBe('izquierda');
     expect(ladoDeGiro(-9 * SIGNO_YAW_IZQUIERDA, false)).toBe('derecha');
     expect(ladoDeGiro(9 * SIGNO_YAW_IZQUIERDA, true)).toBe('derecha');
+  });
+});
+
+describe('T10.83: perfil sin tope superior y lado de la nariz (D-103)', () => {
+  it('«Gira un poco menos» solo sale si la cara se pierde justo tras un giro grande', () => {
+    const SIN_CARA = con({ rostros: 0, yaw: null, centroX: null, centroY: null, tamano: null });
+    let estado = estadoInicial('perfil', 0);
+    // Con la cara a 70° no pide girar menos: sigue contando.
+    const girando = evaluarEscaneo(estado, con({ yaw: 70 }), 100);
+    expect(girando.diagnostico.indicacion).not.toBe('giraMenos');
+    estado = girando.estado;
+    // Pierde la cara al instante: giró demasiado.
+    const perdida = evaluarEscaneo(estado, SIN_CARA, 200);
+    expect(perdida.diagnostico.indicacion).toBe('giraMenos');
+    // Pasado un rato sin cara, ya no se atribuye al giro.
+    expect(evaluarEscaneo(perdida.estado, SIN_CARA, 5000).diagnostico.indicacion).toBe('sinRostro');
+  });
+
+  it('sin haber girado, perder la cara es «sin rostro», no «gira menos»', () => {
+    const SIN_CARA = con({ rostros: 0, yaw: null, centroX: null, centroY: null, tamano: null });
+    const primero = evaluarEscaneo(estadoInicial('perfil', 0), con({ yaw: 3 }), 100);
+    expect(evaluarEscaneo(primero.estado, SIN_CARA, 200).diagnostico.indicacion).toBe('sinRostro');
+    const frente = evaluarEscaneo(estadoInicial('frente', 0), con({ yaw: 60 }), 100);
+    expect(evaluarEscaneo(frente.estado, SIN_CARA, 200).diagnostico.indicacion).toBe('sinRostro');
+  });
+
+  it('el lado sigue a la nariz, en frontal y trasera, aunque el signo del yaw diga otra cosa', () => {
+    // Nariz a la izquierda de la pantalla (desvío negativo).
+    expect(ladoDeGiro(30, false, -0.2)).toBe('izquierda');
+    expect(ladoDeGiro(-30, false, -0.2)).toBe('izquierda');
+    expect(ladoDeGiro(30, true, -0.2)).toBe('izquierda');
+    expect(ladoDeGiro(-30, true, -0.2)).toBe('izquierda');
+    // Nariz a la derecha.
+    expect(ladoDeGiro(30, false, 0.2)).toBe('derecha');
+    expect(ladoDeGiro(30, true, 0.2)).toBe('derecha');
+    // Sin nariz, o con la nariz casi centrada, decide el yaw (signo contrario con la trasera).
+    expect(ladoDeGiro(30 * SIGNO_YAW_IZQUIERDA, false, null)).toBe('izquierda');
+    expect(ladoDeGiro(30 * SIGNO_YAW_IZQUIERDA, true, null)).toBe('derecha');
+    expect(ladoDeGiro(30 * SIGNO_YAW_IZQUIERDA, false, 0.01)).toBe('izquierda');
+    // Con poco giro todavía no hay lado.
+    expect(ladoDeGiro(4, false, -0.3)).toBeNull();
+  });
+
+  it('el diagnóstico lleva el lado de la nariz', () => {
+    const { diagnostico } = correr(
+      estadoInicial('perfil', 0),
+      con({ yaw: 25, narizDesvio: 0.18 }),
+      300,
+    );
+    expect(diagnostico.ladoGiro).toBe('derecha');
   });
 });

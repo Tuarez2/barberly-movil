@@ -6,7 +6,13 @@ import { useSyncExternalStore } from 'react';
 
 import { BRILLO_CADUCA_MS, luzDeExposicion, RESPALDO_CADUCA_MS, ROSTRO_CADUCA_MS } from './brillo';
 import type { LecturaEscaneo } from './logica';
-import { cajaAVista, centroDeCaja, type OrientacionCuadro } from './vista';
+import {
+  type CajaVista,
+  cajaAVista,
+  centroDeCaja,
+  type CuadroRostro,
+  type OrientacionCuadro,
+} from './vista';
 
 export interface LecturasCrudas {
   rostros: number;
@@ -22,6 +28,9 @@ export interface LecturasCrudas {
   vistaY: number | null;
   vistaAncho: number | null;
   vistaAlto: number | null;
+  // Dónde queda la nariz respecto al centro de la cara en la vista, como fracción del ancho de la
+  // cara: negativo = hacia la izquierda de la pantalla. null si el detector no la entrega.
+  narizDesvio: number | null;
   // Para el panel de desarrollo: la caja tal como la entrega el detector.
   cajaX: number | null;
   cajaY: number | null;
@@ -51,6 +60,9 @@ export interface RostroDetectado {
   // `Frame.orientation` e `isMirrored` del cuadro (T10.82); sin ellos se asume derecho y sin espejo.
   orientacion?: OrientacionCuadro;
   espejo?: boolean;
+  // Base de la nariz en el sistema del cuadro (T10.83); sin ella el lado del giro sale del yaw.
+  narizX?: number;
+  narizY?: number;
 }
 
 const VACIAS: LecturasCrudas = {
@@ -65,6 +77,7 @@ const VACIAS: LecturasCrudas = {
   vistaY: null,
   vistaAncho: null,
   vistaAlto: null,
+  narizDesvio: null,
   cajaX: null,
   cajaY: null,
   cajaAncho: null,
@@ -116,6 +129,7 @@ export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Dat
       vistaY: null,
       vistaAncho: null,
       vistaAlto: null,
+      narizDesvio: null,
       cajaX: null,
       cajaY: null,
       cajaAncho: null,
@@ -148,6 +162,7 @@ export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Dat
     vistaY: enVista ? enVista.y : null,
     vistaAncho: enVista ? enVista.ancho : null,
     vistaAlto: enVista ? enVista.alto : null,
+    narizDesvio: desvioDeNariz(primero, enVista, { ancho, alto, orientacion, espejo }),
     cajaX: caja.x,
     cajaY: caja.y,
     cajaAncho: caja.width,
@@ -176,6 +191,20 @@ export function publicarExposicion(iso: number, exposicion: number, ahora = Date
 // Lo que consume la lógica pura. Una lectura vieja se descarta: si la cámara dejó de entregar
 // cuadros, no queda un rostro congelado que parezca estable; vale el respaldo de exposición si está
 // vigente y, sin él, no se dispara.
+// Posición de la nariz respecto al centro de la cara en la vista previa, como fracción del ancho de
+// la cara (convertida igual que la caja: orientación, espejo y recorte). null si falta la nariz.
+function desvioDeNariz(
+  rostro: RostroDetectado,
+  enVista: CajaVista | null,
+  cuadro: CuadroRostro,
+): number | null {
+  if (!enVista || enVista.ancho <= 0) return null;
+  if (typeof rostro.narizX !== 'number' || typeof rostro.narizY !== 'number') return null;
+  const punto = cajaAVista({ x: rostro.narizX, y: rostro.narizY, width: 0, height: 0 }, cuadro);
+  if (!punto) return null;
+  return (punto.x - (enVista.x + enVista.ancho / 2)) / enVista.ancho;
+}
+
 export function aLecturaEscaneo(lecturas: LecturasCrudas, ahora = Date.now()): LecturaEscaneo {
   const brilloVigente =
     lecturas.brillo !== null && ahora - lecturas.brilloEn <= BRILLO_CADUCA_MS
@@ -189,6 +218,7 @@ export function aLecturaEscaneo(lecturas: LecturasCrudas, ahora = Date.now()): L
     centroX: rostroVigente ? lecturas.centroX : null,
     centroY: rostroVigente ? lecturas.centroY : null,
     tamano: rostroVigente ? lecturas.tamano : null,
+    narizDesvio: rostroVigente ? lecturas.narizDesvio : null,
     brillo: brilloVigente,
     luzRespaldo: respaldoVigente ? lecturas.luzRespaldo : null,
   };

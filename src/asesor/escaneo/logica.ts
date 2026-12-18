@@ -14,8 +14,9 @@ export type LadoPerfil = 'izquierda' | 'derecha';
 export interface ConfigEscaneo {
   // Frente: el giro debe ser menor que este valor (grados), para no aceptar una cara girada.
   frente: { giroMaximo: number };
-  // Perfil: el giro, hacia cualquiera de los dos lados, debe estar entre estos valores (grados).
-  perfil: { giroMinimo: number; giroMaximo: number };
+  // Perfil: el giro, hacia cualquiera de los dos lados, debe ser de al menos este valor (grados);
+  // no hay tope: vale mientras el detector siga encontrando la cara (T10.83).
+  perfil: { giroMinimo: number };
   // Cuántos grados puede moverse el yaw entre dos lecturas y seguir contando como «estable».
   saltoMaximoYaw: number;
   // Tiempo que las condiciones deben cumplirse seguidas antes de disparar.
@@ -35,7 +36,7 @@ export interface ConfigEscaneo {
 function valoresIniciales(): ConfigEscaneo {
   return {
     frente: { giroMaximo: 10 },
-    perfil: { giroMinimo: 20, giroMaximo: 40 },
+    perfil: { giroMinimo: 20 },
     saltoMaximoYaw: 4,
     estableMs: 600,
     esperaManualMs: 20_000,
@@ -52,7 +53,6 @@ export const CONFIG_ESCANEO: ConfigEscaneo = valoresIniciales();
 export type UmbralAjustable =
   | 'frenteGiroMaximo'
   | 'perfilGiroMinimo'
-  | 'perfilGiroMaximo'
   | 'saltoMaximoYaw'
   | 'estableMs'
   | 'brilloMinimo'
@@ -66,7 +66,6 @@ export const UMBRALES_AJUSTABLES: Record<
 > = {
   frenteGiroMaximo: { nombre: 'Frente <', paso: 1, unidad: '°' },
   perfilGiroMinimo: { nombre: 'Perfil desde', paso: 1, unidad: '°' },
-  perfilGiroMaximo: { nombre: 'Perfil hasta', paso: 1, unidad: '°' },
   saltoMaximoYaw: { nombre: 'Salto máx.', paso: 1, unidad: '°' },
   estableMs: { nombre: 'Estable', paso: 100, unidad: ' ms' },
   brilloMinimo: { nombre: 'Brillo mín.', paso: 5, unidad: '' },
@@ -81,8 +80,6 @@ export function leerUmbral(clave: UmbralAjustable): number {
       return CONFIG_ESCANEO.frente.giroMaximo;
     case 'perfilGiroMinimo':
       return CONFIG_ESCANEO.perfil.giroMinimo;
-    case 'perfilGiroMaximo':
-      return CONFIG_ESCANEO.perfil.giroMaximo;
     default:
       return CONFIG_ESCANEO[clave];
   }
@@ -103,9 +100,6 @@ export function ajustarUmbral(clave: UmbralAjustable, pasos: number): void {
     case 'perfilGiroMinimo':
       CONFIG_ESCANEO.perfil.giroMinimo = valor;
       break;
-    case 'perfilGiroMaximo':
-      CONFIG_ESCANEO.perfil.giroMaximo = valor;
-      break;
     default:
       CONFIG_ESCANEO[clave] = valor;
   }
@@ -124,8 +118,22 @@ export const SIGNO_YAW_IZQUIERDA = 1;
 // Por debajo de este giro (grados) todavía no se sabe hacia qué lado gira (y no se muestra flecha).
 export const GIRO_PARA_SABER_LADO = 8;
 
-export function ladoDeGiro(yaw: number, trasera: boolean): LadoPerfil | null {
+// Desvío mínimo de la nariz respecto al centro de la cara (fracción del ancho de la cara) para
+// fiarse de ella: con 8° de giro ya pasa de 0,06.
+export const DESVIO_NARIZ_MINIMO = 0.04;
+
+// Lado de la PANTALLA hacia donde mira la nariz. Si el detector entrega la nariz y esta se desvía
+// con claridad, manda ella (no depende del signo del yaw ni de la cámara); si no, se usa el yaw,
+// cuyo signo es el contrario con la trasera.
+export function ladoDeGiro(
+  yaw: number,
+  trasera: boolean,
+  narizDesvio: number | null = null,
+): LadoPerfil | null {
   if (Math.abs(yaw) < GIRO_PARA_SABER_LADO) return null;
+  if (narizDesvio !== null && Math.abs(narizDesvio) >= DESVIO_NARIZ_MINIMO) {
+    return narizDesvio < 0 ? 'izquierda' : 'derecha';
+  }
   const signo = SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1);
   return yaw * signo > 0 ? 'izquierda' : 'derecha';
 }
@@ -138,6 +146,9 @@ export interface LecturaEscaneo {
   centroX: number | null;
   centroY: number | null;
   tamano: number | null;
+  // Desvío de la nariz respecto al centro de la cara (fracción del ancho; negativo = izquierda de la
+  // pantalla); null o ausente si el detector no la entrega.
+  narizDesvio?: number | null;
   // Luminancia media 0–255 dentro del óvalo; null si aún no hay medición.
   brillo: number | null;
   // Respaldo con ISO y exposición cuando no hay brillo medido.
@@ -153,6 +164,10 @@ export interface EstadoEscaneo {
   // Desde cuándo se cumplen seguidas todas las condiciones; null si no se cumplen.
   cumpleDesde: number | null;
   ultimoYaw: number | null;
+  // Último giro (valor absoluto, grados) con cara visible y cuándo; si la cara se pierde justo después de
+  // un giro grande, se pide girar un poco menos.
+  giroVisto: number | null;
+  giroVistoEn: number;
   // true tras disparar: no se vuelve a disparar hasta reiniciar la pose.
   disparado: boolean;
 }
@@ -190,6 +205,8 @@ export function estadoInicial(pose: PoseEscaneo, ahora: number, trasera = false)
     desde: ahora,
     cumpleDesde: null,
     ultimoYaw: null,
+    giroVisto: null,
+    giroVistoEn: ahora,
     disparado: false,
   };
   return estado;
@@ -202,11 +219,14 @@ export function hayLuz(lectura: Pick<LecturaEscaneo, 'brillo' | 'luzRespaldo'>):
 }
 
 // Rango de giro (grados, en valor absoluto) que vale en la pose: frente de 0 a `giroMaximo` (sin
-// incluirlo), perfil entre `giroMinimo` y `giroMaximo`.
-export function rangoGiro(pose: PoseEscaneo): { minimo: number; maximo: number } {
+// incluirlo), perfil desde `giroMinimo` sin tope (`maximo` es null).
+export function rangoGiro(pose: PoseEscaneo): { minimo: number; maximo: number | null } {
   if (pose === 'frente') return { minimo: 0, maximo: CONFIG_ESCANEO.frente.giroMaximo };
-  return { minimo: CONFIG_ESCANEO.perfil.giroMinimo, maximo: CONFIG_ESCANEO.perfil.giroMaximo };
+  return { minimo: CONFIG_ESCANEO.perfil.giroMinimo, maximo: null };
 }
+
+// Cuánto tiempo (ms) tras un giro grande se atribuye a «giró demasiado» que la cara desaparezca.
+export const PERDIDA_POR_GIRO_MS = 1500;
 
 function indicacionDeYaw(pose: PoseEscaneo, yaw: number): Indicacion | null {
   const giro = Math.abs(yaw);
@@ -215,21 +235,25 @@ function indicacionDeYaw(pose: PoseEscaneo, yaw: number): Indicacion | null {
   if (giro < CONFIG_ESCANEO.perfil.giroMinimo) {
     return giro >= GIRO_PARA_SABER_LADO ? 'giraMas' : 'girarLado';
   }
-  if (giro > CONFIG_ESCANEO.perfil.giroMaximo) return 'giraMenos';
   return null;
 }
 
 // Una pasada del escaneo: devuelve el estado siguiente y el diagnóstico. `ahora` en milisegundos.
 export function evaluarEscaneo(
-  estado: EstadoEscaneo,
+  previo: EstadoEscaneo,
   lectura: LecturaEscaneo,
   ahora: number,
 ): { estado: EstadoEscaneo; diagnostico: Diagnostico } {
+  // Recuerda el último giro con la cara a la vista (para distinguir «giró demasiado» de «no hay cara»).
+  const estado: EstadoEscaneo =
+    lectura.rostros === 1 && lectura.yaw !== null
+      ? { ...previo, giroVisto: Math.abs(lectura.yaw), giroVistoEn: ahora }
+      : previo;
   const ofrecerManual = ahora - estado.desde >= CONFIG_ESCANEO.esperaManualMs;
 
   const ladoGiro =
     estado.pose === 'perfil' && lectura.yaw !== null
-      ? ladoDeGiro(lectura.yaw, estado.trasera)
+      ? ladoDeGiro(lectura.yaw, estado.trasera, lectura.narizDesvio ?? null)
       : null;
   const sinCumplir = (indicacion: Indicacion) => ({
     estado: { ...estado, cumpleDesde: null, ultimoYaw: lectura.yaw },
@@ -250,7 +274,15 @@ export function evaluarEscaneo(
   }
   // La luz va primero: el detector encuentra el rostro a oscuras, pero la foto no sirve.
   if (!hayLuz(lectura)) return sinCumplir('sinLuz');
-  if (lectura.rostros === 0) return sinCumplir('sinRostro');
+  if (lectura.rostros === 0) {
+    // De perfil, perder la cara justo tras un giro grande es haber girado demasiado.
+    const giroDemasiado =
+      estado.pose === 'perfil' &&
+      estado.giroVisto !== null &&
+      estado.giroVisto >= CONFIG_ESCANEO.perfil.giroMinimo &&
+      ahora - estado.giroVistoEn <= PERDIDA_POR_GIRO_MS;
+    return sinCumplir(giroDemasiado ? 'giraMenos' : 'sinRostro');
+  }
   if (lectura.rostros > 1) return sinCumplir('variosRostros');
 
   const { yaw, centroX, centroY, tamano } = lectura;

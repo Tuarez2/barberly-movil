@@ -102,7 +102,7 @@ export function moduloGuia() {
   );
   function GuiaEscaneo(propiedades: Parameters<typeof real.GuiaEscaneo>[0]) {
     React.useEffect(() => {
-      if (!camara.guiaReal) propiedades.alElegirManual();
+      if (!camara.guiaReal) propiedades.alElegirManual?.();
     }, [propiedades]);
     return camara.guiaReal ? React.createElement(real.GuiaEscaneo, propiedades) : null;
   }

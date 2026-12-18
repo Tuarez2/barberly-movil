@@ -665,7 +665,10 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 1 };
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByText('Te queda 1 simulación este mes')).toBeTruthy();
+    // T10.83: en la cámara el contador va compacto (rayas) y el texto completo, en la etiqueta.
+    expect((await screen.findByTestId('contador-simulaciones')).props.accessibilityLabel).toBe(
+      'Te queda 1 simulación este mes',
+    );
   });
 });
 
