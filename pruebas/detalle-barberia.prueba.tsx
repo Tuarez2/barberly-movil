@@ -197,35 +197,47 @@ describe('T2.13: Detalle de barbería', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     const lunes = within(screen.getByTestId('horario-1'));
-    expect(lunes.getByText('Lunes · 09:00 – 18:00')).toBeTruthy();
-    expect(lunes.getByText('Pausa de 13:00 a 14:00')).toBeTruthy();
+    expect(lunes.getByText('Lunes')).toBeTruthy();
+    expect(lunes.getByText('09:00 – 18:00')).toBeTruthy();
+    expect(lunes.getByText('pausa 13:00 a 14:00')).toBeTruthy();
     expect(
       within(screen.getByTestId('horario-hoy')).getByText('En pausa · Vuelve a las 14:00'),
     ).toBeTruthy();
 
     const sabado = within(screen.getByTestId('horario-6'));
-    expect(sabado.getByText('Sábado · 10:00 – 14:00')).toBeTruthy();
-    expect(sabado.queryByText(/Pausa/)).toBeNull();
+    expect(sabado.getByText('Sábado')).toBeTruthy();
+    expect(sabado.getByText('10:00 – 14:00')).toBeTruthy();
+    expect(sabado.queryByText(/pausa/i)).toBeNull();
 
-    expect(screen.getByText('Domingo · Cerrado')).toBeTruthy();
-    expect(screen.getByText('Martes a viernes · Cerrado')).toBeTruthy();
+    expect(within(screen.getByTestId('horario-0')).getByText('Cerrado')).toBeTruthy();
+    const diasCerrados = within(screen.getByTestId('horario-2'));
+    expect(diasCerrados.getByText('Martes a viernes')).toBeTruthy();
+    expect(diasCerrados.getByText('Cerrado')).toBeTruthy();
 
     const cierres = within(screen.getByTestId('seccion-cierres'));
     expect(cierres.getByText('Cerrado el jue 24 dic')).toBeTruthy();
   });
 
-  it('T10.86: muestra una sola pausa cuando todos los días abiertos la comparten', async () => {
+  it('T10.86: muestra la pausa habitual y anota solo las excepciones', async () => {
     api({
       ...BARBERIA,
-      horarios: [HORARIO_LUNES, { ...HORARIO_LUNES, diaSemana: 2, horaCierre: '20:00' }],
+      horarios: [
+        HORARIO_LUNES,
+        { ...HORARIO_LUNES, diaSemana: 2, horaCierre: '20:00' },
+        { ...HORARIO_LUNES, diaSemana: 3, horaCierre: '20:00' },
+        { ...HORARIO_LUNES, diaSemana: 4, finPausa: '15:00' },
+        { ...HORARIO_LUNES, diaSemana: 5, inicioPausa: null, finPausa: null },
+      ],
     });
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
-    expect(screen.getAllByText('Pausa diaria de 13:00 a 14:00')).toHaveLength(1);
-    expect(within(screen.getByTestId('horario-1')).queryByText(/Pausa/)).toBeNull();
-    expect(within(screen.getByTestId('horario-2')).queryByText(/Pausa/)).toBeNull();
+    expect(screen.getAllByText('Pausa habitual de 13:00 a 14:00')).toHaveLength(1);
+    expect(within(screen.getByTestId('horario-1')).queryByText(/pausa/i)).toBeNull();
+    expect(within(screen.getByTestId('horario-2')).queryByText(/pausa/i)).toBeNull();
+    expect(within(screen.getByTestId('horario-4')).getByText('pausa 13:00 a 15:00')).toBeTruthy();
+    expect(within(screen.getByTestId('horario-5')).getByText('sin pausa')).toBeTruthy();
   });
 
   it('IA-05: Descubre tu estilo abre el asesor de la barbería actual', async () => {

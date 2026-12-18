@@ -10,10 +10,24 @@ interface GrupoHorario {
   horarios: HorarioBarberia[];
 }
 
-export function pausaHorario(horario: HorarioBarberia): Pausa | undefined {
+function pausaHorario(horario: HorarioBarberia): Pausa | undefined {
   return horario.inicioPausa && horario.finPausa
     ? [horario.inicioPausa, horario.finPausa]
     : undefined;
+}
+
+function coincidePausa(horario: HorarioBarberia, pausa: Pausa): boolean {
+  return horario.inicioPausa === pausa[0] && horario.finPausa === pausa[1];
+}
+
+// null representa la excepción «sin pausa» y undefined omite la nota de la fila.
+export function pausaVisible(
+  horario: HorarioBarberia,
+  pausaHabitual: Pausa | undefined,
+): Pausa | null | undefined {
+  const pausa = pausaHorario(horario);
+  if (!pausaHabitual) return pausa;
+  return coincidePausa(horario, pausaHabitual) ? undefined : (pausa ?? null);
 }
 
 function horariosIguales(anterior: HorarioBarberia[], actual: HorarioBarberia[]): boolean {
@@ -34,7 +48,7 @@ function horariosIguales(anterior: HorarioBarberia[], actual: HorarioBarberia[])
 
 export function agruparHorarioSemanal(horarios: readonly HorarioBarberia[]): {
   grupos: GrupoHorario[];
-  pausaComun: Pausa | undefined;
+  pausaHabitual: Pausa | undefined;
 } {
   const ordenados = [...horarios].sort((a, b) => a.horaApertura.localeCompare(b.horaApertura));
   const grupos: GrupoHorario[] = [];
@@ -48,11 +62,21 @@ export function agruparHorarioSemanal(horarios: readonly HorarioBarberia[]): {
     }
   }
 
-  const pausa = horarios[0] ? pausaHorario(horarios[0]) : undefined;
-  const pausaComun =
-    pausa &&
-    horarios.every((horario) => horario.inicioPausa === pausa[0] && horario.finPausa === pausa[1])
-      ? pausa
-      : undefined;
-  return { grupos, pausaComun };
+  const frecuencias = new Map<string, { pausa: Pausa; dias: number }>();
+  let diasAbiertos = 0;
+  for (const { dias, horarios: horasDelGrupo } of grupos) {
+    const primero = horasDelGrupo[0];
+    if (!primero) continue;
+    diasAbiertos += dias.length;
+    const pausa = pausaHorario(primero);
+    if (!pausa || !horasDelGrupo.every((horario) => coincidePausa(horario, pausa))) continue;
+
+    const clave = pausa.join('-');
+    const frecuencia = frecuencias.get(clave) ?? { pausa, dias: 0 };
+    frecuencia.dias += dias.length;
+    frecuencias.set(clave, frecuencia);
+  }
+
+  const habitual = [...frecuencias.values()].find(({ dias }) => dias > diasAbiertos / 2);
+  return { grupos, pausaHabitual: habitual?.pausa };
 }

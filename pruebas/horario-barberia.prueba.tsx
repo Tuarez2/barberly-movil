@@ -1,6 +1,6 @@
 import type { HorarioBarberia } from '@/api/contrato';
 import { estadoHorarioBarberia } from '@/utilidades/apertura';
-import { agruparHorarioSemanal } from '@/utilidades/horario-barberia';
+import { agruparHorarioSemanal, pausaVisible } from '@/utilidades/horario-barberia';
 
 function horario(diaSemana: number, cambios: Partial<HorarioBarberia> = {}): HorarioBarberia {
   return {
@@ -20,7 +20,7 @@ describe('T10.86: agrupación de la semana (BUS-08)', () => {
   it('agrupa toda la semana si el horario es idéntico', () => {
     const resultado = agruparHorarioSemanal(DIAS.map((dia) => horario(dia, PAUSA)));
     expect(resultado.grupos.map((grupo) => grupo.dias)).toEqual([[1, 2, 3, 4, 5, 6, 0]]);
-    expect(resultado.pausaComun).toEqual(['13:00', '14:00']);
+    expect(resultado.pausaHabitual).toEqual(['13:00', '14:00']);
   });
 
   it('mantiene separados los siete días si son distintos', () => {
@@ -52,7 +52,7 @@ describe('T10.86: agrupación de la semana (BUS-08)', () => {
       [[6], 1],
       [[0], 0],
     ]);
-    expect(resultado.pausaComun).toEqual(['13:00', '14:00']);
+    expect(resultado.pausaHabitual).toEqual(['13:00', '14:00']);
   });
 
   it('separa pausas distintas aunque coincidan apertura y cierre', () => {
@@ -62,13 +62,52 @@ describe('T10.86: agrupación de la semana (BUS-08)', () => {
       horario(3),
     ]);
     expect(resultado.grupos.slice(0, 3).map((grupo) => grupo.dias)).toEqual([[1], [2], [3]]);
-    expect(resultado.pausaComun).toBeUndefined();
+    expect(resultado.pausaHabitual).toBeUndefined();
+  });
+
+  it('cuenta días y conserva las excepciones cuando hay una pausa habitual por mayoría', () => {
+    const distinta = horario(4, { ...PAUSA, finPausa: '15:00' });
+    const sinPausa = horario(5);
+    const resultado = agruparHorarioSemanal([
+      horario(1, PAUSA),
+      horario(2, PAUSA),
+      horario(3, { ...PAUSA, horaCierre: '21:00' }),
+      distinta,
+      sinPausa,
+    ]);
+    expect(resultado.pausaHabitual).toEqual(['13:00', '14:00']);
+    expect(pausaVisible(horario(1, PAUSA), resultado.pausaHabitual)).toBeUndefined();
+    expect(pausaVisible(distinta, resultado.pausaHabitual)).toEqual(['13:00', '15:00']);
+    expect(pausaVisible(sinPausa, resultado.pausaHabitual)).toBeNull();
+  });
+
+  it('cuenta los días sin pausa en el denominador y solo muestra las pausas existentes', () => {
+    const conPausa = horario(1, PAUSA);
+    const sinPausa = horario(2);
+    const resultado = agruparHorarioSemanal([conPausa, sinPausa, horario(3)]);
+    expect(resultado.pausaHabitual).toBeUndefined();
+    expect(pausaVisible(sinPausa, resultado.pausaHabitual)).toBeUndefined();
+    expect(pausaVisible(conPausa, resultado.pausaHabitual)).toEqual(['13:00', '14:00']);
+  });
+
+  it('muestra cada pausa si hay empate y ninguna supera la mitad', () => {
+    const primera = horario(1, PAUSA);
+    const segunda = horario(3, { ...PAUSA, finPausa: '15:00' });
+    const resultado = agruparHorarioSemanal([
+      primera,
+      { ...primera, diaSemana: 2 },
+      segunda,
+      { ...segunda, diaSemana: 4 },
+    ]);
+    expect(resultado.pausaHabitual).toBeUndefined();
+    expect(pausaVisible(primera, resultado.pausaHabitual)).toEqual(['13:00', '14:00']);
+    expect(pausaVisible(segunda, resultado.pausaHabitual)).toEqual(['13:00', '15:00']);
   });
 
   it('devuelve un grupo cerrado para una barbería sin horario', () => {
     expect(agruparHorarioSemanal([])).toEqual({
       grupos: [{ dias: [1, 2, 3, 4, 5, 6, 0], horarios: [] }],
-      pausaComun: undefined,
+      pausaHabitual: undefined,
     });
   });
 

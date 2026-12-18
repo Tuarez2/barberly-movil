@@ -236,9 +236,9 @@ export const textos = {
     dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
     rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
     diasAgrupados: (desde: string, hasta: string) => `${desde} a ${hasta.toLowerCase()}`,
-    diaYHorario: (dia: string, horario: string) => `${dia} · ${horario}`,
-    pausa: (desde: string, hasta: string) => `Pausa de ${desde} a ${hasta}`,
-    pausaDiaria: (desde: string, hasta: string) => `Pausa diaria de ${desde} a ${hasta}`,
+    pausa: (desde: string, hasta: string) => `pausa ${desde} a ${hasta}`,
+    pausaHabitual: (desde: string, hasta: string) => `Pausa habitual de ${desde} a ${hasta}`,
+    sinPausa: 'sin pausa',
     cerradoDia: 'Cerrado',
     etiquetaDiaCerrado: (dia: string) => `${dia}, cerrado`,
     etiquetaRango: (desde: string, hasta: string, pausa?: [string, string]) =>
