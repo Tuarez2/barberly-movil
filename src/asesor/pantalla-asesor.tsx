@@ -78,7 +78,8 @@ const TAMANO_CIRCULO = 144;
 const TAMANO_ANILLO = 172;
 const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
-const CONSULTAS_MENSUALES = 5;
+// D-102: el contador visible son las simulaciones del mes (6 rayas); el análisis no tiene contador.
+const SIMULACIONES_MENSUALES = 6;
 type ModoFlash = 'off' | 'on' | 'auto';
 // Flash de pantalla de la frontal: luz física, no tema. Debe ser blanco puro en claro y oscuro,
 // por eso es una constante propia y no un token de color.
@@ -99,12 +100,7 @@ const RAYA = { ancho: 16, alto: 6 } as const;
 
 type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
 
-function vistaDe(
-  pendiente: boolean,
-  error: unknown,
-  sinCoincidencias: boolean,
-  sinConsultas: boolean,
-): Vista {
+function vistaDe(pendiente: boolean, error: unknown, sinCoincidencias: boolean): Vista {
   if (pendiente) return 'analizando';
   if (sinCoincidencias) return 'sinCoincidencias';
   if (error instanceof ErrorApi) {
@@ -112,7 +108,7 @@ function vistaDe(
     if (error.codigo === 'LIMITE_IA_ALCANZADO') return 'limite';
     if (error.codigo === 'IA_NO_DISPONIBLE') return 'noDisponible';
   }
-  return sinConsultas ? 'limite' : 'camara';
+  return 'camara';
 }
 
 export interface PropiedadesPantallaAsesor {
@@ -246,7 +242,6 @@ export function PantallaAsesor({
     consulta.isPending,
     consulta.error,
     Boolean(consulta.data?.sinCoincidencias),
-    (perfil?.consultasIaRestantes ?? 0) <= 0,
   );
   const camaraVisible = !noEncontrada && Boolean(perfil?.consentimientoIaEn) && vista === 'camara';
   const modo = camaraVisible ? 'oscuro' : tema.modo;
@@ -258,7 +253,6 @@ export function PantallaAsesor({
 
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
   const conConsentimiento = perfil.consentimientoIaEn !== null;
-  const sinConsultas = perfil.consultasIaRestantes <= 0;
   const espacioInferior = enPestana ? margenNav : margenes.bottom + espacios.espacio4;
 
   const aceptar = () => {
@@ -274,6 +268,15 @@ export function PantallaAsesor({
     setFotos({});
     setCamaraLista(false);
     setLado('front');
+  };
+
+  // D-102: si el consentimiento dejó de ser vigente, el perfil se pide de nuevo y vuelve la pantalla
+  // de consentimiento.
+  const alFallarConsulta = (error: unknown) => {
+    haptica.error();
+    if (error instanceof ErrorApi && error.codigo === 'CONSENTIMIENTO_IA_REQUERIDO') {
+      void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+    }
   };
 
   // RN-27: las fotos van de los archivos temporales a la API; el hook los borra en finally.
@@ -303,7 +306,7 @@ export function PantallaAsesor({
           });
           consultaBarberia.reset();
         },
-        onError: () => haptica.error(),
+        onError: alFallarConsulta,
       });
       return;
     }
@@ -317,7 +320,7 @@ export function PantallaAsesor({
         router.push('/(cliente)/asesor/recomendaciones');
         consultaApp.reset();
       },
-      onError: () => haptica.error(),
+      onError: alFallarConsulta,
     });
   };
 
@@ -547,7 +550,12 @@ export function PantallaAsesor({
           {contenido}
         </ScrollView>
         {acciones ? (
-          <View style={[estilos.acciones, { paddingBottom: espacioInferior }]}>{acciones}</View>
+          <View
+            style={[estilos.acciones, { paddingBottom: espacioInferior }]}
+            testID="acciones-asesor"
+          >
+            {acciones}
+          </View>
         ) : null}
       </View>
     </ForzarModo>
@@ -570,7 +578,8 @@ export function PantallaAsesor({
   }
 
   const pantallaLimite = () => {
-    const renuevaEn = renovacionDe(consulta.error) ?? perfil.renuevaEn;
+    // D-102: tope antiabuso diario; la hora de renovación llega solo en el error.
+    const renuevaEn = renovacionDe(consulta.error);
     return marco(
       <EstadoAsesor
         icono="reloj"
@@ -848,19 +857,27 @@ export function PantallaAsesor({
           </Text>
         ) : null}
         <Entrada indice={1}>
-          <ContadorConsultas restantes={perfil.consultasIaRestantes} />
-        </Entrada>
-        <Entrada indice={2}>
-          <View style={estilos.seAnaliza}>
-            <Icono nombre="escudo" color={colores.colorExito} tamano={14} />
-            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-              {t.seAnaliza}
-            </Text>
-          </View>
+          <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} />
         </Entrada>
       </>,
       <>
         <NotaSinConexion />
+        {/* D-102: fijo sobre la fila del disparador y sin recortar (más líneas con fuente grande), así
+            se lee completo a 720×1280 y con font_scale 1,3. */}
+        <View style={estilos.seAnaliza} testID="se-analiza">
+          <Icono nombre="escudo" color={colores.colorExito} tamano={14} />
+          <Text
+            style={[
+              tipografia.ayuda,
+              estilos.flexible,
+              estilos.centrado,
+              { color: colores.colorTextoSecundario },
+            ]}
+            testID="texto-se-analiza"
+          >
+            {t.seAnaliza}
+          </Text>
+        </View>
         {pose === 'frente' ? null : (
           <Boton
             etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
@@ -929,8 +946,6 @@ export function PantallaAsesor({
     );
   }
 
-  if (sinConsultas) return pantallaLimite();
-
   return marco(
     <>
       <Entrada indice={0}>
@@ -939,7 +954,7 @@ export function PantallaAsesor({
       <Entrada indice={1}>
         <View style={estilos.encabezadoDescubre}>
           <TituloDestacado tramos={[t.descubre[0], { texto: t.descubre[1] }]} />
-          <ContadorConsultas restantes={perfil.consultasIaRestantes} />
+          <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} />
         </View>
       </Entrada>
       {privacidad}
@@ -999,16 +1014,16 @@ export function PantallaAsesor({
 
 const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
 
-function ContadorConsultas({ restantes }: { restantes: number }) {
+function ContadorSimulaciones({ restantes }: { restantes: number }) {
   const { colores } = useTema();
-  const texto = t.consultasRestantes(restantes);
-  const rayas = Math.max(CONSULTAS_MENSUALES, restantes);
+  const texto = t.simulacionesRestantes(restantes);
+  const rayas = Math.max(SIMULACIONES_MENSUALES, restantes);
   return (
     <View
       accessible
       accessibilityLabel={texto}
       style={estilos.contador}
-      testID="contador-consultas"
+      testID="contador-simulaciones"
     >
       {Array.from({ length: rayas }, (_, indice) => (
         <View

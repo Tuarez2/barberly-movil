@@ -27,7 +27,6 @@ const PERFIL: PerfilUsuario = {
   terminosVigentes: true,
   versionTerminosVigente: '2026-12',
   consentimientoIaEn: null,
-  consultasIaRestantes: 5,
   pruebasIaRestantes: 2,
   renuevaEn: '2027-01-01T05:00:00.000Z',
   notificacionesNoLeidas: 0,
@@ -135,17 +134,19 @@ describe('T5.2: Descubre tu estilo (73:665)', () => {
     expect(await screen.findByText('Barbería Urdesa')).toBeTruthy();
     const aviso = screen.getByText(/Google/);
     expect(aviso.props.children).toMatch(/tus fotos \(frente, perfil y nuca\)/);
-    expect(aviso.props.children).toMatch(/solo para analizarlas/);
+    expect(aviso.props.children).toMatch(/para analizarlas/);
+    // D-102: el consentimiento dice que además se genera sola una imagen simulada con la foto.
+    expect(aviso.props.children).toMatch(/generamos automáticamente una imagen simulada/);
     expect(aviso.props.children).toMatch(/No las guardamos/);
     expect(aviso.props.children).toMatch(/no se usan para entrenar/);
   });
 
-  it('IA-07, D-35: bajo el título muestra los análisis que quedan este mes (73:694, D-76)', async () => {
-    mockPerfil = { ...PERFIL, consultasIaRestantes: 1 };
+  it('IA-07, D-102: bajo el título muestra las simulaciones que quedan este mes (73:694)', async () => {
+    mockPerfil = { ...PERFIL, pruebasIaRestantes: 1 };
     api();
     await renderConConsultas(<Asesor />);
 
-    expect(await screen.findByText('Te queda 1 este mes')).toBeTruthy();
+    expect(await screen.findByText('Te queda 1 simulación este mes')).toBeTruthy();
     expect(screen.getByTestId('casilla-consentimiento')).toBeTruthy();
   });
 

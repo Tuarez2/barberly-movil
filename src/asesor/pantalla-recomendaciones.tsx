@@ -6,6 +6,9 @@
 // - Un solo botón "Pruébatelo" para el estilo visible; aviso corto de 1 línea sobre el botón al
 //   fallar (el mismo botón reintenta, sin botón Reintentar aparte).
 // - Aviso orientativo al final en texto pequeño y botón fijo inferior dinámico según el estilo visible.
+// - D-102: al llegar, la app pide sola la simulación del primer corte (una vez por consultaId, con la
+//   foto en memoria) y muestra el esqueleto «Generando tu simulación…»; si el cliente sale antes de
+//   que termine, la petición se cancela y se descartan resultado y foto.
 import { Image } from 'expo-image';
 import { useFocusEffect } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -38,8 +41,10 @@ import {
   falloPruebateloDe,
   type PruebasRestantes,
   renovacionDe,
+  textoAgotadas,
   textoUltimaPrueba,
 } from '@/asesor/pruebatelo';
+import { reclamarSimulacionAutomatica } from '@/asesor/simulacion-automatica';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -81,6 +86,11 @@ export interface ElementoRecomendacion {
 
 interface PropiedadesPantallaRecomendaciones {
   ambitoFoto: string;
+  // D-102: identifica el análisis (una simulación automática por consultaId) y trae las
+  // simulaciones que le quedan al cliente este mes y cuándo se renuevan.
+  consultaId: string;
+  pruebasRestantes: number;
+  renuevaEn: string | null;
   rasgos: RasgosConsultaEstilo | null;
   elementos: ElementoRecomendacion[];
   pruebateloDisponible: boolean;
@@ -97,6 +107,9 @@ interface PropiedadesPantallaRecomendaciones {
 
 export function PantallaRecomendaciones({
   ambitoFoto,
+  consultaId,
+  pruebasRestantes,
+  renuevaEn,
   rasgos,
   elementos,
   pruebateloDisponible,
@@ -130,6 +143,10 @@ export function PantallaRecomendaciones({
     mensaje: string;
   } | null>(null);
   const guardandoRef = useRef(false);
+  // D-102: al salir de la pantalla, la época sube y se aborta la petición en curso; lo que llegue de
+  // una época anterior se ignora (no se muestra y no queda foto).
+  const epoca = useRef(0);
+  const controlador = useRef<AbortController | null>(null);
 
   const foto = useFotoAsesor(ambitoFoto);
   const pruebatelo = useGenerarPruebatelo(ambitoFoto);
@@ -138,6 +155,9 @@ export function PantallaRecomendaciones({
   useFocusEffect(
     useCallback(
       () => () => {
+        epoca.current += 1;
+        controlador.current?.abort();
+        controlador.current = null;
         descartarFotoAsesor();
         setSimuladas({});
         setFallo(null);
@@ -149,7 +169,85 @@ export function PantallaRecomendaciones({
 
   // D-72: la simulación preseleccionada para reservar vive mientras Recomendaciones siga montada
   // debajo (Dónde hacértelo, pasos de reserva y volver entre ellos) y se descarta al salir del flujo.
-  useEffect(() => () => descartarFotoPruebateloReserva(), []);
+  useEffect(
+    () => () => {
+      epoca.current += 1;
+      controlador.current?.abort();
+      descartarFotoPruebateloReserva();
+    },
+    [],
+  );
+
+  const primero = elementos[0];
+  const cantidadRestante = restantes?.cantidad ?? pruebasRestantes;
+  const renovacion = restantes ? restantes.renuevaEn : renuevaEn;
+  const agotadas = cantidadRestante === 0;
+
+  // Pide la simulación (sin tocar estado en el momento: sirve tanto al efecto automático como al botón).
+  const lanzarPruebatelo = (elemento: ElementoRecomendacion) => {
+    if (!foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
+    const epocaInicial = epoca.current;
+    const propio = new AbortController();
+    controlador.current = propio;
+    pruebatelo.mutate(
+      { clave: elemento.clave, estilo: elemento.estiloPruebatelo, senal: propio.signal },
+      {
+        onSuccess: (datos) => {
+          if (epoca.current !== epocaInicial) {
+            // RN-IA-B: una respuesta tardía no deja la imagen simulada en el estado de la mutación.
+            pruebatelo.reset();
+            return;
+          }
+          haptica.exito();
+          setSimuladas((actuales) => ({
+            ...actuales,
+            [elemento.clave]: {
+              dataUri: `data:${datos.tipoMime};base64,${datos.imagen}`,
+              base64: datos.imagen,
+              tipoMime: datos.tipoMime,
+            },
+          }));
+          setAvisoGaleria((previo) => (previo?.clave === elemento.clave ? null : previo));
+          setRestantes({
+            clave: elemento.clave,
+            cantidad: datos.pruebasRestantes,
+            renuevaEn: datos.renuevaEn,
+          });
+          pruebatelo.reset();
+        },
+        onError: (error) => {
+          if (epoca.current !== epocaInicial) return;
+          haptica.error();
+          const nuevo = falloPruebateloDe(elemento.clave, error);
+          setFallo(nuevo);
+          if (nuevo.tipo === 'apagado') setApagado(true);
+          if (nuevo.tipo === 'limite') {
+            setRestantes({
+              clave: elemento.clave,
+              cantidad: 0,
+              renuevaEn: error instanceof ErrorApi ? renovacionDe(error) : null,
+            });
+          }
+        },
+      },
+    );
+  };
+
+  const probar = (elemento: ElementoRecomendacion) => {
+    if (!foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
+    setFallo(null);
+    lanzarPruebatelo(elemento);
+  };
+
+  // D-102: simulación automática del primer corte, una sola vez por consultaId. La clave se reclama
+  // antes de pedir: volver a la pantalla, volver a mostrarla o reintentar no la repite. Sin
+  // simulaciones, con la bandera apagada o sin conexión no se pide (sin conexión se espera).
+  useEffect(() => {
+    if (!foto || !pruebateloDisponible || agotadas || !enLinea || pruebatelo.isPending) return;
+    if (!primero?.estiloPruebatelo) return;
+    if (!reclamarSimulacionAutomatica(consultaId)) return;
+    lanzarPruebatelo(primero);
+  });
 
   const total = elementos.length;
   const indiceSeguro = total > 0 ? Math.min(indiceActivo, total - 1) : 0;
@@ -233,49 +331,6 @@ export function PantallaRecomendaciones({
     alAccionPrincipal(actual, simulacionActual);
   };
 
-  const agotadas = restantes?.cantidad === 0;
-
-  const probar = (elemento: ElementoRecomendacion) => {
-    if (!foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
-    setFallo(null);
-    pruebatelo.mutate(
-      { clave: elemento.clave, estilo: elemento.estiloPruebatelo },
-      {
-        onSuccess: (datos) => {
-          haptica.exito();
-          setSimuladas((actuales) => ({
-            ...actuales,
-            [elemento.clave]: {
-              dataUri: `data:${datos.tipoMime};base64,${datos.imagen}`,
-              base64: datos.imagen,
-              tipoMime: datos.tipoMime,
-            },
-          }));
-          setAvisoGaleria((previo) => (previo?.clave === elemento.clave ? null : previo));
-          setRestantes({
-            clave: elemento.clave,
-            cantidad: datos.pruebasRestantes,
-            renuevaEn: datos.renuevaEn,
-          });
-          pruebatelo.reset();
-        },
-        onError: (error) => {
-          haptica.error();
-          const nuevo = falloPruebateloDe(elemento.clave, error);
-          setFallo(nuevo);
-          if (nuevo.tipo === 'apagado') setApagado(true);
-          if (nuevo.tipo === 'limite') {
-            setRestantes({
-              clave: elemento.clave,
-              cantidad: 0,
-              renuevaEn: error instanceof ErrorApi ? renovacionDe(error) : null,
-            });
-          }
-        },
-      },
-    );
-  };
-
   const guardarEnGaleria = async (clave: string, simulada: SimulacionPruebatelo) => {
     if (guardandoRef.current) return;
     guardandoRef.current = true;
@@ -354,7 +409,14 @@ export function PantallaRecomendaciones({
     }
 
     const generandoEste = pruebatelo.isPending && pruebatelo.variables?.clave === actual.clave;
-    const falloEste = fallo?.clave === actual.clave ? fallo : null;
+    // D-102: sin simulaciones al llegar, los resultados salen sin simulación y con el aviso de
+    // cuándo se renuevan (el mismo aviso que tras un LIMITE_IA_ALCANZADO).
+    const falloEste: FalloPrueba | null =
+      fallo?.clave === actual.clave
+        ? fallo
+        : agotadas
+          ? { clave: actual.clave, tipo: 'limite', mensaje: textoAgotadas(renovacion) }
+          : null;
     const noReintentable =
       falloEste !== null && falloEste.tipo !== 'noDisponible' && falloEste.tipo !== 'error';
     const mostrarBoton = !noReintentable && !apagado && !agotadas;
@@ -364,22 +426,29 @@ export function PantallaRecomendaciones({
     return (
       <View style={estilos.bloquePruebatelo}>
         {generandoEste ? (
-          <Text
+          <View
+            accessible
+            accessibilityLabel={t.pruebateloGenerando}
             accessibilityLiveRegion="polite"
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            style={[tipografia.ayuda, { color: colores.colorAcentoTexto }]}
-            testID={`pruebatelo-generando-${actual.clave}`}
+            style={[
+              estilos.esqueleto,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ]}
+            testID={`pruebatelo-esqueleto-${actual.clave}`}
           >
-            {t.pruebateloGenerando}
-          </Text>
+            <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={20} />
+            <Text
+              style={[tipografia.ayuda, { color: colores.colorAcentoTexto }]}
+              testID={`pruebatelo-generando-${actual.clave}`}
+            >
+              {t.pruebateloGenerando}
+            </Text>
+          </View>
         ) : null}
         {!generandoEste && falloEste ? (
           <Text
             accessibilityRole="alert"
             accessibilityLiveRegion="polite"
-            numberOfLines={1}
-            ellipsizeMode="tail"
             style={[
               tipografia.ayuda,
               {
@@ -815,6 +884,16 @@ const estilos = StyleSheet.create({
   bloquePruebatelo: {
     gap: espacios.espacio2,
     paddingHorizontal: espacios.espacio4,
+  },
+  // D-102: esqueleto con la proporción del antes/después mientras se genera la simulación.
+  esqueleto: {
+    alignItems: 'center',
+    aspectRatio: 3 / 4,
+    borderRadius: radios.radioPestana,
+    borderWidth: 1,
+    gap: espacios.espacio2,
+    justifyContent: 'center',
+    width: '100%',
   },
   orientativo: {
     paddingHorizontal: espacios.espacio4,
