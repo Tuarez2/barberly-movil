@@ -293,6 +293,10 @@ export const textos = {
     cargandoResenas: 'Cargando reseñas',
     cargarMasResenas: 'Cargar más',
     tuResena: 'Tu reseña',
+    reservarResena: (servicio: string, barbero: string) =>
+      `Quiero este corte · ${servicio} con ${barbero} ›`,
+    etiquetaReservarResena: (servicio: string, barbero: string) =>
+      `Reservar ${servicio} con ${barbero}`,
     resumenResenas: (promedio: string, total: number) =>
       `${promedio} · ${total === 1 ? '1 reseña' : `${total} reseñas`}`,
     etiquetaCalificacion: (promedio: string, total: number) =>

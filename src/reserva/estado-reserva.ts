@@ -24,6 +24,8 @@ export interface EstadoReserva {
   // Llegó con un servicio ya elegido (desde detalle, asesor o reservar de nuevo): el flujo pasa
   // a 3 pasos y Atrás desde barbero vuelve al origen sin un paso 1 vacío (E4B.P, T8.59).
   sinPasoServicio?: boolean;
+  // T10.87: desde una reseña se puede seguir con Cualquiera disponible si cambió el catálogo.
+  desdeResena?: boolean;
 }
 
 export function progresoPaso(
@@ -71,6 +73,7 @@ export function useEstadoReserva(): EstadoReserva {
     estilo?: string;
     reprogramarCitaId?: string;
     sinPasoServicio?: string;
+    desdeResena?: string;
   }>();
   const estiloCrudo = unico(parametros.estilo);
   return {
@@ -82,6 +85,7 @@ export function useEstadoReserva(): EstadoReserva {
     estilo: estiloCrudo && esCodigoEstiloCorte(estiloCrudo) ? estiloCrudo : null,
     reprogramarCitaId: unico(parametros.reprogramarCitaId),
     sinPasoServicio: unico(parametros.sinPasoServicio) === '1',
+    desdeResena: unico(parametros.desdeResena) === '1',
   };
 }
 
@@ -97,6 +101,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
     estilo?: CodigoEstiloCorte;
     reprogramarCitaId?: string;
     sinPasoServicio?: '1';
+    desdeResena?: '1';
     aviso?: AvisoReserva;
   } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
@@ -110,6 +115,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;
   if (estado.reprogramarCitaId) params.reprogramarCitaId = estado.reprogramarCitaId;
   if (estado.sinPasoServicio && paso !== 'servicio') params.sinPasoServicio = '1';
+  if (estado.desdeResena && paso === 'fecha-hora') params.desdeResena = '1';
   if (aviso) params.aviso = aviso;
   return { pathname: RUTAS[paso], params };
 }

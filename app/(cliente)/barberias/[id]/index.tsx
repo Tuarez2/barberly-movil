@@ -326,6 +326,7 @@ function PantallaDetalle({
           barberia={barberia}
           servicios={servicios}
           barberos={barberos}
+          enLinea={enLinea}
           pestana={pestana}
           alElegirPestana={setPestana}
           alMedirPestanas={alMedirPestanas}
@@ -450,6 +451,7 @@ interface PropiedadesContenido {
   barberia: Detalle;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
+  enLinea: boolean;
   pestana: Pestana;
   alElegirPestana: (pestana: Pestana) => void;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
@@ -468,6 +470,7 @@ function Contenido({
   barberia,
   servicios,
   barberos,
+  enLinea,
   pestana,
   alElegirPestana,
   alMedirPestanas,
@@ -482,6 +485,7 @@ function Contenido({
   alVerTrabajos,
 }: PropiedadesContenido) {
   const { colores } = useTema();
+  const router = useRouter();
   const margenes = useSafeAreaInsets();
   const foto = barberia.urlPortada;
   const oscuro = paleta.oscuro;
@@ -489,6 +493,18 @@ function Contenido({
   const tipoTitulo = fontScale > 1.3 ? tipografia.tituloDetalle : tipografia.nombrePortada;
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const pausada = !barberia.visibleParaClientes;
+  const reservarResena = (resena: Resena) => {
+    if (!enLinea) return;
+    router.push(
+      rutaPaso('fecha-hora', {
+        barberiaId: barberia.id,
+        servicioId: resena.servicio.id,
+        barberoId: resena.barbero.id,
+        sinPasoServicio: true,
+        desdeResena: true,
+      }),
+    );
+  };
   const estado = estadoAperturaBarberia(barberia);
   const avisoPausada = pausada
     ? barberia.fechaRegresoEn
@@ -914,7 +930,15 @@ function Contenido({
                   <Lista>
                     {resenas.map((resena) => (
                       <Separada key={resena.id}>
-                        <FilaResena resena={resena} />
+                        <FilaResena
+                          resena={resena}
+                          enLinea={enLinea}
+                          alReservar={
+                            !pausada && nombresServicios.has(resena.servicio.id)
+                              ? () => reservarResena(resena)
+                              : undefined
+                          }
+                        />
                       </Separada>
                     ))}
                   </Lista>
@@ -1014,7 +1038,15 @@ function formatearFechaResena(iso: string): string {
   return fecha.toLocaleDateString('es-EC', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-function FilaResena({ resena }: { resena: Resena }) {
+function FilaResena({
+  resena,
+  enLinea,
+  alReservar,
+}: {
+  resena: Resena;
+  enLinea: boolean;
+  alReservar?: () => void;
+}) {
   const { colores } = useTema();
   const fecha = formatearFechaResena(resena.creadoEn);
   return (
@@ -1069,6 +1101,32 @@ function FilaResena({ resena }: { resena: Resena }) {
         <Text style={[tipografia.textoChico, { color: colores.colorTinta }]}>
           {resena.comentario}
         </Text>
+      ) : null}
+      {alReservar ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={t.etiquetaReservarResena(
+            resena.servicio.nombre,
+            resena.barbero.nombreVisible,
+          )}
+          accessibilityState={{ disabled: !enLinea }}
+          disabled={!enLinea}
+          onPress={() => {
+            haptica.toque();
+            alReservar();
+          }}
+          style={({ pressed }) => [estilos.enlaceResena, pressed && estilos.presionado]}
+        >
+          <Text
+            style={[
+              tipografia.textoChicoMedio,
+              estilos.textoEnlaceResena,
+              { color: enLinea ? colores.colorTinta : colores.colorTextoSecundario },
+            ]}
+          >
+            {t.reservarResena(resena.servicio.nombre, resena.barbero.nombreVisible)}
+          </Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -1392,6 +1450,12 @@ const estilos = StyleSheet.create({
   },
   filaEstrellas: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio1 },
   servicioResena: { flexShrink: 1, marginLeft: espacios.espacio2 },
+  enlaceResena: {
+    justifyContent: 'center',
+    minHeight: espacios.espacio7,
+    paddingVertical: espacios.espacio1,
+  },
+  textoEnlaceResena: { textDecorationLine: 'underline' },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   metaTexto: { flexShrink: 1 },
