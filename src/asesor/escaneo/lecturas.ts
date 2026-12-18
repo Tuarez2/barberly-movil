@@ -1,0 +1,166 @@
+// Lecturas del escaneo guiado fuera del render de la cámara (D-103). El detector y la medición de
+// luz publican números aquí; la pantalla los lee con `useLecturas` o por un temporizador, así la
+// vista de la cámara no se vuelve a renderizar con cada fotograma (la librería recrea sus salidas
+// cuando el padre se renderiza). Solo números: ni rostros nativos ni fotogramas ni fotos (RN-27).
+import { useSyncExternalStore } from 'react';
+
+import { BRILLO_CADUCA_MS, luzDeExposicion } from './brillo';
+import { type LecturaEscaneo, lecturaDeRostro } from './logica';
+
+export interface LecturasCrudas {
+  rostros: number;
+  yaw: number | null;
+  pitch: number | null;
+  roll: number | null;
+  centroX: number | null;
+  centroY: number | null;
+  tamano: number | null;
+  // Para el panel de desarrollo: la caja tal como la entrega el detector.
+  cajaX: number | null;
+  cajaY: number | null;
+  cajaAncho: number | null;
+  cajaAlto: number | null;
+  cuadroAncho: number | null;
+  cuadroAlto: number | null;
+  brillo: number | null;
+  brilloEn: number;
+  iso: number;
+  exposicion: number;
+  luzRespaldo: LecturaEscaneo['luzRespaldo'];
+  rostrosEn: number;
+}
+
+// Forma mínima de lo que se copia de cada rostro del detector (los objetos nativos no se retienen).
+export interface RostroDetectado {
+  yawAngle: number;
+  pitchAngle: number;
+  rollAngle: number;
+  bounds: { x: number; y: number; width: number; height: number };
+  frameWidth: number;
+  frameHeight: number;
+}
+
+const VACIAS: LecturasCrudas = {
+  rostros: 0,
+  yaw: null,
+  pitch: null,
+  roll: null,
+  centroX: null,
+  centroY: null,
+  tamano: null,
+  cajaX: null,
+  cajaY: null,
+  cajaAncho: null,
+  cajaAlto: null,
+  cuadroAncho: null,
+  cuadroAlto: null,
+  brillo: null,
+  brilloEn: 0,
+  iso: 0,
+  exposicion: 0,
+  luzRespaldo: null,
+  rostrosEn: 0,
+};
+
+let actuales: LecturasCrudas = VACIAS;
+const oyentes = new Set<() => void>();
+
+function cambiar(cambios: Partial<LecturasCrudas>) {
+  actuales = { ...actuales, ...cambios };
+  for (const oyente of oyentes) oyente();
+}
+
+export function leerLecturas(): LecturasCrudas {
+  return actuales;
+}
+
+export function limpiarLecturas() {
+  actuales = VACIAS;
+  for (const oyente of oyentes) oyente();
+}
+
+// Copia los números del primer rostro en el momento (los rostros son objetos nativos de la
+// librería) y los pasa a fracciones del cuadro.
+export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Date.now()) {
+  const primero = rostros[0];
+  if (!primero) {
+    cambiar({
+      rostros: 0,
+      yaw: null,
+      pitch: null,
+      roll: null,
+      centroX: null,
+      centroY: null,
+      tamano: null,
+      cajaX: null,
+      cajaY: null,
+      cajaAncho: null,
+      cajaAlto: null,
+      rostrosEn: ahora,
+    });
+    return;
+  }
+  const caja = {
+    x: primero.bounds.x,
+    y: primero.bounds.y,
+    width: primero.bounds.width,
+    height: primero.bounds.height,
+  };
+  const ancho = primero.frameWidth;
+  const alto = primero.frameHeight;
+  const fracciones =
+    ancho > 0 && alto > 0
+      ? lecturaDeRostro(caja, { ancho, alto })
+      : { centroX: null, centroY: null, tamano: null };
+  cambiar({
+    rostros: rostros.length,
+    yaw: primero.yawAngle,
+    pitch: primero.pitchAngle,
+    roll: primero.rollAngle,
+    ...fracciones,
+    cajaX: caja.x,
+    cajaY: caja.y,
+    cajaAncho: caja.width,
+    cajaAlto: caja.height,
+    cuadroAncho: ancho,
+    cuadroAlto: alto,
+    rostrosEn: ahora,
+  });
+}
+
+export function publicarBrillo(brillo: number | null, ahora = Date.now()) {
+  cambiar({ brillo, brilloEn: ahora });
+}
+
+export function publicarExposicion(iso: number, exposicion: number) {
+  cambiar({ iso, exposicion, luzRespaldo: luzDeExposicion(iso, exposicion) });
+}
+
+// Lo que consume la lógica pura. Un brillo viejo se descarta: si la cámara dejó de entregar
+// cuadros, vale el respaldo de exposición y, sin él, no se dispara.
+export function aLecturaEscaneo(lecturas: LecturasCrudas, ahora = Date.now()): LecturaEscaneo {
+  const brilloVigente =
+    lecturas.brillo !== null && ahora - lecturas.brilloEn <= BRILLO_CADUCA_MS
+      ? lecturas.brillo
+      : null;
+  return {
+    rostros: lecturas.rostros,
+    yaw: lecturas.yaw,
+    centroX: lecturas.centroX,
+    centroY: lecturas.centroY,
+    tamano: lecturas.tamano,
+    brillo: brilloVigente,
+    luzRespaldo: lecturas.luzRespaldo,
+  };
+}
+
+function suscribir(oyente: () => void) {
+  oyentes.add(oyente);
+  return () => {
+    oyentes.delete(oyente);
+  };
+}
+
+export function useLecturas(): LecturasCrudas {
+  return useSyncExternalStore(suscribir, leerLecturas, leerLecturas);
+}
