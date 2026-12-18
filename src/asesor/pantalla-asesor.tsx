@@ -148,6 +148,9 @@ export function PantallaAsesor({
   const alDetenerCamara = useCallback(() => setCamaraLista(false), []);
   // D-103: a los 20 s sin captura el cliente pasa al modo manual (disparador); vale para todo el intento.
   const [modoManual, setModoManual] = useState(false);
+  // D-103: la cámara no aceptó ninguna combinación con análisis (frontal de gama baja): modo manual con aviso.
+  const [sinAnalisis, setSinAnalisis] = useState(false);
+  const alSinAnalisis = useCallback(() => setSinAnalisis(true), []);
   // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
   const [reinicioEscaneo, setReinicioEscaneo] = useState(0);
   // T8.35 / T8.66: un modo de flash por cámara. Trasera: flash del teléfono (off | on | auto).
@@ -773,7 +776,8 @@ export function PantallaAsesor({
     const conPermiso = hasPermission;
     // D-103: escaneo automático con la frontal en frente y perfil; la nuca, la trasera y el modo
     // manual usan el disparador.
-    const escaneoAutomatico = conPermiso && lado === 'front' && pose !== 'nuca' && !modoManual;
+    const escaneoAutomatico =
+      conPermiso && lado === 'front' && pose !== 'nuca' && !modoManual && !sinAnalisis;
     const escaneoActivo =
       escaneoAutomatico && camaraLista && !capturando && !veloFlash && !consulta.isPending;
     const avisoError = fallaFoto
@@ -786,6 +790,9 @@ export function PantallaAsesor({
     return marco(
       <>
         {avisoError ? <Aviso mensaje={avisoError} testID="aviso-asesor" /> : null}
+        {sinAnalisis ? (
+          <Aviso mensaje={t.escaneo.sinAnalisis} tipo="informacion" testID="aviso-escaneo-manual" />
+        ) : null}
         <Entrada indice={0}>
           <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
             {conPermiso ? (
@@ -799,6 +806,7 @@ export function PantallaAsesor({
                     ref={camara}
                     accessibilityLabel={t.poses[pose].camara}
                     alDetener={alDetenerCamara}
+                    alSinAnalisis={alSinAnalisis}
                     alIniciar={alIniciarCamara}
                     escaneo={escaneoAutomatico}
                     flash={lado === 'back' ? flashTrasero : 'off'}

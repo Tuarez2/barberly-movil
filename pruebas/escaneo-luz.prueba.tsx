@@ -23,25 +23,24 @@ import { evaluarEscaneo, estadoInicial } from '@/asesor/escaneo/logica';
 import { PanelUmbrales } from '@/asesor/escaneo/panel-umbrales';
 
 const mockSalidas = {
-  frame: null as null | { onFrame: (cuadro: unknown) => void },
-  detector: null as null | { onFacesDetected: (rostros: unknown[]) => void; onError: () => void },
+  frame: null as null | { onFrame: (cuadro: unknown) => void; targetResolution: unknown },
+  detectarRostros: jest.fn<unknown[], [unknown]>(() => []),
 };
 
 jest.mock('react-native-vision-camera', () => ({
-  CommonResolutions: { VGA_4_3: { width: 480, height: 640 } },
-  useFrameOutput: (opciones: { onFrame: (cuadro: unknown) => void }) => {
+  CommonResolutions: {
+    VGA_4_3: { width: 480, height: 640 },
+    HD_16_9: { width: 720, height: 1280 },
+  },
+  useFrameOutput: (opciones: { onFrame: (cuadro: unknown) => void; targetResolution: unknown }) => {
     mockSalidas.frame = opciones;
-    return { tipo: 'luz' };
+    return { tipo: 'analisis' };
   },
 }));
 jest.mock('react-native-vision-camera-face-detector', () => ({
-  useFaceDetectorOutput: (opciones: {
-    onFacesDetected: (rostros: unknown[]) => void;
-    onError: () => void;
-  }) => {
-    mockSalidas.detector = opciones;
-    return { tipo: 'detector' };
-  },
+  useFaceDetector: () => ({
+    detectFaces: (cuadro: unknown) => mockSalidas.detectarRostros(cuadro),
+  }),
 }));
 jest.mock('react-native-worklets', () => ({
   ...jest.requireActual('react-native-worklets'),
@@ -63,7 +62,8 @@ function plano(ancho: number, alto: number, fondo: number, centro: number) {
 beforeEach(() => {
   limpiarLecturas();
   mockSalidas.frame = null;
-  mockSalidas.detector = null;
+  mockSalidas.detectarRostros.mockReset();
+  mockSalidas.detectarRostros.mockReturnValue([]);
 });
 
 describe('T10.74: brillo dentro del óvalo', () => {
@@ -220,7 +220,7 @@ describe('T10.74: lecturas fuera del render', () => {
   });
 });
 
-describe('T10.74: salidas de la cámara', () => {
+describe('T10.77: un solo flujo de análisis (D-103)', () => {
   function cuadroDe(brillo: number, planar = true) {
     const liberados = { n: 0 };
     return {
@@ -242,46 +242,123 @@ describe('T10.74: salidas de la cámara', () => {
     };
   }
 
-  async function montarSalidas() {
-    const { useSalidasEscaneo } = require('@/asesor/escaneo/salidas');
+  const rostroNativo = (yaw: number) => ({
+    yawAngle: yaw,
+    pitchAngle: 0,
+    rollAngle: 0,
+    bounds: { x: 300, y: 400, width: 200, height: 400 },
+    frameWidth: 800,
+    frameHeight: 1000,
+    // Un objeto nativo trae más cosas que los números: no deben llegar al almacén.
+    landmarks: { ojo: { x: 1, y: 2 } },
+  });
+
+  async function montar(nivel: 0 | 1 | 2 = 0) {
+    const { useAnalisisEscaneo } = require('@/asesor/escaneo/salidas');
     function Prueba() {
-      useSalidasEscaneo();
+      useAnalisisEscaneo(nivel);
       return null;
     }
     await render(<Prueba />);
   }
 
-  it('publica un solo número por medición, espaciadas, y siempre libera el cuadro', async () => {
+  const alimentar = (cuadro: unknown) => act(async () => mockSalidas.frame?.onFrame(cuadro));
+
+  it('el detector y el brillo salen del mismo cuadro: una sola salida de análisis', async () => {
     const reloj = jest.spyOn(Date, 'now').mockReturnValue(10_000);
-    await montarSalidas();
-    const primero = cuadroDe(150);
-    await act(async () => mockSalidas.frame?.onFrame(primero.cuadro));
+    mockSalidas.detectarRostros.mockReturnValue([rostroNativo(12)]);
+    await montar();
+    const uno = cuadroDe(150);
+
+    await alimentar(uno.cuadro);
+
+    expect(mockSalidas.detectarRostros).toHaveBeenCalledTimes(1);
+    expect(mockSalidas.detectarRostros).toHaveBeenCalledWith(uno.cuadro);
+    expect(leerLecturas()).toMatchObject({ rostros: 1, yaw: 12, centroX: 0.5, centroY: 0.6 });
     expect(leerLecturas().brillo).toBeCloseTo(150, 0);
-    expect(primero.liberados.n).toBe(1);
-
-    publicarBrillo(null, 0);
-    const pronto = cuadroDe(40);
-    reloj.mockReturnValue(10_100);
-    await act(async () => mockSalidas.frame?.onFrame(pronto.cuadro));
-    expect(leerLecturas().brillo).toBeNull(); // dentro del intervalo: no se lee
-    expect(pronto.liberados.n).toBe(1);
-
-    const despues = cuadroDe(40);
-    reloj.mockReturnValue(10_700);
-    await act(async () => mockSalidas.frame?.onFrame(despues.cuadro));
-    expect(leerLecturas().brillo).toBeCloseTo(40, 0);
-    expect(despues.liberados.n).toBe(1);
+    expect(uno.liberados.n).toBe(1);
     reloj.mockRestore();
   });
 
-  it('libera el cuadro aunque falle la lectura, no publica nada y no lanza', async () => {
+  it('el detector va a ~10 por segundo y el brillo a ~2: los cuadros intermedios solo se liberan', async () => {
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(10_000);
+    await montar();
+    const cuadros = [
+      cuadroDe(150),
+      cuadroDe(60),
+      cuadroDe(60),
+      cuadroDe(60),
+      cuadroDe(60),
+      cuadroDe(40),
+    ];
+    const tiempos = [10_000, 10_030, 10_100, 10_200, 10_400, 10_500];
+    for (const [indice, cuadro] of cuadros.entries()) {
+      reloj.mockReturnValue(tiempos[indice] ?? 0);
+      await alimentar(cuadro.cuadro);
+    }
+
+    // 10 000, 10 100, 10 200, 10 400 y 10 500 detectan; 10 030 se descarta.
+    expect(mockSalidas.detectarRostros).toHaveBeenCalledTimes(5);
+    // El brillo se mide en 10 000 y en 10 500 (cada ≥ 500 ms): el último cuadro trae 40.
+    expect(leerLecturas().brillo).toBeCloseTo(40, 0);
+    expect(cuadros.every((c) => c.liberados.n === 1)).toBe(true);
+    reloj.mockRestore();
+  });
+
+  it('en el nivel 1 solo detecta (sin leer píxeles) y con menor resolución', async () => {
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(10_000);
+    mockSalidas.detectarRostros.mockReturnValue([rostroNativo(3)]);
+    await montar(1);
+    const uno = cuadroDe(150);
+    uno.cuadro.getPlanes = jest.fn(uno.cuadro.getPlanes);
+
+    await alimentar(uno.cuadro);
+
+    expect(leerLecturas()).toMatchObject({ rostros: 1, yaw: 3 });
+    expect(leerLecturas().brillo).toBeNull();
+    expect(uno.cuadro.getPlanes).not.toHaveBeenCalled();
+    expect(mockSalidas.frame?.targetResolution).toEqual({ width: 240, height: 320 });
+    reloj.mockRestore();
+  });
+
+  it('en el nivel 0 el análisis es de ~640×480', async () => {
+    await montar(0);
+    expect(mockSalidas.frame?.targetResolution).toEqual({ width: 480, height: 640 });
+  });
+
+  it('solo llegan números al almacén, nunca el rostro nativo', async () => {
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(10_000);
+    mockSalidas.detectarRostros.mockReturnValue([rostroNativo(5)]);
+    await montar();
+    await alimentar(cuadroDe(150).cuadro);
+    for (const valor of Object.values(leerLecturas())) {
+      expect(valor === null || typeof valor === 'number' || typeof valor === 'string').toBe(true);
+    }
+    reloj.mockRestore();
+  });
+
+  it('si el detector falla no lanza, no publica y libera el cuadro', async () => {
     const reloj = jest.spyOn(Date, 'now').mockReturnValue(50_000);
-    await montarSalidas();
+    mockSalidas.detectarRostros.mockImplementation(() => {
+      throw new Error('detector caído');
+    });
+    await montar();
+    const roto = cuadroDe(10);
+    await alimentar(roto.cuadro);
+    expect(roto.liberados.n).toBe(1);
+    expect(leerLecturas().rostros).toBe(0);
+    expect(leerLecturas().brillo).toBeNull();
+    reloj.mockRestore();
+  });
+
+  it('libera el cuadro aunque falle la lectura de píxeles, sin lanzar', async () => {
+    const reloj = jest.spyOn(Date, 'now').mockReturnValue(60_000);
+    await montar();
     const roto = cuadroDe(10);
     roto.cuadro.getPlanes = () => {
       throw new Error('cuadro inválido');
     };
-    await act(async () => mockSalidas.frame?.onFrame(roto.cuadro));
+    await alimentar(roto.cuadro);
     expect(roto.liberados.n).toBe(1);
     expect(leerLecturas().brillo).toBeNull();
     reloj.mockRestore();
@@ -289,29 +366,12 @@ describe('T10.74: salidas de la cámara', () => {
 
   it('un cuadro sin planos no publica brillo', async () => {
     const reloj = jest.spyOn(Date, 'now').mockReturnValue(90_000);
-    await montarSalidas();
+    await montar();
     const sinPlanos = cuadroDe(10, false);
-    await act(async () => mockSalidas.frame?.onFrame(sinPlanos.cuadro));
+    await alimentar(sinPlanos.cuadro);
     expect(leerLecturas().brillo).toBeNull();
     expect(sinPlanos.liberados.n).toBe(1);
     reloj.mockRestore();
-  });
-
-  it('el detector publica el rostro y, si falla, lo borra', async () => {
-    await montarSalidas();
-    mockSalidas.detector?.onFacesDetected([
-      {
-        yawAngle: 12,
-        pitchAngle: 0,
-        rollAngle: 0,
-        bounds: { x: 0, y: 0, width: 10, height: 10 },
-        frameWidth: 100,
-        frameHeight: 100,
-      },
-    ]);
-    expect(leerLecturas().yaw).toBe(12);
-    mockSalidas.detector?.onError();
-    expect(leerLecturas()).toMatchObject({ rostros: 0, yaw: null });
   });
 });
 

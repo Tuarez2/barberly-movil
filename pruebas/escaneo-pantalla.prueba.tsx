@@ -284,6 +284,31 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
   });
 
+  it('T10.77: si la cámara no admite ningún análisis, cae al modo manual con un aviso amable y la captura sigue funcionando', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    expect(screen.queryByTestId('boton-capturar')).toBeNull();
+
+    // La cámara agotó los niveles con análisis (frontal de gama baja).
+    await act(async () => camara.alSinAnalisis?.());
+
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
+    expect(screen.getByTestId('aviso-escaneo-manual')).toBeTruthy();
+    expect(screen.getByText(/Esta cámara no admite el escaneo automático/)).toBeTruthy();
+    // Es un aviso informativo, no el error de la captura, y la cámara ya no recibe el escaneo.
+    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+    expect(camara.renders.at(-1)).toMatchObject({ escaneo: false });
+    expect(screen.getByTestId('boton-galeria')).toBeEnabled();
+
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText('Paso 2 de 3 · Perfil')).toBeTruthy();
+    // En el perfil sigue en manual: no vuelve a intentar el escaneo.
+    expect(screen.getByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
+  });
+
   it('cambiar a la cámara trasera desactiva el escaneo y muestra el disparador', async () => {
     await renderConConsultas(<Asesor />);
     await screen.findByTestId('escaneo-automatico');

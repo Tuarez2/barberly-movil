@@ -10,6 +10,7 @@ export interface EstadoCamaraSimulada {
   tomarFoto: jest.Mock;
   listaAuto: boolean;
   alIniciar: (() => void) | null;
+  alSinAnalisis: (() => void) | null;
   montajes: number;
   renders: { facing?: string; flash?: string; escaneo?: boolean }[];
   permiso: { hasPermission: boolean; canRequestPermission: boolean };
@@ -21,6 +22,7 @@ export const camara: EstadoCamaraSimulada = {
   tomarFoto: jest.fn(),
   listaAuto: true,
   alIniciar: null,
+  alSinAnalisis: null,
   montajes: 0,
   renders: [],
   permiso: { hasPermission: true, canRequestPermission: true },
@@ -33,6 +35,7 @@ export function reiniciarCamaraSimulada() {
   camara.pedirPermiso.mockReset();
   camara.listaAuto = true;
   camara.alIniciar = null;
+  camara.alSinAnalisis = null;
   camara.montajes = 0;
   camara.renders.length = 0;
   camara.permiso = { hasPermission: true, canRequestPermission: true };
@@ -48,6 +51,7 @@ export function moduloCamara() {
     flash: string;
     escaneo: boolean;
     alIniciar: () => void;
+    alSinAnalisis: () => void;
     testID?: string;
     accessibilityLabel?: string;
   }) {
@@ -65,6 +69,7 @@ export function moduloCamara() {
     }, []);
     React.useEffect(() => {
       camara.alIniciar = propiedades.alIniciar;
+      camara.alSinAnalisis = propiedades.alSinAnalisis;
       if (camara.listaAuto) propiedades.alIniciar();
     }, [propiedades]);
     // nativeID expone qué cámara está activa (frontal o trasera) a las pruebas.
