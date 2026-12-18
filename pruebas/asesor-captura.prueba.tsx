@@ -11,25 +11,17 @@ import type { PerfilUsuario } from '@/api/contrato';
 
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 const mockIrA = jest.fn();
-const mockTomarFoto = jest.fn();
 const mockGaleria = jest.fn();
-const mockPedirPermiso = jest.fn();
+const mockTomarFoto = camara.tomarFoto;
 const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
 let mockEnfocada = true;
-let mockCamaraListaAuto = true;
-let mockUltimoOnCameraReady: (() => void) | null = null;
-let mockMontajesCamara = 0;
-const mockRendersCamara: { facing?: string; flash?: string }[] = [];
-let mockPermiso: { granted: boolean; canAskAgain: boolean } | null = {
-  granted: true,
-  canAskAgain: true,
-};
 
 const FOTO_CAMARA = 'file:///cache/Camera/selfie.jpg';
 const FOTO_GALERIA = 'file:///cache/ImagePicker/elegida.jpg';
@@ -53,36 +45,9 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({ perfil: mockPerfil }),
 }));
-jest.mock('expo-camera', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  function CameraView(propiedades: {
-    ref?: React.Ref<unknown>;
-    onCameraReady?: () => void;
-    testID?: string;
-    facing?: string;
-    flash?: string;
-  }) {
-    mockRendersCamara.push({ facing: propiedades.facing, flash: propiedades.flash });
-    React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    // T8.66: cuenta los montajes para comprobar que girar no monta otra CameraView.
-    React.useEffect(() => {
-      mockMontajesCamara += 1;
-    }, []);
-    React.useEffect(() => {
-      mockUltimoOnCameraReady = propiedades.onCameraReady ?? null;
-      if (mockCamaraListaAuto) propiedades.onCameraReady?.();
-    }, [propiedades]);
-    // nativeID expone qué cámara está activa (frontal o trasera) a las pruebas.
-    // accessibilityValue expone el modo del flash que recibe la cámara.
-    return React.createElement(View, {
-      testID: propiedades.testID,
-      nativeID: propiedades.facing,
-      accessibilityValue: { text: propiedades.flash },
-    });
-  }
-  return { CameraView, useCameraPermissions: () => [mockPermiso, mockPedirPermiso] };
-});
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
 }));
@@ -210,11 +175,10 @@ async function tomarSelfie() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockMontajesCamara = 0;
+  reiniciarCamaraSimulada();
   mockBorrados.length = 0;
   mockEnfocada = true;
   mockPerfil = mockPerfilConConsentimiento;
-  mockPermiso = { granted: true, canAskAgain: true };
   mockTomarFoto.mockResolvedValue({ uri: FOTO_CAMARA });
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
@@ -327,13 +291,13 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
   });
 
   it('sin permiso de cámara lo pide y deja elegir de la galería', async () => {
-    mockPermiso = { granted: false, canAskAgain: true };
+    camara.permiso = { hasPermission: false, canRequestPermission: true };
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-permitir-camara'));
 
-    expect(mockPedirPermiso).toHaveBeenCalled();
+    expect(camara.pedirPermiso).toHaveBeenCalled();
     expect(screen.getByTestId('boton-capturar')).toBeDisabled();
     expect(screen.getByTestId('boton-galeria')).toBeEnabled();
   });
@@ -763,7 +727,7 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
   it('T8.66: girar varias veces no vuelve a montar la cámara: misma instancia, solo cambia facing', async () => {
     await renderConConsultas(<Asesor />);
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
-    const montajesIniciales = mockMontajesCamara;
+    const montajesIniciales = camara.montajes;
     expect(montajesIniciales).toBe(1);
 
     const lados = ['back', 'front', 'back', 'front'];
@@ -772,11 +736,11 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
       expect(screen.getByTestId('camara-asesor').props.nativeID).toBe(esperado);
     }
 
-    expect(mockMontajesCamara).toBe(montajesIniciales);
+    expect(camara.montajes).toBe(montajesIniciales);
   });
 
   it('T8.66: ninguna combinación de lado y flash le pasa flash="screen" a la cámara', async () => {
-    mockRendersCamara.length = 0;
+    camara.renders.length = 0;
     await renderConConsultas(<Asesor />);
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
 
@@ -791,36 +755,34 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
       await fireEvent.press(screen.getByTestId('boton-flash')); // alterna la frontal
     }
 
-    expect(mockRendersCamara.length).toBeGreaterThan(10);
-    expect(mockRendersCamara.some((render) => render.flash === 'screen')).toBe(false);
+    expect(camara.renders.length).toBeGreaterThan(10);
+    expect(camara.renders.some((render) => render.flash === 'screen')).toBe(false);
     expect(
-      mockRendersCamara
-        .filter((render) => render.facing === 'front')
-        .every((r) => r.flash === 'off'),
+      camara.renders.filter((render) => render.facing === 'front').every((r) => r.flash === 'off'),
     ).toBe(true);
     expect(
-      mockRendersCamara
+      camara.renders
         .filter((render) => render.facing === 'back')
         .every((r) => ['off', 'on', 'auto'].includes(r.flash ?? '')),
     ).toBe(true);
   });
 
   it('T8.66: al girar, camaraLista vuelve a false y onCameraReady la reactiva (no se captura antes)', async () => {
-    mockCamaraListaAuto = false;
+    camara.listaAuto = false;
     try {
       await renderConConsultas(<Asesor />);
       expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
-      await act(async () => mockUltimoOnCameraReady?.());
+      await act(async () => camara.alIniciar?.());
 
       await fireEvent.press(screen.getByTestId('boton-girar-camara'));
       await fireEvent.press(screen.getByTestId('boton-capturar'));
       expect(mockTomarFoto).not.toHaveBeenCalled();
 
-      await act(async () => mockUltimoOnCameraReady?.());
+      await act(async () => camara.alIniciar?.());
       await fireEvent.press(screen.getByTestId('boton-capturar'));
       await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
     } finally {
-      mockCamaraListaAuto = true;
+      camara.listaAuto = true;
     }
   });
 

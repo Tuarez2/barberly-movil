@@ -7,6 +7,7 @@ import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 import {
   descartarFotoPruebateloReserva,
   fotoPruebateloReserva,
@@ -15,7 +16,7 @@ import {
 jest.setTimeout(30_000);
 
 const mockAlmacen = new Map<string, string>();
-const mockTomarFoto = jest.fn();
+const mockTomarFoto = camara.tomarFoto;
 
 jest.mock('expo-font', () => ({
   useFonts: () => [true, null],
@@ -49,23 +50,9 @@ jest.mock('react-native-worklets', () => ({
   ...jest.requireActual('react-native-worklets'),
   getUIRuntimeHolder: () => ({}),
 }));
-jest.mock('expo-camera', () => {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const { View } = jest.requireActual<typeof import('react-native')>('react-native');
-  function CameraView(propiedades: {
-    ref?: React.Ref<unknown>;
-    onCameraReady?: () => void;
-    testID?: string;
-  }) {
-    React.useImperativeHandle(propiedades.ref, () => ({ takePictureAsync: mockTomarFoto }));
-    React.useEffect(() => propiedades.onCameraReady?.(), [propiedades]);
-    return React.createElement(View, { testID: propiedades.testID });
-  }
-  return {
-    CameraView,
-    useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
-  };
-});
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => {
   const contexto = {
@@ -176,6 +163,7 @@ afterAll(() => {
 });
 
 beforeEach(() => {
+  reiniciarCamaraSimulada();
   jest.clearAllMocks();
   mockAlmacen.clear();
   mockAlmacen.set('barberly.tokenRenovacion', 'token-renovacion');

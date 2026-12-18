@@ -33,7 +33,7 @@ const OPCIONES_DETECTOR = {
   contourMode: 'none',
 } as const;
 
-export function useSalidasEscaneo(): CameraOutput[] {
+export function useSalidasEscaneo(): [CameraOutput, CameraOutput] {
   const detector = useFaceDetectorOutput({
     ...OPCIONES_DETECTOR,
     onFacesDetected(rostros) {

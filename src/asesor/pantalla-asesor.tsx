@@ -6,13 +6,13 @@
 // - Sin barberiaId (pestaña Asesor): llama a POST /asesor-estilo y navega a /(cliente)/asesor/recomendaciones.
 // - Con barberiaId (desde una barbería): llama a POST /barberias/:id/asesor-estilo y navega a
 //   /(cliente)/barberias/[id]/asesor/recomendaciones.
-import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCameraPermission } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -25,6 +25,8 @@ import {
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
+import { CamaraEscaneo, type CamaraEscaneoRef } from '@/asesor/escaneo/camara-escaneo';
+import { GuiaEscaneo } from '@/asesor/escaneo/guia-escaneo';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
 import { SiluetaPose } from '@/asesor/silueta-pose';
@@ -137,11 +139,16 @@ export function PantallaAsesor({
   const consultaBarberia = useConsultarEstilo(barberiaId ?? '');
   const consultaApp = useConsultarEstiloApp();
   const consulta = barberiaId ? consultaBarberia : consultaApp;
-  const [permiso, pedirPermiso] = useCameraPermissions();
-  const camara = useRef<CameraView>(null);
+  const { hasPermission, canRequestPermission, requestPermission } = useCameraPermission();
+  const camara = useRef<CamaraEscaneoRef>(null);
   const [lado, setLado] = useState<'front' | 'back'>('front');
   // La cámara avisa con onCameraReady cuando termina de (re)conectarse; mientras tanto no se captura.
   const [camaraLista, setCamaraLista] = useState(false);
+  const alIniciarCamara = useCallback(() => setCamaraLista(true), []);
+  // D-103: a los 20 s sin captura el cliente pasa al modo manual (disparador); vale para todo el intento.
+  const [modoManual, setModoManual] = useState(false);
+  // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
+  const [reinicioEscaneo, setReinicioEscaneo] = useState(0);
   // T8.35 / T8.66: un modo de flash por cámara. Trasera: flash del teléfono (off | on | auto).
   // Frontal: flash de pantalla propio (velo blanco al capturar); a la cámara nunca se le pasa
   // flash="screen" porque el nativo falla al cambiar de lado.
@@ -265,6 +272,7 @@ export function PantallaAsesor({
 
   const reiniciarIntento = () => {
     setPose('frente');
+    setModoManual(false);
     setFotos({});
     setCamaraLista(false);
     setLado('front');
@@ -379,18 +387,20 @@ export function PantallaAsesor({
         await esperarVeloVisible();
         if (!montado.current || !camara.current) return;
       }
-      const foto = await camara.current.takePictureAsync({ quality: 0.9, exif: false });
+      const foto = await camara.current.tomarFoto();
       if (!foto?.uri) {
         setFallaFoto(true);
+        setReinicioEscaneo((n) => n + 1);
         haptica.error();
         return;
       }
       registrarFoto(foto.uri, numero);
     } catch {
-      // Si se perdió el foco durante la captura, expo-camera la rechaza al desmontarse: no es un
+      // Si se perdió el foco durante la captura, la cámara la rechaza al desmontarse: no es un
       // fallo del usuario y no se avisa.
       if (numero !== numeroIntento.current) return;
       setFallaFoto(true);
+      setReinicioEscaneo((n) => n + 1);
       haptica.error();
     } finally {
       // El velo se quita apenas termina la toma, también si falló.
@@ -749,7 +759,12 @@ export function PantallaAsesor({
       );
     }
 
-    const conPermiso = permiso?.granted === true;
+    const conPermiso = hasPermission;
+    // D-103: escaneo automático con la frontal en frente y perfil; la nuca, la trasera y el modo
+    // manual usan el disparador.
+    const escaneoAutomatico = conPermiso && lado === 'front' && pose !== 'nuca' && !modoManual;
+    const escaneoActivo =
+      escaneoAutomatico && camaraLista && !capturando && !veloFlash && !consulta.isPending;
     const avisoError = fallaFoto
       ? t.errorFoto
       : consulta.isError
@@ -764,23 +779,32 @@ export function PantallaAsesor({
           <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
             {conPermiso ? (
               <>
-                {/* T8.35 / T8.66: una sola CameraView que solo cambia facing (montar otra en Android
+                {/* T8.35 / T8.66: una sola cámara que solo cambia de lado (montar otra en Android
                     arranca antes de que la anterior suelte el hardware y deja la vista en negro).
-                    El flash nativo solo se usa con la trasera; con la frontal siempre "off" y el
-                    flash de pantalla es el velo blanco de abajo. */}
+                    El flash nativo solo se usa con la trasera; con la frontal el flash de pantalla es
+                    el velo blanco de abajo. D-103: react-native-vision-camera con detector de rostro. */}
                 {enfocada ? (
-                  <CameraView
+                  <CamaraEscaneo
                     ref={camara}
                     accessibilityLabel={t.poses[pose].camara}
-                    facing={lado}
+                    alIniciar={alIniciarCamara}
+                    escaneo={escaneoAutomatico}
                     flash={lado === 'back' ? flashTrasero : 'off'}
-                    mirror={lado === 'front'}
-                    onCameraReady={() => setCamaraLista(true)}
-                    style={StyleSheet.absoluteFill}
+                    lado={lado}
                     testID="camara-asesor"
                   />
                 ) : null}
-                <GuiaEncuadre pose={pose} />
+                <GuiaEncuadre pose={pose} conPista={!escaneoAutomatico} />
+                {escaneoAutomatico ? (
+                  <GuiaEscaneo
+                    key={`${pose}-${reinicioEscaneo}`}
+                    activo={escaneoActivo}
+                    alDisparar={() => void capturar()}
+                    alElegirManual={() => setModoManual(true)}
+                    lado="izquierda"
+                    pose={pose}
+                  />
+                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
@@ -825,13 +849,13 @@ export function PantallaAsesor({
               <View style={estilos.permiso} testID="asesor-permiso-camara">
                 <TituloDestacado tramos={[t.permisoTitulo[0], { texto: t.permisoTitulo[1] }]} />
                 <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                  {permiso && !permiso.canAskAgain ? t.permisoBloqueado : t.permiso}
+                  {!canRequestPermission ? t.permisoBloqueado : t.permiso}
                 </Text>
-                {permiso && !permiso.canAskAgain ? null : (
+                {!canRequestPermission ? null : (
                   <Boton
                     etiqueta={t.permitirCamara}
                     tipo="secundario"
-                    alPresionar={() => void pedirPermiso()}
+                    alPresionar={() => void requestPermission()}
                     testID="boton-permitir-camara"
                   />
                 )}
@@ -903,22 +927,26 @@ export function PantallaAsesor({
           >
             <Icono nombre="imagen" color={colores.colorTinta} tamano={22} />
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.capturar}
-            accessibilityHint={t.pistaCapturar}
-            accessibilityState={{ disabled: !enLinea || !conPermiso || capturando }}
-            disabled={!enLinea || !conPermiso || capturando}
-            onPress={() => void capturar()}
-            style={[
-              estilos.disparador,
-              { borderColor: colores.colorTinta },
-              (!enLinea || !conPermiso) && estilos.inactivo,
-            ]}
-            testID="boton-capturar"
-          >
-            <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
-          </Pressable>
+          {escaneoAutomatico ? (
+            <View style={estilos.disparador} testID="escaneo-automatico" />
+          ) : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.capturar}
+              accessibilityHint={t.pistaCapturar}
+              accessibilityState={{ disabled: !enLinea || !conPermiso || capturando }}
+              disabled={!enLinea || !conPermiso || capturando}
+              onPress={() => void capturar()}
+              style={[
+                estilos.disparador,
+                { borderColor: colores.colorTinta },
+                (!enLinea || !conPermiso) && estilos.inactivo,
+              ]}
+              testID="boton-capturar"
+            >
+              <View style={[estilos.interior, { backgroundColor: colores.colorPrimario }]} />
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={t.girarCamara}
@@ -1039,7 +1067,7 @@ function ContadorSimulaciones({ restantes }: { restantes: number }) {
   );
 }
 
-function GuiaEncuadre({ pose }: { pose: PoseAsesor }) {
+function GuiaEncuadre({ pose, conPista = true }: { pose: PoseAsesor; conPista?: boolean }) {
   const { colores } = useTema();
   const esquinas = [
     {
@@ -1076,14 +1104,19 @@ function GuiaEncuadre({ pose }: { pose: PoseAsesor }) {
         />
       ))}
       <SiluetaPose pose={pose} />
-      <View
-        style={[estilos.pista, { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) }]}
-      >
-        <View style={[estilos.puntoVivo, { backgroundColor: colores.colorExito }]} />
-        <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-          {t.poses[pose].guia}
-        </Text>
-      </View>
+      {conPista ? (
+        <View
+          style={[
+            estilos.pista,
+            { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+          ]}
+        >
+          <View style={[estilos.puntoVivo, { backgroundColor: colores.colorExito }]} />
+          <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+            {t.poses[pose].guia}
+          </Text>
+        </View>
+      ) : null}
     </View>
   );
 }
