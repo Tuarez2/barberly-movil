@@ -359,6 +359,8 @@ export const textos = {
       manual: 'Tomar las fotos manualmente',
       pistaManual: 'Desactiva el escaneo automático y usa el disparador',
       progreso: 'Avance del escaneo',
+      sinAnalisis:
+        'Esta cámara no admite el escaneo automático. Toma las fotos con el disparador o elige una de la galería.',
     },
     omitirPerfil: 'Omitir',
     omitirNuca: 'Omitir y analizar',

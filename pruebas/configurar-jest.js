@@ -23,7 +23,7 @@ jest.mock('react-native-vision-camera', () => ({
   usePhotoOutput: () => ({}),
 }));
 jest.mock('react-native-vision-camera-face-detector', () => ({
-  useFaceDetectorOutput: () => ({}),
+  useFaceDetector: () => ({ detectFaces: () => [] }),
 }));
 
 // D-73: onlineManager es un singleton global de TanStack Query; cada prueba arranca en línea.
