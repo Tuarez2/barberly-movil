@@ -8,6 +8,23 @@ jest.mock('react-native-worklets', () => ({
   getUIRuntimeHolder: () => ({}),
 }));
 process.env.EXPO_PUBLIC_URL_API ??= 'http://api.prueba/api/v1';
+// D-103: react-native-vision-camera y su detector son módulos nativos (Nitro) que Jest no carga.
+// Por defecto no hay cámara ni permiso; las pruebas del escaneo los reemplazan con su propio mock.
+jest.mock('react-native-vision-camera', () => ({
+  Camera: () => null,
+  CommonResolutions: { VGA_4_3: { width: 480, height: 640 } },
+  useCameraDevice: () => undefined,
+  useCameraPermission: () => ({
+    hasPermission: false,
+    canRequestPermission: true,
+    requestPermission: jest.fn(),
+  }),
+  useFrameOutput: () => ({}),
+  usePhotoOutput: () => ({}),
+}));
+jest.mock('react-native-vision-camera-face-detector', () => ({
+  useFaceDetectorOutput: () => ({}),
+}));
 
 // D-73: onlineManager es un singleton global de TanStack Query; cada prueba arranca en línea.
 const { onlineManager } = require('@tanstack/react-query');

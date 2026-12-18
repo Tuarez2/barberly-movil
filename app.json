@@ -8,7 +8,10 @@
     "scheme": "barlis",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Barlis usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda."
+      }
     },
     "android": {
       "package": "app.barlis",
@@ -23,7 +26,8 @@
         "android.permission.ACCESS_BACKGROUND_LOCATION",
         "android.permission.FOREGROUND_SERVICE_LOCATION",
         "android.permission.READ_CALENDAR",
-        "android.permission.WRITE_CALENDAR"
+        "android.permission.WRITE_CALENDAR",
+        "android.permission.RECORD_AUDIO"
       ],
       "googleServicesFile": "./google-services.json"
     },
@@ -38,14 +42,6 @@
         {
           "icon": "./assets/marca/notificacion.png",
           "color": "#9E2A2B"
-        }
-      ],
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "Barlis usa la cámara para tomar la selfie que analiza el asesor de estilo. La foto no se guarda.",
-          "microphonePermission": false,
-          "recordAudioAndroid": false
         }
       ],
       [

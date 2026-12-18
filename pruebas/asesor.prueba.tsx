@@ -13,6 +13,7 @@ import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { renderConConsultas } from './utilidades';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -46,10 +47,9 @@ jest.mock('expo-router', () => ({
   useSegments: () => ['(cliente)', 'perfil'],
 }));
 // La cámara, la galería y la compresión se prueban en asesor-captura.prueba.tsx (T5.4).
-jest.mock('expo-camera', () => ({
-  CameraView: () => null,
-  useCameraPermissions: () => [null, jest.fn()],
-}));
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: { JPEG: 'jpeg' } }));
 jest.mock('expo-file-system', () => ({
@@ -120,6 +120,8 @@ function llamadasConsentimiento() {
 }
 
 beforeEach(() => {
+  reiniciarCamaraSimulada();
+  camara.permiso = { hasPermission: false, canRequestPermission: true };
   jest.clearAllMocks();
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
