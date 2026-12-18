@@ -224,8 +224,9 @@ describe('T4.6: Hoy del barbero', () => {
     expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Hoy, Andrés');
     expect(screen.getByTestId('boton-notificaciones')).toBeTruthy();
     expect(screen.queryByTestId('boton-perfil')).toBeNull();
-    expect(screen.getByLabelText('3 citas')).toBeTruthy();
-    expect(screen.getByLabelText('1 hechas')).toBeTruthy();
+    expect(screen.getByLabelText('1 de 3 citas completadas')).toBeTruthy();
+    expect(screen.getByLabelText('2 citas por atender')).toBeTruthy();
+    expect(screen.getAllByTestId('resumen-dia')).toHaveLength(1);
     expect(screen.getByLabelText('$0.00 ganado')).toBeTruthy();
     expect(screen.queryByTestId('ganancias-dia')).toBeNull();
 
@@ -323,7 +324,7 @@ describe('T4.6: Hoy del barbero', () => {
     expect(await screen.findByText(textos.agenda.vacioTitulo)).toBeTruthy();
     expect(screen.getByTestId('boton-bloquear')).toBeTruthy();
     expect(screen.queryByTestId('linea-tiempo')).toBeNull();
-    expect(screen.getByLabelText('0 citas')).toBeTruthy();
+    expect(screen.getByLabelText('0 de 0 citas completadas')).toBeTruthy();
     expect(screen.queryByTestId('acceso-sin-cerrar')).toBeNull();
   });
 
@@ -669,10 +670,9 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
       await renderConConsultas(<Hoy />);
       expect(await screen.findByTestId('cita-del-momento')).toBeTruthy();
       expect(screen.getByTestId('cuenta-regresiva-agenda')).toHaveTextContent('En 3:00:00');
-      expect(screen.getByTestId('progreso-citas-dia')).toHaveTextContent(
-        '0 de 1 citas completadas',
-      );
-      expect(screen.queryByTestId('cifra-ascendente')).toBeNull();
+      expect(screen.getByLabelText('0 de 1 cita completada')).toHaveTextContent('0/1');
+      expect(screen.getByLabelText('1 cita por atender')).toBeTruthy();
+      expect(screen.getByTestId('cifra-ascendente')).toHaveTextContent('$0.00');
       expect(scrollTo).not.toHaveBeenCalled();
     } finally {
       scrollTo.mockRestore();
