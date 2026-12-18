@@ -931,7 +931,9 @@ export const textos = {
       acciones: 'Acciones de agenda',
       cerrarAcciones: 'Cerrar acciones de agenda',
       pausa: 'Pausa rápida',
-      progreso: (hechas: number, total: number) => `${hechas} de ${total} citas completadas`,
+      progreso: (hechas: number, total: number) =>
+        `${hechas} de ${total} ${total === 1 ? 'cita completada' : 'citas completadas'}`,
+      fraccionCitas: (hechas: number, total: number) => `${hechas}/${total}`,
     },
     // "Hoy, *Andrés*"
     titulo: (nombre: string) => ['Hoy, ', nombre] as const,
@@ -944,6 +946,8 @@ export const textos = {
     resumen: {
       citas: (total: number) => (total === 1 ? 'cita' : 'citas'),
       hechas: 'hechas',
+      citasPorAtender: (cantidad: number) =>
+        `${cantidad} ${cantidad === 1 ? 'cita' : 'citas'} por atender`,
       porAtender: 'por atender',
       ocupacion: 'ocupación',
     },

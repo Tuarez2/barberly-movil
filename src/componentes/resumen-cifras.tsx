@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
@@ -17,9 +17,6 @@ export interface Cifra {
 interface PropiedadesResumenCifras {
   cifras: readonly Cifra[];
   testID?: string;
-  animar?: boolean;
-  enfocada?: boolean;
-  pie?: ReactNode;
 }
 
 // Resumen del día o de la semana del barbero (App 2.0, 60:157 y 77:1124): tres cifras en tarjetas
@@ -75,15 +72,8 @@ export function CifraAscendente({
   );
 }
 
-export function ResumenCifras({
-  cifras,
-  testID,
-  animar = false,
-  enfocada = true,
-  pie,
-}: PropiedadesResumenCifras) {
+export function ResumenCifras({ cifras, testID }: PropiedadesResumenCifras) {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
   const color: Record<TonoCifra, string> = {
     tinta: colores.colorTinta,
     exito: colores.colorExito,
@@ -98,31 +88,16 @@ export function ResumenCifras({
             key={cifra.clave}
             accessible
             accessibilityLabel={textos.agenda.etiquetaResumen(cifra.valor, cifra.texto)}
-            style={[
-              estilos.tarjeta,
-              animar && cifra.valor.startsWith('$') && estilos.tarjetaImporte,
-              { backgroundColor: colores.colorSuperficie },
-            ]}
+            style={[estilos.tarjeta, { backgroundColor: colores.colorSuperficie }]}
             testID={testID ? `${testID}-${cifra.clave}` : undefined}
           >
-            {animar && !reducir ? (
-              <CifraAscendente
-                valor={cifra.valor}
-                color={color[cifra.tono ?? 'tinta']}
-                animar={enfocada}
-              />
-            ) : (
-              <Text
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={[
-                  animar ? tipografia.cifraAgenda : estilos.valor,
-                  { color: color[cifra.tono ?? 'tinta'] },
-                ]}
-              >
-                {cifra.valor}
-              </Text>
-            )}
+            <Text
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              style={[estilos.valor, { color: color[cifra.tono ?? 'tinta'] }]}
+            >
+              {cifra.valor}
+            </Text>
             <Text
               numberOfLines={1}
               style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
@@ -132,7 +107,6 @@ export function ResumenCifras({
           </View>
         ))}
       </View>
-      {pie}
     </View>
   );
 }
@@ -147,7 +121,6 @@ const estilos = StyleSheet.create({
     paddingRight: espacios.espacio2,
     paddingVertical: espacios.espacioCompacto,
   },
-  tarjetaImporte: { flex: 1.55 },
   valor: {
     ...tipografia.titulo,
     fontFamily: tipografia.cifraAgenda.fontFamily,

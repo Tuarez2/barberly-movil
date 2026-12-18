@@ -43,8 +43,7 @@ import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { ResumenCifras } from '@/componentes/resumen-cifras';
-import { ProgresoCitasDia } from '@/agenda/progreso-citas-dia';
+import { ResumenDiaBarbero } from '@/agenda/resumen-dia-barbero';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -324,31 +323,11 @@ function AgendaDia({
         ) : null}
         {dia ? (
           <Entrada indice={1}>
-            <ResumenCifras
+            <ResumenDiaBarbero
               key={dia.fecha}
-              animar
-              enfocada={enfocada}
-              pie={<ProgresoCitasDia hechas={resumen.hechas} total={resumen.citas} />}
-              testID="resumen-dia"
-              cifras={[
-                {
-                  clave: 'citas',
-                  valor: String(resumen.citas),
-                  texto: t.resumen.citas(resumen.citas),
-                },
-                {
-                  clave: 'hechas',
-                  valor: String(resumen.hechas),
-                  texto: t.resumen.hechas,
-                  tono: 'exito',
-                },
-                {
-                  clave: 'ganado',
-                  valor: t.semana.ingresosValor(ingresosDia),
-                  texto: t.semana.ingresosEtiqueta,
-                  tono: 'acento',
-                },
-              ]}
+              resumen={resumen}
+              ingresos={ingresosDia}
+              animar={enfocada}
             />
           </Entrada>
         ) : null}
