@@ -10,7 +10,7 @@ export interface EstadoCamaraSimulada {
   tomarFoto: jest.Mock;
   listaAuto: boolean;
   alIniciar: (() => void) | null;
-  alSinAnalisis: (() => void) | null;
+  alSinAnalisis: ((lado: string) => void) | null;
   montajes: number;
   renders: { facing?: string; flash?: string; escaneo?: boolean }[];
   permiso: { hasPermission: boolean; canRequestPermission: boolean };
@@ -51,7 +51,7 @@ export function moduloCamara() {
     flash: string;
     escaneo: boolean;
     alIniciar: () => void;
-    alSinAnalisis: () => void;
+    alSinAnalisis: (lado: string) => void;
     testID?: string;
     accessibilityLabel?: string;
   }) {

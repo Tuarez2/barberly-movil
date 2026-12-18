@@ -149,8 +149,16 @@ export function PantallaAsesor({
   // D-103: a los 20 s sin captura el cliente pasa al modo manual (disparador); vale para todo el intento.
   const [modoManual, setModoManual] = useState(false);
   // D-103: la cámara no aceptó ninguna combinación con análisis (frontal de gama baja): modo manual con aviso.
-  const [sinAnalisis, setSinAnalisis] = useState(false);
-  const alSinAnalisis = useCallback(() => setSinAnalisis(true), []);
+  // Se lleva por lado: la trasera puede aceptar el análisis aunque la frontal no.
+  const [sinAnalisisLados, setSinAnalisisLados] = useState({ front: false, back: false });
+  const alSinAnalisis = useCallback(
+    (ladoSinAnalisis: 'front' | 'back') =>
+      setSinAnalisisLados((previos) => ({ ...previos, [ladoSinAnalisis]: true })),
+    [],
+  );
+  const sinAnalisis = sinAnalisisLados[lado];
+  // T10.80: señal visible de cada captura (junto con la háptica), para quien sostiene el teléfono.
+  const [fotoTomada, setFotoTomada] = useState(0);
   // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
   const [reinicioEscaneo, setReinicioEscaneo] = useState(0);
   // T8.35 / T8.66: un modo de flash por cámara. Trasera: flash del teléfono (off | on | auto).
@@ -401,7 +409,13 @@ export function PantallaAsesor({
         haptica.error();
         return false;
       }
-      return registrarFoto(foto.uri, numero);
+      const entro = registrarFoto(foto.uri, numero);
+      // T10.80: cada foto que entra da háptica y una señal visible clara, con cualquier cámara.
+      if (entro) {
+        haptica.exito();
+        setFotoTomada((n) => n + 1);
+      }
+      return entro;
     } catch {
       // Si se perdió el foco durante la captura, la cámara la rechaza al desmontarse: no es un
       // fallo del usuario y no se avisa.
@@ -774,10 +788,9 @@ export function PantallaAsesor({
     }
 
     const conPermiso = hasPermission;
-    // D-103: escaneo automático con la frontal en frente y perfil; la nuca, la trasera y el modo
+    // D-103: escaneo automático con la frontal o la trasera en frente y perfil; la nuca y el modo
     // manual usan el disparador.
-    const escaneoAutomatico =
-      conPermiso && lado === 'front' && pose !== 'nuca' && !modoManual && !sinAnalisis;
+    const escaneoAutomatico = conPermiso && pose !== 'nuca' && !modoManual && !sinAnalisis;
     const escaneoActivo =
       escaneoAutomatico && camaraLista && !capturando && !veloFlash && !consulta.isPending;
     const avisoError = fallaFoto
@@ -815,14 +828,15 @@ export function PantallaAsesor({
                   />
                 ) : null}
                 <GuiaEncuadre pose={pose} conPista={!escaneoAutomatico} />
+                <SenalFotoTomada disparo={fotoTomada} />
                 {escaneoAutomatico ? (
                   <GuiaEscaneo
-                    key={pose}
+                    key={`${pose}-${lado}`}
                     reinicio={reinicioEscaneo}
                     activo={escaneoActivo}
                     alDisparar={() => void dispararDesdeGuia()}
                     alElegirManual={() => setModoManual(true)}
-                    trasera={false}
+                    trasera={lado === 'back'}
                     pose={pose}
                   />
                 ) : null}
@@ -1228,7 +1242,52 @@ function Muestra() {
   );
 }
 
+// T10.80: tras cada foto que entra, una señal grande y clara (un visto y «Foto tomada») durante un
+// instante. Sirve sobre todo a quien sostiene el teléfono con la trasera y no ve la cara de quien posa.
+const DURACION_SENAL_MS = 1200;
+
+function SenalFotoTomada({ disparo }: { disparo: number }) {
+  const { colores } = useTema();
+  const [visible, setVisible] = useState(false);
+  // Ajuste durante el render: un disparo nuevo muestra la señal (sin efecto que cambie estado).
+  const [ultimoDisparo, setUltimoDisparo] = useState(disparo);
+  if (disparo !== ultimoDisparo) {
+    setUltimoDisparo(disparo);
+    setVisible(disparo > 0);
+  }
+  useEffect(() => {
+    if (!visible) return undefined;
+    const temporizador = setTimeout(() => setVisible(false), DURACION_SENAL_MS);
+    return () => clearTimeout(temporizador);
+  }, [visible, disparo]);
+  if (!visible) return null;
+  return (
+    <View pointerEvents="none" style={estilos.senalCaptura}>
+      <View
+        accessibilityLabel={t.escaneo.fotoTomada}
+        accessibilityLiveRegion="assertive"
+        style={[estilos.senalCirculo, { backgroundColor: colores.colorExito }]}
+        testID="senal-foto-tomada"
+      >
+        <Icono nombre="check" color={colores.colorSobrePrimario} tamano={44} />
+        <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
+          {t.escaneo.fotoTomada}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 const estilos = StyleSheet.create({
+  senalCaptura: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  senalCirculo: {
+    alignItems: 'center',
+    borderRadius: 80,
+    gap: espacios.espacioIcono,
+    height: 160,
+    justifyContent: 'center',
+    width: 160,
+  },
   veloFlash: { flex: 1, backgroundColor: BLANCO_FLASH, opacity: 1 },
   pantalla: { flex: 1 },
   cabecera: {

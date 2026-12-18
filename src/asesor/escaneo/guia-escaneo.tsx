@@ -42,8 +42,9 @@ interface Props {
   alElegirManual: () => void;
 }
 
-function textoDe(indicacion: Indicacion): string {
-  return t.escaneo[indicacion];
+// Con la trasera la instrucción va a quien sostiene el teléfono, no a quien posa (T10.80).
+function textoDe(indicacion: Indicacion, trasera: boolean): string {
+  return trasera ? t.escaneo.trasera[indicacion] : t.escaneo[indicacion];
 }
 
 // Flecha hacia donde va la cabeza EN LA PANTALLA: con la frontal (espejo) la izquierda de la persona
@@ -128,7 +129,7 @@ export function GuiaEscaneo({
     <>
       <View pointerEvents="box-none" style={estilos.capa}>
         <Pressable
-          accessibilityLabel={`${textoDe(indicacion)}`}
+          accessibilityLabel={`${textoDe(indicacion, trasera)}`}
           accessibilityRole="text"
           accessibilityLiveRegion="polite"
           // Solo en desarrollo: una pulsación larga abre el panel con los umbrales.
@@ -153,7 +154,7 @@ export function GuiaEscaneo({
             </Text>
           ) : null}
           <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-            {textoDe(indicacion)}
+            {textoDe(indicacion, trasera)}
           </Text>
         </Pressable>
         <View
