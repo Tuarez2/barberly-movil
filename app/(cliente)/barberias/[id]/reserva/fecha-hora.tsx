@@ -35,7 +35,12 @@ import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { progresoPaso, rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
+import {
+  progresoPaso,
+  rutaPaso,
+  useAvisoReserva,
+  useEstadoReserva,
+} from '@/reserva/estado-reserva';
 import {
   ContenidoConsultas,
   MensajeVacio,
@@ -88,10 +93,23 @@ export default function ReservaFechaHora() {
   const { colores } = useTema();
   const { estado, servicios, barberos, servicio, ofrecen, barbero, problema } =
     useSeleccionReserva();
+  const aviso = useAvisoReserva();
   const barberia = useBarberia(estado.barberiaId);
   const [hora, setHora] = useState<HoraElegida | null>(null);
   const [hojaBarbero, setHojaBarbero] = useState(false);
   const esReprogramar = Boolean(estado.reprogramarCitaId);
+  const { barberiaId, servicioId } = estado;
+  const volverConCualquiera = !esReprogramar && estado.desdeResena && problema === 'barbero';
+  useEffect(() => {
+    if (!volverConCualquiera) return;
+    router.replace(
+      rutaPaso(
+        'fecha-hora',
+        { barberiaId, servicioId, barberoId: null, sinPasoServicio: true },
+        'barbero-no-disponible',
+      ),
+    );
+  }, [barberiaId, router, servicioId, volverConCualquiera]);
   const barberoReprogramar =
     esReprogramar && !barbero && ofrecen.length === 1 ? ofrecen[0] : barbero;
   const barberoActivo = esReprogramar ? barberoReprogramar : barbero;
@@ -171,6 +189,7 @@ export default function ReservaFechaHora() {
             );
           }
           if (problemaEfectivo === 'barbero') {
+            if (volverConCualquiera) return null;
             return (
               <VolverAElegir
                 paso="barbero"
@@ -182,6 +201,13 @@ export default function ReservaFechaHora() {
           if (!barberia.data) return null;
           return (
             <>
+              {aviso === 'barbero-no-disponible' ? (
+                <Aviso
+                  tipo="informacion"
+                  mensaje={textos.reserva.deNuevo.barberoNoDisponible}
+                  testID="aviso-barbero-no-disponible"
+                />
+              ) : null}
               {esReprogramar && ofrecen.length > 1 ? (
                 <View
                   style={[
