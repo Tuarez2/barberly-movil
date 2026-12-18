@@ -237,9 +237,9 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     await renderConConsultas(<PestanaAsesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    // D-76: solo la foto de frente; se omiten perfil y nuca.
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
-    await fireEvent.press(await screen.findByTestId('boton-omitir-pose'));
+    // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     await waitFor(() =>
       expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/asesor/recomendaciones'),
