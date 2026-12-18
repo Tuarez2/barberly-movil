@@ -11,7 +11,17 @@ import { useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useQueryClient } from '@tanstack/react-query';
 import { type ComponentRef, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  AppState,
+  type LayoutChangeEvent,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -26,7 +36,18 @@ import {
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { CamaraEscaneo, type CamaraEscaneoRef } from '@/asesor/escaneo/camara-escaneo';
+import {
+  altoFilaEnlaces,
+  ALTO_ENLACE_MINIMO,
+  altoMensajeGuia,
+  type Medidas,
+  SEPARACION_ZONA,
+  medidasVista,
+} from '@/asesor/escaneo/distribucion';
 import { GuiaEscaneo } from '@/asesor/escaneo/guia-escaneo';
+import type { Indicacion } from '@/asesor/escaneo/logica';
+import { MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
+import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
 import { SiluetaPose } from '@/asesor/silueta-pose';
@@ -35,6 +56,7 @@ import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
+import { HojaInferior } from '@/componentes/hoja-inferior';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { useAvisarCamaraVisible, useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
@@ -66,7 +88,7 @@ const GUIA = { ancho: 120, alto: 160, arriba: 22 } as const;
 const TAMANO_CASILLA = 24;
 const ALFA_INSIGNIA = 0.18;
 const ALFA_GUIA = 0.7;
-const PROPORCION_CAMARA = 0.7;
+const PROPORCION_CAMARA = ASPECTO_VISTA;
 const ESQUINA = 28;
 const GROSOR_ESQUINA = 3;
 const TAMANO_DISPARADOR = 76;
@@ -153,6 +175,15 @@ export function PantallaAsesor({
   // T10.82: a los 20 s sin captura la guía pide ofrecer «Tomar las fotos manualmente»; el enlace va
   // fuera de la vista previa para no tapar la cara.
   const [ofrecerManual, setOfrecerManual] = useState(false);
+  // T10.83: indicación de la guía (el mensaje vive en la zona fija bajo la cámara) y panel de desarrollo.
+  const [indicacionGuia, setIndicacionGuia] = useState<Indicacion | null>(null);
+  const [panelDesarrollo, setPanelDesarrollo] = useState(false);
+  // Avisos importantes de la cámara: hoja inferior que se puede cerrar; vuelve a salir si el aviso
+  // desaparece y reaparece.
+  const [avisoCerrado, setAvisoCerrado] = useState(false);
+  // Espacio libre para la vista previa (etapa de cámara fija, sin desplazamiento).
+  const [espacioCamara, setEspacioCamara] = useState<Medidas | null>(null);
+  const { fontScale } = useWindowDimensions();
   const [sinAnalisisLados, setSinAnalisisLados] = useState({ front: false, back: false });
   const alSinAnalisis = useCallback(
     (ladoSinAnalisis: 'front' | 'back') =>
@@ -508,7 +539,7 @@ export function PantallaAsesor({
   const marco = (
     contenido: ReactNode,
     acciones?: ReactNode,
-    opciones: { subtitulo?: string; soloCerrar?: boolean } = {},
+    opciones: { subtitulo?: string; soloCerrar?: boolean; fijo?: boolean } = {},
   ) => (
     <ForzarModo modo={modo}>
       {camaraVisible && enfocada ? <StatusBar style="light" /> : null}
@@ -581,18 +612,29 @@ export function PantallaAsesor({
             </>
           )}
         </View>
-        <ScrollView
-          ref={scrollRef}
-          contentContainerStyle={[
-            estilos.contenido,
-            !acciones ? { paddingBottom: espacioInferior } : null,
-          ]}
-        >
-          {contenido}
-        </ScrollView>
+        {opciones.fijo ? (
+          // T10.83: la etapa de cámara no se desplaza; la vista previa ocupa el espacio libre.
+          <View style={estilos.cuerpoFijo} testID="cuerpo-camara">
+            {contenido}
+          </View>
+        ) : (
+          <ScrollView
+            ref={scrollRef}
+            contentContainerStyle={[
+              estilos.contenido,
+              !acciones ? { paddingBottom: espacioInferior } : null,
+            ]}
+          >
+            {contenido}
+          </ScrollView>
+        )}
         {acciones ? (
           <View
-            style={[estilos.acciones, { paddingBottom: espacioInferior }]}
+            style={[
+              estilos.acciones,
+              opciones.fijo && estilos.accionesFijas,
+              { paddingBottom: espacioInferior },
+            ]}
             testID="acciones-asesor"
           >
             {acciones}
@@ -803,134 +845,256 @@ export function PantallaAsesor({
           ? mensajeDeError(consulta.error)
           : t.errorFoto
         : null;
+    // Avisos importantes (error al tomar la foto, límite, sin conexión): en una hoja inferior para que
+    // se lean completos, sin mover la vista previa ni los controles.
+    const mensajeHoja = avisoError ?? (!enLinea ? t.sinConexionCamara : null);
+    if (!mensajeHoja && avisoCerrado) setAvisoCerrado(false);
+    const medidas = espacioCamara ? medidasVista(espacioCamara) : null;
+    const medirEspacio = (evento: LayoutChangeEvent) => {
+      const { width, height } = evento.nativeEvent.layout;
+      setEspacioCamara((actual) =>
+        actual && actual.ancho === width && actual.alto === height
+          ? actual
+          : { ancho: width, alto: height },
+      );
+    };
     return marco(
       <>
-        {avisoError ? <Aviso mensaje={avisoError} testID="aviso-asesor" /> : null}
-        {sinAnalisis ? (
-          <Aviso mensaje={t.escaneo.sinAnalisis} tipo="informacion" testID="aviso-escaneo-manual" />
-        ) : null}
-        <Entrada indice={0}>
-          <View style={[estilos.camara, { backgroundColor: colores.colorSuperficie }]}>
-            {conPermiso ? (
-              <>
-                {/* T8.35 / T8.66: una sola cámara que solo cambia de lado (montar otra en Android
+        <View onLayout={medirEspacio} style={estilos.espacioCamara} testID="espacio-camara">
+          <Entrada indice={0}>
+            <View
+              style={[
+                estilos.camara,
+                medidas
+                  ? { width: medidas.ancho, height: medidas.alto }
+                  : { width: '100%', aspectRatio: PROPORCION_CAMARA },
+                { backgroundColor: colores.colorSuperficie },
+              ]}
+              testID="vista-camara"
+            >
+              {conPermiso ? (
+                <>
+                  {/* T8.35 / T8.66: una sola cámara que solo cambia de lado (montar otra en Android
                     arranca antes de que la anterior suelte el hardware y deja la vista en negro).
                     El flash nativo solo se usa con la trasera; con la frontal el flash de pantalla es
                     el velo blanco de abajo. D-103: react-native-vision-camera con detector de rostro. */}
-                {enfocada ? (
-                  <CamaraEscaneo
-                    ref={camara}
-                    accessibilityLabel={t.poses[pose].camara}
-                    alDetener={alDetenerCamara}
-                    alSinAnalisis={alSinAnalisis}
-                    alIniciar={alIniciarCamara}
-                    escaneo={escaneoAutomatico}
-                    flash={lado === 'back' ? flashTrasero : 'off'}
-                    lado={lado}
-                    testID="camara-asesor"
-                  />
-                ) : null}
-                <GuiaEncuadre
-                  pose={pose}
-                  conPista={!escaneoAutomatico}
-                  conSilueta={!escaneoAutomatico}
-                />
-                <SenalFotoTomada disparo={fotoTomada} />
-                {escaneoAutomatico ? (
-                  <GuiaEscaneo
-                    key={`${pose}-${lado}`}
-                    reinicio={reinicioEscaneo}
-                    activo={escaneoActivo}
-                    alDisparar={() => void dispararDesdeGuia()}
-                    alElegirManual={() => setModoManual(true)}
-                    alOfrecerManual={setOfrecerManual}
-                    trasera={lado === 'back'}
+                  {enfocada ? (
+                    <CamaraEscaneo
+                      ref={camara}
+                      accessibilityLabel={t.poses[pose].camara}
+                      alDetener={alDetenerCamara}
+                      alSinAnalisis={alSinAnalisis}
+                      alIniciar={alIniciarCamara}
+                      escaneo={escaneoAutomatico}
+                      flash={lado === 'back' ? flashTrasero : 'off'}
+                      lado={lado}
+                      testID="camara-asesor"
+                    />
+                  ) : null}
+                  <GuiaEncuadre
                     pose={pose}
+                    conPista={!escaneoAutomatico}
+                    conSilueta={!escaneoAutomatico}
                   />
-                ) : null}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
-                  accessibilityHint={lado === 'back' ? t.pistaFlash : t.pistaFlashFrontal}
-                  onPress={() => {
-                    haptica.toque();
-                    if (lado === 'back') setFlashTrasero(SIGUIENTE_FLASH_TRASERO[flash]);
-                    else setFlashFrontal(SIGUIENTE_FLASH_FRONTAL[flash]);
-                  }}
-                  style={[
-                    estilos.flash,
-                    { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
-                  ]}
-                  testID="boton-flash"
-                >
-                  <Icono
-                    nombre={flash === 'off' ? 'flashApagado' : 'flash'}
-                    color={colores.colorTinta}
-                    tamano={18}
-                  />
-                  <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                    {t.flash[flash]}
-                  </Text>
-                </Pressable>
-                {/* T8.66: flash de pantalla de la frontal. Solo existe durante la captura. Modal para
+                  <SenalFotoTomada disparo={fotoTomada} />
+                  {escaneoAutomatico ? (
+                    <GuiaEscaneo
+                      key={`${pose}-${lado}`}
+                      reinicio={reinicioEscaneo}
+                      activo={escaneoActivo}
+                      disparo={fotoTomada}
+                      alDisparar={() => void dispararDesdeGuia()}
+                      alElegirManual={() => setModoManual(true)}
+                      alOfrecerManual={setOfrecerManual}
+                      alCambiarIndicacion={setIndicacionGuia}
+                      panel={panelDesarrollo}
+                      trasera={lado === 'back'}
+                      pose={pose}
+                    />
+                  ) : null}
+                  <View
+                    pointerEvents="none"
+                    style={[
+                      estilos.contadorCamara,
+                      { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+                    ]}
+                  >
+                    <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} compacto />
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.flashEtiqueta(t.flash[flash])}
+                    accessibilityHint={lado === 'back' ? t.pistaFlash : t.pistaFlashFrontal}
+                    onPress={() => {
+                      haptica.toque();
+                      if (lado === 'back') setFlashTrasero(SIGUIENTE_FLASH_TRASERO[flash]);
+                      else setFlashFrontal(SIGUIENTE_FLASH_FRONTAL[flash]);
+                    }}
+                    style={[
+                      estilos.flash,
+                      { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO_CAMARA) },
+                    ]}
+                    testID="boton-flash"
+                  >
+                    <Icono
+                      nombre={flash === 'off' ? 'flashApagado' : 'flash'}
+                      color={colores.colorTinta}
+                      tamano={18}
+                    />
+                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+                      {t.flash[flash]}
+                    </Text>
+                  </Pressable>
+                  {/* T8.66: flash de pantalla de la frontal. Solo existe durante la captura. Modal para
                     cubrir también barra de estado, de navegación y pestañas; sin animación (un fade
                     retrasaría la iluminación y respeta "reducir movimiento" por construcción). */}
-                <Modal
-                  visible={veloFlash}
-                  transparent
-                  animationType="none"
-                  statusBarTranslucent
-                  navigationBarTranslucent
-                  onShow={() => alMostrarVelo.current?.()}
-                  onRequestClose={() => undefined}
-                  testID="velo-flash"
-                >
-                  <View style={estilos.veloFlash} />
-                </Modal>
-              </>
-            ) : (
-              <View style={estilos.permiso} testID="asesor-permiso-camara">
-                <TituloDestacado tramos={[t.permisoTitulo[0], { texto: t.permisoTitulo[1] }]} />
-                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                  {!canRequestPermission ? t.permisoBloqueado : t.permiso}
-                </Text>
-                {!canRequestPermission ? null : (
-                  <Boton
-                    etiqueta={t.permitirCamara}
-                    tipo="secundario"
-                    alPresionar={() => void requestPermission()}
-                    testID="boton-permitir-camara"
-                  />
-                )}
-              </View>
-            )}
-          </View>
-        </Entrada>
-        <Entrada indice={1}>
-          <View style={estilos.chips}>
-            {t.poses[pose].consejos.map((consejo) => (
-              <View key={consejo} style={[estilos.chip, { borderColor: colores.colorBorde }]}>
-                <Text style={[tipografia.ayuda, { color: colores.colorTinta }]}>{consejo}</Text>
-              </View>
-            ))}
-          </View>
-        </Entrada>
-        {pose === 'nuca' ? (
-          <Text
-            style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
-            testID="ayuda-nuca"
-          >
-            {t.ayudaNuca}
-          </Text>
-        ) : null}
-        <Entrada indice={1}>
-          <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} />
-        </Entrada>
+                  <Modal
+                    visible={veloFlash}
+                    transparent
+                    animationType="none"
+                    statusBarTranslucent
+                    navigationBarTranslucent
+                    onShow={() => alMostrarVelo.current?.()}
+                    onRequestClose={() => undefined}
+                    testID="velo-flash"
+                  >
+                    <View style={estilos.veloFlash} />
+                  </Modal>
+                </>
+              ) : (
+                <View style={estilos.permiso} testID="asesor-permiso-camara">
+                  <TituloDestacado tramos={[t.permisoTitulo[0], { texto: t.permisoTitulo[1] }]} />
+                  <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                    {!canRequestPermission ? t.permisoBloqueado : t.permiso}
+                  </Text>
+                  {!canRequestPermission ? null : (
+                    <Boton
+                      etiqueta={t.permitirCamara}
+                      tipo="secundario"
+                      alPresionar={() => void requestPermission()}
+                      testID="boton-permitir-camara"
+                    />
+                  )}
+                </View>
+              )}
+            </View>
+          </Entrada>
+        </View>
+        <HojaInferior
+          visible={Boolean(mensajeHoja) && !avisoCerrado}
+          alCerrar={() => setAvisoCerrado(true)}
+          etiquetaCerrar={t.entendido}
+          testID="hoja-aviso-asesor"
+        >
+          {mensajeHoja ? (
+            <Aviso
+              mensaje={mensajeHoja}
+              testID={avisoError ? 'aviso-asesor' : 'aviso-sin-conexion-asesor'}
+            />
+          ) : null}
+          <Boton
+            etiqueta={t.entendido}
+            tipo="secundario"
+            alPresionar={() => setAvisoCerrado(true)}
+            testID="boton-entendido-aviso"
+          />
+        </HojaInferior>
       </>,
       <>
-        <NotaSinConexion />
-        {/* D-102: fijo sobre la fila del disparador y sin recortar (más líneas con fuente grande), así
-            se lee completo a 720×1280 y con font_scale 1,3. */}
+        {/* T10.83: zona de controles de alto fijo. El mensaje de la guía y los enlaces tienen su espacio
+            reservado (con la fuente grande del sistema), así que aparecer o desaparecer no mueve nada. */}
+        <View
+          style={[estilos.zonaMensaje, { height: altoMensajeGuia(fontScale) }]}
+          testID="zona-mensaje"
+        >
+          {pose === 'nuca' ? (
+            <Text
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.centrado,
+                { color: colores.colorTextoSecundario },
+              ]}
+              testID="ayuda-nuca"
+            >
+              {t.ayudaNuca}
+            </Text>
+          ) : sinAnalisis ? (
+            <Text
+              accessibilityLabel={t.escaneo.sinAnalisis}
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.centrado,
+                { color: colores.colorTextoSecundario },
+              ]}
+              testID="aviso-escaneo-manual"
+            >
+              {t.escaneo.sinAnalisisCorto}
+            </Text>
+          ) : escaneoAutomatico ? (
+            <MensajeGuia
+              alto={altoMensajeGuia(fontScale)}
+              alElegirManual={() => setModoManual(true)}
+              alPulsarLargo={() => setPanelDesarrollo((actual) => !actual)}
+              indicacion={indicacionGuia ?? 'sinRostro'}
+              trasera={lado === 'back'}
+            />
+          ) : (
+            <Text
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.centrado,
+                { color: colores.colorTextoSecundario },
+              ]}
+              testID="consejos-pose"
+            >
+              {t.poses[pose].consejos.join(' · ')}
+            </Text>
+          )}
+        </View>
+        <View
+          style={[estilos.filaEnlaces, { height: altoFilaEnlaces(fontScale) }]}
+          testID="fila-enlaces"
+        >
+          <View style={estilos.enlaceManual}>
+            {escaneoAutomatico && ofrecerManual ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.escaneo.manual}
+                accessibilityHint={t.escaneo.pistaManual}
+                onPress={() => {
+                  haptica.toque();
+                  setModoManual(true);
+                }}
+                style={estilos.enlace}
+                testID="boton-escaneo-manual"
+              >
+                <Text
+                  numberOfLines={2}
+                  style={[
+                    tipografia.ayudaFuerte,
+                    estilos.enlaceTexto,
+                    { color: colores.colorAcentoTexto },
+                  ]}
+                >
+                  {t.escaneo.manual}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {pose === 'frente' ? null : (
+            <Boton
+              etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
+              tipo="texto"
+              deshabilitado={capturando || consulta.isPending || (pose === 'nuca' && !enLinea)}
+              alPresionar={omitirPose}
+              testID="boton-omitir-pose"
+            />
+          )}
+        </View>
+        {/* D-102: sobre la fila del disparador y sin recortar (dos líneas con fuente grande). */}
         <View style={estilos.seAnaliza} testID="se-analiza">
           <Icono nombre="escudo" color={colores.colorExito} tamano={14} />
           <Text
@@ -945,26 +1109,6 @@ export function PantallaAsesor({
             {t.seAnaliza}
           </Text>
         </View>
-        {escaneoAutomatico && ofrecerManual ? (
-          <Boton
-            etiqueta={t.escaneo.manual}
-            tipo="texto"
-            alPresionar={() => {
-              haptica.toque();
-              setModoManual(true);
-            }}
-            testID="boton-escaneo-manual"
-          />
-        ) : null}
-        {pose === 'frente' ? null : (
-          <Boton
-            etiqueta={pose === 'perfil' ? t.omitirPerfil : t.omitirNuca}
-            tipo="texto"
-            deshabilitado={capturando || consulta.isPending || (pose === 'nuca' && !enLinea)}
-            alPresionar={omitirPose}
-            testID="boton-omitir-pose"
-          />
-        )}
         <View style={estilos.controles}>
           <Pressable
             accessibilityRole="button"
@@ -1024,7 +1168,7 @@ export function PantallaAsesor({
           </Pressable>
         </View>
       </>,
-      { subtitulo: t.poses[pose].paso },
+      { subtitulo: t.poses[pose].paso, fijo: true },
     );
   }
 
@@ -1096,7 +1240,14 @@ export function PantallaAsesor({
 
 const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
 
-function ContadorSimulaciones({ restantes }: { restantes: number }) {
+function ContadorSimulaciones({
+  restantes,
+  compacto = false,
+}: {
+  restantes: number;
+  // En la cámara va solo con las rayas (el texto completo queda en accessibilityLabel).
+  compacto?: boolean;
+}) {
   const { colores } = useTema();
   const texto = t.simulacionesRestantes(restantes);
   const rayas = Math.max(SIMULACIONES_MENSUALES, restantes);
@@ -1116,7 +1267,9 @@ function ContadorSimulaciones({ restantes }: { restantes: number }) {
           ]}
         />
       ))}
-      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
+      {compacto ? null : (
+        <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{texto}</Text>
+      )}
     </View>
   );
 }
@@ -1396,12 +1549,28 @@ const estilos = StyleSheet.create({
     width: TAMANO_CASILLA,
   },
   acciones: { gap: espacios.espacio3, paddingHorizontal: espacios.espacio4 },
-  camara: {
-    aspectRatio: PROPORCION_CAMARA,
-    borderRadius: radios.radioPestana,
-    overflow: 'hidden',
-    width: '100%',
+  accionesFijas: { gap: SEPARACION_ZONA },
+  // Etapa de cámara fija: el cuerpo no se desplaza y la vista previa se acomoda en el espacio libre.
+  cuerpoFijo: {
+    flex: 1,
+    paddingHorizontal: espacios.espacio5,
+    paddingVertical: espacios.espacio2,
   },
+  espacioCamara: { alignItems: 'center', flex: 1, justifyContent: 'center', overflow: 'hidden' },
+  camara: { borderRadius: radios.radioPestana, overflow: 'hidden' },
+  contadorCamara: {
+    borderRadius: radios.radioHora,
+    left: espacios.espacio3,
+    paddingHorizontal: espacios.espacioCompacto,
+    paddingVertical: espacios.espacioIcono,
+    position: 'absolute',
+    top: espacios.espacio3,
+  },
+  zonaMensaje: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  filaEnlaces: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  enlaceManual: { flex: 1, justifyContent: 'center' },
+  enlace: { justifyContent: 'center', minHeight: ALTO_ENLACE_MINIMO },
+  enlaceTexto: { textDecorationLine: 'underline' },
   encuadre: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
   esquina: { height: ESQUINA, position: 'absolute', width: ESQUINA },
   flash: {

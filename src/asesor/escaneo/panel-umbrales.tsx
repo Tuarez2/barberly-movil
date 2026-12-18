@@ -10,6 +10,7 @@ import {
   type Diagnostico,
   leerUmbral,
   type PoseEscaneo,
+  DESVIO_NARIZ_MINIMO,
   rangoGiro,
   restaurarUmbrales,
   SIGNO_YAW_IZQUIERDA,
@@ -49,8 +50,14 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-yaw">
         Yaw {numero(lecturas.yaw)}° · vale |yaw| {pose === 'frente' ? '<' : ''}
-        {pose === 'frente' ? rango.maximo : `${rango.minimo}–${rango.maximo}`}° · lado{' '}
+        {pose === 'frente' ? rango.maximo : `${rango.minimo}+`}° · lado{' '}
         {diagnostico?.ladoGiro ?? '—'} · signo izq. {SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1)}
+      </Text>
+      <Text style={estilos.linea} testID="panel-umbrales-nariz">
+        Nariz {numero(lecturas.narizDesvio, 2)} (− = izquierda de la pantalla) · lado por{' '}
+        {lecturas.narizDesvio !== null && Math.abs(lecturas.narizDesvio) >= DESVIO_NARIZ_MINIMO
+          ? 'nariz'
+          : 'yaw'}
       </Text>
       <Text style={estilos.linea}>
         Pitch {numero(lecturas.pitch)}° · Roll {numero(lecturas.roll)}°

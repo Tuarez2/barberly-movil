@@ -44,7 +44,8 @@ const EXPOSICION_CADA_MS = 500;
 const OPCIONES_DETECTOR = {
   performanceMode: 'fast',
   classificationMode: 'none',
-  landmarkMode: 'none',
+  // Solo se usa la base de la nariz: dice hacia dónde mira la cara, sin depender del signo del yaw.
+  landmarkMode: 'all',
   contourMode: 'none',
 } as const;
 
@@ -83,6 +84,9 @@ export function useAnalisisEscaneo(nivel: NivelAnalisis): CameraOutput {
           },
           frameWidth: rostro.frameWidth,
           frameHeight: rostro.frameHeight,
+          // Base de la nariz en el sistema del cuadro (solo dos números; puede faltar en perfiles extremos).
+          narizX: rostro.landmarks?.NOSE_BASE?.x,
+          narizY: rostro.landmarks?.NOSE_BASE?.y,
           // Para convertir la caja a la vista previa (vista.ts): solo un texto y un booleano.
           orientacion: cuadro.orientation,
           espejo: cuadro.isMirrored,

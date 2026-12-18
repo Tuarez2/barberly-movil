@@ -305,6 +305,10 @@ export const textos = {
     titulo: 'Asesor de estilo',
     ia: 'IA',
     cerrar: 'Cerrar el asesor',
+    // T10.83: los avisos importantes de la cámara se leen completos en una hoja inferior.
+    entendido: 'Entendido',
+    sinConexionCamara:
+      'Sin conexión. Necesitas conexión para analizar tus fotos. Revisa tu internet e intenta de nuevo.',
     // App 2.0 (73:693): "Descubre tu" y, en cursiva, "estilo."
     descubre: ['Descubre tu ', 'estilo.'] as const,
     muestraRostro: 'Rostro ovalado',
@@ -378,6 +382,8 @@ export const textos = {
       },
       sinAnalisis:
         'Esta cámara no admite el escaneo automático. Toma las fotos con el disparador o elige una de la galería.',
+      // Versión corta para la zona fija; la completa va en accessibilityLabel.
+      sinAnalisisCorto: 'Sin escaneo en esta cámara: usa el disparador',
     },
     omitirPerfil: 'Omitir',
     omitirNuca: 'Omitir y analizar',

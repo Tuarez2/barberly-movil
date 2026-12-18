@@ -5,20 +5,20 @@ import { ROSTRO_CADUCA_MS } from './brillo';
 import type { LecturasCrudas } from './lecturas';
 import type { Indicacion } from './logica';
 
-export interface ObjetivoAnillo {
-  // Centro y tamaño del óvalo, como fracción del ancho y del alto de la vista.
+export interface ObjetivoRecuadro {
+  // Centro y tamaño del recuadro, como fracción del ancho y del alto de la vista.
   cx: number;
   cy: number;
   ancho: number;
   alto: number;
 }
 
-// Sin rostro el anillo descansa en el centro, como invitación a ubicar la cara.
-export const ANILLO_EN_REPOSO: ObjetivoAnillo = { cx: 0.5, cy: 0.5, ancho: 0.52, alto: 0.6 };
+// Sin rostro el recuadro descansa en el centro, como invitación a ubicar la cara.
+export const RECUADRO_EN_REPOSO: ObjetivoRecuadro = { cx: 0.5, cy: 0.5, ancho: 0.52, alto: 0.6 };
 
-// El óvalo rodea al rostro con un margen para que no lo tape.
-const MARGEN_ANILLO = 1.25;
-// Tamaño mínimo y máximo del óvalo (fracción de la vista) para que siempre se vea y no se salga.
+// Las esquinas rodean al rostro con un margen para que no lo tapen.
+const MARGEN_RECUADRO = 1.25;
+// Tamaño mínimo y máximo del recuadro (fracción de la vista) para que siempre se vea y no se salga.
 const ANCHO_MINIMO = 0.3;
 const ALTO_MINIMO = 0.36;
 
@@ -26,13 +26,13 @@ function acotar(valor: number, minimo: number, maximo: number): number {
   return Math.min(maximo, Math.max(minimo, valor));
 }
 
-export function objetivoAnillo(
+export function objetivoRecuadro(
   lecturas: Pick<
     LecturasCrudas,
     'rostros' | 'rostrosEn' | 'vistaX' | 'vistaY' | 'vistaAncho' | 'vistaAlto'
   >,
   ahora: number,
-): ObjetivoAnillo {
+): ObjetivoRecuadro {
   const { vistaX, vistaY, vistaAncho, vistaAlto } = lecturas;
   if (
     lecturas.rostros !== 1 ||
@@ -42,10 +42,10 @@ export function objetivoAnillo(
     vistaAncho === null ||
     vistaAlto === null
   ) {
-    return ANILLO_EN_REPOSO;
+    return RECUADRO_EN_REPOSO;
   }
-  const ancho = acotar(vistaAncho * MARGEN_ANILLO, ANCHO_MINIMO, 1);
-  const alto = acotar(vistaAlto * MARGEN_ANILLO, ALTO_MINIMO, 1);
+  const ancho = acotar(vistaAncho * MARGEN_RECUADRO, ANCHO_MINIMO, 1);
+  const alto = acotar(vistaAlto * MARGEN_RECUADRO, ALTO_MINIMO, 1);
   return {
     cx: acotar(vistaX + vistaAncho / 2, ancho / 2, 1 - ancho / 2),
     cy: acotar(vistaY + vistaAlto / 2, alto / 2, 1 - alto / 2),
@@ -55,6 +55,6 @@ export function objetivoAnillo(
 }
 
 // Verde cuando se cumple todo (quieto contando o ya listo); dorado mientras falta algo.
-export function anilloCompleto(indicacion: Indicacion): boolean {
+export function recuadroCompleto(indicacion: Indicacion): boolean {
   return indicacion === 'quieto' || indicacion === 'listo';
 }

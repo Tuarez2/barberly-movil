@@ -1,26 +1,25 @@
-// Capa de guía del escaneo automático (D-103): lee las lecturas por un temporizador (no por el
-// render de la cámara), decide con la lógica pura y muestra un anillo que SIGUE al rostro (estilo
-// Face ID), la indicación y el avance. Solo este componente se renderiza con cada cambio de
-// indicación; el anillo se mueve con valores compartidos de Reanimated, sin renderizar nada más ni
-// la cámara. «Tomar las fotos manualmente» no se dibuja aquí (taparía la cara): este componente solo
-// avisa cuándo ofrecerlo. No guarda nada (RN-27).
+// Capa de guía del escaneo automático (D-103, T10.83): lee las lecturas por un temporizador (no por
+// el render de la cámara), decide con la lógica pura y dibuja cuatro esquinas en L —la forma de las
+// del borde de la cámara— que SIGUEN al rostro. Latón mientras falta algo, verde cuando se cumple
+// todo. El progreso de la estabilidad es la diagonal de 9° del logo, que barre de arriba abajo
+// dentro de las esquinas; al capturar da un barrido rápido. Con «reducir movimiento» no hay barrido:
+// las esquinas se llenan de color y la guía salta sin animar. Las esquinas se mueven con valores
+// compartidos de Reanimated: no se renderiza la cámara. El mensaje vive en la zona fija bajo la vista
+// previa (mensaje-guia.tsx) y «Tomar las fotos manualmente» lo dibuja la pantalla, fuera de la
+// cámara. No guarda nada (RN-27).
 import { useEffect, useRef, useState } from 'react';
 import { type LayoutChangeEvent, StyleSheet, Text, View } from 'react-native';
 import Animated, {
-  interpolateColor,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
+  withSequence,
   withTiming,
 } from 'react-native-reanimated';
-import Svg, { Ellipse } from 'react-native-svg';
 
-import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
-import { textos } from '@/textos';
+import { useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { type EstadoAnuncio, SIN_ANUNCIOS, siguienteAnuncio } from './anuncio';
-import { anilloCompleto, ANILLO_EN_REPOSO, objetivoAnillo } from './anillo';
 import { aLecturaEscaneo, leerLecturas, useLecturas } from './lecturas';
 import {
   type Diagnostico,
@@ -32,46 +31,51 @@ import {
   type PoseEscaneo,
 } from './logica';
 import { PanelUmbrales } from './panel-umbrales';
-
-const t = textos.asesor;
+import { objetivoRecuadro, RECUADRO_EN_REPOSO, recuadroCompleto } from './recuadro';
 
 // Cada cuánto se evalúa lo que ve la cámara. Distinto de los cuadros por segundo del detector.
 export const EVALUAR_CADA_MS = 100;
-// Suavizado del anillo al seguir al rostro (ms).
+// Suavizado de las esquinas al seguir al rostro (ms).
 const SUAVIZADO_MS = 160;
-const ALFA_VELO = 0.55;
+// Barrido rápido de la diagonal al capturar (ms).
+const BARRIDO_CAPTURA_MS = 220;
 const PASOS_AVANCE = 10;
-const GROSOR_ANILLO = 4;
-// Circunferencia del arco de avance (círculo de radio 48 en un lienzo de 100×100).
-const RADIO_ARCO = 48;
-const LARGO_ARCO = 2 * Math.PI * RADIO_ARCO;
+// Misma forma que las esquinas del borde de la cámara (pantalla-asesor): brazo de 28 y grosor de 3.
+const LARGO_ESQUINA = 28;
+const GROSOR_ESQUINA = 3;
+const GROSOR_DIAGONAL = 2;
+// La diagonal del logo (identidad-visual.md §5): 9°.
+export const ANGULO_DIAGONAL = '9deg';
+const MARGEN_DIAGONAL = 1.2;
+const SEPARACION_FLECHA = 6;
 
 interface Props {
   pose: PoseEscaneo;
-  // Se escanea con la cámara trasera: el yaw no va en espejo y la flecha se invierte en pantalla.
+  // Se escanea con la cámara trasera: el yaw no va en espejo y quien posa no ve la pantalla.
   trasera: boolean;
   // Escaneo en marcha: cámara lista, sin modo manual ni captura en curso.
   activo: boolean;
   // Sube cuando una captura automática no entró: se reinicia la estabilidad pero no los 20 s del plan B.
   reinicio: number;
+  // Sube con cada foto tomada: la diagonal da un barrido rápido.
+  disparo: number;
   alDisparar: () => void;
-  // El lector de pantalla puede pasar al modo manual desde la indicación (acción de accesibilidad).
-  alElegirManual: () => void;
+  // Pasar al modo manual sin esperar el plan B (la capa de pruebas sin guía real lo usa; la guía real
+  // lo ofrece con `alOfrecerManual`).
+  alElegirManual?: () => void;
   // A los 20 s sin captura se ofrece el modo manual: la pantalla dibuja el enlace fuera de la cámara.
   alOfrecerManual?: (ofrecer: boolean) => void;
+  // La pantalla muestra el mensaje en su zona fija: aquí solo se avisa qué indicación toca.
+  alCambiarIndicacion?: (indicacion: Indicacion | null) => void;
+  // Solo desarrollo: panel con los umbrales (se abre con pulsación larga sobre el mensaje).
+  panel?: boolean;
 }
 
-// Con la trasera la instrucción va a quien sostiene el teléfono, no a quien posa (T10.80).
-function textoDe(indicacion: Indicacion, trasera: boolean): string {
-  return trasera ? t.escaneo.trasera[indicacion] : t.escaneo[indicacion];
-}
-
-// Flecha hacia donde va la cabeza EN LA PANTALLA: con la frontal (espejo) la izquierda de la persona
-// está a la izquierda; con la trasera está a la derecha.
-export function flechaDe(lado: LadoPerfil | null, trasera: boolean): string | null {
+// Flecha hacia donde mira la nariz EN LA PANTALLA: `ladoGiro` ya viene en coordenadas de pantalla,
+// con la frontal y con la trasera (logica.ts).
+export function flechaDe(lado: LadoPerfil | null): string | null {
   if (!lado) return null;
-  const haciaLaIzquierda = (lado === 'izquierda') !== trasera;
-  return haciaLaIzquierda ? '←' : '→';
+  return lado === 'izquierda' ? '←' : '→';
 }
 
 export function GuiaEscaneo({
@@ -79,23 +83,24 @@ export function GuiaEscaneo({
   trasera,
   activo,
   reinicio,
+  disparo,
   alDisparar,
-  alElegirManual,
   alOfrecerManual,
+  alCambiarIndicacion,
+  panel = false,
 }: Props) {
   const { colores } = useTema();
   const reducirMovimiento = useReducedMotion();
   const [diagnostico, setDiagnostico] = useState<Diagnostico | null>(null);
-  const [panel, setPanel] = useState(false);
   const [vista, setVista] = useState({ ancho: 0, alto: 0 });
-  const [anuncio, setAnuncio] = useState('');
   // Se crea al montar (efecto de abajo): `Date.now()` no se llama durante el render.
   const estado = useRef<EstadoEscaneo | null>(null);
   const alDispararRef = useRef(alDisparar);
-  const estadoAnuncio = useRef<EstadoAnuncio>(SIN_ANUNCIOS);
+  const alCambiarRef = useRef(alCambiarIndicacion);
   useEffect(() => {
     alDispararRef.current = alDisparar;
-  }, [alDisparar]);
+    alCambiarRef.current = alCambiarIndicacion;
+  }, [alDisparar, alCambiarIndicacion]);
   const anterior = useRef<{
     indicacion: Indicacion;
     paso: number;
@@ -103,14 +108,13 @@ export function GuiaEscaneo({
     lado: LadoPerfil | null;
   } | null>(null);
 
-  // Anillo: valores compartidos (se mueven en el hilo de la interfaz, sin renderizar).
-  const cx = useSharedValue<number>(ANILLO_EN_REPOSO.cx);
-  const cy = useSharedValue<number>(ANILLO_EN_REPOSO.cy);
-  const ancho = useSharedValue<number>(ANILLO_EN_REPOSO.ancho);
-  const alto = useSharedValue<number>(ANILLO_EN_REPOSO.alto);
-  const completo = useSharedValue(0);
-  const colorFalta = colores.colorAcento;
-  const colorCumple = colores.colorExito;
+  // Recuadro de las esquinas y barrido: valores compartidos (se mueven en el hilo de la interfaz).
+  const cx = useSharedValue<number>(RECUADRO_EN_REPOSO.cx);
+  const cy = useSharedValue<number>(RECUADRO_EN_REPOSO.cy);
+  const ancho = useSharedValue<number>(RECUADRO_EN_REPOSO.ancho);
+  const alto = useSharedValue<number>(RECUADRO_EN_REPOSO.alto);
+  // Posición de la diagonal dentro del recuadro (0 = arriba, 1 = abajo).
+  const barrido = useSharedValue(0);
   const alMedir = (evento: LayoutChangeEvent) =>
     setVista({
       ancho: evento.nativeEvent.layout.width,
@@ -127,10 +131,13 @@ export function GuiaEscaneo({
     };
   }, [pose, trasera, reinicio]);
 
+  // Al desmontar (otra pose, modo manual) la pantalla deja de mostrar la indicación.
+  useEffect(() => () => alCambiarRef.current?.(null), []);
+
   useEffect(() => {
     if (!activo) return undefined;
     const mover = (valor: { value: number }, objetivo: number) => {
-      // Con «reducir movimiento» el anillo salta sin animar.
+      // Con «reducir movimiento» las esquinas saltan sin animar.
       valor.value = reducirMovimiento ? objetivo : withTiming(objetivo, { duration: SUAVIZADO_MS });
     };
     const temporizador = setInterval(() => {
@@ -141,19 +148,15 @@ export function GuiaEscaneo({
       estado.current = salida.estado;
       const nuevo = salida.diagnostico;
 
-      // El anillo sigue al rostro y cambia de color, sin render.
-      const objetivo = objetivoAnillo(crudas, ahora);
+      // Las esquinas siguen al rostro y la diagonal avanza con la estabilidad, sin render.
+      const objetivo = objetivoRecuadro(crudas, ahora);
       mover(cx, objetivo.cx);
       mover(cy, objetivo.cy);
       mover(ancho, objetivo.ancho);
       mover(alto, objetivo.alto);
-      mover(completo, anilloCompleto(nuevo.indicacion) ? 1 : 0);
-
-      // Al lector de pantalla: el mensaje nuevo, sin repetir y como máximo cada ~1,5 s.
-      const mensaje = textoDe(nuevo.indicacion, trasera);
-      const anunciado = siguienteAnuncio(estadoAnuncio.current, mensaje, ahora);
-      estadoAnuncio.current = anunciado.estado;
-      if (anunciado.anunciar !== null) setAnuncio(anunciado.anunciar);
+      if (!reducirMovimiento && !nuevo.disparar) {
+        barrido.set(withTiming(nuevo.progreso, { duration: EVALUAR_CADA_MS }));
+      }
 
       const paso = Math.floor(nuevo.progreso * PASOS_AVANCE);
       const previo = anterior.current;
@@ -167,6 +170,7 @@ export function GuiaEscaneo({
       ) {
         // Un toque suave cuando se cumplen todas las condiciones y empieza la cuenta de estabilidad.
         if (nuevo.indicacion === 'quieto' && previo?.indicacion !== 'quieto') haptica.toque();
+        if (previo?.indicacion !== nuevo.indicacion) alCambiarRef.current?.(nuevo.indicacion);
         anterior.current = {
           indicacion: nuevo.indicacion,
           paso,
@@ -178,7 +182,15 @@ export function GuiaEscaneo({
       if (nuevo.disparar) alDispararRef.current();
     }, EVALUAR_CADA_MS);
     return () => clearInterval(temporizador);
-  }, [activo, pose, trasera, reducirMovimiento, cx, cy, ancho, alto, completo]);
+  }, [activo, pose, trasera, reducirMovimiento, cx, cy, ancho, alto, barrido]);
+
+  // Al capturar: barrido rápido de la diagonal (sin barrido con «reducir movimiento»).
+  useEffect(() => {
+    if (disparo <= 0 || reducirMovimiento) return;
+    barrido.set(
+      withSequence(withTiming(0, { duration: 0 }), withTiming(1, { duration: BARRIDO_CAPTURA_MS })),
+    );
+  }, [disparo, reducirMovimiento, barrido]);
 
   // La pantalla dibuja «Tomar las fotos manualmente» fuera de la vista previa.
   const ofrecer = diagnostico?.ofrecerManual ?? false;
@@ -187,40 +199,87 @@ export function GuiaEscaneo({
     return () => alOfrecerManual?.(false);
   }, [ofrecer, alOfrecerManual]);
 
-  const estiloAnillo = useAnimatedStyle(() => ({
+  const estiloRecuadro = useAnimatedStyle(() => ({
     left: (cx.value - ancho.value / 2) * vista.ancho,
     top: (cy.value - alto.value / 2) * vista.alto,
     width: ancho.value * vista.ancho,
     height: alto.value * vista.alto,
-    borderColor: interpolateColor(completo.value, [0, 1], [colorFalta, colorCumple]),
   }));
+  // La diagonal recorre el alto del recuadro; se sale un poco por los lados (la recorta el contenedor).
+  const estiloDiagonal = useAnimatedStyle(() => {
+    const altoRecuadro = alto.value * vista.alto;
+    return {
+      width: ancho.value * vista.ancho * MARGEN_DIAGONAL,
+      transform: [{ translateY: barrido.value * altoRecuadro }, { rotate: ANGULO_DIAGONAL }],
+    };
+  });
 
   const indicacion = diagnostico?.indicacion ?? 'sinRostro';
-  const aviso = indicacion === 'sinLuz';
-  const flecha = pose === 'perfil' ? flechaDe(diagnostico?.ladoGiro ?? null, trasera) : null;
+  const completo = recuadroCompleto(indicacion);
+  const color = completo ? colores.colorExito : colores.colorAcento;
+  const flecha = pose === 'perfil' ? flechaDe(diagnostico?.ladoGiro ?? null) : null;
   const progreso = diagnostico?.progreso ?? 0;
+  // Con «reducir movimiento» el progreso llena los brazos de las esquinas, por pasos y sin animar.
+  const relleno = reducirMovimiento ? Math.floor(progreso * PASOS_AVANCE) / PASOS_AVANCE : 0;
+  const largoRelleno = LARGO_ESQUINA * relleno;
+  const esquinas = [
+    { arriba: true, izquierda: true },
+    { arriba: true, izquierda: false },
+    { arriba: false, izquierda: true },
+    { arriba: false, izquierda: false },
+  ] as const;
   return (
     <>
-      <View onLayout={alMedir} pointerEvents="box-none" style={estilos.capa} testID="escaneo-capa">
+      <View onLayout={alMedir} pointerEvents="none" style={estilos.capa} testID="escaneo-capa">
         <Animated.View
-          pointerEvents="none"
-          style={[estilos.anillo, estiloAnillo]}
-          testID="escaneo-anillo"
+          accessibilityValue={{ min: 0, max: 100, now: Math.round(progreso * 100) }}
+          importantForAccessibility="no-hide-descendants"
+          style={[estilos.recuadro, estiloRecuadro]}
+          testID="escaneo-esquinas"
         >
-          <Svg height="100%" preserveAspectRatio="none" viewBox="0 0 100 100" width="100%">
-            <Ellipse
-              cx={50}
-              cy={50}
-              fill="none"
-              rx={RADIO_ARCO}
-              ry={RADIO_ARCO}
-              stroke={colorCumple}
-              strokeDasharray={[progreso * LARGO_ARCO, LARGO_ARCO]}
-              strokeLinecap="round"
-              strokeWidth={GROSOR_ANILLO}
-              transform="rotate(-90 50 50)"
-            />
-          </Svg>
+          {esquinas.map(({ arriba, izquierda }) => {
+            const lugar = {
+              [arriba ? 'top' : 'bottom']: 0,
+              [izquierda ? 'left' : 'right']: 0,
+            };
+            const clave = `${arriba ? 'arriba' : 'abajo'}-${izquierda ? 'izquierda' : 'derecha'}`;
+            return (
+              <View key={clave} style={estilos.esquina} testID={`escaneo-esquina-${clave}`}>
+                <View
+                  style={[estilos.brazoH, lugar, { backgroundColor: color }]}
+                  testID={`escaneo-brazo-${clave}`}
+                />
+                <View style={[estilos.brazoV, lugar, { backgroundColor: color }]} />
+                {relleno > 0 ? (
+                  <>
+                    <View
+                      style={[
+                        estilos.brazoH,
+                        lugar,
+                        { backgroundColor: colores.colorExito, width: largoRelleno },
+                      ]}
+                      testID={`escaneo-relleno-${clave}`}
+                    />
+                    <View
+                      style={[
+                        estilos.brazoV,
+                        lugar,
+                        { backgroundColor: colores.colorExito, height: largoRelleno },
+                      ]}
+                    />
+                  </>
+                ) : null}
+              </View>
+            );
+          })}
+          {reducirMovimiento ? null : (
+            <View pointerEvents="none" style={estilos.recorte}>
+              <Animated.View
+                style={[estilos.diagonal, { backgroundColor: colores.colorAcento }, estiloDiagonal]}
+                testID="escaneo-diagonal"
+              />
+            </View>
+          )}
           {flecha ? (
             <Text
               accessibilityElementsHidden
@@ -237,50 +296,6 @@ export function GuiaEscaneo({
           ) : null}
         </Animated.View>
         {__DEV__ && panel ? <CajaDepuracion ancho={vista.ancho} alto={vista.alto} /> : null}
-        <View
-          accessible
-          accessibilityActions={[{ name: 'manual', label: t.escaneo.manual }]}
-          accessibilityHint={t.escaneo.pistaManual}
-          // Cada cambio de mensaje se anuncia por `escaneo-anuncio`, con límite de ritmo.
-          accessibilityLabel={textoDe(indicacion, trasera)}
-          accessibilityRole="text"
-          onAccessibilityAction={(evento) => {
-            if (evento.nativeEvent.actionName === 'manual') alElegirManual();
-          }}
-          style={[estilos.pistaFila]}
-        >
-          <Text
-            // Solo en desarrollo: una pulsación larga abre el panel con los umbrales.
-            onLongPress={__DEV__ ? () => setPanel((actual) => !actual) : undefined}
-            style={[estilos.pista, { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO) }]}
-            testID="escaneo-indicacion"
-          >
-            <Text
-              style={[
-                tipografia.ayudaFuerte,
-                { color: aviso ? colores.colorAcento : colores.colorTinta },
-              ]}
-            >
-              {textoDe(indicacion, trasera)}
-            </Text>
-          </Text>
-        </View>
-        <Text accessibilityLiveRegion="polite" style={estilos.anuncio} testID="escaneo-anuncio">
-          {anuncio}
-        </Text>
-        <View
-          accessibilityLabel={t.escaneo.progreso}
-          accessibilityValue={{ min: 0, max: 100, now: Math.round(progreso * 100) }}
-          style={[estilos.riel, { backgroundColor: conAlfa(colores.colorFondo, ALFA_VELO) }]}
-          testID="escaneo-progreso"
-        >
-          <View
-            style={[
-              estilos.avance,
-              { backgroundColor: colores.colorExito, width: `${Math.round(progreso * 100)}%` },
-            ]}
-          />
-        </View>
       </View>
       {__DEV__ && panel ? (
         <PanelUmbrales pose={pose} trasera={trasera} diagnostico={diagnostico} />
@@ -320,32 +335,17 @@ function CajaDepuracion({ ancho, alto }: { ancho: number; alto: number }) {
 }
 
 const estilos = StyleSheet.create({
-  capa: {
-    ...StyleSheet.absoluteFill,
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    paddingBottom: espacios.espacio5,
-    gap: espacios.espacio2,
-  },
-  anillo: {
-    borderRadius: '50%',
-    borderWidth: GROSOR_ANILLO,
-    position: 'absolute',
-  },
-  flecha: { fontSize: 34, fontWeight: '700', position: 'absolute', top: '38%' },
-  flechaIzquierda: { left: -40 },
-  flechaDerecha: { right: -40 },
-  pistaFila: { alignItems: 'center', maxWidth: '92%' },
-  pista: {
-    borderRadius: radios.radioHora,
-    overflow: 'hidden',
-    paddingHorizontal: espacios.espacioCompacto,
-    paddingVertical: espacios.espacioIcono,
-    textAlign: 'center',
-  },
-  // Invisible: solo lo lee el lector de pantalla (región en vivo con límite de ritmo).
-  anuncio: { height: 1, opacity: 0, position: 'absolute', width: 1 },
-  riel: { borderRadius: 3, height: 6, overflow: 'hidden', width: '56%' },
-  avance: { borderRadius: 3, height: 6 },
+  capa: { ...StyleSheet.absoluteFill },
+  recuadro: { position: 'absolute' },
+  // Cada esquina ocupa todo el recuadro y dibuja sus brazos en su vértice.
+  esquina: { ...StyleSheet.absoluteFill },
+  brazoH: { height: GROSOR_ESQUINA, position: 'absolute', width: LARGO_ESQUINA },
+  brazoV: { height: LARGO_ESQUINA, position: 'absolute', width: GROSOR_ESQUINA },
+  // Recorta la diagonal a lo que enmarcan las esquinas.
+  recorte: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
+  diagonal: { height: GROSOR_DIAGONAL, left: 0, position: 'absolute', top: 0 },
+  flecha: { fontSize: 34, fontWeight: '700', position: 'absolute', top: 0 },
+  flechaIzquierda: { right: '100%', marginRight: SEPARACION_FLECHA },
+  flechaDerecha: { left: '100%', marginLeft: SEPARACION_FLECHA },
   cajaDepuracion: { borderColor: '#ff3b30', borderWidth: 2, position: 'absolute' },
 });

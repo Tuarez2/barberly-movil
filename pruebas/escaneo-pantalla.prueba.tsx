@@ -1,7 +1,9 @@
 // T10.75: escaneo guiado en la pantalla del asesor (D-103, IA-02, RN-27). La cámara y el detector
 // se simulan publicando lecturas en el almacén; la lógica de captura y la guía son las reales.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { AppState } from 'react-native';
+import { AppState, StyleSheet } from 'react-native';
+
+import { colores } from '@/tema/colores';
 
 import {
   limpiarLecturas,
@@ -31,6 +33,12 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => ({ id: 'b1' }),
+}));
+let mockReducir = false;
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -76,7 +84,8 @@ const mockPerfil: PerfilUsuario = {
 };
 
 // Rostro centrado y de buen tamaño en un cuadro de 1000×1000.
-const rostro = (yaw: number) => ({
+const rostro = (yaw: number, narizX?: number) => ({
+  ...(narizX === undefined ? {} : { narizX, narizY: 500 }),
   yawAngle: yaw,
   pitchAngle: 0,
   rollAngle: 0,
@@ -92,11 +101,11 @@ let lecturas: ReturnType<typeof setInterval> | null = null;
 // La flecha es decorativa (oculta a la accesibilidad): se busca incluyendo los elementos ocultos.
 const OCULTOS = { includeHiddenElements: true } as const;
 
-function simular(opciones: { yaw: number | null; brillo: number | null }) {
+function simular(opciones: { yaw: number | null; brillo: number | null; narizX?: number }) {
   if (lecturas) clearInterval(lecturas);
   const publicar = () => {
     const ahora = Date.now();
-    publicarRostros(opciones.yaw === null ? [] : [rostro(opciones.yaw)], ahora);
+    publicarRostros(opciones.yaw === null ? [] : [rostro(opciones.yaw, opciones.narizX)], ahora);
     publicarBrillo(opciones.brillo, ahora);
   };
   publicar();
@@ -104,6 +113,7 @@ function simular(opciones: { yaw: number | null; brillo: number | null }) {
 }
 
 beforeEach(() => {
+  mockReducir = false;
   jest.clearAllMocks();
   reiniciarCamaraSimulada();
   camara.guiaReal = true;
@@ -330,7 +340,13 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
     expect(screen.getByTestId('aviso-escaneo-manual')).toBeTruthy();
-    expect(screen.getByText(/Esta cámara no admite el escaneo automático/)).toBeTruthy();
+    // T10.83: en la zona fija va el texto corto y el completo, en la etiqueta de accesibilidad.
+    expect(screen.getByTestId('aviso-escaneo-manual')).toHaveTextContent(
+      /Sin escaneo en esta cámara/,
+    );
+    expect(screen.getByTestId('aviso-escaneo-manual').props.accessibilityLabel).toMatch(
+      /Esta cámara no admite el escaneo automático/,
+    );
     // Es un aviso informativo, no el error de la captura, y la cámara ya no recibe el escaneo.
     expect(screen.queryByTestId('aviso-asesor')).toBeNull();
     expect(camara.renders.at(-1)).toMatchObject({ escaneo: false });
@@ -387,8 +403,9 @@ describe('T10.75: escaneo automático (D-103)', () => {
     );
     const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
     simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    // Con la trasera (sin espejo) el signo se invierte: este yaw es el lado derecho, y la flecha se invierte.
-    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
+    // Con la trasera (sin espejo) el signo del yaw es el contrario al de la frontal: con este yaw la
+    // nariz mira a la derecha de la pantalla y la flecha apunta a la derecha (T10.83).
+    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/);
     simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
     expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
@@ -507,10 +524,10 @@ describe('T10.82: guía que sigue el rostro (D-103)', () => {
     }
   });
 
-  it('muestra el anillo que sigue al rostro y la silueta fija no está durante el escaneo', async () => {
+  it('muestra las esquinas que siguen al rostro y la silueta fija no está durante el escaneo', async () => {
     await renderConConsultas(<Asesor />);
     await screen.findByTestId('escaneo-automatico');
-    expect(await screen.findByTestId('escaneo-anillo')).toBeTruthy();
+    expect(await screen.findByTestId('escaneo-esquinas', OCULTOS)).toBeTruthy();
     expect(screen.queryByTestId('silueta-frente')).toBeNull();
   });
 
@@ -562,5 +579,185 @@ describe('T10.82: guía que sigue el rostro (D-103)', () => {
     expect(
       within(screen.getByTestId('escaneo-capa')).queryByTestId('boton-escaneo-manual'),
     ).toBeNull();
+  });
+});
+
+const COLORES_LATON = [colores.claro.colorAcento, colores.oscuro.colorAcento];
+const COLORES_VERDE = [colores.claro.colorExito, colores.oscuro.colorExito];
+const fondoDe = (id: string) =>
+  StyleSheet.flatten(screen.getByTestId(id, OCULTOS).props.style).backgroundColor;
+
+async function irAlPerfil(trasera: boolean) {
+  await renderConConsultas(<Asesor />);
+  await screen.findByTestId('escaneo-automatico');
+  if (trasera) {
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
+  }
+  simular({ yaw: 0, brillo: 130 });
+  await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+  await screen.findByText('Paso 2 de 3 · Perfil');
+}
+
+describe('T10.83: esquinas con la diagonal de 9° y perfil sin tope (D-103)', () => {
+  it('las esquinas son de latón mientras falta algo y verdes cuando se cumple todo, y el progreso avanza', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    // De frente pero con la cara girada 15°: falta algo.
+    simular({ yaw: 15, brillo: 130 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(/Mira al frente/),
+    );
+    expect(COLORES_LATON).toContain(fondoDe('escaneo-brazo-arriba-izquierda'));
+    expect(screen.getByTestId('escaneo-esquinas', OCULTOS).props.accessibilityValue.now).toBe(0);
+    // La diagonal de latón (9°) es el progreso: está dentro de las esquinas.
+    const diagonal = screen.getByTestId('escaneo-diagonal', OCULTOS);
+    expect(StyleSheet.flatten(diagonal.props.style).backgroundColor).toBeDefined();
+    expect(COLORES_LATON).toContain(StyleSheet.flatten(diagonal.props.style).backgroundColor);
+
+    // Todo en su sitio: se vuelven verdes y el progreso empieza a correr.
+    simular({ yaw: 0, brillo: 130 });
+    await waitFor(() => expect(COLORES_VERDE).toContain(fondoDe('escaneo-brazo-arriba-izquierda')));
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('escaneo-esquinas', OCULTOS).props.accessibilityValue.now,
+      ).toBeGreaterThan(0),
+    );
+  });
+
+  it('con «reducir movimiento» no hay diagonal y el progreso llena las esquinas de color', async () => {
+    mockReducir = true;
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 15, brillo: 130 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(/Mira al frente/),
+    );
+    expect(screen.queryByTestId('escaneo-diagonal', OCULTOS)).toBeNull();
+    expect(screen.queryByTestId('escaneo-relleno-arriba-izquierda', OCULTOS)).toBeNull();
+
+    simular({ yaw: 0, brillo: 130 });
+    const relleno = await screen.findByTestId('escaneo-relleno-arriba-izquierda', OCULTOS);
+    expect(COLORES_VERDE).toContain(StyleSheet.flatten(relleno.props.style).backgroundColor);
+    expect(StyleSheet.flatten(relleno.props.style).width).toBeGreaterThan(0);
+  });
+
+  it('perfil: acepta 85° mientras el detector siga viendo la cara, hacia cualquier lado', async () => {
+    await irAlPerfil(false);
+    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
+    simular({ yaw: 85 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
+    expect(await screen.findByText('Paso 3 de 3 · Nuca (opcional)')).toBeTruthy();
+  });
+
+  it('la flecha sigue a la nariz con la frontal, aunque el signo del yaw diga lo contrario', async () => {
+    await irAlPerfil(false);
+    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
+    // Nariz a la izquierda de la cara (x < 500) con un yaw del signo «derecho».
+    simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 440 });
+    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
+    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/),
+    );
+  });
+
+  it('la flecha sigue a la nariz con la trasera', async () => {
+    await irAlPerfil(true);
+    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
+    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 440 });
+    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
+    simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
+    await waitFor(() =>
+      expect(screen.getByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/),
+    );
+  });
+
+  it('la flecha va junto a la esquina del lado al que gira', async () => {
+    await irAlPerfil(false);
+    simular({ yaw: 12, brillo: 130, narizX: 440 });
+    const flecha = await screen.findByTestId('escaneo-flecha', OCULTOS);
+    expect(StyleSheet.flatten(flecha.props.style)).toMatchObject({ right: '100%', top: 0 });
+    simular({ yaw: 12, brillo: 130, narizX: 560 });
+    await waitFor(() =>
+      expect(
+        StyleSheet.flatten(screen.getByTestId('escaneo-flecha', OCULTOS).props.style),
+      ).toMatchObject({
+        left: '100%',
+        top: 0,
+      }),
+    );
+  });
+});
+
+describe('T10.83: etapa de cámara fija, sin desplazamiento', () => {
+  it('no usa ScrollView y la vista previa ocupa el espacio libre con su proporción', async () => {
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    // Sin desplazamiento: ningún ScrollView nativo en la etapa de cámara.
+    expect(JSON.stringify(screen.toJSON())).not.toContain('RCTScrollView');
+    expect(screen.getByTestId('cuerpo-camara')).toBeTruthy();
+    // El espacio libre mide 312×400: la vista (0,7) se encoge por el ancho: 280×400.
+    await act(async () => {
+      screen.getByTestId('espacio-camara').props.onLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 312, height: 400 } },
+      });
+    });
+    const vista = StyleSheet.flatten(screen.getByTestId('vista-camara').props.style);
+    expect(vista.height).toBe(400);
+    expect(vista.width).toBeCloseTo(280, 5);
+    // Un espacio más bajo la encoge conservando la proporción.
+    await act(async () => {
+      screen.getByTestId('espacio-camara').props.onLayout({
+        nativeEvent: { layout: { x: 0, y: 0, width: 312, height: 200 } },
+      });
+    });
+    const baja = StyleSheet.flatten(screen.getByTestId('vista-camara').props.style);
+    expect(baja.height).toBe(200);
+    expect(baja.width).toBeCloseTo(140, 5);
+  });
+
+  it('con y sin el enlace manual, la zona de controles no cambia de alto ni de posición', async () => {
+    const reloj = jest.spyOn(Date, 'now');
+    const inicio = Date.now();
+    reloj.mockImplementation(() => inicio + relojDelta);
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: null, brillo: 130 });
+    const alto = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).height;
+    const antes = {
+      mensaje: alto('zona-mensaje'),
+      enlaces: alto('fila-enlaces'),
+      hijosAcciones: screen.getByTestId('acciones-asesor').children.length,
+    };
+    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
+
+    relojDelta = 20_500;
+    await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 });
+    expect({
+      mensaje: alto('zona-mensaje'),
+      enlaces: alto('fila-enlaces'),
+      hijosAcciones: screen.getByTestId('acciones-asesor').children.length,
+    }).toEqual(antes);
+    // El enlace vive dentro de la fila reservada, no empuja a los controles.
+    expect(
+      within(screen.getByTestId('fila-enlaces')).getByTestId('boton-escaneo-manual'),
+    ).toBeTruthy();
+    expect(within(screen.getByTestId('acciones-asesor')).getByTestId('boton-galeria')).toBeTruthy();
+  });
+
+  it('un aviso importante se lee completo en una hoja inferior, fuera de la zona fija', async () => {
+    mockTomarFoto.mockRejectedValueOnce(new Error('falló la cámara'));
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('escaneo-automatico');
+    simular({ yaw: 0, brillo: 130 });
+    const aviso = await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 });
+    expect(within(screen.getByTestId('hoja-aviso-asesor')).getByTestId('aviso-asesor')).toBe(aviso);
+    expect(within(screen.getByTestId('zona-mensaje')).queryByTestId('aviso-asesor')).toBeNull();
+    // Es un Modal (no ocupa lugar en el diseño): ni la vista previa ni los controles lo contienen.
+    expect(within(screen.getByTestId('espacio-camara')).queryByTestId('aviso-asesor')).toBeNull();
+    expect(within(screen.getByTestId('acciones-asesor')).queryByTestId('aviso-asesor')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-entendido-aviso'));
+    await waitFor(() => expect(screen.queryByTestId('aviso-asesor')).toBeNull());
   });
 });
