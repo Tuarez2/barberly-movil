@@ -354,6 +354,38 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
     expect(pedidosPost()).toHaveLength(1);
   });
 
+  it('con el POST en curso, Atrás y el gesto no sacan del Resumen y el resultado se aplica igual', async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolver) => {
+      liberar = resolver;
+    });
+    respuestasPost = [
+      async () => {
+        await espera;
+        return respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } });
+      },
+    ];
+    await llegarAlResumenConClienteNuevo();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+
+    await act(async () => {
+      router.back();
+    });
+    await act(async () => {
+      router.back();
+    });
+    expect(screen.getByTestId('registrar-cita-resumen')).toBeTruthy();
+    expect(screen.queryByTestId('hoja-salir-dudoso')).toBeNull();
+    expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull();
+
+    await act(async () => {
+      liberar();
+    });
+    const hoy = await screen.findByTestId('hoy-falso');
+    expect(JSON.parse(String(hoy.props.children))).toMatchObject({ cita: CITA });
+    expect(pedidosPost()).toHaveLength(1);
+  });
+
   it('HORARIO_OCUPADO vuelve a Fecha y hora con su aviso y sin la hora elegida', async () => {
     respuestasPost = [
       () => respuesta(409, { error: { codigo: 'HORARIO_OCUPADO', mensaje: 'mensaje crudo' } }),

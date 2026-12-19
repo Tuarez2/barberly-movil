@@ -53,7 +53,9 @@ export default function RegistrarCitaResumen() {
     barberoId,
     borrador,
     setBorrador,
+    enviando: enviandoContexto,
     setEnviando,
+    registrada,
     setRegistrada,
     envioDudoso,
     setEnvioDudoso,
@@ -86,9 +88,15 @@ export default function RegistrarCitaResumen() {
     : (cliente.vinculado?.nombre ?? cliente.nombre);
   const notasMostradas = envioDudoso ? (envioDudoso.notas ?? '') : notas.trim();
 
-  // Con un envío dudoso no se vuelve a un paso anterior: cambiar la hora crearía otra cita si la
-  // primera ya existe. Atrás, el gesto y Android piden confirmar la salida.
-  const desactivarSalida = usePreventRemove(dudoso && !abandonar, () => setSaliendo(true));
+  // Con un envío en curso o dudoso no se sale del Resumen: al desmontarse, TanStack ya no entrega el
+  // resultado, el envío quedaría sin respuesta y cambiar la hora crearía otra cita si la primera
+  // existe. Con el envío en curso Atrás no hace nada; con la duda pide confirmar la salida.
+  const desactivarSalida = usePreventRemove(
+    !registrada && !abandonar && (dudoso || enviandoContexto),
+    () => {
+      if (!enviandoContexto) setSaliendo(true);
+    },
+  );
   useEffect(() => {
     if (!abandonar) return;
     router.dismissTo({
@@ -108,48 +116,47 @@ export default function RegistrarCitaResumen() {
     router.dismissTo(ruta as never);
   };
 
-  const enviar = (entrada: EntradaRegistrarCita) => {
+  // `mutateAsync` y no los callbacks de `mutate`: el resultado se aplica al proveedor aunque este paso
+  // ya no esté montado.
+  const enviar = async (entrada: EntradaRegistrarCita, zonaBarberia: string) => {
     enviando.current = true;
     setEnviando(true);
     setError(null);
-    registrar.mutate(entrada, {
-      onSuccess: (cita) => {
-        haptica.exito();
-        avisoBreve.mostrar(t.pasos.registrada);
-        setEnvioDudoso(null);
-        setRegistrada({ cita: cita.id, fecha: fechaLocal(new Date(entrada.iniciaEn), zona ?? '') });
-      },
-      onError: (falla) => {
-        haptica.error();
-        if (esDudoso(falla)) {
-          // Se reintenta con la misma entrada y clave: si la cita existe, el servidor la devuelve.
-          setEnvioDudoso(entrada);
-          setError(null);
-          return;
-        }
-        // Respuesta definitiva: ya se puede cambiar lo que falte y la clave se renueva con los datos.
-        setEnvioDudoso(null);
-        if (falla instanceof ErrorApi && falla.codigo === 'HORARIO_OCUPADO') {
-          desactivarSalida();
-          // La hora ya no sirve: se vuelve a elegir con su aviso y la disponibilidad recargada.
-          setBorrador((anterior) => ({ ...anterior, iniciaEn: null, horarioOcupado: true }));
-          router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora);
-          return;
-        }
-        setError(falla);
-      },
-      onSettled: () => {
-        enviando.current = false;
-        setEnviando(false);
-      },
-    });
+    try {
+      const cita = await registrar.mutateAsync(entrada);
+      haptica.exito();
+      avisoBreve.mostrar(t.pasos.registrada);
+      setEnvioDudoso(null);
+      setRegistrada({ cita: cita.id, fecha: fechaLocal(new Date(entrada.iniciaEn), zonaBarberia) });
+    } catch (falla) {
+      haptica.error();
+      if (esDudoso(falla)) {
+        // Se reintenta con la misma entrada y clave: si la cita existe, el servidor la devuelve.
+        setEnvioDudoso(entrada);
+        setError(null);
+        return;
+      }
+      // Respuesta definitiva: ya se puede cambiar lo que falte y la clave se renueva con los datos.
+      setEnvioDudoso(null);
+      if (falla instanceof ErrorApi && falla.codigo === 'HORARIO_OCUPADO') {
+        desactivarSalida();
+        // La hora ya no sirve: se vuelve a elegir con su aviso y la disponibilidad recargada.
+        setBorrador((anterior) => ({ ...anterior, iniciaEn: null, horarioOcupado: true }));
+        router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora);
+        return;
+      }
+      setError(falla);
+    } finally {
+      enviando.current = false;
+      setEnviando(false);
+    }
   };
 
   const registrarCita = () => {
     if (enviando.current || !enLinea || !zona) return;
     // Reintento de un envío dudoso: exactamente lo mismo, con la misma clave.
     if (envioDudoso) {
-      enviar(envioDudoso);
+      void enviar(envioDudoso, zona);
       return;
     }
     if (!servicio || !iniciaEn || !servicioId || !telefono) return;
@@ -173,7 +180,7 @@ export default function RegistrarCitaResumen() {
       return;
     }
     setBorrador((anterior) => ({ ...anterior, intento }));
-    enviar(entrada);
+    void enviar(entrada, zona);
   };
 
   return (
