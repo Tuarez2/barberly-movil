@@ -240,4 +240,56 @@ describe('D-108: construirFilas', () => {
     expect(filas.some((fila) => fila.tipo === 'ahora')).toBe(false);
     expect(filas.some((fila) => fila.pasada)).toBe(false);
   });
+
+  describe('citas fuera de la jornada', () => {
+    it('otra fecha: una cita antes de abrir va arriba de «Abre» y una posterior al cierre, debajo de «Cierre»', () => {
+      const temprana = cita(1, '07:30', '08:00');
+      const tardia = cita(2, '17:30', '18:00');
+      const filas = construirFilas({
+        ...BASE,
+        citas: [tardia, temprana],
+        bloqueos: [],
+        libres: [],
+      });
+      expect(claves(filas)).toEqual([`cita-${temprana.id}`, 'abre', 'cierre', `cita-${tardia.id}`]);
+    });
+
+    it('hoy antes de abrir: la cita que ya terminó queda antes de la línea de ahora y de «Abre»', () => {
+      const temprana = cita(1, '06:00', '06:30', 'COMPLETADA');
+      const filas = construirFilas({
+        ...BASE,
+        ahora: enHora('06:45'),
+        citas: [temprana, cita(2, '09:00', '09:45')],
+        bloqueos: [],
+        libres: [],
+      });
+      expect(filas.map((fila) => fila.tipo)).toEqual(['cita', 'ahora', 'abre', 'cita']);
+      expect(filas[0]?.pasada).toBe(true);
+    });
+
+    it('hoy después del cierre: la cita tardía va tras «Cierre» y la línea de ahora, al final', () => {
+      const tardia = cita(2, '17:30', '18:00', 'COMPLETADA');
+      const filas = construirFilas({
+        ...BASE,
+        ahora: enHora('19:00'),
+        citas: [cita(1, '10:00', '10:45', 'COMPLETADA'), tardia],
+        bloqueos: [],
+        libres: [],
+      });
+      expect(filas.map((fila) => fila.tipo)).toEqual(['cita', 'cierra', 'cita', 'ahora']);
+    });
+  });
+
+  it('una cita CANCELADA nunca es fila ni resta huecos', () => {
+    const cancelada = cita(1, '10:00', '10:45', 'CANCELADA');
+    const filas = construirFilas({
+      ...BASE,
+      citas: [cancelada],
+      bloqueos: [],
+      libres: [{ inicio: hora('09:00'), fin: hora('12:00') }],
+    });
+    expect(filas.some((fila) => fila.tipo === 'cita')).toBe(false);
+    const libres = filas.filter((fila) => fila.tipo === 'libre');
+    expect(libres.map((fila) => [fila.inicio, fila.fin])).toEqual([[hora('09:00'), hora('12:00')]]);
+  });
 });
