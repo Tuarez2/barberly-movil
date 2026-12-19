@@ -124,6 +124,7 @@ export const textos = {
     perfil: 'Perfil',
     hoy: 'Hoy',
     semana: 'Semana',
+    agenda: 'Agenda',
     bloquear: 'Bloquear horario',
     bloquearCorto: 'Bloquear',
   },
