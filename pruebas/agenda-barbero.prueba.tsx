@@ -1,7 +1,8 @@
 // T4.6: Hoy (con citas, sin citas y otro día) y Semana del barbero (AGE-01, AGE-02, AGE-03, AGE-06,
 // AGE-11, HU-AGE-01). Se simula fetch para usar la consulta real a GET /barberias/:id/agenda.
-import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
+import { notifyManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act as actSincrono } from 'react';
 import { Alert, AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
@@ -145,7 +146,27 @@ function pedidos(): URL[] {
     .filter((url) => url.pathname.endsWith('/agenda'));
 }
 
+// Dos fuentes actualizan estado fuera del test: el requestAnimationFrame de las cifras de Hoy
+// (resumen-cifras.tsx) y los avisos de TanStack Query. Ambas se ejecutan dentro de act para que
+// React las dé por observadas, sin quitar la animación.
+function dentroDeAct(accion: () => void) {
+  // RNTL apaga el entorno de act fuera de sus propias llamadas: se enciende solo aquí.
+  const entorno = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const previo = entorno.IS_REACT_ACT_ENVIRONMENT;
+  entorno.IS_REACT_ACT_ENVIRONMENT = true;
+  try {
+    actSincrono(accion);
+  } finally {
+    entorno.IS_REACT_ACT_ENVIRONMENT = previo;
+  }
+}
+
+const cuadroOriginal = globalThis.requestAnimationFrame;
+
 beforeEach(() => {
+  globalThis.requestAnimationFrame = (retorno) =>
+    cuadroOriginal((instante) => dentroDeAct(() => retorno(instante)));
+  notifyManager.setBatchNotifyFunction(dentroDeAct);
   jest.clearAllMocks();
   fetchSimulado.mockReset();
   mockParametros = {};
@@ -171,7 +192,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => jest.useRealTimers());
+afterEach(() => {
+  notifyManager.setBatchNotifyFunction((retorno) => retorno());
+  jest.useRealTimers();
+  globalThis.requestAnimationFrame = cuadroOriginal;
+});
 
 describe('T4.6: Hoy del barbero', () => {
   it('T10.88: conserva las cifras al perder el foco y volver a Hoy', async () => {
@@ -1123,6 +1148,38 @@ describe('T10.91: frase de contexto y tarjeta de cita sin cerrar', () => {
       pathname: '/(barbero)/agenda/citas/[id]/pago',
       params: { id: VIEJA.id },
     });
+  });
+
+  it('un solo acento fuerte: Completar es secundario con cita del momento y primario sin ella', async () => {
+    const fondoCompletar = () =>
+      (
+        StyleSheet.flatten(screen.getByTestId('sin-cerrar-completar').props.style) as {
+          backgroundColor?: string;
+        }
+      ).backgroundColor;
+
+    // 10:00: hay una cita en curso, que lleva el acento.
+    api([dia('2026-11-20', { totalCitas: 1, citas: [VIEJA] }), HOY_CON_CITAS]);
+    const conMomento = await renderConConsultas(<Hoy />);
+    await screen.findByTestId('cita-del-momento');
+    await screen.findByTestId('sin-cerrar-completar');
+    expect(fondoCompletar()).not.toBe(colores.claro.colorPrimario);
+    conMomento.unmount();
+  });
+
+  it('sin cita del momento, Completar de la cita sin cerrar es la acción principal', async () => {
+    jest.setSystemTime(new Date('2026-11-30T13:00:00.000Z')); // 08:00, nada empezó
+    api([
+      dia('2026-11-20', { totalCitas: 1, citas: [VIEJA] }),
+      dia('2026-11-30', { totalCitas: 0 }),
+    ]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('sin-cerrar-completar');
+    expect(screen.queryByTestId('cita-del-momento')).toBeNull();
+    const estilo = StyleSheet.flatten(screen.getByTestId('sin-cerrar-completar').props.style) as {
+      backgroundColor?: string;
+    };
+    expect(estilo.backgroundColor).toBe(colores.claro.colorPrimario);
   });
 
   it('Ausente pide confirmación y marca la cita', async () => {

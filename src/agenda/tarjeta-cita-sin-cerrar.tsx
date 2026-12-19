@@ -21,6 +21,8 @@ interface Propiedades {
   zona: string;
   ahora: Date;
   enLinea: boolean;
+  // Un solo acento fuerte por pantalla: Completar es primario solo si no hay cita del momento.
+  enfasis: boolean;
   alAbrir: (cita: CitaAgenda) => void;
   alAccionar: (cita: CitaAgenda, accion: AccionCita) => void;
   alVerTodas: () => void;
@@ -34,6 +36,7 @@ export function TarjetaCitaSinCerrar({
   zona,
   ahora,
   enLinea,
+  enfasis,
   alAbrir,
   alAccionar,
   alVerTodas,
@@ -78,6 +81,7 @@ export function TarjetaCitaSinCerrar({
           <View style={estilos.boton}>
             <Boton
               etiqueta={t.premium.completar}
+              tipo={enfasis ? 'primario' : 'secundario'}
               deshabilitado={!enLinea}
               alPresionar={() => alAccionar(cita, 'completar')}
               testID="sin-cerrar-completar"

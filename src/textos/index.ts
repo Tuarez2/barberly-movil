@@ -928,7 +928,6 @@ export const textos = {
       confirmarAusente: '¿Marcar como ausente?',
       confirmarAusenteMensaje: (nombre: string) => `Se registrará la ausencia de ${nombre}.`,
       sinMarcador: 'No pudimos abrir el marcador en tu teléfono.',
-      agregar: 'Agregar a la agenda',
       acciones: 'Acciones de agenda',
       cerrarAcciones: 'Cerrar acciones de agenda',
       pausa: 'Pausa rápida',
@@ -946,10 +945,8 @@ export const textos = {
     reintentar: 'Reintentar',
     resumen: {
       citas: (total: number) => (total === 1 ? 'cita' : 'citas'),
-      hechas: 'hechas',
       citasPorAtender: (cantidad: number) =>
         `${cantidad} ${cantidad === 1 ? 'cita' : 'citas'} por atender`,
-      porAtender: 'por atender',
       ocupacion: 'ocupación',
     },
     etiquetaResumen: (valor: string, texto: string) => `${valor} ${texto}`,
@@ -1046,9 +1043,7 @@ export const textos = {
       etiqueta: (cliente: string, cuando: string, servicio: string) =>
         `Cita sin cerrar: ${cliente}, ${cuando}, ${servicio}`,
     },
-    // Acceso a Citas sin cerrar desde Hoy (AGE-11, RN-20).
-    sinCerrar: (total: number) =>
-      total === 1 ? 'Tienes 1 cita sin cerrar.' : `Tienes ${total} citas sin cerrar.`,
+    // Pista del acceso a Citas sin cerrar desde Semana (AGE-11, RN-20).
     pistaSinCerrar: 'Abre las citas sin cerrar',
     // Avisos breves tras confirmar acciones del barbero (D-26).
     avisosBreves: {
