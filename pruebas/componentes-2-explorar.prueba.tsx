@@ -265,4 +265,34 @@ describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
       params: {},
     });
   });
+
+  it('D-107: «Registrar cita» del menú abre el flujo con la fecha que se ve en Hoy', async () => {
+    const { props } = propsBarra(['hoy', 'semana', 'perfil'], 0);
+    const conFecha = {
+      ...props,
+      state: {
+        ...props.state,
+        routes: props.state.routes.map((ruta) =>
+          ruta.name === 'hoy' ? { ...ruta, params: { fecha: '2026-12-01' } } : ruta,
+        ),
+      },
+    } as BottomTabBarProps;
+    const { unmount } = await render(<BarraAgenda {...conFecha} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agenda' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Registrar cita' }));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(barbero)/agenda/citas/nueva',
+      params: { fecha: '2026-12-01' },
+    });
+    unmount();
+
+    // En Hoy sin otra fecha abierta, el flujo parte de hoy.
+    await render(<BarraAgenda {...props} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'Agenda' }));
+    await fireEvent.press(await screen.findByRole('button', { name: 'Registrar cita' }));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(barbero)/agenda/citas/nueva',
+      params: {},
+    });
+  });
 });

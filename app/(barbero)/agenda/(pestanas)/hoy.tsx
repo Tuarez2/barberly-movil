@@ -33,6 +33,7 @@ import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
 import { fraseContextoHoy } from '@/agenda/contexto-hoy';
 import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
+import { HojaTramoLibre, type TramoLibreElegido } from '@/agenda/hoja-tramo-libre';
 import { ResumenDiaBarbero } from '@/agenda/resumen-dia-barbero';
 import { TarjetaCitaSinCerrar } from '@/agenda/tarjeta-cita-sin-cerrar';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
@@ -106,6 +107,7 @@ function AgendaDia({
   const cicloDesplazamiento = useRef<{ fecha: string; hecho: boolean } | null>(null);
   const [pausaCerrada, setPausaCerrada] = useState<string>();
   const [verDiaCompleto, setVerDiaCompleto] = useState(false);
+  const [tramoLibre, setTramoLibre] = useState<TramoLibreElegido | null>(null);
   const [avisoAccion, setAvisoAccion] = useState<{ mensaje: string; exito: boolean } | null>(null);
   const ausente = useCambiarEstadoCita();
   // D-105: Ausente se confirma en una hoja; guarda la cita pedida y el error que ve dentro de ella.
@@ -333,13 +335,7 @@ function AgendaDia({
           alPresionarCita={abrirCita}
           alPresionarLibre={(tramo) => {
             if (!enLinea) return;
-            router.push(
-              rutaBloquear({
-                fecha,
-                desde: horaDeMinutos(tramo.inicio),
-                hasta: horaDeMinutos(tramo.fin),
-              }),
-            );
+            setTramoLibre({ desde: horaDeMinutos(tramo.inicio), hasta: horaDeMinutos(tramo.fin) });
           }}
         />
       </View>
@@ -513,6 +509,7 @@ function AgendaDia({
           citas={dia?.citas ?? []}
         />
       ) : null}
+      <HojaTramoLibre tramo={tramoLibre} fecha={fecha} alCerrar={() => setTramoLibre(null)} />
     </GestureHandlerRootView>
   );
 }

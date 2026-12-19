@@ -940,6 +940,12 @@ export const textos = {
         `${hechas} de ${total} ${total === 1 ? 'cita completada' : 'citas completadas'}`,
       fraccionCitas: (hechas: number, total: number) => `${hechas}/${total}`,
     },
+    // Hoja al tocar un tramo libre de la línea de tiempo (D-107, T10.106).
+    tramoLibre: {
+      titulo: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
+      cerrar: 'Cerrar opciones del horario libre',
+      registrarAqui: 'Registrar cita aquí',
+    },
     // "Hoy, *Andrés*"
     titulo: (nombre: string) => ['Hoy, ', { texto: nombre }] as const,
     // Otro día abierto desde Semana: "Jueves *17*", o «Ayer» y «Mañana».
@@ -989,7 +995,7 @@ export const textos = {
     libreTerminado: (desde: string, hasta: string) => `${desde} – ${hasta}`,
     etiquetaLibreTerminado: (desde: string, hasta: string) => `De ${desde} a ${hasta}, ya pasó`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
-    pistaLibre: 'Bloquea este horario',
+    pistaLibre: 'Registra una cita o bloquea este horario',
     bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
     etiquetaBloqueo: (desde: string, hasta: string, texto: string) =>
       `De ${desde} a ${hasta}, ${texto}`,
