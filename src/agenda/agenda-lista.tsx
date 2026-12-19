@@ -2,13 +2,14 @@
 // y bloqueo, en orden de hora y sin escala de píxeles. Reemplaza a la línea de tiempo de D-104. La
 // cita en curso o la próxima lleva la barra roja; la línea de «ahora» es el único otro rojo.
 // D-26: las filas entran en cascada y «reducir movimiento» las muestra de una vez.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   type CitaDestacada,
   duracionMinutos,
   horaDeMinutos,
+  minutosDeHora,
   nombreCorto,
   type Tramo,
 } from '@/agenda/agenda';
@@ -56,6 +57,9 @@ interface PropiedadesAgendaLista {
   // Abre el detalle de la cita (T4.7).
   alPresionarCita?: (cita: CitaAgenda) => void;
   alAccionarCita?: (cita: CitaAgenda, accion: AccionCita) => void;
+  // Hoy: lo que ya terminó va en un grupo plegado, cerrado al entrar. `true` lo abre desde el inicio
+  // (el cierre del día, «Ver el día completo»). Otras fechas no tienen grupo.
+  pasadoAbiertoInicial?: boolean;
 }
 
 export function AgendaLista({
@@ -72,9 +76,24 @@ export function AgendaLista({
   alPresionarLibre,
   alPresionarCita,
   alAccionarCita,
+  pasadoAbiertoInicial = false,
 }: PropiedadesAgendaLista) {
   const filas = construirFilas({ fecha, zona, citas, bloqueos, libres, jornada, ahora, destacada });
   const claveAncla = claveDeAncla(filas, minutoAncla, ahora !== null);
+  const grupo = ahora ? grupoPasado(filas, jornada) : null;
+  const [pasadoAbierto, setPasadoAbierto] = useState(pasadoAbiertoInicial);
+  // Si la fila ancla (la cita pedida, por ejemplo) quedó dentro del grupo, el grupo se abre solo, una vez
+  // por ancla: así se puede medir y el desplazamiento llega a ella.
+  const anclaForzada = useRef<string | null>(null);
+  const anclaEnGrupo = Boolean(claveAncla && grupo?.claves.has(claveAncla));
+  useEffect(() => {
+    if (anclaEnGrupo && anclaForzada.current !== claveAncla) {
+      anclaForzada.current = claveAncla;
+      setPasadoAbierto(true);
+    }
+  }, [anclaEnGrupo, claveAncla]);
+  const visibles =
+    grupo && !pasadoAbierto ? filas.filter((fila) => !grupo.claves.has(fila.clave)) : filas;
   // La posición de la fila ancla se mide con el layout real; se avisa de nuevo si cambia quién escucha.
   const [medida, setMedida] = useState<{ clave: string; y: number } | null>(null);
   useEffect(() => {
@@ -83,7 +102,14 @@ export function AgendaLista({
 
   return (
     <View style={estilos.lista} testID="agenda-lista">
-      {filas.map((fila, indice) => (
+      {grupo ? (
+        <EncabezadoPasado
+          grupo={grupo}
+          abierto={pasadoAbierto}
+          alAlternar={() => setPasadoAbierto((abierto) => !abierto)}
+        />
+      ) : null}
+      {visibles.map((fila, indice) => (
         <View
           key={fila.clave}
           onLayout={
@@ -114,6 +140,85 @@ export function AgendaLista({
         </View>
       ))}
     </View>
+  );
+}
+
+interface GrupoPasado {
+  claves: Set<string>;
+  desde: number;
+  hasta: number;
+  citas: number;
+}
+
+// Hoy: lo que ya terminó antes de ahora (citas y bloqueos, desde el principio de la lista) se pliega.
+// Va desde la apertura de la jornada, o desde la primera cita si fue antes, hasta la hora actual.
+function grupoPasado(filas: Fila[], jornada: JornadaAgenda | null): GrupoPasado | null {
+  const fin = filas.findIndex((fila) => fila.tipo === 'ahora');
+  const prefijo: Fila[] = [];
+  for (const fila of filas.slice(0, Math.max(fin, 0))) {
+    if (!fila.pasada || (fila.tipo !== 'cita' && fila.tipo !== 'bloqueo')) break;
+    prefijo.push(fila);
+  }
+  const primera = prefijo[0];
+  const ahora = filas[fin];
+  if (!primera || !ahora) return null;
+  const apertura = jornada ? minutosDeHora(jornada.inicio) : primera.inicio;
+  return {
+    claves: new Set(prefijo.map((fila) => fila.clave)),
+    desde: Math.min(apertura, primera.inicio),
+    hasta: ahora.inicio,
+    citas: prefijo.filter((fila) => fila.tipo === 'cita').length,
+  };
+}
+
+function EncabezadoPasado({
+  grupo,
+  abierto,
+  alAlternar,
+}: {
+  grupo: GrupoPasado;
+  abierto: boolean;
+  alAlternar: () => void;
+}) {
+  const { colores } = useTema();
+  const desde = horaDeMinutos(grupo.desde);
+  const hasta = horaDeMinutos(grupo.hasta);
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={tl.etiquetaAntes(desde, hasta, grupo.citas)}
+      accessibilityHint={abierto ? tl.pistaAntesAbierto : tl.pistaAntesCerrado}
+      accessibilityState={{ expanded: abierto }}
+      onPress={() => {
+        haptica.toque();
+        alAlternar();
+      }}
+      style={({ pressed }) => [
+        estilos.encabezadoPasado,
+        {
+          backgroundColor: pressed ? colores.colorBorde : undefined,
+          borderColor: colores.colorBorde,
+        },
+      ]}
+      testID="grupo-pasado"
+    >
+      <Text
+        numberOfLines={1}
+        style={[
+          tipografia.textoChicoMedio,
+          estilos.textoLibre,
+          { color: colores.colorTextoSecundario },
+        ]}
+      >
+        {tl.antes(desde, hasta, grupo.citas)}
+      </Text>
+      <Icono
+        nombre={abierto ? 'arriba' : 'abajo'}
+        color={colores.colorTextoSecundario}
+        tamano={20}
+      />
+    </Pressable>
   );
 }
 
@@ -436,6 +541,17 @@ const estilos = StyleSheet.create({
   nombre: { flexShrink: 1 },
   palabras: { flexShrink: 0 },
   bloqueo: { borderWidth: 0 },
+  encabezadoPasado: {
+    alignItems: 'center',
+    borderRadius: radios.radioHora,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'space-between',
+    minHeight: 48,
+    paddingHorizontal: espacios.espacioOpcion,
+    paddingVertical: espacios.espacio2,
+  },
   libre: {
     alignItems: 'center',
     borderRadius: radios.radioHora,

@@ -1008,6 +1008,13 @@ export const textos = {
       etiquetaLibreSinAccion: (desde: string, hasta: string) =>
         `Libre de ${desde} a ${hasta}. Sin conexión: por ahora no se puede registrar ni bloquear`,
       rangoBloqueo: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+      // Grupo plegado de Hoy (T10.110): todo lo que terminó antes de ahora.
+      antes: (desde: string, hasta: string, citas: number) =>
+        `Antes · ${desde} – ${hasta} · ${citas === 0 ? 'sin citas' : citas === 1 ? '1 cita' : `${citas} citas`}`,
+      etiquetaAntes: (desde: string, hasta: string, citas: number) =>
+        `Antes, de ${desde} a ${hasta}, ${citas === 0 ? 'sin citas' : citas === 1 ? '1 cita' : `${citas} citas`}`,
+      pistaAntesCerrado: 'Muestra lo que ya pasó',
+      pistaAntesAbierto: 'Oculta lo que ya pasó',
       marca: {
         AUSENCIAS: 'Ausencias',
         PRIMERA_VISITA: 'Nuevo',

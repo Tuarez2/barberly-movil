@@ -1,8 +1,8 @@
 // Hoy del barbero (App 2.0: Hoy 60:151 y sin citas 77:1047; T4.6; AGE-01, AGE-03, AGE-06, AGE-11,
-// HU-AGE-01, D-26). GET /barberias/:id/agenda?fecha cada 30 s y al volver al primer plano: resumen
-// del día, línea de tiempo con citas, bloqueos y huecos, y la próxima cita destacada (la calcula la
-// app). Desde Semana se abre otro día con `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar
-// una cita abre su detalle (T4.7).
+// HU-AGE-01, D-26, D-108). GET /barberias/:id/agenda?fecha cada 30 s y al volver al primer plano:
+// resumen del día, la agenda en lista (citas, bloqueos y huecos; lo que ya terminó, plegado en «Antes»)
+// y la próxima cita destacada (la calcula la app). Desde Semana se abre otro día con
+// `?fecha=AAAA-MM-DD` y se vuelve a hoy con un toque. Tocar una cita abre su detalle (T4.7).
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
@@ -26,6 +26,7 @@ import {
   useAhora,
 } from '@/agenda/agenda';
 import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
+import { AgendaLista } from '@/agenda/agenda-lista';
 import { CierreDia } from '@/agenda/cierre-dia';
 import { cierreIniciado, citasPorCerrar } from '@/agenda/cierre';
 import { CitaDelMomento } from '@/agenda/cita-del-momento';
@@ -49,7 +50,6 @@ import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
-import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
@@ -319,13 +319,12 @@ function AgendaDia({
         onLayout={(evento) => setPosicionLinea({ fecha, y: evento.nativeEvent.layout.y })}
         testID="contenedor-linea-tiempo"
       >
-        <LineaTiempo
+        <AgendaLista
           fecha={fecha}
           zona={zona}
           citas={citas}
           bloqueos={dia?.bloqueos ?? []}
           libres={huecosLibres(dia?.huecos ?? null, fecha, ahora, zona)}
-          huecosDia={dia?.huecos ?? undefined}
           destacada={destacada}
           minutoAncla={minutoAncla}
           alUbicarAncla={ubicarAncla}
@@ -333,10 +332,18 @@ function AgendaDia({
           jornada={dia?.jornada ?? null}
           alAccionarCita={enLinea ? accionarCita : undefined}
           alPresionarCita={abrirCita}
-          alPresionarLibre={(tramo) => {
-            if (!enLinea) return;
-            setTramoLibre({ desde: horaDeMinutos(tramo.inicio), hasta: horaDeMinutos(tramo.fin) });
-          }}
+          // Sin conexión los huecos se ven sin «+» y no responden (D-108).
+          alPresionarLibre={
+            enLinea
+              ? (tramo) =>
+                  setTramoLibre({
+                    desde: horaDeMinutos(tramo.inicio),
+                    hasta: horaDeMinutos(tramo.fin),
+                  })
+              : undefined
+          }
+          // Cierre del día: «Ver el día completo» muestra todo, con lo pasado ya abierto.
+          pasadoAbiertoInicial={enCierre}
         />
       </View>
     );
