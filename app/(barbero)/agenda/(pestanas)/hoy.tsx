@@ -440,6 +440,7 @@ function AgendaDia({
             zona={zona}
             ahora={ahora}
             enLinea={enLinea}
+            enfasis={!destacada}
             alAbrir={(cita) => abrirCita(cita)}
             alAccionar={accionarCita}
             alVerTodas={() => router.push('/(barbero)/agenda/citas-sin-cerrar')}
