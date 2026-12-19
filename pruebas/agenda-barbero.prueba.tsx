@@ -569,14 +569,14 @@ describe('Vista Día: huecos libres sin solapamiento', () => {
 
     expect(screen.getByTestId('libre-09:45')).toBeTruthy();
     expect(screen.queryByTestId('libre-10:30')).toBeNull();
-    expect(screen.getByText(textos.agenda.libre('09:45', '12:00'))).toBeTruthy();
+    expect(screen.getByText(textos.agenda.libreLargo('09:45', '12:00'))).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('libre-09:45'));
     expect(alPresionar).toHaveBeenCalledWith({ inicio: 9 * 60 + 45, fin: 12 * 60 });
   });
 });
 
-describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas pasadas atenuadas', () => {
+describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
   it('empieza en la hora de apertura de la jornada y llega hasta el cierre aunque la primera cita sea tarde', async () => {
     // Ahora = 11:00 (UTC 16:00), jornada = 09:00-21:00, primera cita a las 14:00 (UTC 19:00).
     jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z'));
@@ -597,7 +597,7 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
     expect(screen.getByTestId('hora-10:00')).toBeTruthy();
     expect(screen.getByTestId('hora-21:00')).toBeTruthy();
 
-    // Horas pasadas atenuadas (velo presente y menor opacidad en 09:00 vs 14:00 futura).
+    // El velo señala las horas pasadas sin bajar el contraste de su etiqueta.
     expect(screen.getByTestId('velo-horas-pasadas')).toBeTruthy();
     const estiloPasada = StyleSheet.flatten(screen.getByTestId('hora-09:00').props.style) as {
       opacity?: number;
@@ -605,7 +605,8 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
     const estiloFutura = StyleSheet.flatten(screen.getByTestId('hora-14:00').props.style) as {
       opacity?: number;
     };
-    expect(estiloPasada.opacity).toBeLessThan(1);
+    expect(estiloPasada.opacity).toBeUndefined();
+    expect(estiloPasada).toMatchObject({ color: colores.claro.colorTextoSecundario });
     expect(estiloFutura.opacity).toBeUndefined();
   });
 
@@ -650,8 +651,105 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
     expect(estiloConfirmada.opacity).toBeUndefined();
     expect(estiloCompletada.opacity).toBeUndefined();
     expect(screen.getByTestId('velo-horas-pasadas')).toBeTruthy();
-    expect(estiloHora.opacity).toBeLessThan(1);
+    expect(estiloHora.opacity).toBeUndefined();
+    expect(estiloHora).toMatchObject({ color: colores.claro.colorTextoSecundario });
     expect(estiloBloqueo.opacity).toBeLessThan(1);
+  });
+
+  it('desplaza una vez al abrir y otra al volver del blur, sin repetir por refrescos ni gestos', async () => {
+    api([HOY_CON_CITAS]);
+    const cliente = crearClienteConsultas();
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      const { rerender } = await renderConConsultas(<Hoy />, cliente);
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+      // La jornada empieza a las 08:00; la cita en curso ancla a las 09:45.
+      expect(scrollTo).toHaveBeenCalledWith({ y: 264, animated: true });
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+
+      await fireEvent(screen.getByTestId('agenda-hoy'), 'scrollBeginDrag');
+      jest.setSystemTime(new Date('2026-11-30T15:10:00Z'));
+      await act(async () => {
+        screen.getByTestId('agenda-hoy').props.refreshControl.props.onRefresh();
+      });
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 130 } } });
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+
+      mockEnfocada = false;
+      await rerender(
+        <QueryClientProvider client={cliente}>
+          <Hoy />
+        </QueryClientProvider>,
+      );
+      mockEnfocada = true;
+      await rerender(
+        <QueryClientProvider client={cliente}>
+          <Hoy />
+        </QueryClientProvider>,
+      );
+      expect(scrollTo).toHaveBeenCalledTimes(2);
+      expect(scrollTo).toHaveBeenLastCalledWith({ y: 294, animated: true });
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
+  it('respeta el gesto del barbero si empieza a desplazar antes de medir la línea', async () => {
+    api([HOY_CON_CITAS]);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      await renderConConsultas(<Hoy />);
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(screen.getByTestId('agenda-hoy'), 'scrollBeginDrag');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 200 } } });
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
+  it('usa la línea de ahora si todas las citas del día ya terminaron', async () => {
+    api([dia('2026-11-30', { totalCitas: 1, citas: [HECHA], huecos: [] })]);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      await renderConConsultas(<Hoy />);
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+      expect(scrollTo).toHaveBeenCalledWith({ y: 288, animated: true });
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
+  it('en una fecha abierta desde Semana va a su primera cita y contrae el tramo libre largo', async () => {
+    const fecha = '2026-12-01';
+    mockParametros = { fecha };
+    api([
+      dia(fecha, {
+        totalCitas: 2,
+        citas: [
+          cita(8, 'CONFIRMADA', '2026-12-01T18:00:00Z'),
+          cita(9, 'CONFIRMADA', '2026-12-01T20:00:00Z'),
+        ],
+        huecos: [{ iniciaEn: '2026-12-01T14:00:00Z', terminaEn: '2026-12-01T18:00:00Z' }],
+      }),
+    ]);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      await renderConConsultas(<Hoy />);
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+      expect(scrollTo).toHaveBeenCalledWith({ y: 144, animated: true });
+      expect(screen.queryByTestId('hora-11:00')).toBeNull();
+      await fireEvent.press(screen.getByText('09:00 – 13:00 · Libre'));
+      expect(mockEmpujar).toHaveBeenLastCalledWith({
+        pathname: '/(barbero)/agenda/bloquear',
+        params: { fecha, desde: '09:00', hasta: '13:00' },
+      });
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 
   it('con movimiento reducido Hoy abre en la cita destacada con las cifras definitivas', async () => {
@@ -673,7 +771,10 @@ describe('Vista Hoy: apertura de jornada, auto-scroll a la hora actual y horas p
       expect(screen.getByLabelText('0 de 1 cita completada')).toHaveTextContent('0/1');
       expect(screen.getByLabelText('1 cita por atender')).toBeTruthy();
       expect(screen.getByTestId('cifra-ascendente')).toHaveTextContent('$0.00');
-      expect(scrollTo).not.toHaveBeenCalled();
+      await fireEvent(screen.getByTestId('contenedor-linea-tiempo'), 'layout', {
+        nativeEvent: { layout: { y: 100 } },
+      });
+      expect(scrollTo).toHaveBeenCalledWith({ y: expect.any(Number), animated: false });
     } finally {
       scrollTo.mockRestore();
       mockReducir = false;

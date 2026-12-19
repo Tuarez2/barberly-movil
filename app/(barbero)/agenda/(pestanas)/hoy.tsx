@@ -5,9 +5,10 @@
 // una cita abre su detalle (T4.7).
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
@@ -17,6 +18,7 @@ import {
   esFechaValida,
   horaDeMinutos,
   hoyLocal,
+  minutosEnDia,
   huecosLibres,
   proximaCita,
   resumenDia,
@@ -90,6 +92,10 @@ function AgendaDia({
   const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const reducir = useReducedMotion();
+  const [posicionLinea, setPosicionLinea] = useState<{ fecha: string; y: number }>();
+  const [posicionAncla, setPosicionAncla] = useState<{ clave: string; y: number }>();
+  const cicloDesplazamiento = useRef<{ fecha: string; hecho: boolean } | null>(null);
   const [pausaCerrada, setPausaCerrada] = useState<string>();
   const [avisoAccion, setAvisoAccion] = useState<{ mensaje: string; exito: boolean } | null>(null);
   const ausente = useCambiarEstadoCita();
@@ -170,6 +176,42 @@ function AgendaDia({
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
   const resumen = resumenDia(dia, ahora);
+  const destacada = esHoy ? proximaCita(citas, ahora) : null;
+  const citaAncla = esHoy ? citas.find((cita) => cita.id === destacada?.id) : citas[0];
+  const minutoAncla = citaAncla
+    ? minutosEnDia(citaAncla.iniciaEn, fecha, zona)
+    : esHoy
+      ? minutosEnDia(ahora.toISOString(), fecha, zona)
+      : null;
+  const claveAncla = `${fecha}:${consulta.dataUpdatedAt}:${minutoAncla}`;
+  const ubicarAncla = useCallback(
+    (y: number) => setPosicionAncla({ clave: claveAncla, y }),
+    [claveAncla],
+  );
+
+  useEffect(() => {
+    if (!enfocada) {
+      cicloDesplazamiento.current = null;
+      return;
+    }
+    if (cicloDesplazamiento.current?.fecha !== fecha) {
+      cicloDesplazamiento.current = { fecha, hecho: false };
+    }
+    if (
+      cicloDesplazamiento.current.hecho ||
+      posicionLinea?.fecha !== fecha ||
+      posicionAncla?.clave !== claveAncla ||
+      !scrollRef.current
+    )
+      return;
+
+    cicloDesplazamiento.current.hecho = true;
+    scrollRef.current.scrollTo({
+      y: Math.max(0, posicionLinea.y + posicionAncla.y - espacios.espacio4),
+      animated: !reducir,
+    });
+  }, [claveAncla, enfocada, fecha, posicionAncla, posicionLinea, reducir]);
+
   const ingresosDia = dia?.ingresos ?? '0.00';
   const partes = partesFecha(fecha);
   const [diaSemana = ''] = partes.completa.split(',');
@@ -233,14 +275,21 @@ function AgendaDia({
       );
     }
     return (
-      <View testID="contenedor-linea-tiempo">
+      <View
+        key={fecha}
+        onLayout={(evento) => setPosicionLinea({ fecha, y: evento.nativeEvent.layout.y })}
+        testID="contenedor-linea-tiempo"
+      >
         <LineaTiempo
           fecha={fecha}
           zona={zona}
           citas={citas}
           bloqueos={dia?.bloqueos ?? []}
           libres={huecosLibres(dia?.huecos ?? null, fecha, ahora, zona)}
-          destacada={esHoy ? proximaCita(citas, ahora) : null}
+          huecosDia={dia?.huecos ?? undefined}
+          destacada={destacada}
+          minutoAncla={minutoAncla}
+          alUbicarAncla={ubicarAncla}
           ahora={esHoy ? ahora : null}
           jornada={dia?.jornada ?? null}
           alAccionarCita={enLinea ? accionarCita : undefined}
@@ -268,6 +317,9 @@ function AgendaDia({
       <ScrollView
         ref={scrollRef}
         testID="agenda-hoy"
+        onScrollBeginDrag={() => {
+          cicloDesplazamiento.current = { fecha, hecho: true };
+        }}
         refreshControl={
           <RefreshControl
             refreshing={consulta.isRefetching}
@@ -281,7 +333,7 @@ function AgendaDia({
           estilos.contenido,
           {
             paddingTop: espacios.espacio5,
-            paddingBottom: margenNav,
+            paddingBottom: margenNav + espacios.espacio3,
           },
         ]}
       >
