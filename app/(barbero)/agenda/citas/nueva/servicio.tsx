@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import {
   RUTAS_REGISTRAR_CITA,
+  useCancelarRegistroCita,
   useRegistrarCitaEnPasos,
 } from '@/agenda/registrar-cita/estado-registrar-cita';
 import { useServiciosDelBarbero } from '@/agenda/registrar-cita/servicios';
@@ -26,6 +27,7 @@ function unico(parametro: string | string[] | undefined) {
 
 export default function RegistrarCitaServicio() {
   const router = useRouter();
+  const cancelarRegistro = useCancelarRegistroCita();
   const parametros = useLocalSearchParams<{ fecha?: string; hora?: string }>();
   const enLinea = useEnLinea();
   const { barberiaId, barberoId, borrador, setBorrador } = useRegistrarCitaEnPasos();
@@ -50,6 +52,8 @@ export default function RegistrarCitaServicio() {
         if (router.canGoBack()) router.back();
         else router.replace(RUTAS_REGISTRAR_CITA.hoy);
       }}
+      alCerrar={cancelarRegistro}
+      etiquetaCerrar={t.pasos.cancelarRegistro}
       testID="registrar-cita-servicio"
       pie={
         <BarraInferior

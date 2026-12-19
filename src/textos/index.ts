@@ -1190,6 +1190,7 @@ export const textos = {
       sinServiciosPropios: 'Aún no tienes servicios activos asignados.',
       cliente: 'Cliente',
       resumen: 'Resumen',
+      cancelarRegistro: 'Cancelar registro',
       registrar: 'Registrar cita',
       registrada: 'Cita registrada',
       elegirCliente: 'Elige al cliente encontrado para continuar.',

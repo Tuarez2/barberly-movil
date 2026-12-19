@@ -163,6 +163,12 @@ async function llegarACliente() {
   await screen.findByTestId('registrar-cita-cliente');
 }
 
+// La X de un paso («Cancelar registro», T10.108). Los pasos anteriores siguen montados debajo, así
+// que se busca dentro de la pantalla del paso.
+function cerrarDe(paso: string) {
+  return within(screen.getByTestId(`registrar-cita-${paso}`)).getByLabelText('Cancelar registro');
+}
+
 async function continuarCliente() {
   await fireEvent.press(screen.getByTestId('boton-continuar'));
   await screen.findByTestId('registrar-cita-resumen');
@@ -465,6 +471,38 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
     expect(screen.getByTestId('aviso-dudoso')).toBeTruthy();
   }
 
+  it('T10.108: la X queda deshabilitada con el envío en duda, igual que Atrás', async () => {
+    respuestasPost = [corte];
+    await llegarAlEnvioDudoso();
+    expect(cerrarDe('resumen')).toBeDisabled();
+    expect(screen.getByTestId('boton-volver')).toBeDisabled();
+  });
+
+  it('T10.108: la X queda deshabilitada con el envío en curso y no cambia nada al tocarla', async () => {
+    let liberar!: () => void;
+    const espera = new Promise<void>((resolver) => {
+      liberar = resolver;
+    });
+    respuestasPost = [
+      async () => {
+        await espera;
+        return respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } });
+      },
+    ];
+    await llegarAlResumenConClienteNuevo();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(cerrarDe('resumen')).toBeDisabled();
+    await fireEvent.press(cerrarDe('resumen'));
+    expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull();
+    expect(screen.queryByTestId('hoy-falso')).toBeNull();
+
+    await act(async () => {
+      liberar();
+    });
+    expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
+    expect(pedidosPost()).toHaveLength(1);
+  });
+
   it('avisa que no sabemos si se registró y solo ofrece Reintentar, sin Cambiar ni volver', async () => {
     respuestasPost = [corte];
     await llegarAlEnvioDudoso();
@@ -672,6 +710,44 @@ describe('T10.105: salir con datos a medias', () => {
     await montar(`?fecha=${MANANA}&hora=10:30`);
     await screen.findByTestId(`opcion-servicio-${CORTE}`);
     await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
+    expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull();
+  });
+
+  it('T10.108: la X de cada paso pide «¿Descartar la cita?»; «Seguir registrando» se queda y «Descartar» vuelve a Hoy', async () => {
+    await llegarAlResumenConClienteNuevo();
+    for (const paso of ['resumen', 'cliente', 'fecha-hora', 'servicio']) {
+      if (paso !== 'resumen') {
+        await fireEvent.press(screen.getByTestId('boton-volver'));
+        await screen.findByTestId(`registrar-cita-${paso}`);
+      }
+      expect(cerrarDe(paso)).toBeEnabled();
+      await fireEvent.press(cerrarDe(paso));
+      expect(await screen.findByTestId('hoja-descartar-cita')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('hoja-descartar-cita-cancelar'));
+      await waitFor(() => expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull());
+      expect(screen.getByTestId(`registrar-cita-${paso}`)).toBeTruthy();
+      expect(screen.queryByTestId('hoy-falso')).toBeNull();
+    }
+
+    await fireEvent.press(cerrarDe('servicio'));
+    await fireEvent.press(await screen.findByTestId('hoja-descartar-cita-confirmar'));
+    expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
+  });
+
+  it('T10.108: desde Resumen, «Descartar» también vuelve a Hoy', async () => {
+    await llegarAlResumenConClienteNuevo();
+    await fireEvent.press(cerrarDe('resumen'));
+    await fireEvent.press(await screen.findByTestId('hoja-descartar-cita-confirmar'));
+    expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
+    expect(pedidosPost()).toHaveLength(0);
+  });
+
+  it('T10.108: sin datos la X sale directo a Hoy, sin hoja; la fecha y la hora de entrada no cuentan', async () => {
+    await montar(`?fecha=${MANANA}&hora=10:30`);
+    await screen.findByTestId(`opcion-servicio-${CORTE}`);
+    expect(cerrarDe('servicio')).toBeEnabled();
+    await fireEvent.press(cerrarDe('servicio'));
     expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
     expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull();
   });
