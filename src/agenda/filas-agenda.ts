@@ -21,7 +21,9 @@ const PRIORIDAD_MARCAS: readonly MarcaCliente[] = [
   'FRECUENTE',
 ];
 
-// Elige la marca que se muestra: Ausencias, Nuevo, Volvió y Frecuente, en ese orden.
+// Elige la marca que se muestra: Ausencias, Nuevo, Volvió y Frecuente, en ese orden. La API ya manda
+// una sola marca por cita (con su propia prioridad en api/src/compartido/clientes-barberia.ts); esto
+// es la defensa de la app por si algún día llegan varias.
 export function elegirMarca(
   marcas: readonly (MarcaCliente | null | undefined)[],
 ): MarcaCliente | null {
@@ -63,13 +65,14 @@ export interface EntradaFilas {
   destacada: CitaDestacada | null;
 }
 
+// Desempate a la misma hora: los marcos de la jornada van antes que lo que empieza en ese minuto.
 const ORDEN_TIPO: Record<Fila['tipo'], number> = {
   abre: 0,
+  cierra: 0,
   bloqueo: 1,
   cita: 2,
   libre: 3,
   ahora: 4,
-  cierra: 5,
 };
 
 export function construirFilas({
@@ -85,20 +88,23 @@ export function construirFilas({
   const minutoAhora = ahora ? minutosEnDia(ahora.toISOString(), fecha, zona) : null;
   const terminada = (fin: number) => minutoAhora !== null && fin <= minutoAhora;
 
-  const filasCitas = citas.map((cita): Fila => {
-    const inicio = minutosEnDia(cita.iniciaEn, fecha, zona);
-    const fin = minutosEnDia(cita.terminaEn, fecha, zona);
-    return {
-      tipo: 'cita',
-      clave: `cita-${cita.id}`,
-      inicio,
-      fin,
-      pasada: terminada(fin),
-      cita,
-      destacada: destacada?.id === cita.id ? destacada : null,
-      marca: elegirMarca([cita.marcaCliente]),
-    };
-  });
+  // Defensa: una cita cancelada no ocupa tiempo ni se pinta (Hoy ya las quita con citasVisibles).
+  const filasCitas = citas
+    .filter((cita) => cita.estado !== 'CANCELADA')
+    .map((cita): Fila => {
+      const inicio = minutosEnDia(cita.iniciaEn, fecha, zona);
+      const fin = minutosEnDia(cita.terminaEn, fecha, zona);
+      return {
+        tipo: 'cita',
+        clave: `cita-${cita.id}`,
+        inicio,
+        fin,
+        pasada: terminada(fin),
+        cita,
+        destacada: destacada?.id === cita.id ? destacada : null,
+        marca: elegirMarca([cita.marcaCliente]),
+      };
+    });
   const filasBloqueos = bloqueos.map((bloqueo): Fila => {
     const { inicio, fin } = tramoBloqueo(bloqueo, fecha, zona);
     return {
@@ -125,20 +131,17 @@ export function construirFilas({
       empezado: siguienteBloque !== null && tramo.inicio <= siguienteBloque,
     }));
 
-  const cuerpo = [...filasCitas, ...filasBloqueos, ...filasLibres].sort(
-    (a, b) => a.inicio - b.inicio || a.fin - b.fin || ORDEN_TIPO[a.tipo] - ORDEN_TIPO[b.tipo],
-  );
-
   const apertura = jornada ? minutosDeHora(jornada.inicio) : null;
   const cierre = jornada ? minutosDeHora(jornada.fin) : null;
-  const filas: Fila[] = [];
-  // Hoy solo aparece el que aplica a este momento; otras fechas llevan los dos como marco.
+  // Hoy solo aparece el que aplica a este momento; otras fechas llevan los dos como marco. Se ordenan
+  // por hora junto con el resto: una cita antes de abrir queda arriba de «Abre» y una posterior al
+  // cierre, debajo de «Cierre».
+  const marcos: Fila[] = [];
   if (apertura !== null && (minutoAhora === null || minutoAhora < apertura)) {
-    filas.push({ tipo: 'abre', clave: 'abre', inicio: apertura, fin: apertura, pasada: false });
+    marcos.push({ tipo: 'abre', clave: 'abre', inicio: apertura, fin: apertura, pasada: false });
   }
-  filas.push(...cuerpo);
   if (cierre !== null && (minutoAhora === null || minutoAhora >= cierre)) {
-    filas.push({
+    marcos.push({
       tipo: 'cierra',
       clave: 'cierre',
       inicio: cierre,
@@ -146,6 +149,9 @@ export function construirFilas({
       pasada: terminada(cierre),
     });
   }
+  const filas: Fila[] = [...marcos, ...filasCitas, ...filasBloqueos, ...filasLibres].sort(
+    (a, b) => a.inicio - b.inicio || a.fin - b.fin || ORDEN_TIPO[a.tipo] - ORDEN_TIPO[b.tipo],
+  );
 
   if (minutoAhora !== null) {
     const fila: Fila = {

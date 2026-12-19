@@ -94,11 +94,20 @@ export function AgendaLista({
   }, [anclaEnGrupo, claveAncla]);
   const visibles =
     grupo && !pasadoAbierto ? filas.filter((fila) => !grupo.claves.has(fila.clave)) : filas;
-  // La posición de la fila ancla se mide con el layout real; se avisa de nuevo si cambia quién escucha.
-  const [medida, setMedida] = useState<{ clave: string; y: number } | null>(null);
+  // La posición de cada fila se guarda al medirla; así, si el ancla pasa a una fila ya pintada que no
+  // se mueve, igual se avisa su posición.
+  const posiciones = useRef(new Map<string, number>());
+  // La clave de las filas visibles es un texto estable: depender del arreglo mismo repetiría el efecto
+  // en cada render y, con él, el aviso al padre.
+  const clavesVisibles = visibles.map((fila) => fila.clave).join('|');
   useEffect(() => {
-    if (medida && medida.clave === claveAncla) alUbicarAncla?.(medida.y);
-  }, [alUbicarAncla, claveAncla, medida]);
+    const claves = new Set(clavesVisibles.split('|'));
+    for (const clave of posiciones.current.keys()) {
+      if (!claves.has(clave)) posiciones.current.delete(clave);
+    }
+    const y = claveAncla ? posiciones.current.get(claveAncla) : undefined;
+    if (y !== undefined) alUbicarAncla?.(y);
+  }, [alUbicarAncla, claveAncla, clavesVisibles]);
 
   return (
     <View style={estilos.lista} testID="agenda-lista">
@@ -112,11 +121,11 @@ export function AgendaLista({
       {visibles.map((fila, indice) => (
         <View
           key={fila.clave}
-          onLayout={
-            fila.clave === claveAncla
-              ? (evento) => setMedida({ clave: fila.clave, y: evento.nativeEvent.layout.y })
-              : undefined
-          }
+          onLayout={(evento) => {
+            const { y } = evento.nativeEvent.layout;
+            posiciones.current.set(fila.clave, y);
+            if (fila.clave === claveAncla) alUbicarAncla?.(y);
+          }}
           testID={`fila-${fila.clave}`}
         >
           <Entrada indice={Math.min(indice, FILAS_EN_CASCADA)}>
@@ -204,7 +213,7 @@ function EncabezadoPasado({
       testID="grupo-pasado"
     >
       <Text
-        numberOfLines={1}
+        numberOfLines={2}
         style={[
           tipografia.textoChicoMedio,
           estilos.textoLibre,
@@ -226,9 +235,10 @@ function EncabezadoPasado({
 // primera fila desde ese minuto. Si la línea de ahora queda justo encima, entra en la vista con ella.
 function claveDeAncla(filas: Fila[], minuto: number | null, esHoy: boolean): string | null {
   if (minuto === null || filas.length === 0) return null;
+  const deCita = filas.findIndex((fila) => fila.tipo === 'cita' && fila.inicio === minuto);
   const hallada =
-    filas.findIndex((fila) => fila.tipo === 'cita' && fila.inicio === minuto) >= 0
-      ? filas.findIndex((fila) => fila.tipo === 'cita' && fila.inicio === minuto)
+    deCita >= 0
+      ? deCita
       : filas.findIndex((fila) => fila.tipo === 'ahora' && fila.inicio === minuto);
   const indice =
     hallada >= 0

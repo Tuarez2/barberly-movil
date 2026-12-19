@@ -2,6 +2,7 @@
 // próxima y en curso, estados y marca como palabras, huecos con y sin acción, bloqueos, línea de ahora,
 // abre y cierra, accesibilidad y la fila ancla del desplazamiento.
 import { fireEvent, render, screen, within } from '@testing-library/react-native';
+import { useCallback, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
@@ -340,7 +341,7 @@ describe('D-108, T10.110: grupo «Antes» en el día de hoy', () => {
 
   it('si la fila ancla queda dentro del grupo cerrado, lo abre una sola vez', async () => {
     const alUbicarAncla = jest.fn();
-    await montar({
+    const vista = await montar({
       citas: [hecha, enCurso],
       ahora: '12:10',
       destacada: { id: enCurso.id, enCurso: true },
@@ -353,9 +354,89 @@ describe('D-108, T10.110: grupo «Antes» en el día de hoy', () => {
       nativeEvent: { layout: { y: 52, x: 0, width: 300, height: 64 } },
     });
     expect(alUbicarAncla).toHaveBeenCalledWith(52);
-    // El barbero lo cierra y no se vuelve a abrir solo.
+    // El barbero lo cierra y no se vuelve a abrir solo, ni al refrescar con la misma ancla.
     await fireEvent.press(screen.getByTestId('grupo-pasado'));
     expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
+    // Mismo árbol que `montar`, para que el componente conserve su estado.
+    const conAncla = (minuto: number) => (
+      <ForzarModo modo="claro">
+        <GestureHandlerRootView>
+          <AgendaLista
+            fecha={FECHA}
+            zona={ZONA}
+            citas={[hecha, enCurso]}
+            bloqueos={[]}
+            libres={[]}
+            destacada={{ id: enCurso.id, enCurso: true }}
+            ahora={new Date(iso('12:10'))}
+            jornada={JORNADA}
+            minutoAncla={minuto}
+            alUbicarAncla={alUbicarAncla}
+          />
+        </GestureHandlerRootView>
+      </ForzarModo>
+    );
+    // El ancla se va a otra fila y vuelve a la cita pasada: el grupo sigue como lo dejó el barbero.
+    await vista.rerender(conAncla(hora('12:00')));
+    await vista.rerender(conAncla(hora('09:00')));
+    expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
+  });
+
+  it('un padre que guarda la posición en su estado no provoca un bucle de avisos', async () => {
+    const avisos: number[] = [];
+    function Padre() {
+      const [, fijar] = useState<{ y: number }>();
+      // Estable, como el `ubicarAncla` de Hoy.
+      const ubicar = useCallback((y: number) => {
+        avisos.push(y);
+        fijar({ y });
+      }, []);
+      return (
+        <AgendaLista
+          fecha={FECHA}
+          zona={ZONA}
+          citas={[cita(7, '12:00', '12:45'), cita(8, '09:00', '09:45', 'COMPLETADA')]}
+          bloqueos={[]}
+          libres={[]}
+          destacada={null}
+          ahora={new Date(iso('12:10'))}
+          jornada={JORNADA}
+          minutoAncla={hora('12:00')}
+          // Cada aviso guarda un objeto nuevo en el estado del padre, como hace Hoy.
+          alUbicarAncla={ubicar}
+        />
+      );
+    }
+    await render(<Padre />);
+    await fireEvent(screen.getByTestId('fila-ahora'), 'layout', {
+      nativeEvent: { layout: { y: 70, x: 0, width: 300, height: 16 } },
+    });
+    expect(avisos.length).toBeLessThanOrEqual(3);
+  });
+
+  it('si el ancla pasa a una fila que ya estaba pintada, avisa su posición medida', async () => {
+    const alUbicarAncla = jest.fn();
+    const primera = cita(5, '10:00', '10:45');
+    const segunda = cita(6, '11:00', '11:45');
+    const props = {
+      fecha: FECHA,
+      zona: ZONA,
+      citas: [primera, segunda],
+      bloqueos: [],
+      libres: [],
+      destacada: null,
+      ahora: null,
+      jornada: JORNADA,
+      alUbicarAncla,
+    };
+    const vista = await render(<AgendaLista {...props} minutoAncla={hora('10:00')} />);
+    await fireEvent(screen.getByTestId(`fila-cita-${segunda.id}`), 'layout', {
+      nativeEvent: { layout: { y: 180, x: 0, width: 300, height: 64 } },
+    });
+    expect(alUbicarAncla).not.toHaveBeenCalledWith(180);
+    // La segunda cita pasa a ser el ancla sin moverse: no hay un nuevo layout, pero ya estaba medida.
+    await vista.rerender(<AgendaLista {...props} minutoAncla={hora('11:00')} />);
+    expect(alUbicarAncla).toHaveBeenCalledWith(180);
   });
 });
 
