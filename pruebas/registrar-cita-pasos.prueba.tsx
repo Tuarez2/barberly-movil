@@ -7,6 +7,8 @@ import { renderRouter } from 'expo-router/testing-library';
 import LayoutRegistrarCita from '../app/(barbero)/agenda/citas/nueva/_layout';
 import RegistrarCitaFechaHora from '../app/(barbero)/agenda/citas/nueva/fecha-hora';
 import RegistrarCitaServicio from '../app/(barbero)/agenda/citas/nueva/servicio';
+import { textos } from '@/textos';
+
 import { crearClienteConsultas } from './utilidades';
 
 const BARBERIA = '00000000-0000-4000-8000-0000000000b1';
@@ -41,7 +43,7 @@ function responder(datos: unknown): Response {
   return { ok: true, status: 200, json: async () => ({ datos }) } as Response;
 }
 
-function simularApi(horasHoy = [PRIMERA, SEGUNDA]) {
+function simularApi(horasHoy = [PRIMERA, SEGUNDA], diasAbiertos = true) {
   fetchSimulado.mockImplementation(async (url) => {
     const { pathname, searchParams } = new URL(url);
     if (pathname.endsWith('/servicios')) {
@@ -56,8 +58,8 @@ function simularApi(horasHoy = [PRIMERA, SEGUNDA]) {
     }
     if (pathname.endsWith('/disponibilidad/dias')) {
       return responder([
-        { fecha: HOY, disponible: horasHoy.length > 0 },
-        { fecha: MANANA, disponible: true },
+        { fecha: HOY, disponible: diasAbiertos && horasHoy.length > 0 },
+        { fecha: MANANA, disponible: diasAbiertos },
       ]);
     }
     if (pathname.endsWith('/disponibilidad')) {
@@ -68,7 +70,9 @@ function simularApi(horasHoy = [PRIMERA, SEGUNDA]) {
           ? servicio === BARBA
             ? horasHoy.filter((inicio) => inicio !== PRIMERA)
             : horasHoy
-          : [HORA_MANANA];
+          : diasAbiertos
+            ? [HORA_MANANA]
+            : [];
       return responder({ fecha, horarios: horas.map((iniciaEn) => ({ iniciaEn })) });
     }
     return responder({ id: BARBERIA, zonaHoraria: ZONA, reglas: { diasMaxAnticipacion: 30 } });
@@ -221,5 +225,38 @@ describe('T10.104: Servicio y Fecha y hora del barbero', () => {
     expect((await screen.findByTestId(`hora-${SEGUNDA}`)).props.accessibilityState?.selected).toBe(
       true,
     );
+  });
+
+  it('si la fecha de entrada está cerrada elige el próximo día disponible y un día sin horas se lee como tal', async () => {
+    simularApi([]);
+    await montar(`?fecha=${HOY}`);
+    await continuarCon(CORTE);
+    expect((await screen.findByTestId(`dia-${MANANA}`)).props.accessibilityState?.selected).toBe(
+      true,
+    );
+    expect(await screen.findByTestId(`hora-${HORA_MANANA}`)).toBeTruthy();
+    expect(screen.getByTestId(`dia-${HOY}`).props.accessibilityLabel).toContain(
+      'Sin horario ese día',
+    );
+
+    // Tocar el día cerrado muestra la leyenda corta y no deja continuar.
+    await fireEvent.press(screen.getByTestId(`dia-${HOY}`));
+    expect(await screen.findByTestId('sin-horarios')).toHaveTextContent('Sin horario ese día');
+    expect(screen.getByTestId('boton-continuar')).toBeDisabled();
+  });
+
+  it('si no hay ningún día disponible muestra el estado vacío, sin bucles de consultas', async () => {
+    simularApi([], false);
+    await montar();
+    await continuarCon(CORTE);
+    expect(await screen.findByTestId('sin-dias-disponibles')).toHaveTextContent(
+      textos.registrarCita.sinDiasDisponibles,
+    );
+    expect(screen.queryByTestId('chip-lo-antes-posible')).toBeNull();
+    expect(screen.getByTestId('boton-continuar')).toBeDisabled();
+    const pedidosDias = fetchSimulado.mock.calls.filter(([url]) =>
+      new URL(url).pathname.endsWith('/disponibilidad/dias'),
+    );
+    expect(pedidosDias).toHaveLength(1);
   });
 });
