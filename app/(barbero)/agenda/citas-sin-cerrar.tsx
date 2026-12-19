@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { duracionMinutos, hoyLocal, useAhora } from '@/agenda/agenda';
 import { ConZona } from '@/agenda/con-zona';
+import { cuandoCita } from '@/agenda/cuando-cita';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -24,20 +25,10 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
-import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.citasSinCerrar;
 const ALTO_ESQUELETO = 140;
-
-// "Mar 24 nov · 17:00"
-function cuandoCita(cita: CitaAgenda, zona: string): string {
-  const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
-  return t.cuando(
-    textos.reserva.exito.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto),
-    horaLocal(cita.iniciaEn, zona),
-  );
-}
 
 export default function CitasSinCerrar() {
   const { activa } = useSesion();

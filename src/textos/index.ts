@@ -1016,6 +1016,21 @@ export const textos = {
           : `Tienes ${total} citas de esta semana sin cerrar.`,
     },
     pistaCita: 'Abre el detalle de la cita',
+    // Frase bajo el saludo de Hoy (D-104).
+    contexto: {
+      proxima: (hora: string) => `Tu próxima cita es a las ${hora}`,
+      atendiendo: (nombre: string) => `Estás atendiendo a ${nombre}`,
+      atendiendoSinNombre: 'Estás atendiendo una cita',
+      diaLibre: 'Día libre',
+      jornadaTerminada: 'Jornada terminada',
+    },
+    // Tarjeta de la primera cita sin cerrar en Hoy (D-104, T10.91).
+    tarjetaSinCerrar: {
+      titulo: 'Sin cerrar',
+      verTodas: 'Ver todas',
+      etiqueta: (cliente: string, cuando: string, servicio: string) =>
+        `Cita sin cerrar: ${cliente}, ${cuando}, ${servicio}`,
+    },
     // Acceso a Citas sin cerrar desde Hoy (AGE-11, RN-20).
     sinCerrar: (total: number) =>
       total === 1 ? 'Tienes 1 cita sin cerrar.' : `Tienes ${total} citas sin cerrar.`,

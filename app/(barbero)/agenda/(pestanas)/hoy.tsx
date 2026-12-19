@@ -6,7 +6,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -29,7 +29,10 @@ import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
 import { CitaDelMomento } from '@/agenda/cita-del-momento';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
+import { fraseContextoHoy } from '@/agenda/contexto-hoy';
 import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
+import { ResumenDiaBarbero } from '@/agenda/resumen-dia-barbero';
+import { TarjetaCitaSinCerrar } from '@/agenda/tarjeta-cita-sin-cerrar';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
 import type { CitaAgenda } from '@/api/contrato';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -45,7 +48,6 @@ import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { ResumenDiaBarbero } from '@/agenda/resumen-dia-barbero';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -348,6 +350,14 @@ function AgendaDia({
                 estilo={estilos.titulo}
                 testID="titulo-agenda"
               />
+              {esHoy && dia ? (
+                <Text
+                  style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
+                  testID="contexto-hoy"
+                >
+                  {fraseContextoHoy(citas, ahora, zona)}
+                </Text>
+              ) : null}
             </View>
             <CampanaNotificaciones destino="/(barbero)/agenda/notificaciones" />
           </View>
@@ -383,23 +393,17 @@ function AgendaDia({
             />
           </Entrada>
         ) : null}
-        {sinCerrar > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t.sinCerrar(sinCerrar)}
-            accessibilityHint={t.pistaSinCerrar}
-            onPress={() =>
-              primeraSinCerrar
-                ? router.push({
-                    pathname: '/(barbero)/agenda/citas/[id]',
-                    params: { id: primeraSinCerrar.id },
-                  })
-                : router.push('/(barbero)/agenda/citas-sin-cerrar')
-            }
-            testID="acceso-sin-cerrar"
-          >
-            <Aviso tipo="espera" mensaje={t.sinCerrar(sinCerrar)} />
-          </Pressable>
+        {primeraSinCerrar ? (
+          <TarjetaCitaSinCerrar
+            cita={primeraSinCerrar}
+            total={sinCerrar}
+            zona={zona}
+            ahora={ahora}
+            enLinea={enLinea}
+            alAbrir={(cita) => abrirCita(cita)}
+            alAccionar={accionarCita}
+            alVerTodas={() => router.push('/(barbero)/agenda/citas-sin-cerrar')}
+          />
         ) : null}
         {avisoAccion ? (
           <Aviso mensaje={avisoAccion.mensaje} tipo={avisoAccion.exito ? 'informacion' : 'error'} />
