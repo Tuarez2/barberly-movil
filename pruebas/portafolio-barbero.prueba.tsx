@@ -1,27 +1,32 @@
 // T10.24 (E4D.F, D-73, D-74): Perfil del barbero -> "Mis trabajos", subida con camara/galeria,
 // chips de estilo, descripcion opcional, consentimiento obligatorio con sugerencia sin rostro,
 // contador "N de 30", borrado con confirmacion, cachePolicy="disk" y deshabilitado sin conexion.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { Dimensions } from 'react-native';
 
 import { comprimirFoto } from '@/api/asesor';
-import { pedir } from '@/api/cliente';
+import { claveBarberia, claveBarberos, claveServicios } from '@/api/barberias';
+import { ErrorApi, pedir } from '@/api/cliente';
 import { marcarEnLinea, reportarSinConexion, reiniciarConexionParaPruebas } from '@/api/conexion';
 import type { FotoPortafolio } from '@/api/contrato';
+import { clavePortafolio } from '@/api/portafolio';
+import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
 
 import MisTrabajos from '../app/(barbero)/agenda/perfil/trabajos';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
-import { renderConConsultas } from './utilidades';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '11111111-1111-4111-8111-111111111111';
 const PERFIL_ID = '22222222-2222-4222-8222-222222222222';
+const DESCRIPCION = 'Laterales con textura';
 const FOTO_1: FotoPortafolio = {
   id: '33333333-3333-4333-8333-333333333331',
   perfilBarberoId: PERFIL_ID,
   barberiaId: BARBERIA_ID,
   url: 'https://cdn.test/barberos/p1/portafolio-1.jpg',
   estilo: 'fade',
-  descripcion: 'Fade clásico',
+  descripcion: DESCRIPCION,
   creadaEn: '2026-12-07T15:00:00.000Z',
 };
 const FOTO_2: FotoPortafolio = {
@@ -114,49 +119,75 @@ jest.mock('@/api/cliente', () => {
 });
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
+  (pedir as jest.Mock).mockReset();
   reiniciarConexionParaPruebas();
   marcarEnLinea();
   mockSegmentos = ['(barbero)', 'agenda', '(pestanas)', 'perfil'];
-  (pedir as jest.Mock).mockImplementation(async (ruta: string, opciones?: { metodo?: string }) => {
-    if (opciones?.metodo === 'POST' && ruta.endsWith('/portafolio/analizar')) {
+  let fotos = [FOTO_1, FOTO_2];
+  (pedir as jest.Mock).mockImplementation(
+    async (
+      ruta: string,
+      opciones?: {
+        metodo?: string;
+        cuerpo?: Partial<Pick<FotoPortafolio, 'estilo' | 'descripcion'>>;
+      },
+    ) => {
+      if (opciones?.metodo === 'POST' && ruta.endsWith('/portafolio/analizar')) {
+        return {
+          datos: {
+            estilo: null,
+            descripcion: null,
+            rostroFrontal: false,
+          },
+        };
+      }
+      if (opciones?.metodo === 'POST' && ruta.includes('/portafolio')) {
+        return {
+          datos: {
+            id: '33333333-3333-4333-8333-333333333333',
+            perfilBarberoId: PERFIL_ID,
+            barberiaId: BARBERIA_ID,
+            url: 'https://cdn.test/barberos/p1/portafolio-3.jpg',
+            estilo: 'fade-bajo',
+            descripcion: 'Corte limpio',
+            creadaEn: '2026-12-07T16:00:00.000Z',
+          },
+        };
+      }
+      if (opciones?.metodo === 'DELETE' && ruta.includes('/portafolio/')) {
+        fotos = fotos.filter((foto) => !ruta.endsWith(foto.id));
+        return { datos: undefined };
+      }
+      if (opciones?.metodo === 'PATCH' && ruta.includes('/portafolio/')) {
+        fotos = fotos.map((foto) =>
+          ruta.endsWith(foto.id) ? { ...foto, ...opciones.cuerpo } : foto,
+        );
+        return { datos: fotos.find((foto) => ruta.endsWith(foto.id)) };
+      }
       return {
-        datos: {
-          estilo: null,
-          descripcion: null,
-          rostroFrontal: false,
-        },
+        datos: fotos,
+        meta: { total: fotos.length, siguienteCursor: null },
       };
-    }
-    if (opciones?.metodo === 'POST' && ruta.includes('/portafolio')) {
-      return {
-        datos: {
-          id: '33333333-3333-4333-8333-333333333333',
-          perfilBarberoId: PERFIL_ID,
-          barberiaId: BARBERIA_ID,
-          url: 'https://cdn.test/barberos/p1/portafolio-3.jpg',
-          estilo: 'fade-bajo',
-          descripcion: 'Corte limpio',
-          creadaEn: '2026-12-07T16:00:00.000Z',
-        },
-      };
-    }
-    if (opciones?.metodo === 'DELETE' && ruta.includes('/portafolio/')) {
-      return { datos: undefined };
-    }
-    return {
-      datos: [FOTO_1, FOTO_2],
-      meta: { total: 2, siguienteCursor: null },
-    };
-  });
+    },
+  );
   (ImagePicker.launchImageLibraryAsync as jest.Mock).mockResolvedValue({
     canceled: false,
     assets: [{ uri: 'file:///tmp/trabajo.jpg' }],
   });
 });
 
-afterEach(() => {
-  reiniciarConexionParaPruebas();
+afterEach(async () => {
+  try {
+    // VirtualizedList programa el siguiente lote de celdas con un temporizador.
+    await act(async () => {
+      await jest.runOnlyPendingTimersAsync();
+    });
+  } finally {
+    jest.useRealTimers();
+    reiniciarConexionParaPruebas();
+  }
 });
 
 describe('T10.24 (D-74): Perfil barbero y pantalla Mis trabajos', () => {
@@ -167,23 +198,14 @@ describe('T10.24 (D-74): Perfil barbero y pantalla Mis trabajos', () => {
     expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/trabajos');
   });
 
-  it('muestra contador "2 de 30", cuadricula con expo-image cachePolicy="disk" y borra con confirmacion', async () => {
+  it('muestra el contador y la cuadrícula con expo-image cachePolicy="disk"', async () => {
     await renderConConsultas(<MisTrabajos />);
 
     expect(await screen.findByText('2 de 30')).toBeTruthy();
     const img1 = screen.getByTestId(`imagen-portafolio-${FOTO_1.id}`);
     expect(img1.props.cachePolicy).toBe('disk');
-
-    await fireEvent.press(screen.getByTestId(`boton-borrar-foto-${FOTO_1.id}`));
-    expect(await screen.findByTestId('hoja-borrar-trabajo')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-confirmar-borrar-foto'));
-
-    await waitFor(() => {
-      expect(pedir).toHaveBeenCalledWith(
-        `/barberias/${BARBERIA_ID}/portafolio/${FOTO_1.id}`,
-        expect.objectContaining({ metodo: 'DELETE', autenticado: true }),
-      );
-    });
+    expect(screen.getByText(DESCRIPCION)).toBeTruthy();
+    expect(screen.queryByTestId(`boton-borrar-foto-${FOTO_1.id}`)).toBeNull();
   });
 
   it('sube foto exigiendo foto + estilo + consentimiento y mostrando sugerencia sin rostro', async () => {
@@ -248,6 +270,164 @@ describe('T10.24 (D-74): Perfil barbero y pantalla Mis trabajos', () => {
     expect(screen.getByTestId('boton-agregar-trabajo').props.accessibilityState?.disabled).toBe(
       true,
     );
+  });
+});
+
+describe('T10.102 (D-106): visor, edición y borrado individual', () => {
+  async function abrirPrimeraFoto() {
+    await fireEvent.press(await screen.findByTestId(`foto-portafolio-${FOTO_1.id}`));
+    await screen.findByTestId('visor-trabajos');
+  }
+
+  it('muestra los datos de la foto y permite pasar a la siguiente con un deslizamiento', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await abrirPrimeraFoto();
+    expect(screen.getByText('Foto 1 de 2')).toBeTruthy();
+    expect(screen.getByText(DESCRIPCION)).toBeTruthy();
+    expect(screen.getByText('7 de diciembre de 2026')).toBeTruthy();
+    const paginas = screen.getByTestId('paginas-visor-trabajo');
+    expect(paginas.props.horizontal).toBe(true);
+    expect(paginas.props.pagingEnabled).toBe(true);
+
+    await fireEvent(paginas, 'momentumScrollEnd', {
+      nativeEvent: { contentOffset: { x: Dimensions.get('window').width, y: 0 } },
+    });
+    expect(screen.getByText('Foto 2 de 2')).toBeTruthy();
+    expect(screen.queryByText(DESCRIPCION)).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-cerrar-visor-trabajo'));
+    expect(screen.queryByTestId('visor-trabajos')).toBeNull();
+    expect(screen.getByText(DESCRIPCION)).toBeTruthy();
+  });
+
+  it('edita la foto fija sin repetir consentimiento, activa Guardar con cambios y refresca el visor', async () => {
+    await renderConConsultas(
+      <ProveedorAvisoBreve>
+        <MisTrabajos />
+      </ProveedorAvisoBreve>,
+    );
+    await abrirPrimeraFoto();
+    await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
+    expect(await screen.findByTestId('foto-fija-editar-trabajo')).toBeTruthy();
+    expect(screen.queryByTestId('casilla-consentimiento-portafolio')).toBeNull();
+    expect(screen.queryByTestId('boton-foto-camara')).toBeNull();
+    expect(screen.getByText(`${DESCRIPCION.length}/120`)).toBeTruthy();
+    const guardar = () => screen.getByTestId('boton-guardar-trabajo');
+    expect(guardar().props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(
+      screen.getByTestId('campo-descripcion-portafolio'),
+      ` ${DESCRIPCION} `,
+    );
+    expect(guardar().props.accessibilityState.disabled).toBe(true);
+    await fireEvent.changeText(screen.getByTestId('campo-descripcion-portafolio'), '');
+    expect(guardar().props.accessibilityState.disabled).toBe(false);
+
+    await fireEvent.press(guardar());
+    expect(await screen.findByText('Cambios guardados.')).toBeTruthy();
+    expect(pedir).toHaveBeenCalledWith(`/barberias/${BARBERIA_ID}/portafolio/${FOTO_1.id}`, {
+      metodo: 'PATCH',
+      autenticado: true,
+      cuerpo: { descripcion: null },
+    });
+    await waitFor(() => expect(screen.queryByText(DESCRIPCION)).toBeNull());
+    await fireEvent.press(await screen.findByTestId('boton-cerrar-visor-trabajo'));
+    expect(screen.queryByText(DESCRIPCION)).toBeNull();
+  });
+
+  it('confirma el DELETE, avanza a la foto siguiente y regresa a la cuadrícula al borrar la última', async () => {
+    await renderConConsultas(
+      <ProveedorAvisoBreve>
+        <MisTrabajos />
+      </ProveedorAvisoBreve>,
+    );
+    await abrirPrimeraFoto();
+    for (const foto of [FOTO_1, FOTO_2]) {
+      await fireEvent.press(await screen.findByTestId('boton-eliminar-trabajo'));
+      expect(await screen.findByTestId('hoja-borrar-trabajo')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('boton-confirmar-borrar-foto'));
+      await waitFor(() =>
+        expect(pedir).toHaveBeenCalledWith(`/barberias/${BARBERIA_ID}/portafolio/${foto.id}`, {
+          metodo: 'DELETE',
+          autenticado: true,
+        }),
+      );
+      if (foto.id === FOTO_1.id) {
+        expect(await screen.findByText('Foto 1 de 1')).toBeTruthy();
+        await waitFor(() => expect(screen.queryByTestId('hoja-borrar-trabajo')).toBeNull());
+      }
+    }
+    expect(await screen.findByText('0 de 30')).toBeTruthy();
+    expect(screen.getByText('Foto eliminada de tu portafolio.')).toBeTruthy();
+    expect(screen.queryByTestId('visor-trabajos')).toBeNull();
+  });
+
+  it('muestra el error de borrar dentro de la confirmación y permite reintentar', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await abrirPrimeraFoto();
+    await fireEvent.press(screen.getByTestId('boton-eliminar-trabajo'));
+    (pedir as jest.Mock).mockRejectedValueOnce(new ErrorApi('INTERNO', 500, 'Fallo de prueba'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-borrar-foto'));
+    expect(await screen.findByTestId('hoja-borrar-trabajo-error')).toBeTruthy();
+    expect(screen.getByTestId('hoja-borrar-trabajo')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-confirmar-borrar-foto'));
+    expect(await screen.findByText('Foto 1 de 1')).toBeTruthy();
+  });
+
+  it('mantiene la hoja y los cambios frente a un error de edición', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await abrirPrimeraFoto();
+    await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
+    await fireEvent.press(await screen.findByTestId('chip-estilo-mullet'));
+    (pedir as jest.Mock).mockRejectedValueOnce(new ErrorApi('INTERNO', 500, 'Fallo de prueba'));
+    await fireEvent.press(screen.getByTestId('boton-guardar-trabajo'));
+    expect(await screen.findByTestId('error-edicion-portafolio')).toBeTruthy();
+    expect(screen.getByTestId('chip-estilo-mullet').props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId('boton-guardar-trabajo').props.accessibilityState.disabled).toBe(
+      false,
+    );
+  });
+
+  it('deja ver la foto sin conexión y deshabilita Editar y Eliminar', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await abrirPrimeraFoto();
+    await act(async () => reportarSinConexion());
+    expect(await screen.findByTestId('aviso-visor-sin-conexion')).toBeTruthy();
+    expect(screen.getByTestId('boton-editar-trabajo').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId('boton-eliminar-trabajo').props.accessibilityState.disabled).toBe(
+      true,
+    );
+  });
+
+  it.each(['PATCH', 'DELETE'])('invalida las consultas públicas tras %s', async (metodo) => {
+    const cliente = crearClienteConsultas();
+    const claves = [
+      claveBarberia(BARBERIA_ID),
+      claveServicios(BARBERIA_ID),
+      claveBarberos(BARBERIA_ID),
+      claveBarberos(BARBERIA_ID, 'fade'),
+      claveBarberos(BARBERIA_ID, undefined, 'servicio'),
+      clavePortafolio(BARBERIA_ID, PERFIL_ID, 'fade'),
+      ['asesor', 'barberias', 'fade'],
+    ];
+    for (const clave of claves) cliente.setQueryData(clave, []);
+    const otraBarberia = claveBarberos('otra-barberia');
+    cliente.setQueryData(otraBarberia, []);
+    await renderConConsultas(<MisTrabajos />, cliente);
+    await abrirPrimeraFoto();
+
+    if (metodo === 'PATCH') {
+      await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
+      await fireEvent.press(await screen.findByTestId('chip-estilo-taper'));
+      await fireEvent.press(screen.getByTestId('boton-guardar-trabajo'));
+    } else {
+      await fireEvent.press(screen.getByTestId('boton-eliminar-trabajo'));
+      await fireEvent.press(await screen.findByTestId('boton-confirmar-borrar-foto'));
+    }
+
+    await waitFor(() => {
+      for (const clave of claves) expect(cliente.getQueryState(clave)?.isInvalidated).toBe(true);
+    });
+    expect(cliente.getQueryState(otraBarberia)?.isInvalidated).toBe(false);
   });
 });
 

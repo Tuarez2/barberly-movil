@@ -1767,6 +1767,7 @@ export const textos = {
     trabajosDeEstilo: (cantidad: number, estilo: string) =>
       cantidad === 1 ? `1 trabajo de ${estilo}` : `${cantidad} trabajos de ${estilo}`,
     subidaExito: 'Foto agregada a tu portafolio.',
+    editadaExito: 'Cambios guardados.',
     borradaExito: 'Foto eliminada de tu portafolio.',
     galeriaTitulo: (nombre: string) => `Trabajos de ${nombre}`,
     hojaAgregar: {
@@ -1794,9 +1795,21 @@ export const textos = {
       confirmar: 'Borrar foto',
       cancelar: 'Cancelar',
     },
+    visor: {
+      abrir: (estilo: string) => `Ver foto de ${estilo}`,
+      volver: 'Volver a Mis trabajos',
+      posicion: (actual: number, total: number) => `Foto ${actual} de ${total}`,
+      anterior: 'Foto anterior',
+      siguiente: 'Foto siguiente',
+      editar: 'Editar',
+      eliminar: 'Eliminar',
+    },
+    hojaEditar: {
+      titulo: ['Editar ', 'trabajo.'] as const,
+      guardar: 'Guardar cambios',
+    },
     altFoto: (estilo: string) => `Trabajo de corte ${estilo}`,
     altMiniatura: (estilo: string) => `Muestra de ${estilo}`,
-    borrarEtiqueta: (estilo: string) => `Borrar foto de ${estilo}`,
   },
   proximamente: 'Esta pantalla llega en la siguiente fase.',
   marca: 'Barlis',
