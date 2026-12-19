@@ -970,7 +970,6 @@ export const textos = {
       `${cortes === 1 ? '1 corte' : `${cortes} cortes`} · $${ingresos}`,
     enCurso: 'En curso',
     proxima: 'Próxima',
-    estados: { PENDIENTE: 'Pendiente', AUSENTE: 'Ausente' },
     marcasCliente: {
       PRIMERA_VISITA: 'Primera visita',
       FRECUENTE: 'Frecuente',
@@ -979,27 +978,61 @@ export const textos = {
     },
     cliente: 'Cliente',
     servicio: (servicio: string, minutos: number) => `${servicio} · ${minutos} min`,
-    etiquetaCita: (
-      desde: string,
-      hasta: string,
-      cliente: string,
-      servicio: string,
-      estado: string,
-    ) => `De ${desde} a ${hasta}, ${cliente}, ${servicio}, ${estado}`,
-    libre: (desde: string, hasta: string) => `Libre ${desde}–${hasta} · Bloquear`,
-    libreCorto: (desde: string, hasta: string) => `Libre ${desde}–${hasta}`,
-    libreLargo: (desde: string, hasta: string) => `${desde} – ${hasta} · Libre`,
     libreHasta: (hasta: string) => `Libre hasta las ${hasta}`,
-    antesDeAbrir: (desde: string, hasta: string) => `${desde} – ${hasta} · Antes de abrir`,
-    despuesDelCierre: (desde: string, hasta: string) => `${desde} – ${hasta} · Después del cierre`,
-    libreTerminado: (desde: string, hasta: string) => `${desde} – ${hasta}`,
-    etiquetaLibreTerminado: (desde: string, hasta: string) => `De ${desde} a ${hasta}, ya pasó`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
     pistaLibre: 'Registra una cita o bloquea este horario',
     bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
     etiquetaBloqueo: (desde: string, hasta: string, texto: string) =>
       `De ${desde} a ${hasta}, ${texto}`,
     etiquetaAhora: (hora: string) => `Ahora, ${hora}`,
+    // Agenda en lista (D-108, T10.109). Una sola marca del cliente por cita, como palabra.
+    lista: {
+      abreA: (hora: string) => `Abre a las ${hora}`,
+      cierre: (hora: string) => `Cierre · ${hora}`,
+      libreRango: (desde: string, hasta: string) => `Libre · ${desde} – ${hasta}`,
+      etiquetaLibreSinAccion: (desde: string, hasta: string) =>
+        `Libre de ${desde} a ${hasta}. Sin conexión: por ahora no se puede registrar ni bloquear`,
+      rangoBloqueo: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+      // Grupo plegado de Hoy (T10.110): todo lo que terminó antes de ahora.
+      antes: (desde: string, hasta: string, citas: number) =>
+        `Antes · ${desde} – ${hasta} · ${citas === 0 ? 'sin citas' : citas === 1 ? '1 cita' : `${citas} citas`}`,
+      etiquetaAntes: (desde: string, hasta: string, citas: number) =>
+        `Antes, de ${desde} a ${hasta}, ${citas === 0 ? 'sin citas' : citas === 1 ? '1 cita' : `${citas} citas`}`,
+      // Cita confirmada que ya terminó y sigue sin cerrar (RN-20): sale del grupo «Antes».
+      sinCerrar: 'Sin cerrar',
+      sinCerrarAccesible: 'sin cerrar',
+      pistaAntesCerrado: 'Muestra lo que ya pasó',
+      pistaAntesAbierto: 'Oculta lo que ya pasó',
+      marca: {
+        AUSENCIAS: 'Ausencias',
+        PRIMERA_VISITA: 'Nuevo',
+        VOLVIO: 'Volvió',
+        FRECUENTE: 'Frecuente',
+      },
+      marcaAccesible: {
+        AUSENCIAS: 'con ausencias anteriores',
+        PRIMERA_VISITA: 'cliente nuevo',
+        VOLVIO: 'volvió',
+        FRECUENTE: 'cliente frecuente',
+      },
+      estado: { COMPLETADA: 'Completada', AUSENTE: 'Ausente', PENDIENTE: 'Pendiente' },
+      estadoAccesible: { COMPLETADA: 'completada', AUSENTE: 'ausente', PENDIENTE: 'pendiente' },
+      destacadaAccesible: { enCurso: 'en curso', proxima: 'próxima' },
+      duracionCorta: (minutos: number) => {
+        if (minutos < 60) return `${minutos} min`;
+        const resto = minutos % 60;
+        return resto === 0 ? `${minutos / 60} h` : `${Math.floor(minutos / 60)} h ${resto} min`;
+      },
+      duracionAccesible: (minutos: number) => {
+        const horas = Math.floor(minutos / 60);
+        const resto = minutos % 60;
+        const partes = [
+          horas > 0 ? `${horas} ${horas === 1 ? 'hora' : 'horas'}` : null,
+          resto > 0 ? `${resto} ${resto === 1 ? 'minuto' : 'minutos'}` : null,
+        ];
+        return partes.filter(Boolean).join(' ');
+      },
+    },
     vacioTitulo: 'Hoy no tienes citas',
     vacioPasado: 'Este día no tuviste citas.',
     vacioFuturo: 'Aún no hay citas este día.',

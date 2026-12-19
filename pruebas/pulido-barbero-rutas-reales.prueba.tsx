@@ -12,7 +12,7 @@
 import { notifyManager } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
-import { AccessibilityInfo, Linking, StyleSheet } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
 import type {
   BarberoBarberia,
@@ -26,7 +26,6 @@ import type {
   PerfilUsuario,
   ServicioBarberia,
 } from '@/api/contrato';
-import { colores } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 jest.setTimeout(30_000);
@@ -470,7 +469,7 @@ afterEach(() => {
 });
 
 describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
-  it('Hoy → Detalle → Completar pago: cita de 30 min con punto de estado, Llamar/WhatsApp y aviso breve', async () => {
+  it('Hoy → Detalle → Completar pago: cita de 30 min en la lista, Llamar/WhatsApp y aviso breve', async () => {
     const abrirUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
     const anunciar = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
@@ -479,15 +478,11 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
       await montarApp('/agenda/hoy');
 
       const tarjeta = await screen.findByTestId(`cita-destacada-${CITA_ID}`);
-      expect(screen.getByTestId(`servicio-cita-${CITA_ID}`)).toHaveTextContent(
-        'Corte clásico · 30 min',
-      );
-      const punto = screen.getByTestId(`punto-estado-${CITA_ID}`, {
-        includeHiddenElements: true,
-      });
-      expect(StyleSheet.flatten(punto.props.style)).toMatchObject({
-        backgroundColor: colores.claro.colorExito,
-      });
+      expect(screen.getByTestId(`servicio-cita-${CITA_ID}`)).toHaveTextContent('Corte clásico');
+      expect(screen.getByTestId(`duracion-cita-${CITA_ID}`)).toHaveTextContent('30 min');
+      // D-108: sin punto de estado; una cita confirmada no lleva palabra de estado.
+      expect(screen.queryByTestId(`punto-estado-${CITA_ID}`)).toBeNull();
+      expect(screen.queryByTestId(`estado-cita-${CITA_ID}`)).toBeNull();
 
       // Tocar la cita abre su detalle real.
       await fireEvent.press(tarjeta);

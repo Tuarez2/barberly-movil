@@ -52,6 +52,26 @@ appId: app.barlis
       id: 'contexto-hoy'
     timeout: 15000
 - takeScreenshot: 'barbero-01-hoy'
+# D-108 (T10.112): la agenda en lista. Si hay citas pasadas, «Antes» se abre y se vuelve a cerrar.
+- runFlow:
+    when:
+      visible:
+        id: 'agenda-lista'
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: 'agenda-lista'
+      - takeScreenshot: 'barbero-01b-hoy-lista'
+      - runFlow:
+          when:
+            visible:
+              id: 'grupo-pasado'
+          commands:
+            - tapOn:
+                id: 'grupo-pasado'
+            - takeScreenshot: 'barbero-01c-hoy-antes-abierto'
+            - tapOn:
+                id: 'grupo-pasado'
 
 - tapOn:
     id: 'pestana-semana'
