@@ -781,7 +781,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     expect((await screen.findByTestId('linea-ahora')).props.accessibilityLabel).toBe(
       'Ahora, 22:00',
     );
-    expect(screen.getByTestId('hora-20:00')).toBeTruthy();
+    expect(screen.getByText('17:00 – 22:00 · Después del cierre')).toBeTruthy();
   });
 
   it('a las 23:35 la línea de ahora cabe y el rango llega al tope de las 24:00', async () => {
@@ -791,7 +791,79 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     expect((await screen.findByTestId('linea-ahora')).props.accessibilityLabel).toBe(
       'Ahora, 23:35',
     );
-    expect(screen.getByTestId('hora-23:00')).toBeTruthy();
+    expect(screen.getByText('17:00 – 23:35 · Después del cierre')).toBeTruthy();
+  });
+
+  describe('horas fuera de la jornada', () => {
+    const cajaDe = (testID: string) =>
+      StyleSheet.flatten(screen.getByTestId(testID).parent?.props.style) as {
+        top: number;
+        height: number;
+      };
+    const yAhora = () => {
+      const { transform } = StyleSheet.flatten(screen.getByTestId('linea-ahora').props.style) as {
+        transform: { translateY: number }[];
+      };
+      return transform[0]?.translateY ?? Number.NaN;
+    };
+    const diaConJornada = (fin: string) =>
+      dia('2026-11-30', {
+        totalCitas: 1,
+        citas: [cita(8, 'CONFIRMADA', '2026-11-30T15:00:00Z')],
+        huecos: [],
+        jornada: { inicio: '09:00', fin },
+      });
+
+    it('06:30 con apertura a las 09:00: una fila «Antes de abrir» con la línea de ahora dentro', async () => {
+      jest.setSystemTime(new Date('2026-11-30T11:30:00.000Z'));
+      api([diaConJornada('20:00')]);
+      await renderConConsultas(<Hoy />);
+      expect(await screen.findByText('06:00 – 09:00 · Antes de abrir')).toBeTruthy();
+      expect(screen.queryByTestId('hora-07:00')).toBeNull();
+      expect(screen.queryByTestId('hora-08:00')).toBeNull();
+      expect(screen.getByTestId('hora-09:00')).toBeTruthy();
+      const caja = cajaDe('fuera-jornada-06:00');
+      expect(yAhora()).toBeGreaterThan(caja.top);
+      expect(yAhora()).toBeLessThan(caja.top + caja.height);
+      expect(screen.getByTestId('fuera-jornada-06:00').props.accessibilityRole).toBeUndefined();
+    });
+
+    it('23:35 con cierre a las 20:00: una fila «Después del cierre» hasta la hora actual', async () => {
+      jest.setSystemTime(new Date('2026-12-01T04:35:00.000Z'));
+      api([diaConJornada('20:00')]);
+      await renderConConsultas(<Hoy />);
+      expect(await screen.findByText('20:00 – 23:35 · Después del cierre')).toBeTruthy();
+      expect(screen.queryByTestId('hora-22:00')).toBeNull();
+      const caja = cajaDe('fuera-jornada-20:00');
+      expect(yAhora()).toBeGreaterThanOrEqual(caja.top);
+      expect(yAhora()).toBeLessThanOrEqual(caja.top + caja.height + 4);
+      expect(screen.getByTestId('linea-ahora').props.accessibilityLabel).toBe('Ahora, 23:35');
+    });
+
+    it('20:30 con cierre a las 20:00 (menos de 1 h) se queda como horas normales', async () => {
+      jest.setSystemTime(new Date('2026-12-01T01:30:00.000Z'));
+      api([diaConJornada('20:00')]);
+      await renderConConsultas(<Hoy />);
+      await screen.findByTestId('linea-ahora');
+      expect(screen.queryByText(/Después del cierre/)).toBeNull();
+      expect(screen.getByTestId('hora-20:00')).toBeTruthy();
+      expect(screen.getByTestId('hora-21:00')).toBeTruthy();
+    });
+
+    it('sin jornada no contrae nada', async () => {
+      jest.setSystemTime(new Date('2026-12-01T04:35:00.000Z'));
+      api([
+        dia('2026-11-30', {
+          totalCitas: 1,
+          citas: [cita(8, 'CONFIRMADA', '2026-11-30T15:00:00Z')],
+          huecos: [],
+          jornada: null,
+        }),
+      ]);
+      await renderConConsultas(<Hoy />);
+      await screen.findByTestId('linea-ahora');
+      expect(screen.queryByText(/Después del cierre|Antes de abrir/)).toBeNull();
+    });
   });
 
   it('ahora dentro de un tramo libre contraído cae dentro de su caja', async () => {

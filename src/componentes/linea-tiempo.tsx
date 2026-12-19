@@ -48,6 +48,8 @@ const ALTO_MINIMO = 44;
 const ALTO_MINIMO_COMPACTO = 16;
 const ALTO_HUECO_LARGO = ALTO_MINIMO + SEPARACION * 2;
 const MINUTOS_HUECO_LARGO = 120;
+// Las horas que el rango suma fuera de la jornada se contraen desde 1 h.
+const MINUTOS_FUERA_JORNADA = 60;
 // Con menos alto (p. ej. citas de 30 min = 50 px), el bloque usa distribución compacta para mostrar
 // nombre + servicio y duración en dos líneas legibles sin cortarse.
 const ALTO_CON_SERVICIO = 60;
@@ -173,7 +175,33 @@ export function LineaTiempo({
     : null;
   const minutoAhora = ahora ? minutosEnDia(ahora.toISOString(), fecha, zona) : null;
   const rango = rangoHoras([...tramosOcupados, ...libresVisibles], minutoAhora, tramoJornada);
-  const comprimidos = largos.map((tramo) => ({
+  // Las horas que suma «ahora» antes de abrir o después de cerrar no son cuadrícula: una sola fila
+  // neutra, sin acción, que llega hasta la hora actual. Solo si nada más ocupa ese espacio.
+  const tramosVisibles = [...tramosOcupados, ...libresVisibles];
+  const fueraJornada: (Tramo & { texto: string })[] = [];
+  if (tramoJornada && minutoAhora !== null) {
+    const antes = { inicio: rango.inicio * 60, fin: tramoJornada.inicio };
+    if (
+      antes.fin - antes.inicio >= MINUTOS_FUERA_JORNADA &&
+      tramosVisibles.every((tramo) => tramo.inicio >= tramoJornada.inicio)
+    ) {
+      fueraJornada.push({
+        ...antes,
+        texto: t.antesDeAbrir(horaDeMinutos(antes.inicio), horaDeMinutos(antes.fin)),
+      });
+    }
+    const despues = { inicio: tramoJornada.fin, fin: minutoAhora };
+    if (
+      despues.fin - despues.inicio >= MINUTOS_FUERA_JORNADA &&
+      tramosVisibles.every((tramo) => tramo.fin <= tramoJornada.fin)
+    ) {
+      fueraJornada.push({
+        ...despues,
+        texto: t.despuesDelCierre(horaDeMinutos(despues.inicio), horaDeMinutos(despues.fin)),
+      });
+    }
+  }
+  const comprimidos = [...largos, ...fueraJornada].map((tramo) => ({
     ...tramo,
     reduccion: (tramo.fin - tramo.inicio) * PX_MINUTO - ALTO_HUECO_LARGO,
   }));
@@ -301,6 +329,31 @@ export function LineaTiempo({
           </Entrada>
         );
       })}
+
+      {fueraJornada.map((tramo) => (
+        <Entrada
+          key={`fuera-${tramo.inicio}`}
+          indice={indice++}
+          estilo={[
+            estilos.bloque,
+            { top: y(tramo.inicio) + SEPARACION, height: ALTO_HUECO_LARGO - SEPARACION * 2 },
+          ]}
+        >
+          <View
+            accessible
+            accessibilityLabel={tramo.texto}
+            style={[estilos.relleno, estilos.libre]}
+            testID={`fuera-jornada-${horaDeMinutos(tramo.inicio)}`}
+          >
+            <Text
+              numberOfLines={1}
+              style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}
+            >
+              {tramo.texto}
+            </Text>
+          </View>
+        </Entrada>
+      ))}
 
       {libresVisibles.map((tramo) => {
         const medidas = medidaLibre(tramo);
