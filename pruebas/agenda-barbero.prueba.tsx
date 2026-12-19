@@ -203,7 +203,8 @@ describe('T4.6: Hoy del barbero', () => {
     api([dia('2026-11-30', { totalCitas: 1, citas: [HECHA], ingresos: '15.00' })]);
     const cliente = crearClienteConsultas();
     const { rerender } = await renderConConsultas(<Hoy />, cliente);
-    expect(await screen.findByText('$15.00')).toBeTruthy();
+    // Es la primera prueba del archivo: con el módulo en frío, 1 s no alcanza en CI ni a veces en local.
+    expect(await screen.findByText('$15.00', undefined, { timeout: 5000 })).toBeTruthy();
 
     mockEnfocada = false;
     await rerender(
