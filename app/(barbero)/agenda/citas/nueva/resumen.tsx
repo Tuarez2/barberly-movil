@@ -8,13 +8,14 @@ import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
+  type EnvioDudoso,
   RUTAS_REGISTRAR_CITA,
   useRegistrarCitaEnPasos,
 } from '@/agenda/registrar-cita/estado-registrar-cita';
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
-import { type EntradaRegistrarCita, esquemaRegistrarCita } from '@/api/contrato';
+import { esquemaRegistrarCita } from '@/api/contrato';
 import { claveDelIntento, telefonoEcuador, useRegistrarCita } from '@/api/registrar-cita';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -73,20 +74,21 @@ export default function RegistrarCitaResumen() {
   const dudoso = envioDudoso !== null;
   const { cliente, notas } = borrador;
   // Con un envío dudoso se muestra y se reenvía lo que se envió, no lo que el borrador tenga ahora.
-  const servicioId = envioDudoso?.servicioId ?? borrador.servicioId;
-  const iniciaEn = envioDudoso?.iniciaEn ?? borrador.iniciaEn;
+  const enviado = envioDudoso?.entrada ?? null;
+  const servicioId = enviado?.servicioId ?? borrador.servicioId;
+  const iniciaEn = enviado?.iniciaEn ?? borrador.iniciaEn;
   const zona = barberia.data?.zonaHoraria;
-  const servicio = catalogo.data?.find((item) => item.id === servicioId);
+  const servicioCatalogo = catalogo.data?.find((item) => item.id === servicioId);
+  // Con un envío dudoso el ticket muestra el servicio guardado al enviar, no el catálogo de ahora.
+  const servicio = envioDudoso ? envioDudoso.servicio : servicioCatalogo;
   const telefonoBorrador = telefonoEcuador(cliente.telefono);
   // Con un envío dudoso el ticket muestra lo enviado: cliente nuevo y notas salen de la entrada. El
   // cliente vinculado solo viaja como `clienteId`, así que su nombre sigue saliendo del borrador.
-  const telefono = envioDudoso
-    ? (envioDudoso.telefonoCliente ?? telefonoBorrador)
-    : telefonoBorrador;
-  const nombreCliente = envioDudoso
-    ? (envioDudoso.nombreCliente ?? cliente.vinculado?.nombre ?? '')
+  const telefono = enviado ? (enviado.telefonoCliente ?? telefonoBorrador) : telefonoBorrador;
+  const nombreCliente = enviado
+    ? (enviado.nombreCliente ?? cliente.vinculado?.nombre ?? '')
     : (cliente.vinculado?.nombre ?? cliente.nombre);
-  const notasMostradas = envioDudoso ? (envioDudoso.notas ?? '') : notas.trim();
+  const notasMostradas = enviado ? (enviado.notas ?? '') : notas.trim();
 
   // Con un envío en curso o dudoso no se sale del Resumen: al desmontarse, TanStack ya no entrega el
   // resultado, el envío quedaría sin respuesta y cambiar la hora crearía otra cita si la primera
@@ -118,7 +120,8 @@ export default function RegistrarCitaResumen() {
 
   // `mutateAsync` y no los callbacks de `mutate`: el resultado se aplica al proveedor aunque este paso
   // ya no esté montado.
-  const enviar = async (entrada: EntradaRegistrarCita, zonaBarberia: string) => {
+  const enviar = async (envio: EnvioDudoso, zonaBarberia: string) => {
+    const { entrada } = envio;
     enviando.current = true;
     setEnviando(true);
     setError(null);
@@ -132,7 +135,7 @@ export default function RegistrarCitaResumen() {
       haptica.error();
       if (esDudoso(falla)) {
         // Se reintenta con la misma entrada y clave: si la cita existe, el servidor la devuelve.
-        setEnvioDudoso(entrada);
+        setEnvioDudoso(envio);
         setError(null);
         return;
       }
@@ -159,10 +162,10 @@ export default function RegistrarCitaResumen() {
       void enviar(envioDudoso, zona);
       return;
     }
-    if (!servicio || !iniciaEn || !servicioId || !telefono) return;
+    if (!servicioCatalogo || !iniciaEn || !servicioId || !telefono) return;
     const notasLimpias = notas.trim();
     const base = {
-      servicioId: servicio.id,
+      servicioId: servicioCatalogo.id,
       barberoId,
       iniciaEn,
       ...(notasLimpias ? { notas: notasLimpias } : {}),
@@ -180,7 +183,17 @@ export default function RegistrarCitaResumen() {
       return;
     }
     setBorrador((anterior) => ({ ...anterior, intento }));
-    void enviar(entrada, zona);
+    void enviar(
+      {
+        entrada,
+        servicio: {
+          nombre: servicioCatalogo.nombre,
+          duracionMinutos: servicioCatalogo.duracionMinutos,
+          precio: servicioCatalogo.precio,
+        },
+      },
+      zona,
+    );
   };
 
   return (
@@ -202,7 +215,7 @@ export default function RegistrarCitaResumen() {
         </BarraInferior>
       }
     >
-      {barberia.isError || catalogo.isError ? (
+      {(barberia.isError || catalogo.isError) && !(dudoso && zona) ? (
         <EstadoError
           testID="error-resumen"
           testIDReintentar="boton-reintentar"
@@ -212,7 +225,7 @@ export default function RegistrarCitaResumen() {
             void reintentarConRed(() => Promise.all([barberia.refetch(), catalogo.refetch()]))
           }
         />
-      ) : !zona || !catalogo.data || !iniciaEn || !telefono ? null : !servicio ? (
+      ) : !zona || (!dudoso && !catalogo.data) || !iniciaEn || !telefono ? null : !servicio ? (
         dudoso ? null : (
           <>
             <MensajeVacio texto={t.pasos.servicioNoDisponible} testID="servicio-no-disponible" />

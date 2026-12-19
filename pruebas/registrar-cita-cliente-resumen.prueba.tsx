@@ -1,7 +1,7 @@
 // T10.105 (D-107): pasos Cliente y Resumen, envío con claveIdempotencia, HORARIO_OCUPADO, descarte
 // y vuelta a Hoy. Stack real; fetch simulado para usar las consultas y la mutación reales.
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, within, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { router, Slot, useLocalSearchParams } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 import { Text } from 'react-native';
@@ -50,6 +50,8 @@ const fetchOriginal = globalThis.fetch;
 let clientes: { id: string; nombre: string }[];
 // Si es falso, la disponibilidad ya no ofrece la hora de mañana (como si otra cita la tomara).
 let horaMananaLibre = true;
+// Si es verdadero, el catálogo ya no trae el servicio (inactivado o recargado durante la duda).
+let catalogoSinServicio = false;
 // Respuestas de POST en orden; la última se repite.
 let respuestasPost: RespuestaPost[];
 
@@ -71,7 +73,9 @@ function simularApi() {
     if (pathname.endsWith('/clientes')) return respuesta(200, { datos: clientes });
     if (pathname.endsWith('/servicios')) {
       return respuesta(200, {
-        datos: [{ id: CORTE, nombre: 'Degradado', duracionMinutos: 45, precio: '25.00' }],
+        datos: catalogoSinServicio
+          ? []
+          : [{ id: CORTE, nombre: 'Degradado', duracionMinutos: 45, precio: '25.00' }],
       });
     }
     if (pathname.endsWith('/barberos')) {
@@ -112,8 +116,11 @@ function pedidosPost() {
     }));
 }
 
+let clienteConsultas: ReturnType<typeof crearClienteConsultas>;
+
 async function montar(entrada = '') {
   const cliente = crearClienteConsultas();
+  clienteConsultas = cliente;
   await renderRouter(
     {
       _layout: function Raiz() {
@@ -176,6 +183,7 @@ beforeEach(() => {
   fetchSimulado.mockReset();
   clientes = [];
   horaMananaLibre = true;
+  catalogoSinServicio = false;
   respuestasPost = [() => respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } })];
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   simularApi();
@@ -483,6 +491,34 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
     expect(screen.getByLabelText('Cliente: Luis Pérez')).toBeTruthy();
     expect(screen.getByLabelText('Notas: Poco por los lados')).toBeTruthy();
     expect(screen.getByLabelText('Hora: 10:30 – 11:15')).toBeTruthy();
+  });
+
+  it('durante la duda el ticket sigue mostrando el servicio enviado aunque el catálogo ya no lo traiga', async () => {
+    respuestasPost = [
+      () => {
+        catalogoSinServicio = true;
+        return corte();
+      },
+    ];
+    await llegarAlEnvioDudoso();
+    // El catálogo se recarga durante la duda y ya no trae el servicio.
+    await act(async () => {
+      await clienteConsultas.invalidateQueries({
+        predicate: (consulta) => consulta.queryKey.includes('servicios'),
+      });
+      // Con temporizadores simulados, TanStack entrega el cambio al componente en el siguiente tic.
+      await jest.runOnlyPendingTimersAsync();
+    });
+    expect(clienteConsultas.getQueryData(['barberias', BARBERIA, 'servicios'])).toEqual([]);
+
+    // Dentro del ticket: los pasos anteriores siguen montados debajo y también muestran el servicio.
+    const ticket = within(screen.getByTestId('ticket-resumen'));
+    expect(ticket.getByLabelText('Servicio: Degradado')).toBeTruthy();
+    expect(ticket.getByLabelText('Duración: 45 min')).toBeTruthy();
+    expect(ticket.getByLabelText('Precio: $25.00')).toBeTruthy();
+    expect(screen.queryByTestId('servicio-no-disponible')).toBeNull();
+    // El reintento sigue habilitado y reenvía lo mismo.
+    expect(screen.getByTestId('boton-registrar-cita')).toBeEnabled();
   });
 
   it('con un cliente nuevo, el ticket en duda muestra nombre y teléfono de la entrada enviada', async () => {

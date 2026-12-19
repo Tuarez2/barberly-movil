@@ -23,6 +23,19 @@ interface HorarioDeEntrada {
   hora: string | null;
 }
 
+// Lo que el ticket muestra del servicio enviado: se guarda con la entrada para que un catálogo que se
+// recargue durante la duda no vacíe el ticket.
+export interface ResumenServicioEnviado {
+  nombre: string;
+  duracionMinutos: number;
+  precio: string;
+}
+
+export interface EnvioDudoso {
+  entrada: EntradaRegistrarCita;
+  servicio: ResumenServicioEnviado;
+}
+
 export interface BorradorCita {
   servicioId: string | null;
   fecha: string | null;
@@ -51,8 +64,8 @@ interface ContextoRegistrarCita {
   // Un envío sin respuesta (corte de red, tiempo agotado, 5xx): la cita pudo crearse. Guarda la
   // entrada exacta enviada, que es lo único que se reenvía hasta que un reintento con la misma
   // clave dé una respuesta definitiva: nada de lo que cambie debajo (horas, catálogo) la altera (D2).
-  envioDudoso: EntradaRegistrarCita | null;
-  setEnvioDudoso: Dispatch<SetStateAction<EntradaRegistrarCita | null>>;
+  envioDudoso: EnvioDudoso | null;
+  setEnvioDudoso: Dispatch<SetStateAction<EnvioDudoso | null>>;
   // El barbero confirmó salir aun con un envío dudoso: ya no se protege la salida.
   abandonar: boolean;
   setAbandonar: Dispatch<SetStateAction<boolean>>;
@@ -82,7 +95,7 @@ export function ProveedorRegistrarCita({
   });
   const [enviando, setEnviando] = useState(false);
   const [registrada, setRegistrada] = useState<CitaRegistrada | null>(null);
-  const [envioDudoso, setEnvioDudoso] = useState<EntradaRegistrarCita | null>(null);
+  const [envioDudoso, setEnvioDudoso] = useState<EnvioDudoso | null>(null);
   const [abandonar, setAbandonar] = useState(false);
 
   return (
