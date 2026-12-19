@@ -1191,6 +1191,14 @@ export const textos = {
       cambiarBloque: (bloque: string) => `Cambiar ${bloque.toLowerCase()}`,
       sinNotas: 'Sin notas',
       servicioNoDisponible: 'Ese servicio ya no está disponible. Elige otro.',
+      envioDudoso:
+        'No pudimos confirmar si la cita se registró. Toca «Reintentar»: si ya existe, no se crea otra.',
+      salirDudoso: {
+        titulo: ['¿Salir ', 'sin confirmar?'] as const,
+        texto: 'Puede que la cita ya esté registrada. Revisa Hoy antes de volver a intentarlo.',
+        salir: 'Salir',
+        seguir: 'Seguir aquí',
+      },
       salir: {
         titulo: ['¿Descartar ', 'la cita?'] as const,
         texto: 'Se perderán los datos que ingresaste para esta cita.',

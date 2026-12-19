@@ -32,7 +32,7 @@ function FlujoRegistrarCita() {
   const router = useRouter();
   const reducir = useReducedMotion();
   const { colores } = useTema();
-  const { borrador, enviando, registrada } = useRegistrarCitaEnPasos();
+  const { borrador, enviando, registrada, abandonar } = useRegistrarCitaEnPasos();
   const [salida, setSalida] = useState<{ repetir: () => void } | null>(null);
   const [descartada, setDescartada] = useState(false);
   // La fecha y hora de entrada son sugerencias, así que por sí solas no activan el descarte.
@@ -43,9 +43,12 @@ function FlujoRegistrarCita() {
 
   // A este nivel se protege la salida del Stack entero, incluidos Atrás de Android y el gesto.
   // El paso anterior, dentro del Stack, conserva el borrador.
-  usePreventRemove(!registrada && !descartada && (hayDatos || enviando), ({ repeat }) => {
-    if (!enviando) setSalida({ repetir: repeat });
-  });
+  usePreventRemove(
+    !registrada && !descartada && !abandonar && (hayDatos || enviando),
+    ({ repeat }) => {
+      if (!enviando) setSalida({ repetir: repeat });
+    },
+  );
 
   useEffect(() => {
     if (!registrada) return;

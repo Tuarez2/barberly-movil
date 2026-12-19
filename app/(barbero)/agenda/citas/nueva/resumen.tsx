@@ -3,8 +3,8 @@
 // por intento (D2) que vive en el borrador, así que un reintento del mismo envío la reutiliza y
 // cualquier cambio de datos la renueva. HORARIO_OCUPADO vuelve a Fecha y hora; el resto de errores
 // se muestra aquí. Al registrar, el layout vuelve a Hoy en la fecha de la cita.
-import { Redirect, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { Redirect, usePreventRemove, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import {
@@ -23,6 +23,7 @@ import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { EstadoError } from '@/componentes/estado-error';
 import { FilaDato } from '@/componentes/fila-dato';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Perforado } from '@/componentes/perforado';
 import { MarcoPantallaPaso, MensajeVacio } from '@/reserva/pantalla-paso';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -38,18 +39,34 @@ const tDetalle = textos.detalleBarberia;
 const TITULO = [t.pasos.resumen] as const;
 const MS_POR_MINUTO = 60_000;
 
+// Sin respuesta (corte de red o tiempo agotado) o un fallo del servidor: la cita pudo crearse.
+function esDudoso(error: unknown): boolean {
+  return !(error instanceof ErrorApi) || error.codigo === 'SIN_CONEXION' || error.http >= 500;
+}
+
 export default function RegistrarCitaResumen() {
   const router = useRouter();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
-  const { barberiaId, barberoId, borrador, setBorrador, setEnviando, setRegistrada } =
-    useRegistrarCitaEnPasos();
+  const {
+    barberiaId,
+    barberoId,
+    borrador,
+    setBorrador,
+    setEnviando,
+    setRegistrada,
+    envioDudoso,
+    setEnvioDudoso,
+    abandonar,
+    setAbandonar,
+  } = useRegistrarCitaEnPasos();
   const barberia = useBarberia(barberiaId);
   const catalogo = useServiciosBarberia(barberiaId);
   const registrar = useRegistrarCita(barberiaId);
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [error, setError] = useState<unknown>(null);
+  const [saliendo, setSaliendo] = useState(false);
 
   const { servicioId, iniciaEn, cliente, notas } = borrador;
   const zona = barberia.data?.zonaHoraria;
@@ -57,12 +74,23 @@ export default function RegistrarCitaResumen() {
   const telefono = telefonoEcuador(cliente.telefono);
   const nombreCliente = cliente.vinculado?.nombre ?? cliente.nombre;
 
+  // Con un envío dudoso no se vuelve a un paso anterior: cambiar la hora crearía otra cita si la
+  // primera ya existe. Atrás, el gesto y Android piden confirmar la salida.
+  const desactivarSalida = usePreventRemove(envioDudoso && !abandonar, () => setSaliendo(true));
+  useEffect(() => {
+    if (!abandonar) return;
+    router.dismissTo({
+      pathname: RUTAS_REGISTRAR_CITA.hoy,
+      params: zona && iniciaEn ? { fecha: fechaLocal(new Date(iniciaEn), zona) } : {},
+    });
+  }, [abandonar, iniciaEn, router, zona]);
+
   if (!servicioId) return <Redirect href={RUTAS_REGISTRAR_CITA.servicio} />;
   if (!iniciaEn) return <Redirect href={RUTAS_REGISTRAR_CITA.fechaHora} />;
   if (!telefono || !nombreCliente) return <Redirect href={RUTAS_REGISTRAR_CITA.cliente} />;
 
   const cambiar = (ruta: string) => () => {
-    if (enviando.current) return;
+    if (enviando.current || envioDudoso) return;
     router.dismissTo(ruta as never);
   };
 
@@ -95,11 +123,21 @@ export default function RegistrarCitaResumen() {
       onSuccess: (cita) => {
         haptica.exito();
         avisoBreve.mostrar(t.pasos.registrada);
+        setEnvioDudoso(false);
         setRegistrada({ cita: cita.id, fecha: fechaLocal(new Date(iniciaEn), zona) });
       },
       onError: (falla) => {
         haptica.error();
+        if (esDudoso(falla)) {
+          // Se reintenta con la misma clave: si la cita existe, el servidor la devuelve.
+          setEnvioDudoso(true);
+          setError(null);
+          return;
+        }
+        // Respuesta definitiva: ya se puede cambiar lo que falte y la clave se renueva con los datos.
+        setEnvioDudoso(false);
         if (falla instanceof ErrorApi && falla.codigo === 'HORARIO_OCUPADO') {
+          desactivarSalida();
           // La hora ya no sirve: se vuelve a elegir con su aviso y la disponibilidad recargada.
           setBorrador((anterior) => ({ ...anterior, iniciaEn: null, horarioOcupado: true }));
           router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora);
@@ -118,13 +156,13 @@ export default function RegistrarCitaResumen() {
     <MarcoPantallaPaso
       paso={4}
       titulo={TITULO}
-      ocupado={registrar.isPending}
+      ocupado={registrar.isPending || envioDudoso}
       alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.cliente)}
       testID="registrar-cita-resumen"
       pie={
         <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>
           <Boton
-            etiqueta={t.pasos.registrar}
+            etiqueta={envioDudoso ? t.reintentar : t.pasos.registrar}
             cargando={registrar.isPending}
             deshabilitado={!enLinea || !servicio || !zona}
             alPresionar={registrarCita}
@@ -149,6 +187,7 @@ export default function RegistrarCitaResumen() {
           <Boton
             etiqueta={t.pasos.cambiarBloque(t.servicio)}
             tipo="secundario"
+            deshabilitado={envioDudoso}
             alPresionar={cambiar(RUTAS_REGISTRAR_CITA.servicio)}
             testID="cambiar-servicio"
           />
@@ -171,6 +210,7 @@ export default function RegistrarCitaResumen() {
           nombreCliente={nombreCliente}
           telefono={telefono}
           notas={notas.trim()}
+          bloqueado={envioDudoso}
           alCambiar={{
             servicio: cambiar(RUTAS_REGISTRAR_CITA.servicio),
             fechaHora: cambiar(RUTAS_REGISTRAR_CITA.fechaHora),
@@ -178,7 +218,22 @@ export default function RegistrarCitaResumen() {
           }}
         />
       )}
+      {envioDudoso ? <Aviso mensaje={t.pasos.envioDudoso} testID="aviso-dudoso" /> : null}
       {error ? <Aviso mensaje={mensajeDeError(error, t.mensajes)} testID="aviso-resumen" /> : null}
+      <HojaConfirmar
+        visible={saliendo}
+        titulo={t.pasos.salirDudoso.titulo}
+        texto={t.pasos.salirDudoso.texto}
+        etiquetaConfirmar={t.pasos.salirDudoso.salir}
+        etiquetaCancelar={t.pasos.salirDudoso.seguir}
+        destructiva
+        alConfirmar={() => {
+          setSaliendo(false);
+          setAbandonar(true);
+        }}
+        alCerrar={() => setSaliendo(false)}
+        testID="hoja-salir-dudoso"
+      />
     </MarcoPantallaPaso>
   );
 }
@@ -192,6 +247,8 @@ interface PropiedadesTicket {
   nombreCliente: string;
   telefono: string;
   notas: string;
+  // Con un envío dudoso no se cambia nada: el reintento debe mandar lo mismo.
+  bloqueado: boolean;
   alCambiar: { servicio: () => void; fechaHora: () => void; cliente: () => void };
 }
 
@@ -204,6 +261,7 @@ function Ticket({
   nombreCliente,
   telefono,
   notas,
+  bloqueado,
   alCambiar,
 }: PropiedadesTicket) {
   const { colores } = useTema();
@@ -215,18 +273,33 @@ function Ticket({
       ]}
       testID="ticket-resumen"
     >
-      <Bloque etiqueta={t.servicio} alCambiar={alCambiar.servicio} testID="servicio">
+      <Bloque
+        etiqueta={t.servicio}
+        alCambiar={alCambiar.servicio}
+        bloqueado={bloqueado}
+        testID="servicio"
+      >
         <FilaDato etiqueta={t.servicio} valor={nombreServicio} />
         <FilaDato etiqueta={tReserva.precio} valor={precio} destacado />
       </Bloque>
       <Perforado />
-      <Bloque etiqueta={t.fecha} alCambiar={alCambiar.fechaHora} testID="fecha-hora">
+      <Bloque
+        etiqueta={t.fecha}
+        alCambiar={alCambiar.fechaHora}
+        bloqueado={bloqueado}
+        testID="fecha-hora"
+      >
         <FilaDato etiqueta={tReserva.fecha} valor={fecha} />
         <FilaDato etiqueta={tReserva.hora} valor={horas} />
         <FilaDato etiqueta={tReserva.duracion} valor={duracion} />
       </Bloque>
       <Perforado />
-      <Bloque etiqueta={t.cliente} alCambiar={alCambiar.cliente} testID="cliente">
+      <Bloque
+        etiqueta={t.cliente}
+        alCambiar={alCambiar.cliente}
+        bloqueado={bloqueado}
+        testID="cliente"
+      >
         <FilaDato etiqueta={t.cliente} valor={nombreCliente} />
         <FilaDato etiqueta={t.telefono} valor={telefono} />
         <View
@@ -250,11 +323,13 @@ function Ticket({
 function Bloque({
   etiqueta,
   alCambiar,
+  bloqueado,
   testID,
   children,
 }: {
   etiqueta: string;
   alCambiar: () => void;
+  bloqueado: boolean;
   testID: string;
   children: React.ReactNode;
 }) {
@@ -266,6 +341,7 @@ function Bloque({
           etiqueta={t.pasos.cambiar}
           tipo="texto"
           etiquetaAccesible={t.pasos.cambiarBloque(etiqueta)}
+          deshabilitado={bloqueado}
           alPresionar={alCambiar}
           testID={`cambiar-${testID}`}
         />

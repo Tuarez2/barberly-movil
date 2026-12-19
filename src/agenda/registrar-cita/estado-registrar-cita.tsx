@@ -47,6 +47,13 @@ interface ContextoRegistrarCita {
   setEnviando: Dispatch<SetStateAction<boolean>>;
   registrada: CitaRegistrada | null;
   setRegistrada: Dispatch<SetStateAction<CitaRegistrada | null>>;
+  // Un envío sin respuesta (corte de red, tiempo agotado, 5xx): la cita pudo crearse. Hasta que un
+  // reintento con la misma clave dé una respuesta definitiva no se puede cambiar nada (D2).
+  envioDudoso: boolean;
+  setEnvioDudoso: Dispatch<SetStateAction<boolean>>;
+  // El barbero confirmó salir aun con un envío dudoso: ya no se protege la salida.
+  abandonar: boolean;
+  setAbandonar: Dispatch<SetStateAction<boolean>>;
 }
 
 const Contexto = createContext<ContextoRegistrarCita | null>(null);
@@ -73,6 +80,8 @@ export function ProveedorRegistrarCita({
   });
   const [enviando, setEnviando] = useState(false);
   const [registrada, setRegistrada] = useState<CitaRegistrada | null>(null);
+  const [envioDudoso, setEnvioDudoso] = useState(false);
+  const [abandonar, setAbandonar] = useState(false);
 
   return (
     <Contexto
@@ -83,6 +92,10 @@ export function ProveedorRegistrarCita({
         setBorrador,
         enviando,
         setEnviando,
+        envioDudoso,
+        setEnvioDudoso,
+        abandonar,
+        setAbandonar,
         registrada,
         setRegistrada,
       }}

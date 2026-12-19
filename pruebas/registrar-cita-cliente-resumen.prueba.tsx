@@ -301,19 +301,16 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
     );
   });
 
-  it('D2: el reintento del mismo envío reutiliza la clave y cambiar un dato la renueva', async () => {
+  it('D2: tras una respuesta definitiva, cambiar un dato renueva la clave; sin cambios la reutiliza', async () => {
     respuestasPost = [
-      () => Promise.reject(new TypeError('Network request failed')),
-      () => Promise.reject(new TypeError('Network request failed')),
+      () => respuesta(409, { error: { codigo: 'CRUCE_DEL_CLIENTE', mensaje: '' } }),
+      () => respuesta(409, { error: { codigo: 'CRUCE_DEL_CLIENTE', mensaje: '' } }),
       () => respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } }),
     ];
     await llegarAlResumenConClienteNuevo();
 
     await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
-    expect(await screen.findByTestId('aviso-resumen')).toBeTruthy();
-    await act(async () => {
-      onlineManager.setOnline(true);
-    });
+    await screen.findByTestId('aviso-resumen');
     await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
     await waitFor(() => expect(pedidosPost()).toHaveLength(2));
     const [primero, segundo] = pedidosPost();
@@ -321,9 +318,6 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
     expect(segundo?.cuerpo.claveIdempotencia).toBe(primero?.cuerpo.claveIdempotencia);
 
     // Cambiar las notas es otro envío: otra clave.
-    await act(async () => {
-      onlineManager.setOnline(true);
-    });
     await fireEvent.press(await screen.findByTestId('cambiar-cliente'));
     await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Sin tocar la barba');
     await continuarCliente();
@@ -404,6 +398,110 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
     expect(JSON.parse(String(hoy.props.children))).toMatchObject({ fecha: HOY, cita: CITA });
     expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull();
     expect(await screen.findByTestId('aviso-breve')).toHaveTextContent(t.pasos.registrada);
+  });
+});
+
+describe('T10.105: envío dudoso (sin respuesta)', () => {
+  const corte = () => Promise.reject(new TypeError('Network request failed'));
+
+  async function llegarAlEnvioDudoso() {
+    await llegarAlResumenConClienteNuevo();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(await screen.findByTestId('aviso-dudoso')).toHaveTextContent(t.pasos.envioDudoso);
+    await act(async () => {
+      onlineManager.setOnline(true);
+    });
+  }
+
+  it('avisa que no sabemos si se registró y solo ofrece Reintentar, sin Cambiar ni volver', async () => {
+    respuestasPost = [corte];
+    await llegarAlEnvioDudoso();
+
+    expect(screen.queryByTestId('aviso-resumen')).toBeNull();
+    expect(screen.getByTestId('boton-registrar-cita')).toHaveTextContent(t.reintentar);
+    for (const bloque of ['servicio', 'fecha-hora', 'cliente']) {
+      expect(screen.getByTestId(`cambiar-${bloque}`)).toBeDisabled();
+    }
+    expect(screen.getByTestId('boton-volver')).toBeDisabled();
+  });
+
+  it('el reintento usa la misma clave y, si la cita ya existía, la devuelve sin crear otra', async () => {
+    respuestasPost = [corte, () => respuesta(200, { datos: { id: CITA, estado: 'CONFIRMADA' } })];
+    await llegarAlEnvioDudoso();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+
+    const hoy = await screen.findByTestId('hoy-falso');
+    expect(JSON.parse(String(hoy.props.children))).toMatchObject({ cita: CITA });
+    expect(pedidosPost()).toHaveLength(2);
+    const [primero, segundo] = pedidosPost();
+    expect(primero?.cuerpo.claveIdempotencia).toMatch(UUID);
+    expect(segundo?.cuerpo).toEqual(primero?.cuerpo);
+  });
+
+  it('un fallo del servidor también deja la duda y sigue bloqueando los cambios', async () => {
+    respuestasPost = [() => respuesta(500, { error: { codigo: 'INTERNO', mensaje: '' } })];
+    await llegarAlResumenConClienteNuevo();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(await screen.findByTestId('aviso-dudoso')).toBeTruthy();
+    expect(screen.getByTestId('cambiar-fecha-hora')).toBeDisabled();
+  });
+
+  it('una respuesta definitiva del reintento termina la duda: se puede cambiar y la clave se renueva', async () => {
+    respuestasPost = [
+      corte,
+      () => respuesta(409, { error: { codigo: 'CRUCE_DEL_CLIENTE', mensaje: '' } }),
+      () => respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } }),
+    ];
+    await llegarAlEnvioDudoso();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+
+    expect(await screen.findByText(t.mensajes.CRUCE_DEL_CLIENTE as string)).toBeTruthy();
+    expect(screen.queryByTestId('aviso-dudoso')).toBeNull();
+    expect(screen.getByTestId('boton-registrar-cita')).toHaveTextContent(t.pasos.registrar);
+    expect(screen.getByTestId('cambiar-cliente')).toBeEnabled();
+
+    await fireEvent.press(screen.getByTestId('cambiar-cliente'));
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Con máquina');
+    await continuarCliente();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    await waitFor(() => expect(pedidosPost()).toHaveLength(3));
+    const [primero, segundo, tercero] = pedidosPost();
+    expect(segundo?.cuerpo.claveIdempotencia).toBe(primero?.cuerpo.claveIdempotencia);
+    expect(tercero?.cuerpo.claveIdempotencia).not.toBe(primero?.cuerpo.claveIdempotencia);
+  });
+
+  it('HORARIO_OCUPADO en el reintento vuelve a elegir la hora', async () => {
+    respuestasPost = [
+      corte,
+      () => respuesta(409, { error: { codigo: 'HORARIO_OCUPADO', mensaje: '' } }),
+    ];
+    await llegarAlEnvioDudoso();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+
+    expect(await screen.findByTestId('registrar-cita-fecha-hora')).toBeTruthy();
+    expect(screen.getByTestId('aviso-ocupado')).toBeTruthy();
+  });
+
+  it('Atrás pide confirmar la salida; «Salir» vuelve a Hoy en la fecha de la cita y «Seguir aquí» se queda', async () => {
+    respuestasPost = [corte];
+    await llegarAlEnvioDudoso();
+
+    await act(async () => {
+      router.back();
+    });
+    expect(await screen.findByTestId('hoja-salir-dudoso')).toBeTruthy();
+    expect(screen.getByTestId('registrar-cita-resumen')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('hoja-salir-dudoso-cancelar'));
+    await waitFor(() => expect(screen.queryByTestId('hoja-salir-dudoso')).toBeNull());
+    expect(screen.getByTestId('aviso-dudoso')).toBeTruthy();
+
+    await act(async () => {
+      router.back();
+    });
+    await fireEvent.press(await screen.findByTestId('hoja-salir-dudoso-confirmar'));
+    const hoy = await screen.findByTestId('hoy-falso');
+    expect(JSON.parse(String(hoy.props.children))).toMatchObject({ fecha: MANANA });
+    expect(screen.queryByTestId('hoja-descartar-cita')).toBeNull();
   });
 });
 
