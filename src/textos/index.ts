@@ -1123,6 +1123,15 @@ export const textos = {
     completar: 'Completar',
     cambiarServicio: 'Cambiar servicio',
     marcarAusente: 'Marcar ausente',
+    // Confirmación de Ausente (D-105): no se puede deshacer.
+    hojaAusente: {
+      // "Marcar *ausente.*"
+      titulo: ['Marcar ', 'ausente.'] as const,
+      texto: (cliente: string) =>
+        `Se registrará la ausencia de ${cliente}. La cita queda cerrada y no se puede deshacer.`,
+      confirmar: 'Marcar ausente',
+      cancelar: 'Volver',
+    },
     cancelar: 'Cancelar cita',
     completarDesde: (hora: string) => `Podrás completarla desde las ${hora}.`,
     sinAnticipo: 'Espera el anticipo del cliente para poder completarla.',
@@ -1212,6 +1221,20 @@ export const textos = {
     pistaMotivo: 'Por qué cambia el monto',
     ayudaMotivo: 'Obligatorio: el monto es distinto al sugerido.',
     cubierto: 'El anticipo cubrió el precio: completa la cita sin registrar otro pago.',
+    // Servicio realizado (RN-CS-C, D-105).
+    servicio: 'Servicio',
+    servicioReservado: (nombre: string) => `Reservado: ${nombre}`,
+    otroServicio: '¿Hiciste otro servicio?',
+    hojaServicio: {
+      // "¿Qué servicio *hiciste?*"
+      titulo: ['¿Qué servicio ', 'hiciste?'] as const,
+      subtitulo:
+        'Elige el servicio que le hiciste al cliente. El precio y el monto sugerido se actualizan.',
+      reservado: 'Reservado',
+      menorQueAnticipo: (anticipo: string) => `Menor que el anticipo pagado ($${anticipo})`,
+      usar: 'Usar este servicio',
+      cerrar: 'Cerrar',
+    },
     completar: 'Completar cita',
     noDisponible: 'Esta cita ya no se puede completar.',
     volver: 'Volver a la cita',
