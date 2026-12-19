@@ -6,6 +6,7 @@ import { act as actSincrono } from 'react';
 import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
+import { claveAgenda } from '@/agenda/agenda';
 import { colorPuntoEstadoCita, LineaTiempo } from '@/componentes/linea-tiempo';
 import { colores } from '@/tema';
 import { textos } from '@/textos';
@@ -17,6 +18,7 @@ import { crearClienteConsultas, renderConConsultas } from './utilidades';
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
+const mockFijarParametros = jest.fn();
 let mockParametros: Record<string, string> = {};
 let mockReducir = false;
 let mockEnfocada = true;
@@ -31,7 +33,12 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => mockEnfocada,
   useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParametros,
-  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: mockReemplazar }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: mockReemplazar,
+    setParams: mockFijarParametros,
+  }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -283,12 +290,46 @@ describe('T4.6: Hoy del barbero', () => {
       params: { id: EN_CURSO.id },
     });
 
-    // T4.8: el hueco libre abre Bloquear horario ya lleno con su fecha y sus horas.
+    // D-107, T10.106: el hueco libre ofrece registrar una cita ahí o bloquear el rango.
     await fireEvent.press(screen.getByTestId('libre-12:00'));
-    expect(mockEmpujar).toHaveBeenCalledWith({
+    expect(await screen.findByTestId('titulo-tramo-libre')).toHaveTextContent(
+      'Libre de 12:00 a 13:00',
+    );
+    await fireEvent.press(screen.getByTestId('tramo-registrar-cita'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(barbero)/agenda/citas/nueva',
+      params: { fecha: '2026-11-30', hora: '12:00' },
+    });
+
+    // T4.8: Bloquear horario se abre ya lleno con su fecha y sus horas.
+    await fireEvent.press(screen.getByTestId('libre-12:00'));
+    await fireEvent.press(await screen.findByTestId('tramo-bloquear'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
       pathname: '/(barbero)/agenda/bloquear',
       params: { fecha: '2026-11-30', desde: '12:00', hasta: '13:00' },
     });
+    await waitFor(() => expect(screen.queryByTestId('hoja-tramo-libre')).toBeNull());
+  });
+
+  it('D-107: sin conexión, el tramo libre no abre la hoja y, si ya estaba abierta, sus entradas no hacen nada', async () => {
+    api([HOY_CON_CITAS]);
+    await renderConConsultas(<Hoy />);
+    const tramo = await screen.findByTestId('libre-12:00');
+    await fireEvent.press(tramo);
+    await screen.findByTestId('hoja-tramo-libre');
+    await act(async () => {
+      onlineManager.setOnline(false);
+    });
+    try {
+      mockEmpujar.mockClear();
+      await fireEvent.press(screen.getByTestId('tramo-registrar-cita'));
+      await fireEvent.press(screen.getByTestId('tramo-bloquear'));
+      expect(mockEmpujar).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
   });
 
   it('se vuelve a pedir la agenda al volver la app al primer plano', async () => {
@@ -726,6 +767,75 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     }
   });
 
+  describe('D-107: Hoy tras registrar una cita (cita=<id>)', () => {
+    const dosCitas = dia('2026-11-30', {
+      totalCitas: 3,
+      citas: [HECHA, EN_CURSO, PENDIENTE],
+      huecos: [],
+    });
+
+    async function medirLinea() {
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+    }
+
+    it('baja a la cita registrada cuando aparece en la respuesta y suelta el parámetro', async () => {
+      mockParametros = { cita: PENDIENTE.id };
+      api([dosCitas]);
+      const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+      try {
+        await renderConConsultas(<Hoy />);
+        await medirLinea();
+        // Sin `cita` ancla a la cita en curso de las 09:45 (y 264); con `cita`, a la de las 11:00.
+        expect(scrollTo).toHaveBeenCalledTimes(1);
+        const [{ y }] = scrollTo.mock.calls[0] as [{ y: number }];
+        expect(y).toBeGreaterThan(264);
+        expect(mockFijarParametros).toHaveBeenCalledWith({ cita: undefined });
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
+
+    it('espera el refresco y baja a la cita cuando llega en esa respuesta', async () => {
+      mockParametros = { cita: PENDIENTE.id };
+      api([dosCitas]);
+      const cliente = crearClienteConsultas();
+      // Caché anterior al registro: la cita aún no está.
+      const anterior = dia('2026-11-30', { totalCitas: 2, citas: [HECHA, EN_CURSO], huecos: [] });
+      cliente.setQueryData(claveAgenda(BARBERIA_ID, { fecha: '2026-11-30' }), {
+        desde: '2026-11-30',
+        hasta: '2026-11-30',
+        completadas: 0,
+        ingresos: '0.00',
+        dias: [anterior],
+      });
+      const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+      try {
+        await renderConConsultas(<Hoy />, cliente);
+        await medirLinea();
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+        const [{ y }] = scrollTo.mock.calls[0] as [{ y: number }];
+        expect(y).toBeGreaterThan(264);
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
+
+    it('si la cita no aparece tras el refresco no espera más y usa el ancla normal', async () => {
+      mockParametros = { cita: '00000000-0000-4000-8000-0000000000ff' };
+      api([dosCitas]);
+      const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+      try {
+        await renderConConsultas(<Hoy />);
+        await medirLinea();
+        expect(scrollTo).toHaveBeenCalledWith({ y: 264, animated: true });
+        await waitFor(() => expect(mockFijarParametros).toHaveBeenCalledWith({ cita: undefined }));
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
+  });
+
   it('respeta el gesto del barbero si empieza a desplazar antes de medir la línea', async () => {
     api([HOY_CON_CITAS]);
     const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
@@ -774,6 +884,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
       expect(scrollTo).toHaveBeenCalledWith({ y: 144, animated: true });
       expect(screen.queryByTestId('hora-11:00')).toBeNull();
       await fireEvent.press(screen.getByText('09:00 – 13:00 · Libre'));
+      await fireEvent.press(await screen.findByTestId('tramo-bloquear'));
       expect(mockEmpujar).toHaveBeenLastCalledWith({
         pathname: '/(barbero)/agenda/bloquear',
         params: { fecha, desde: '09:00', hasta: '13:00' },
@@ -798,6 +909,11 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     expect(screen.getByText('Libre hasta las 13:00')).toBeTruthy();
     expect(screen.queryByText('09:00 – 13:00 · Libre')).toBeNull();
     await fireEvent.press(tramo);
+    // Un tramo que ya empezó solo se ofrece de ahora en adelante, para registrar y para bloquear.
+    expect(await screen.findByTestId('titulo-tramo-libre')).toHaveTextContent(
+      'Libre de 11:00 a 13:00',
+    );
+    await fireEvent.press(screen.getByTestId('tramo-bloquear'));
     expect(mockEmpujar).toHaveBeenLastCalledWith({
       pathname: '/(barbero)/agenda/bloquear',
       params: { fecha: '2026-11-30', desde: '11:00', hasta: '13:00' },

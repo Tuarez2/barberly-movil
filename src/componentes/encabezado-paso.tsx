@@ -18,6 +18,8 @@ interface PropiedadesEncabezadoPaso {
   total: number;
   alVolver: () => void;
   alCerrar?: () => void;
+  // Lo que lee el lector de pantalla en la X; por defecto «Cerrar reserva».
+  etiquetaCerrar?: string;
   // Mientras se guarda (crear la cita, subir la foto) no se puede volver ni cerrar.
   deshabilitado?: boolean;
 }
@@ -38,6 +40,7 @@ export function EncabezadoPaso({
   total,
   alVolver,
   alCerrar,
+  etiquetaCerrar = textos.reserva.salir.cerrar,
   deshabilitado = false,
 }: PropiedadesEncabezadoPaso) {
   const { colores } = useTema();
@@ -103,7 +106,7 @@ export function EncabezadoPaso({
         {alCerrar ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={textos.reserva.salir.cerrar}
+            accessibilityLabel={etiquetaCerrar}
             accessibilityState={{ disabled: deshabilitado }}
             disabled={deshabilitado}
             hitSlop={2}

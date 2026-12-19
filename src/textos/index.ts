@@ -940,6 +940,12 @@ export const textos = {
         `${hechas} de ${total} ${total === 1 ? 'cita completada' : 'citas completadas'}`,
       fraccionCitas: (hechas: number, total: number) => `${hechas}/${total}`,
     },
+    // Hoja al tocar un tramo libre de la línea de tiempo (D-107, T10.106).
+    tramoLibre: {
+      titulo: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
+      cerrar: 'Cerrar opciones del horario libre',
+      registrarAqui: 'Registrar cita aquí',
+    },
     // "Hoy, *Andrés*"
     titulo: (nombre: string) => ['Hoy, ', { texto: nombre }] as const,
     // Otro día abierto desde Semana: "Jueves *17*", o «Ayer» y «Mañana».
@@ -989,7 +995,7 @@ export const textos = {
     libreTerminado: (desde: string, hasta: string) => `${desde} – ${hasta}`,
     etiquetaLibreTerminado: (desde: string, hasta: string) => `De ${desde} a ${hasta}, ya pasó`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
-    pistaLibre: 'Bloquea este horario',
+    pistaLibre: 'Registra una cita o bloquea este horario',
     bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
     etiquetaBloqueo: (desde: string, hasta: string, texto: string) =>
       `De ${desde} a ${hasta}, ${texto}`,
@@ -1176,6 +1182,37 @@ export const textos = {
     cargandoHorarios: 'Cargando horarios',
     sinHorarios: 'Sin horario ese día',
     sinDiasDisponibles: 'No hay horarios disponibles en los próximos días.',
+    pasos: {
+      servicio: 'Servicio',
+      fechaHora: ['Fecha y ', 'hora.'] as const,
+      pronto: 'Lo antes posible',
+      horaDeEntradaNoDisponible: 'Esa hora ya no está libre para este servicio',
+      sinServiciosPropios: 'Aún no tienes servicios activos asignados.',
+      cliente: 'Cliente',
+      resumen: 'Resumen',
+      cancelarRegistro: 'Cancelar registro',
+      registrar: 'Registrar cita',
+      registrada: 'Cita registrada',
+      elegirCliente: 'Elige al cliente encontrado para continuar.',
+      cambiar: 'Cambiar',
+      cambiarBloque: (bloque: string) => `Cambiar ${bloque.toLowerCase()}`,
+      sinNotas: 'Sin notas',
+      servicioNoDisponible: 'Ese servicio ya no está disponible. Elige otro.',
+      envioDudoso:
+        'No pudimos confirmar si la cita se registró. Toca «Reintentar»: si ya existe, no se crea otra.',
+      salirDudoso: {
+        titulo: ['¿Salir ', 'sin confirmar?'] as const,
+        texto: 'Puede que la cita ya esté registrada. Revisa Hoy antes de volver a intentarlo.',
+        salir: 'Salir',
+        seguir: 'Seguir aquí',
+      },
+      salir: {
+        titulo: ['¿Descartar ', 'la cita?'] as const,
+        texto: 'Se perderán los datos que ingresaste para esta cita.',
+        descartar: 'Descartar',
+        seguir: 'Seguir registrando',
+      },
+    },
     reintentar: 'Reintentar',
     zona: (zona: string) => `Horas de la barbería (${zona}).`,
     cliente: 'Cliente',

@@ -21,6 +21,8 @@ interface PropiedadesBoton {
   deshabilitado?: boolean;
   // Para botones que abren o cierran algo: lo anuncia el lector de pantalla.
   expandido?: boolean;
+  // Cuando varios botones comparten texto (por ejemplo «Cambiar»), el lector necesita más contexto.
+  etiquetaAccesible?: string;
   unaLinea?: boolean;
   iconoIzquierdo?: ReactNode;
   alPresionar: () => void;
@@ -39,6 +41,7 @@ export function Boton({
   cargando = false,
   deshabilitado = false,
   expandido,
+  etiquetaAccesible,
   unaLinea = false,
   iconoIzquierdo,
   alPresionar,
@@ -89,7 +92,7 @@ export function Boton({
     <Animated.View style={[estilos.envoltorio, esTexto && estilos.envoltorioTexto]}>
       <PresionableAnimado
         accessibilityRole="button"
-        accessibilityLabel={etiqueta}
+        accessibilityLabel={etiquetaAccesible ?? etiqueta}
         accessibilityState={{ disabled: inactivo, busy: cargando, expanded: expandido }}
         disabled={inactivo}
         testID={testID}

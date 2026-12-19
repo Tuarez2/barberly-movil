@@ -8,9 +8,8 @@ import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { FotoTarjeta } from '@/componentes/foto-tarjeta';
-import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { rutaPaso, useAvisoReserva, useEstadoReserva } from '@/reserva/estado-reserva';
+import { OpcionServicioReserva } from '@/reserva/opcion-servicio-reserva';
 import {
   ContenidoConsultas,
   ListaOpciones,
@@ -96,29 +95,14 @@ export default function ReservaServicio() {
                 />
               ) : null}
               <ListaOpciones>
-                {servicios.data.map((servicio) => {
-                  const duracion = tDetalle.duracion(servicio.duracionMinutos);
-                  return (
-                    <OpcionTarjeta
-                      key={servicio.id}
-                      titulo={servicio.nombre}
-                      estiloVisual="catalogo"
-                      cabecera={
-                        <FotoTarjeta
-                          urls={[servicio.urlMiniatura]}
-                          testID={`foto-servicio-${servicio.id}`}
-                        />
-                      }
-                      detalle={servicio.descripcion?.trim() || undefined}
-                      lineasDetalle={2}
-                      valor={tDetalle.precio(servicio.precio)}
-                      subvalor={duracion}
-                      seleccionada={servicio.id === elegidoId}
-                      alPresionar={() => setElegidoId(servicio.id)}
-                      testID={`opcion-servicio-${servicio.id}`}
-                    />
-                  );
-                })}
+                {servicios.data.map((servicio) => (
+                  <OpcionServicioReserva
+                    key={servicio.id}
+                    servicio={servicio}
+                    seleccionada={servicio.id === elegidoId}
+                    alPresionar={() => setElegidoId(servicio.id)}
+                  />
+                ))}
               </ListaOpciones>
             </>
           ) : (
