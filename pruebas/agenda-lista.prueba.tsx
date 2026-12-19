@@ -323,6 +323,42 @@ describe('D-108, T10.110: grupo «Antes» en el día de hoy', () => {
     expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
   });
 
+  it('las CONFIRMADAS terminadas no entran en el grupo: quedan visibles con «Sin cerrar»', async () => {
+    const sinCerrar = cita(9, '11:00', '11:45');
+    await montar({
+      citas: [hecha, sinCerrar, enCurso],
+      ahora: '12:10',
+      destacada: { id: enCurso.id, enCurso: true },
+      pasadoAbiertoInicial: false,
+    });
+    expect(screen.getByTestId('grupo-pasado')).toHaveTextContent('Antes · 09:00 – 12:10 · 1 cita');
+    expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
+    expect(screen.getByTestId(`sin-cerrar-${sinCerrar.id}`)).toHaveTextContent('Sin cerrar');
+    expect(ordenDeFilas()).toEqual([
+      `fila-cita-${sinCerrar.id}`,
+      'fila-ahora',
+      `fila-cita-${enCurso.id}`,
+    ]);
+  });
+
+  it('el ancla en la línea de ahora retrocede hasta la primera sin cerrar', async () => {
+    const alUbicarAncla = jest.fn();
+    const uno = cita(9, '10:00', '10:45');
+    const dos = cita(10, '11:00', '11:45');
+    await montar({
+      citas: [uno, dos, enCurso],
+      ahora: '12:10',
+      destacada: { id: enCurso.id, enCurso: true },
+      pasadoAbiertoInicial: false,
+      minutoAncla: hora('12:00'),
+      alUbicarAncla,
+    });
+    await fireEvent(screen.getByTestId(`fila-cita-${uno.id}`), 'layout', {
+      nativeEvent: { layout: { y: 40, x: 0, width: 300, height: 64 } },
+    });
+    expect(alUbicarAncla).toHaveBeenCalledWith(40);
+  });
+
   it('una sola cita dice «1 cita»', async () => {
     await montar({ citas: [hecha], ahora: '12:10', pasadoAbiertoInicial: false });
     expect(screen.getByTestId('grupo-pasado')).toHaveTextContent('Antes · 09:00 – 12:10 · 1 cita');

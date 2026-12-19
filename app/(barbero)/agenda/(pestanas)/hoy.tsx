@@ -344,6 +344,7 @@ function AgendaDia({
           }
           // Cierre del día: «Ver el día completo» muestra todo, con lo pasado ya abierto.
           pasadoAbiertoInicial={enCierre}
+          sinCerrarAparte={!enCierre}
         />
       </View>
     );
