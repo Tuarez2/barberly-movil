@@ -3,7 +3,7 @@
 import { notifyManager, onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { act as actSincrono } from 'react';
-import { Alert, AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
+import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
 import { colorPuntoEstadoCita, LineaTiempo } from '@/componentes/linea-tiempo';
@@ -1184,26 +1184,46 @@ describe('T10.91: frase de contexto y tarjeta de cita sin cerrar', () => {
 
   it('Ausente pide confirmación y marca la cita', async () => {
     api([dia('2026-11-20', { totalCitas: 1, citas: [VIEJA] }), dia('2026-11-30')]);
-    const alerta = jest.spyOn(Alert, 'alert').mockImplementation((_titulo, _mensaje, botones) => {
-      botones?.find((boton) => boton.style === 'destructive')?.onPress?.();
-    });
-    try {
-      await renderConConsultas(<Hoy />);
-      await fireEvent.press(await screen.findByTestId('sin-cerrar-ausente'));
-      expect(alerta).toHaveBeenCalledTimes(1);
-      await waitFor(() =>
-        expect(
-          fetchSimulado.mock.calls.some(
-            ([url, opciones]) =>
-              url.endsWith(`/citas/${VIEJA.id}/estado`) &&
-              opciones.method === 'PATCH' &&
-              String(opciones.body).includes('AUSENTE'),
-          ),
-        ).toBe(true),
+    const marcoAusente = () =>
+      fetchSimulado.mock.calls.some(
+        ([url, opciones]) =>
+          url.endsWith(`/citas/${VIEJA.id}/estado`) &&
+          opciones.method === 'PATCH' &&
+          String(opciones.body).includes('AUSENTE'),
       );
-    } finally {
-      alerta.mockRestore();
-    }
+    await renderConConsultas(<Hoy />);
+    await fireEvent.press(await screen.findByTestId('sin-cerrar-ausente'));
+    // T10.98: la confirmación es una hoja; abrirla y volver no envía nada.
+    expect(screen.getByTestId('hoja-confirmar-ausente-texto')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('hoja-confirmar-ausente-cancelar'));
+    expect(marcoAusente()).toBe(false);
+
+    await fireEvent.press(screen.getByTestId('sin-cerrar-ausente'));
+    await fireEvent.press(screen.getByTestId('hoja-confirmar-ausente-confirmar'));
+    await waitFor(() => expect(marcoAusente()).toBe(true));
+  });
+
+  it('Ausente: si la API rechaza, el error se ve dentro de la hoja y se puede reintentar', async () => {
+    api([dia('2026-11-20', { totalCitas: 1, citas: [VIEJA] }), dia('2026-11-30')]);
+    const base = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, opciones) =>
+      opciones?.method === 'PATCH'
+        ? ({
+            ok: false,
+            status: 403,
+            json: () =>
+              Promise.resolve({ error: { codigo: 'ACCESO_DENEGADO', mensaje: 'mensaje crudo' } }),
+          } as unknown as Response)
+        : (base?.(url, opciones) as Promise<Response>),
+    );
+    await renderConConsultas(<Hoy />);
+    await fireEvent.press(await screen.findByTestId('sin-cerrar-ausente'));
+    await fireEvent.press(screen.getByTestId('hoja-confirmar-ausente-confirmar'));
+
+    expect(await screen.findByTestId('hoja-confirmar-ausente-error')).toHaveTextContent(
+      'No tienes permiso para hacer esto.',
+    );
+    expect(screen.getByTestId('hoja-confirmar-ausente-confirmar')).toBeEnabled();
   });
 
   it('con más de una, «Ver todas» abre Citas sin cerrar', async () => {
@@ -1388,24 +1408,20 @@ describe('T10.92: cierre del día', () => {
     const terminada = cita(4, 'CONFIRMADA', '2026-11-30T17:00:00Z');
     jest.setSystemTime(A_LAS_1730);
     api([dia('2026-11-30', { totalCitas: 1, citas: [terminada], huecos: [] })]);
-    const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-    try {
-      await renderConConsultas(<Hoy />);
-      await fireEvent.press(await screen.findByTestId(`por-cerrar-completar-${terminada.id}`));
-      expect(mockEmpujar).toHaveBeenCalledWith({
-        pathname: '/(barbero)/agenda/citas/[id]/pago',
-        params: { id: terminada.id },
-      });
-      await fireEvent.press(screen.getByTestId(`por-cerrar-ausente-${terminada.id}`));
-      expect(alerta).toHaveBeenCalledTimes(1);
-      await fireEvent.press(screen.getByText('Cliente4 Pérez'));
-      expect(mockEmpujar).toHaveBeenLastCalledWith({
-        pathname: '/(barbero)/agenda/citas/[id]',
-        params: { id: terminada.id },
-      });
-    } finally {
-      alerta.mockRestore();
-    }
+    await renderConConsultas(<Hoy />);
+    await fireEvent.press(await screen.findByTestId(`por-cerrar-completar-${terminada.id}`));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/citas/[id]/pago',
+      params: { id: terminada.id },
+    });
+    await fireEvent.press(screen.getByTestId(`por-cerrar-ausente-${terminada.id}`));
+    expect(screen.getByTestId('hoja-confirmar-ausente-texto')).toHaveTextContent(/Cliente4 Pérez/);
+    await fireEvent.press(screen.getByTestId('hoja-confirmar-ausente-cancelar'));
+    await fireEvent.press(screen.getByText('Cliente4 Pérez'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(barbero)/agenda/citas/[id]',
+      params: { id: terminada.id },
+    });
   });
 
   it('otra fecha abierta desde Semana nunca muestra el cierre', async () => {

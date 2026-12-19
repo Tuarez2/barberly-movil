@@ -3,7 +3,7 @@
 // fetch para usar las consultas y las mutaciones reales contra GET /citas/:id,
 // PATCH /citas/:id/cancelar y PATCH /citas/:id/estado. T10.97: límite de Cambiar servicio, confirmar
 // Ausente y servicio realizado al completar (D-105, RN-CS-C).
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, Linking } from 'react-native';
 
 import type {
@@ -158,7 +158,7 @@ function error(status: number, codigo: string, detalles?: unknown) {
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 let citaServidor: CitaPersonal;
-let respuestaPatch: () => Response;
+let respuestaPatch: () => Response | Promise<Response>;
 // GET /citas/:id/ficha-estilo: por defecto, las notas de la cita y sin servicios anteriores.
 let respuestaFicha: () => Response;
 
@@ -413,7 +413,11 @@ describe('T4.7: marcar ausente (AGE-05)', () => {
     await fireEvent.press(screen.getByTestId('boton-ausente'));
     await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
 
-    expect(await screen.findByTestId('aviso-accion')).toHaveTextContent(t.mensajes.ACCESO_DENEGADO);
+    // T10.98: el error se ve dentro de la hoja, que sigue abierta para reintentar.
+    expect(await screen.findByTestId('hoja-confirmar-ausente-error')).toHaveTextContent(
+      t.mensajes.ACCESO_DENEGADO,
+    );
+    expect(screen.getByTestId('boton-confirmar-ausente')).toBeTruthy();
   });
 });
 
@@ -650,14 +654,25 @@ describe('T10.97: confirmar Ausente en el detalle (D-105)', () => {
 
   it('confirmar envía AUSENTE una sola vez aunque se toque dos veces', async () => {
     citaServidor = iniciada();
-    aceptar('AUSENTE', { iniciaEn: citaServidor.iniciaEn, terminaEn: citaServidor.terminaEn });
+    // La API tarda: los dos toques llegan con la primera solicitud todavía en curso.
+    let liberar = () => {};
+    respuestaPatch = () =>
+      new Promise<Response>((resolver) => {
+        liberar = () => {
+          citaServidor = cita('AUSENTE', { puedeCancelar: false, montoSugerido: null });
+          resolver(respuesta(200, { datos: citaServidor }));
+        };
+      });
     await abrirDetalle();
 
     await fireEvent.press(screen.getByTestId('boton-ausente'));
     await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
     await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
+    expect(pedidosPatch()).toHaveLength(1);
+    await act(async () => liberar());
 
-    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId('boton-ausente')).toBeNull());
+    expect(pedidosPatch()).toHaveLength(1);
     expect(ultimoPatch().cuerpo).toEqual({ estado: 'AUSENTE' });
   });
 });
@@ -810,6 +825,32 @@ describe('T10.97: servicio realizado en Registrar pago (RN-CS-C, D-105)', () => 
       monto: '5.00',
       servicioId: SERVICIO_COMBO_ID,
     });
+  });
+
+  it('anticipo que cubría el servicio: elegir uno más caro pide pago y volver al original lo quita', async () => {
+    citaServidor = iniciada({ montoSugerido: '0.00' });
+    aceptar('COMPLETADA');
+    await abrirPago();
+
+    // Ida: con el servicio reservado el anticipo cubre todo, sin método ni monto.
+    expect(screen.getByTestId('aviso-cubierto')).toBeTruthy();
+    expect(screen.queryByTestId('campo-monto')).toBeNull();
+    expect(screen.queryByTestId('metodo-EFECTIVO')).toBeNull();
+    await elegirServicio(SERVICIO_COMBO_ID);
+    expect(screen.queryByTestId('aviso-cubierto')).toBeNull();
+    expect(screen.getByTestId('campo-monto').props.value).toBe('5.00');
+    expect(screen.getByTestId('metodo-EFECTIVO')).toBeTruthy();
+
+    // Vuelta: al regresar al reservado desaparecen y se completa sin pago ni servicioId.
+    await elegirServicio(SERVICIO_RESERVADO_ID);
+    expect(screen.getByTestId('aviso-cubierto')).toBeTruthy();
+    expect(screen.queryByTestId('campo-monto')).toBeNull();
+    expect(screen.queryByTestId('metodo-EFECTIVO')).toBeNull();
+    expect(screen.queryByTestId('servicio-reservado')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({ estado: 'COMPLETADA' });
   });
 
   it('ANTICIPO_SUPERA_PRECIO de la API se muestra en la pantalla', async () => {

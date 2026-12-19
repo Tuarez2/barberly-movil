@@ -14,14 +14,13 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { FilaOpcion } from '@/componentes/fila-opcion';
-import { HojaInferior } from '@/componentes/hoja-inferior';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { Segmentado } from '@/componentes/segmentado';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
 import { ofreceCambio } from '@/sesion/barberia-activa';
@@ -36,6 +35,7 @@ import { formatearTelefono } from '@/utilidades/telefono';
 
 const t = textos.perfil;
 const tHoja = textos.perfil.hojaRetirar;
+const tSalir = textos.perfil.hojaSalir;
 
 // Cada ruta repetida entre grupos se enlaza con su grupo (docs/pantallas.md).
 const RUTAS = {
@@ -128,6 +128,7 @@ export default function Perfil() {
   const consentimiento = useCambiarConsentimientoIa();
   const invitaciones = useMisInvitaciones();
   const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [confirmandoSalida, setConfirmandoSalida] = useState(false);
 
   if (!perfil) return <PantallaCarga />;
 
@@ -421,8 +422,11 @@ export default function Perfil() {
           <Boton
             etiqueta={t.cerrarSesion}
             tipo="texto"
-            cargando={cierre.isPending}
-            alPresionar={() => cierre.mutate()}
+            deshabilitado={cierre.isPending}
+            alPresionar={() => {
+              cierre.reset();
+              setConfirmandoSalida(true);
+            }}
             testID="boton-cerrar-sesion"
           />
         </Entrada>
@@ -435,39 +439,45 @@ export default function Perfil() {
           {t.version(versionApp)}
         </Text>
 
-        <HojaInferior
+        <HojaConfirmar
           visible={hojaAbierta}
+          titulo={tHoja.titulo}
+          texto={tHoja.texto}
+          etiquetaConfirmar={tHoja.confirmar}
+          etiquetaCancelar={tHoja.mantener}
+          destructiva
+          cargando={consentimiento.isPending}
+          error={consentimiento.isError ? mensajeDeError(consentimiento.error) : null}
+          alConfirmar={retirar}
           alCerrar={cerrarHoja}
-          etiquetaCerrar={tHoja.mantener}
           testID="hoja-retirar-consentimiento"
-        >
-          <View style={estilos.cabeceraHoja}>
-            <TituloDestacado
-              tramos={[tHoja.titulo[0], { texto: tHoja.titulo[1] }]}
-              estilo={tipografia.tituloHoja}
-            />
-            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-              {tHoja.texto}
-            </Text>
-          </View>
-          {consentimiento.isError ? (
-            <Aviso mensaje={mensajeDeError(consentimiento.error)} testID="aviso-retirar" />
-          ) : null}
-          <Boton
-            etiqueta={tHoja.confirmar}
-            tipo="peligro"
-            cargando={consentimiento.isPending}
-            alPresionar={retirar}
-            testID="boton-confirmar-retirar"
-          />
-          <Boton
-            etiqueta={tHoja.mantener}
-            tipo="secundario"
-            deshabilitado={consentimiento.isPending}
-            alPresionar={cerrarHoja}
-            testID="boton-mantener-consentimiento"
-          />
-        </HojaInferior>
+          ids={{
+            confirmar: 'boton-confirmar-retirar',
+            cancelar: 'boton-mantener-consentimiento',
+            error: 'aviso-retirar',
+          }}
+        />
+
+        {/* D-105: cerrar sesión se confirma; el barbero comparte esta pantalla. */}
+        <HojaConfirmar
+          visible={confirmandoSalida}
+          titulo={tSalir.titulo}
+          texto={tSalir.texto}
+          etiquetaConfirmar={tSalir.confirmar}
+          etiquetaCancelar={tSalir.cancelar}
+          cargando={cierre.isPending}
+          error={cierre.isError ? mensajeDeError(cierre.error) : null}
+          alConfirmar={async () => {
+            try {
+              await cierre.mutateAsync();
+              setConfirmandoSalida(false);
+            } catch {
+              // El error se muestra dentro de la hoja con `cierre.isError`.
+            }
+          }}
+          alCerrar={() => setConfirmandoSalida(false)}
+          testID="hoja-cerrar-sesion"
+        />
       </ScrollView>
     </View>
   );
