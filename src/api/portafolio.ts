@@ -3,15 +3,24 @@
 // - Las claves empiezan en 'portafolio', nunca en 'barberias', y quedan fuera de la cache sin
 //   conexion de D-73 (esClavePersistible las rechaza).
 // - Las imagenes son publicas (`expo-image` con `cachePolicy="disk"`).
-import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  type InfiniteData,
+  type QueryClient,
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 
-import { claveBarberos } from './barberias';
+import { claveBarberia, claveBarberos, claveServicios } from './barberias';
 import { asegurarTokenVigente, pedir } from './cliente';
 import {
   ESTILOS_CORTE,
   LIMITE_PORTAFOLIO_DEFECTO,
+  MAXIMO_FOTOS_PORTAFOLIO,
   type AnalisisFotoPortafolio,
   type CodigoEstiloCorte,
+  type EntradaEditarFotoPortafolio,
+  type EntradaEliminarFotosPortafolio,
   type FotoPortafolio,
   type RespuestaPortafolio,
 } from './contrato';
@@ -21,8 +30,16 @@ export function clavePortafolioRaiz(barberiaId: string, perfilId: string) {
   return ['portafolio', barberiaId, perfilId] as const;
 }
 
-export function clavePortafolio(barberiaId: string, perfilId: string, estilo?: CodigoEstiloCorte) {
-  return ['portafolio', barberiaId, perfilId, { estilo: estilo ?? null }] as const;
+export function clavePortafolio(
+  barberiaId: string,
+  perfilId: string,
+  estilo?: CodigoEstiloCorte,
+  limite = LIMITE_PORTAFOLIO_DEFECTO,
+) {
+  return [
+    ...clavePortafolioRaiz(barberiaId, perfilId),
+    { estilo: estilo ?? null, limite },
+  ] as const;
 }
 
 export function nombreEstiloCorte(codigo: CodigoEstiloCorte): string {
@@ -59,18 +76,30 @@ export function usePortafolioBarbero(
   perfilId: string,
   estilo?: CodigoEstiloCorte,
   habilitado = true,
+  limite = LIMITE_PORTAFOLIO_DEFECTO,
 ) {
   return useInfiniteQuery({
-    queryKey: clavePortafolio(barberiaId, perfilId, estilo),
+    queryKey: clavePortafolio(barberiaId, perfilId, estilo, limite),
     queryFn: ({ pageParam }) =>
       listarPortafolio(barberiaId, perfilId, {
         estilo,
         cursor: pageParam,
+        limite,
       }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (ultima) => ultima.meta.siguienteCursor ?? undefined,
     enabled: habilitado && barberiaId.length > 0 && perfilId.length > 0,
   });
+}
+
+function invalidarPortafolio(cliente: QueryClient, barberiaId: string, perfilId: string) {
+  return Promise.all([
+    cliente.invalidateQueries({ queryKey: clavePortafolioRaiz(barberiaId, perfilId) }),
+    cliente.invalidateQueries({ queryKey: claveBarberia(barberiaId), exact: true }),
+    cliente.invalidateQueries({ queryKey: claveServicios(barberiaId) }),
+    cliente.invalidateQueries({ queryKey: claveBarberos(barberiaId) }),
+    cliente.invalidateQueries({ queryKey: ['asesor', 'barberias'] }),
+  ]);
 }
 
 export const TIEMPO_MAXIMO_ANALISIS_PORTAFOLIO_MS = 8_000;
@@ -135,11 +164,39 @@ export function useSubirFotoPortafolio(barberiaId: string, perfilId: string) {
   return useMutation({
     mutationFn: subirFotoPortafolio,
     gcTime: 0,
-    onSuccess: async () => {
-      await Promise.all([
-        clienteConsultas.invalidateQueries({ queryKey: clavePortafolioRaiz(barberiaId, perfilId) }),
-        clienteConsultas.invalidateQueries({ queryKey: claveBarberos(barberiaId) }),
-      ]);
+    onSuccess: () => invalidarPortafolio(clienteConsultas, barberiaId, perfilId),
+  });
+}
+
+export function useEditarFotoPortafolio(barberiaId: string, perfilId: string) {
+  const clienteConsultas = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      fotoId,
+      cambios,
+    }: {
+      fotoId: string;
+      cambios: EntradaEditarFotoPortafolio;
+    }) => {
+      const { datos } = await pedir<FotoPortafolio>(
+        `/barberias/${encodeURIComponent(barberiaId)}/portafolio/${encodeURIComponent(fotoId)}`,
+        { metodo: 'PATCH', autenticado: true, cuerpo: cambios },
+      );
+      return datos;
+    },
+    onSuccess: (foto) => {
+      clienteConsultas.setQueryData<InfiniteData<RespuestaPortafolio>>(
+        clavePortafolio(barberiaId, perfilId, undefined, MAXIMO_FOTOS_PORTAFOLIO),
+        (anterior) =>
+          anterior && {
+            ...anterior,
+            pages: anterior.pages.map((pagina) => ({
+              ...pagina,
+              datos: pagina.datos.map((dato) => (dato.id === foto.id ? foto : dato)),
+            })),
+          },
+      );
+      void invalidarPortafolio(clienteConsultas, barberiaId, perfilId);
     },
   });
 }
@@ -154,15 +211,53 @@ export async function eliminarFotoPortafolio(barberiaId: string, fotoId: string)
   );
 }
 
+function actualizarPortafolioTrasBorrado(
+  clienteConsultas: QueryClient,
+  barberiaId: string,
+  perfilId: string,
+  ids: readonly string[],
+) {
+  const eliminadas = new Set(ids);
+  clienteConsultas.setQueryData<InfiniteData<RespuestaPortafolio>>(
+    clavePortafolio(barberiaId, perfilId, undefined, MAXIMO_FOTOS_PORTAFOLIO),
+    (anterior) => {
+      if (!anterior) return anterior;
+      const retiradas = anterior.pages
+        .flatMap((pagina) => pagina.datos)
+        .filter((foto) => eliminadas.has(foto.id)).length;
+      if (retiradas === 0) return anterior;
+      return {
+        ...anterior,
+        pages: anterior.pages.map((pagina) => ({
+          datos: pagina.datos.filter((foto) => !eliminadas.has(foto.id)),
+          meta: { ...pagina.meta, total: Math.max(0, pagina.meta.total - retiradas) },
+        })),
+      };
+    },
+  );
+  void invalidarPortafolio(clienteConsultas, barberiaId, perfilId);
+}
+
 export function useEliminarFotoPortafolio(barberiaId: string, perfilId: string) {
   const clienteConsultas = useQueryClient();
   return useMutation({
     mutationFn: (fotoId: string) => eliminarFotoPortafolio(barberiaId, fotoId),
-    onSuccess: async () => {
-      await Promise.all([
-        clienteConsultas.invalidateQueries({ queryKey: clavePortafolioRaiz(barberiaId, perfilId) }),
-        clienteConsultas.invalidateQueries({ queryKey: claveBarberos(barberiaId) }),
-      ]);
+    onSuccess: (ignorado, fotoId) =>
+      actualizarPortafolioTrasBorrado(clienteConsultas, barberiaId, perfilId, [fotoId]),
+  });
+}
+
+export function useEliminarFotosPortafolio(barberiaId: string, perfilId: string) {
+  const clienteConsultas = useQueryClient();
+  return useMutation({
+    mutationFn: async (cuerpo: EntradaEliminarFotosPortafolio) => {
+      await pedir<void>(`/barberias/${encodeURIComponent(barberiaId)}/portafolio/eliminar`, {
+        metodo: 'POST',
+        autenticado: true,
+        cuerpo,
+      });
     },
+    onSuccess: (ignorado, { ids }) =>
+      actualizarPortafolioTrasBorrado(clienteConsultas, barberiaId, perfilId, ids),
   });
 }

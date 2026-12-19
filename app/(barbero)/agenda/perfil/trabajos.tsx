@@ -1,19 +1,17 @@
-// Perfil del barbero → "Mis trabajos" (E4D.F, T10.24, D-74).
-// Cuadrícula de hasta 30 fotos con contador "N de 30", subida (cámara o galería con
-// expo-image-picker), chips de ESTILOS_CORTE, descripción opcional (máx. 120), casilla obligatoria
-// de consentimiento con sugerencia sin rostro y borrado con confirmación.
-// Imágenes públicas con expo-image cachePolicy="disk". Sin conexión: "Agregar" deshabilitado.
+// Perfil del barbero → "Mis trabajos" (D-74, D-77 y D-106).
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  BackHandler,
   FlatList,
   Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -31,11 +29,14 @@ import {
   analizarFotoPortafolio,
   nombreEstiloCorte,
   TIEMPO_MAXIMO_ANALISIS_PORTAFOLIO_MS,
+  useEditarFotoPortafolio,
   useEliminarFotoPortafolio,
+  useEliminarFotosPortafolio,
   usePortafolioBarbero,
   useSubirFotoPortafolio,
 } from '@/api/portafolio';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
@@ -46,49 +47,74 @@ import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { VisorTrabajos } from '@/perfil/visor-trabajos';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.portafolio;
 const tAgregar = textos.portafolio.hojaAgregar;
 const tBorrar = textos.portafolio.hojaBorrar;
+const tSeleccion = textos.portafolio.seleccion;
 const TAMANO_VOLVER = 44;
 const MAXIMO_DESCRIPCION = 120;
+
+type HojaTrabajo = { modo: 'agregar' } | { modo: 'editar'; foto: FotoPortafolio };
+type SolicitudBorrado = { modo: 'una'; fotoId: string } | { modo: 'varias'; ids: string[] };
 
 export default function MisTrabajos() {
   const router = useRouter();
   const { activa } = useSesion();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const { height: altoVentana } = useWindowDimensions();
   const enLinea = useEnLinea();
+  const avisoBreve = useAvisoBreve();
 
   const barberiaId = activa?.barberia.id ?? '';
   const perfilId = activa?.barberoId ?? '';
 
-  const consulta = usePortafolioBarbero(barberiaId, perfilId);
+  const consulta = usePortafolioBarbero(
+    barberiaId,
+    perfilId,
+    undefined,
+    true,
+    MAXIMO_FOTOS_PORTAFOLIO,
+  );
   const subida = useSubirFotoPortafolio(barberiaId, perfilId);
+  const edicion = useEditarFotoPortafolio(barberiaId, perfilId);
   const borrado = useEliminarFotoPortafolio(barberiaId, perfilId);
+  const borradoMultiple = useEliminarFotosPortafolio(barberiaId, perfilId);
 
   const fotos = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const total = consulta.data?.pages[0]?.meta.total ?? fotos.length;
   const enLimite = total >= MAXIMO_FOTOS_PORTAFOLIO;
 
-  const [hojaAgregarAbierta, setHojaAgregarAbierta] = useState(false);
-  const [fotoABorrar, setFotoABorrar] = useState<FotoPortafolio | null>(null);
-  const [avisoPantalla, setAvisoPantalla] = useState<{
-    tipo: 'informacion' | 'error';
-    texto: string;
-  } | null>(null);
+  const [hoja, setHoja] = useState<HojaTrabajo>({ modo: 'agregar' });
+  const [hojaAbierta, setHojaAbierta] = useState(false);
+  const [fotoVisibleId, setFotoVisibleId] = useState<string | null>(null);
+  const [seleccion, setSeleccion] = useState<ReadonlySet<string> | null>(null);
+  const [solicitudBorrado, setSolicitudBorrado] = useState<SolicitudBorrado | null>(null);
+  const [confirmacionAbierta, setConfirmacionAbierta] = useState(false);
+  const [avisoSubida, setAvisoSubida] = useState(false);
+  const fotoEnEdicion = hoja.modo === 'editar' ? hoja.foto : null;
+  const tituloHoja = fotoEnEdicion ? t.hojaEditar.titulo : tAgregar.titulo;
+  const indiceVisor = fotos.findIndex((foto) => foto.id === fotoVisibleId);
+  const cerrarVisor = () => setFotoVisibleId(null);
+  const enSeleccion = seleccion !== null;
+  const idsSeleccionados = fotos.filter((foto) => seleccion?.has(foto.id)).map((foto) => foto.id);
+  const borrandoVarias = solicitudBorrado?.modo === 'varias';
+  const cantidadBorrado = solicitudBorrado?.modo === 'varias' ? solicitudBorrado.ids.length : 1;
+  const mutacionBorrado = borrandoVarias ? borradoMultiple : borrado;
 
   // Estado del formulario de subida dentro de la hoja inferior.
   const [uriElegida, setUriElegida] = useState<string | null>(null);
   const [estiloElegido, setEstiloElegido] = useState<CodigoEstiloCorte | null>(null);
   const [descripcion, setDescripcion] = useState('');
   const [consentimiento, setConsentimiento] = useState(false);
-  const [errorSubida, setErrorSubida] = useState<string | null>(null);
+  const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
   const [analizandoFoto, setAnalizandoFoto] = useState(false);
   const [rostroFrontalDetectado, setRostroFrontalDetectado] = useState(false);
   const temporalesRef = useRef<string[]>([]);
@@ -98,6 +124,7 @@ export default function MisTrabajos() {
   const idAnalisisRef = useRef(0);
   const estiloTocadoRef = useRef(false);
   const descripcionTocadaRef = useRef(false);
+  const guardandoRef = useRef(false);
 
   const cancelarAnalisis = () => {
     idAnalisisRef.current += 1;
@@ -114,6 +141,15 @@ export default function MisTrabajos() {
 
   useEffect(() => () => cancelarAnalisis(), []);
 
+  useEffect(() => {
+    if (!enSeleccion) return;
+    const retroceso = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSeleccion(null);
+      return true;
+    });
+    return () => retroceso.remove();
+  }, [enSeleccion]);
+
   const limpiarFormulario = () => {
     cancelarAnalisis();
     borrarTemporales(temporalesRef.current);
@@ -124,7 +160,7 @@ export default function MisTrabajos() {
     setEstiloElegido(null);
     setDescripcion('');
     setConsentimiento(false);
-    setErrorSubida(null);
+    setErrorFormulario(null);
     setRostroFrontalDetectado(false);
     subida.reset();
   };
@@ -171,25 +207,35 @@ export default function MisTrabajos() {
 
   const abrirHojaAgregar = () => {
     limpiarFormulario();
-    setHojaAgregarAbierta(true);
+    setHoja({ modo: 'agregar' });
+    setHojaAbierta(true);
   };
 
-  const cerrarHojaAgregar = () => {
-    if (subida.isPending) return;
-    setHojaAgregarAbierta(false);
+  const abrirHojaEditar = (foto: FotoPortafolio) => {
+    if (!enLinea) return;
     limpiarFormulario();
+    setEstiloElegido(foto.estilo);
+    setDescripcion(foto.descripcion ?? '');
+    setHoja({ modo: 'editar', foto });
+    setHojaAbierta(true);
+  };
+
+  const cerrarHoja = () => {
+    if (guardandoRef.current) return;
+    setHojaAbierta(false);
+    if (!fotoEnEdicion) limpiarFormulario();
   };
 
   const seleccionarImagen = async (origen: 'camara' | 'galeria') => {
     if (subida.isPending || eligiendoRef.current) return;
     eligiendoRef.current = true;
-    setErrorSubida(null);
+    setErrorFormulario(null);
     try {
       if (origen === 'camara') {
         const permiso = await ImagePicker.requestCameraPermissionsAsync();
         if (!permiso.granted) {
           haptica.error();
-          setErrorSubida(tAgregar.permisoCamaraDenegado);
+          setErrorFormulario(tAgregar.permisoCamaraDenegado);
           return;
         }
       }
@@ -224,7 +270,7 @@ export default function MisTrabajos() {
       iniciarAnalisisFoto(uri);
     } catch (error) {
       haptica.error();
-      setErrorSubida(error instanceof ErrorApi ? mensajeDeError(error) : tAgregar.errorFoto);
+      setErrorFormulario(error instanceof ErrorApi ? mensajeDeError(error) : tAgregar.errorFoto);
     } finally {
       eligiendoRef.current = false;
     }
@@ -239,10 +285,11 @@ export default function MisTrabajos() {
     !enLimite;
 
   const publicar = async () => {
-    if (!puedePublicar || !uriElegida || !estiloElegido) return;
+    if (guardandoRef.current || !puedePublicar || !uriElegida || !estiloElegido) return;
+    guardandoRef.current = true;
     // D-77: la subida de la foto nunca espera a la IA; cancela el analisis si sigue en curso.
     cancelarAnalisis();
-    setErrorSubida(null);
+    setErrorFormulario(null);
     try {
       await subida.mutateAsync({
         barberiaId,
@@ -253,27 +300,97 @@ export default function MisTrabajos() {
         consentimiento: true,
       });
       haptica.exito();
-      setHojaAgregarAbierta(false);
+      setHojaAbierta(false);
       limpiarFormulario();
-      setAvisoPantalla({ tipo: 'informacion', texto: t.subidaExito });
+      setAvisoSubida(true);
     } catch (error) {
       haptica.error();
-      setErrorSubida(mensajeDeError(error));
+      setErrorFormulario(mensajeDeError(error));
+    } finally {
+      guardandoRef.current = false;
     }
   };
 
-  const confirmarBorrado = async () => {
-    if (!fotoABorrar || borrado.isPending) return;
+  const descripcionLimpia = descripcion.trim() || null;
+  const cambioEstilo = estiloElegido !== null && estiloElegido !== fotoEnEdicion?.estilo;
+  const cambioDescripcion = descripcionLimpia !== fotoEnEdicion?.descripcion;
+  const puedeEditar = enLinea && !edicion.isPending && (cambioEstilo || cambioDescripcion);
+
+  const guardarEdicion = async () => {
+    if (guardandoRef.current || !fotoEnEdicion || !puedeEditar) return;
+    guardandoRef.current = true;
+    setErrorFormulario(null);
     try {
-      await borrado.mutateAsync(fotoABorrar.id);
+      await edicion.mutateAsync({
+        fotoId: fotoEnEdicion.id,
+        cambios: {
+          ...(cambioEstilo && estiloElegido ? { estilo: estiloElegido } : {}),
+          ...(cambioDescripcion ? { descripcion: descripcionLimpia } : {}),
+        },
+      });
       haptica.exito();
-      setFotoABorrar(null);
-      setAvisoPantalla({ tipo: 'informacion', texto: t.borradaExito });
+      setHojaAbierta(false);
+      setAvisoSubida(false);
+      avisoBreve.mostrar(t.editadaExito);
     } catch (error) {
       haptica.error();
-      setFotoABorrar(null);
-      setAvisoPantalla({ tipo: 'error', texto: mensajeDeError(error) });
+      setErrorFormulario(mensajeDeError(error));
+    } finally {
+      guardandoRef.current = false;
     }
+  };
+
+  const prepararBorrado = (foto: FotoPortafolio) => {
+    if (!enLinea) return;
+    borrado.reset();
+    setSolicitudBorrado({ modo: 'una', fotoId: foto.id });
+    setConfirmacionAbierta(true);
+  };
+
+  const prepararBorradoMultiple = () => {
+    if (!enLinea || idsSeleccionados.length === 0) return;
+    borradoMultiple.reset();
+    setSolicitudBorrado({ modo: 'varias', ids: idsSeleccionados });
+    setConfirmacionAbierta(true);
+  };
+
+  const confirmarBorrado = async () => {
+    if (!enLinea || !solicitudBorrado || mutacionBorrado.isPending) return;
+    try {
+      if (solicitudBorrado.modo === 'varias') {
+        await borradoMultiple.mutateAsync({ ids: solicitudBorrado.ids });
+        setSeleccion(null);
+      } else {
+        const posicion = fotos.findIndex((foto) => foto.id === solicitudBorrado.fotoId);
+        const siguiente = posicion >= 0 ? fotos[posicion + 1] : undefined;
+        await borrado.mutateAsync(solicitudBorrado.fotoId);
+        setFotoVisibleId(siguiente?.id ?? null);
+      }
+      haptica.exito();
+      setConfirmacionAbierta(false);
+      setAvisoSubida(false);
+      avisoBreve.mostrar(
+        cantidadBorrado === 1 ? t.borradaExito : tSeleccion.borradas(cantidadBorrado),
+      );
+    } catch {
+      // El error de la mutación se muestra en la hoja para permitir el reintento.
+      haptica.error();
+    }
+  };
+
+  const tocarFoto = (id: string) => {
+    haptica.toque();
+    if (!enSeleccion) {
+      setFotoVisibleId(id);
+      return;
+    }
+    setSeleccion((actual) => {
+      if (!actual) return null;
+      const nuevas = new Set(actual);
+      if (nuevas.has(id)) nuevas.delete(id);
+      else nuevas.add(id);
+      return nuevas;
+    });
   };
 
   const volver = () => {
@@ -293,240 +410,344 @@ export default function MisTrabajos() {
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="pantalla-mis-trabajos"
     >
-      <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.volver}
-          onPress={volver}
-          style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
-          testID="boton-volver-mis-trabajos"
-        >
-          <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
-        </Pressable>
-        <View style={estilos.contadorInsignia} testID="contador-portafolio">
-          <Text style={[tipografia.ayudaFuerte, estilos.cifra, { color: colores.colorTinta }]}>
-            {t.contador(total, MAXIMO_FOTOS_PORTAFOLIO)}
-          </Text>
-        </View>
-      </View>
-
-      <FlatList
-        testID="lista-mis-trabajos"
-        data={fotos}
-        numColumns={2}
-        keyExtractor={(foto) => foto.id}
-        columnWrapperStyle={estilos.filaCuadricula}
-        ListHeaderComponent={
-          <Entrada indice={0}>
-            <View style={estilos.encabezado}>
-              <View style={estilos.filaTitulo}>
-                <View style={estilos.flexible}>
-                  <TituloDestacado tramos={[t.tituloBarbero[0], { texto: t.tituloBarbero[1] }]} />
-                </View>
-                <Boton
-                  etiqueta={t.agregar}
-                  deshabilitado={!enLinea || enLimite || !barberiaId || !perfilId}
-                  alPresionar={abrirHojaAgregar}
-                  testID="boton-agregar-trabajo"
-                />
-              </View>
-              {!enLinea ? <NotaSinConexion /> : null}
-              {enLimite ? <Aviso tipo="informacion" mensaje={t.limiteAlcanzado} /> : null}
-              {avisoPantalla ? (
-                <Aviso
-                  tipo={avisoPantalla.tipo}
-                  mensaje={avisoPantalla.texto}
-                  testID="aviso-mis-trabajos"
-                />
-              ) : null}
-            </View>
-          </Entrada>
-        }
-        renderItem={({ item }) => {
-          const nombreEstilo = nombreEstiloCorte(item.estilo);
-          return (
-            <View
-              style={[
-                estilos.tarjetaFoto,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-              ]}
-              testID={`foto-portafolio-${item.id}`}
-            >
-              <View style={estilos.marcoFoto}>
-                <Image
-                  accessibilityLabel={t.altFoto(nombreEstilo)}
-                  source={{ uri: urlArchivo(item.url) }}
-                  cachePolicy="disk"
-                  contentFit="cover"
-                  style={StyleSheet.absoluteFill}
-                  testID={`imagen-portafolio-${item.id}`}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t.borrarEtiqueta(nombreEstilo)}
-                  disabled={!enLinea || borrado.isPending}
-                  hitSlop={espacios.espacio1}
-                  onPress={() => {
-                    haptica.toque();
-                    setFotoABorrar(item);
-                  }}
-                  style={[
-                    estilos.botonBorrar,
-                    {
-                      backgroundColor: conAlfa(colores.colorFondo, 0.92),
-                      opacity: enLinea ? 1 : 0.45,
-                    },
-                  ]}
-                  testID={`boton-borrar-foto-${item.id}`}
-                >
-                  <Icono nombre="basura" color={colores.colorError} tamano={18} />
-                </Pressable>
-              </View>
-              <View style={estilos.pieFoto}>
+      <View
+        style={estilos.pantalla}
+        accessibilityElementsHidden={indiceVisor >= 0}
+        importantForAccessibility={indiceVisor >= 0 ? 'no-hide-descendants' : 'auto'}
+      >
+        <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
+          {enSeleccion ? (
+            <>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[tipografia.cuerpoFuerte, estilos.flexible, { color: colores.colorTinta }]}
+                testID="contador-fotos-seleccionadas"
+              >
+                {tSeleccion.cantidad(idsSeleccionados.length)}
+              </Text>
+              <Boton
+                etiqueta={tSeleccion.cancelar}
+                tipo="secundario"
+                alPresionar={() => setSeleccion(null)}
+                testID="boton-cancelar-seleccion"
+              />
+            </>
+          ) : (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={textos.volver}
+                onPress={volver}
+                style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
+                testID="boton-volver-mis-trabajos"
+              >
+                <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
+              </Pressable>
+              <View style={estilos.contadorInsignia} testID="contador-portafolio">
                 <Text
-                  numberOfLines={1}
-                  style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}
+                  style={[tipografia.ayudaFuerte, estilos.cifra, { color: colores.colorTinta }]}
                 >
-                  {nombreEstilo}
+                  {t.contador(total, MAXIMO_FOTOS_PORTAFOLIO)}
                 </Text>
-                {item.descripcion ? (
-                  <Text
-                    numberOfLines={2}
-                    style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-                  >
-                    {item.descripcion}
-                  </Text>
+              </View>
+              <Boton
+                etiqueta={tSeleccion.iniciar}
+                tipo="secundario"
+                deshabilitado={fotos.length === 0}
+                alPresionar={() => setSeleccion(new Set())}
+                testID="boton-seleccionar-trabajos"
+              />
+            </>
+          )}
+        </View>
+
+        <FlatList
+          testID="lista-mis-trabajos"
+          data={fotos}
+          extraData={seleccion}
+          numColumns={2}
+          keyExtractor={(foto) => foto.id}
+          columnWrapperStyle={estilos.filaCuadricula}
+          ListHeaderComponent={
+            <Entrada indice={0}>
+              <View style={estilos.encabezado}>
+                <View style={estilos.filaTitulo}>
+                  <View style={estilos.flexible}>
+                    <TituloDestacado tramos={[t.tituloBarbero[0], { texto: t.tituloBarbero[1] }]} />
+                  </View>
+                  {!enSeleccion ? (
+                    <Boton
+                      etiqueta={t.agregar}
+                      tipo="secundario"
+                      deshabilitado={!enLinea || enLimite || !barberiaId || !perfilId}
+                      alPresionar={abrirHojaAgregar}
+                      testID="boton-agregar-trabajo"
+                    />
+                  ) : null}
+                </View>
+                {!enLinea && !enSeleccion ? <NotaSinConexion /> : null}
+                {enLimite && !enSeleccion ? (
+                  <Aviso tipo="informacion" mensaje={t.limiteAlcanzado} />
+                ) : null}
+                {avisoSubida && !enSeleccion ? (
+                  <Aviso tipo="informacion" mensaje={t.subidaExito} testID="aviso-mis-trabajos" />
                 ) : null}
               </View>
-            </View>
-          );
-        }}
-        ListEmptyComponent={
-          consulta.isPending ? (
-            <View style={estilos.esqueletos} testID="esqueleto-mis-trabajos">
-              <Esqueleto alto={180} ancho="48%" />
-              <Esqueleto alto={180} ancho="48%" />
-            </View>
-          ) : consulta.isError ? (
-            <View style={estilos.estado} testID="error-mis-trabajos">
-              <Aviso mensaje={mensajeDeError(consulta.error)} />
-              <Boton
-                etiqueta={t.reintentar}
-                tipo="secundario"
-                alPresionar={() => void consulta.refetch()}
-                testID="boton-reintentar-trabajos"
-              />
-            </View>
-          ) : (
-            <View style={estilos.estado} testID="vacio-mis-trabajos">
-              <Icono nombre="imagen" color={colores.colorTextoSecundario} tamano={32} />
-              <Text
-                style={[tipografia.tituloSeccion, estilos.centrado, { color: colores.colorTinta }]}
-              >
-                {t.vacioBarberoTitulo}
-              </Text>
-              <Text
+            </Entrada>
+          }
+          renderItem={({ item }) => {
+            const nombreEstilo = nombreEstiloCorte(item.estilo);
+            const seleccionada = seleccion?.has(item.id) ?? false;
+            return (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  enSeleccion ? t.altFoto(nombreEstilo) : t.visor.abrir(nombreEstilo)
+                }
+                accessibilityState={enSeleccion ? { selected: seleccionada } : undefined}
+                onPress={() => tocarFoto(item.id)}
+                onLongPress={
+                  enSeleccion
+                    ? undefined
+                    : () => {
+                        haptica.toque();
+                        setSeleccion(new Set([item.id]));
+                      }
+                }
                 style={[
-                  tipografia.cuerpoMedio,
-                  estilos.centrado,
-                  { color: colores.colorTextoSecundario },
+                  estilos.tarjetaFoto,
+                  {
+                    backgroundColor: colores.colorSuperficie,
+                    borderColor: seleccionada ? colores.colorTinta : colores.colorBorde,
+                  },
                 ]}
+                testID={`foto-portafolio-${item.id}`}
               >
-                {t.vacioBarberoTexto}
-              </Text>
-            </View>
-          )
-        }
-        ListFooterComponent={
-          consulta.hasNextPage ? (
-            <View style={estilos.pieLista}>
-              <Boton
-                etiqueta={t.cargarMas}
-                tipo="secundario"
-                cargando={consulta.isFetchingNextPage}
-                alPresionar={cargarMas}
-                testID="boton-cargar-mas-trabajos"
-              />
-            </View>
-          ) : undefined
-        }
-        onEndReached={cargarMas}
-        onEndReachedThreshold={0.4}
-        refreshControl={
-          <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
-            colors={[colores.colorPrimario]}
-            tintColor={colores.colorPrimario}
-            progressBackgroundColor={colores.colorSuperficie}
-          />
-        }
-        contentContainerStyle={[
-          estilos.contenido,
-          { paddingBottom: margenes.bottom + espacios.espacio5 },
-        ]}
-      />
+                <View style={estilos.marcoFoto}>
+                  <Image
+                    accessibilityLabel={t.altFoto(nombreEstilo)}
+                    source={{ uri: urlArchivo(item.url) }}
+                    cachePolicy="disk"
+                    contentFit="cover"
+                    style={StyleSheet.absoluteFill}
+                    testID={`imagen-portafolio-${item.id}`}
+                  />
+                  {enSeleccion ? (
+                    <View
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                      style={[
+                        estilos.marcaSeleccion,
+                        {
+                          backgroundColor: seleccionada
+                            ? colores.colorTinta
+                            : colores.colorSuperficie,
+                          borderColor: seleccionada ? colores.colorFondo : colores.colorTinta,
+                        },
+                      ]}
+                    >
+                      {seleccionada ? (
+                        <Icono nombre="check" tamano={16} color={colores.colorFondo} />
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+                <View style={estilos.pieFoto}>
+                  <Text
+                    numberOfLines={1}
+                    style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}
+                  >
+                    {nombreEstilo}
+                  </Text>
+                  {item.descripcion ? (
+                    <Text
+                      numberOfLines={2}
+                      style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                    >
+                      {item.descripcion}
+                    </Text>
+                  ) : null}
+                </View>
+              </Pressable>
+            );
+          }}
+          ListEmptyComponent={
+            consulta.isPending ? (
+              <View style={estilos.esqueletos} testID="esqueleto-mis-trabajos">
+                <Esqueleto alto={180} ancho="48%" />
+                <Esqueleto alto={180} ancho="48%" />
+              </View>
+            ) : consulta.isError ? (
+              <View style={estilos.estado} testID="error-mis-trabajos">
+                <Aviso mensaje={mensajeDeError(consulta.error)} />
+                <Boton
+                  etiqueta={t.reintentar}
+                  tipo="secundario"
+                  alPresionar={() => void consulta.refetch()}
+                  testID="boton-reintentar-trabajos"
+                />
+              </View>
+            ) : (
+              <View style={estilos.estado} testID="vacio-mis-trabajos">
+                <Icono nombre="imagen" color={colores.colorTextoSecundario} tamano={32} />
+                <Text
+                  style={[
+                    tipografia.tituloSeccion,
+                    estilos.centrado,
+                    { color: colores.colorTinta },
+                  ]}
+                >
+                  {t.vacioBarberoTitulo}
+                </Text>
+                <Text
+                  style={[
+                    tipografia.cuerpoMedio,
+                    estilos.centrado,
+                    { color: colores.colorTextoSecundario },
+                  ]}
+                >
+                  {t.vacioBarberoTexto}
+                </Text>
+              </View>
+            )
+          }
+          ListFooterComponent={
+            consulta.hasNextPage ? (
+              <View style={estilos.pieLista}>
+                <Boton
+                  etiqueta={t.cargarMas}
+                  tipo="secundario"
+                  cargando={consulta.isFetchingNextPage}
+                  alPresionar={cargarMas}
+                  testID="boton-cargar-mas-trabajos"
+                />
+              </View>
+            ) : undefined
+          }
+          onEndReached={cargarMas}
+          onEndReachedThreshold={0.4}
+          refreshControl={
+            <RefreshControl
+              refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
+              onRefresh={() => void consulta.refetch()}
+              colors={[colores.colorPrimario]}
+              tintColor={colores.colorPrimario}
+              progressBackgroundColor={colores.colorSuperficie}
+            />
+          }
+          contentContainerStyle={[
+            estilos.contenido,
+            { paddingBottom: (enSeleccion ? 0 : margenes.bottom) + espacios.espacio5 },
+          ]}
+        />
+        {enSeleccion ? (
+          <View
+            style={[
+              estilos.barraSeleccion,
+              {
+                borderColor: colores.colorBorde,
+                paddingBottom: margenes.bottom + espacios.espacio3,
+              },
+            ]}
+          >
+            <NotaSinConexion />
+            <Boton
+              etiqueta={tSeleccion.eliminar(idsSeleccionados.length)}
+              tipo="peligro"
+              deshabilitado={!enLinea || idsSeleccionados.length === 0}
+              alPresionar={prepararBorradoMultiple}
+              testID="boton-eliminar-seleccion"
+            />
+          </View>
+        ) : null}
+      </View>
 
-      {/* Hoja para subir nueva foto */}
+      {indiceVisor >= 0 ? (
+        <VisorTrabajos
+          fotos={fotos}
+          indice={indiceVisor}
+          enLinea={enLinea}
+          alCerrar={cerrarVisor}
+          alCambiar={(foto) => setFotoVisibleId(foto.id)}
+          alEditar={abrirHojaEditar}
+          alEliminar={prepararBorrado}
+        />
+      ) : null}
+
       <HojaInferior
-        visible={hojaAgregarAbierta}
-        alCerrar={cerrarHojaAgregar}
+        visible={hojaAbierta}
+        alCerrar={cerrarHoja}
         etiquetaCerrar={tBorrar.cancelar}
-        testID="hoja-agregar-trabajo"
+        testID={fotoEnEdicion ? 'hoja-editar-trabajo' : 'hoja-agregar-trabajo'}
       >
         <ScrollView
           showsVerticalScrollIndicator={false}
+          style={{ maxHeight: altoVentana * 0.82 }}
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={estilos.contenidoHoja}
         >
-          <TituloDestacado tramos={[tAgregar.titulo[0], { texto: tAgregar.titulo[1] }]} />
-          <Aviso
-            tipo="informacion"
-            mensaje={tAgregar.sugerenciaSinRostro}
-            testID="aviso-sugerencia-sin-rostro"
-          />
-
-          <View style={estilos.filaBotonesFoto}>
-            <View style={estilos.flexible}>
-              <Boton
-                etiqueta={tAgregar.camara}
-                tipo="secundario"
-                deshabilitado={subida.isPending}
-                alPresionar={() => void seleccionarImagen('camara')}
-                testID="boton-foto-camara"
-              />
-            </View>
-            <View style={estilos.flexible}>
-              <Boton
-                etiqueta={tAgregar.galeria}
-                tipo="secundario"
-                deshabilitado={subida.isPending}
-                alPresionar={() => void seleccionarImagen('galeria')}
-                testID="boton-foto-galeria"
-              />
-            </View>
-          </View>
-
-          {uriElegida ? (
-            <View
-              style={[estilos.vistaPrevia, { borderColor: colores.colorBorde }]}
-              testID="vista-previa-trabajo"
-            >
-              <Image
-                source={{ uri: urlArchivo(uriElegida) }}
-                cachePolicy="none"
-                contentFit="cover"
-                style={StyleSheet.absoluteFill}
-              />
-            </View>
-          ) : null}
-
-          {rostroFrontalDetectado ? (
-            <Aviso
-              tipo="informacion"
-              mensaje={tAgregar.avisoRostroFrontal}
-              testID="aviso-rostro-frontal-portafolio"
+          <TituloDestacado tramos={[tituloHoja[0], { texto: tituloHoja[1] }]} />
+          {!enLinea ? <NotaSinConexion testID="aviso-hoja-trabajo-sin-conexion" /> : null}
+          {fotoEnEdicion ? (
+            <Image
+              source={{ uri: urlArchivo(fotoEnEdicion.url) }}
+              cachePolicy="disk"
+              contentFit="contain"
+              style={[estilos.vistaPreviaEdicion, { backgroundColor: colores.colorSuperficie }]}
+              testID="foto-fija-editar-trabajo"
             />
-          ) : null}
+          ) : (
+            <>
+              <Aviso
+                tipo="informacion"
+                mensaje={tAgregar.sugerenciaSinRostro}
+                testID="aviso-sugerencia-sin-rostro"
+              />
+
+              <View style={estilos.filaBotonesFoto}>
+                <View style={estilos.flexible}>
+                  <Boton
+                    etiqueta={tAgregar.camara}
+                    tipo="secundario"
+                    deshabilitado={subida.isPending}
+                    alPresionar={() => void seleccionarImagen('camara')}
+                    testID="boton-foto-camara"
+                  />
+                </View>
+                <View style={estilos.flexible}>
+                  <Boton
+                    etiqueta={tAgregar.galeria}
+                    tipo="secundario"
+                    deshabilitado={subida.isPending}
+                    alPresionar={() => void seleccionarImagen('galeria')}
+                    testID="boton-foto-galeria"
+                  />
+                </View>
+              </View>
+
+              {uriElegida ? (
+                <View
+                  style={[estilos.vistaPrevia, { borderColor: colores.colorBorde }]}
+                  testID="vista-previa-trabajo"
+                >
+                  <Image
+                    source={{ uri: urlArchivo(uriElegida) }}
+                    cachePolicy="none"
+                    contentFit="cover"
+                    style={StyleSheet.absoluteFill}
+                  />
+                </View>
+              ) : null}
+
+              {rostroFrontalDetectado ? (
+                <Aviso
+                  tipo="informacion"
+                  mensaje={tAgregar.avisoRostroFrontal}
+                  testID="aviso-rostro-frontal-portafolio"
+                />
+              ) : null}
+            </>
+          )}
 
           <View style={estilos.bloque}>
             <View style={estilos.filaEncabezadoEstilo}>
@@ -571,60 +792,97 @@ export default function MisTrabajos() {
             testID="campo-descripcion-portafolio"
           />
 
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityState={{ checked: consentimiento }}
-            accessibilityLabel={tAgregar.consentimiento}
-            onPress={() => {
-              haptica.toque();
-              setConsentimiento((previo) => !previo);
-            }}
-            style={estilos.filaConsentimiento}
-            testID="casilla-consentimiento-portafolio"
-          >
-            <View
-              style={[
-                estilos.cuadroCasilla,
-                {
-                  borderColor: consentimiento ? colores.colorPrimario : colores.colorBorde,
-                  backgroundColor: consentimiento ? colores.colorPrimario : colores.colorSuperficie,
-                },
-              ]}
+          {!fotoEnEdicion ? (
+            <Pressable
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: consentimiento }}
+              accessibilityLabel={tAgregar.consentimiento}
+              onPress={() => {
+                haptica.toque();
+                setConsentimiento((previo) => !previo);
+              }}
+              style={estilos.filaConsentimiento}
+              testID="casilla-consentimiento-portafolio"
             >
-              {consentimiento ? (
-                <Icono nombre="check" color={colores.colorSobrePrimario} tamano={16} />
-              ) : null}
-            </View>
-            <Text style={[tipografia.detalle, estilos.flexible, { color: colores.colorTinta }]}>
-              {tAgregar.consentimiento}
-            </Text>
-          </Pressable>
+              <View
+                style={[
+                  estilos.cuadroCasilla,
+                  {
+                    borderColor: consentimiento ? colores.colorPrimario : colores.colorBorde,
+                    backgroundColor: consentimiento
+                      ? colores.colorPrimario
+                      : colores.colorSuperficie,
+                  },
+                ]}
+              >
+                {consentimiento ? (
+                  <Icono nombre="check" color={colores.colorSobrePrimario} tamano={16} />
+                ) : null}
+              </View>
+              <Text style={[tipografia.detalle, estilos.flexible, { color: colores.colorTinta }]}>
+                {tAgregar.consentimiento}
+              </Text>
+            </Pressable>
+          ) : null}
 
-          {errorSubida ? <Aviso mensaje={errorSubida} testID="error-subida-portafolio" /> : null}
+          {errorFormulario ? (
+            <Aviso
+              mensaje={errorFormulario}
+              testID={fotoEnEdicion ? 'error-edicion-portafolio' : 'error-subida-portafolio'}
+            />
+          ) : null}
 
-          <Boton
-            etiqueta={subida.isPending ? tAgregar.publicando : tAgregar.publicar}
-            cargando={subida.isPending}
-            deshabilitado={!puedePublicar}
-            alPresionar={() => void publicar()}
-            testID="boton-publicar-trabajo"
-          />
+          {fotoEnEdicion ? (
+            <Boton
+              etiqueta={t.hojaEditar.guardar}
+              tipo="secundario"
+              cargando={edicion.isPending}
+              deshabilitado={!puedeEditar}
+              alPresionar={() => void guardarEdicion()}
+              testID="boton-guardar-trabajo"
+            />
+          ) : (
+            <Boton
+              etiqueta={subida.isPending ? tAgregar.publicando : tAgregar.publicar}
+              tipo="secundario"
+              cargando={subida.isPending}
+              deshabilitado={!puedePublicar}
+              alPresionar={() => void publicar()}
+              testID="boton-publicar-trabajo"
+            />
+          )}
         </ScrollView>
       </HojaInferior>
 
       {/* Hoja de confirmación de borrado */}
       <HojaConfirmar
-        visible={fotoABorrar !== null}
-        titulo={tBorrar.titulo}
-        texto={tBorrar.texto}
-        etiquetaConfirmar={tBorrar.confirmar}
+        visible={confirmacionAbierta}
+        titulo={cantidadBorrado > 1 ? tSeleccion.tituloBorrar(cantidadBorrado) : tBorrar.titulo}
+        texto={cantidadBorrado > 1 ? tSeleccion.textoBorrar : tBorrar.texto}
+        etiquetaConfirmar={
+          cantidadBorrado > 1 ? tSeleccion.confirmarBorrar(cantidadBorrado) : tBorrar.confirmar
+        }
         etiquetaCancelar={tBorrar.cancelar}
         destructiva
-        cargando={borrado.isPending}
+        cargando={mutacionBorrado.isPending}
+        error={
+          !enLinea
+            ? textos.sinConexion.explicacionAccion
+            : mutacionBorrado.isError
+              ? mensajeDeError(mutacionBorrado.error)
+              : null
+        }
         alConfirmar={confirmarBorrado}
-        alCerrar={() => setFotoABorrar(null)}
-        testID="hoja-borrar-trabajo"
-        ids={{ confirmar: 'boton-confirmar-borrar-foto', cancelar: 'boton-cancelar-borrar-foto' }}
+        alCerrar={() => setConfirmacionAbierta(false)}
+        testID={borrandoVarias ? 'hoja-borrar-trabajos' : 'hoja-borrar-trabajo'}
+        ids={
+          borrandoVarias
+            ? undefined
+            : {
+                confirmar: 'boton-confirmar-borrar-foto',
+                cancelar: 'boton-cancelar-borrar-foto',
+              }
+        }
       />
     </View>
   );
@@ -635,6 +893,7 @@ const estilos = StyleSheet.create({
   cabecera: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: espacios.espacio2,
     justifyContent: 'space-between',
     paddingHorizontal: espacios.espacio4,
     paddingBottom: espacios.espacio2,
@@ -671,15 +930,22 @@ const estilos = StyleSheet.create({
     overflow: 'hidden',
   },
   marcoFoto: { aspectRatio: 1, position: 'relative', width: '100%' },
-  botonBorrar: {
+  marcaSeleccion: {
     alignItems: 'center',
     borderRadius: radios.radioPestana,
-    height: 44,
+    borderWidth: 1.5,
+    height: 26,
     justifyContent: 'center',
     position: 'absolute',
     right: espacios.espacio2,
     top: espacios.espacio2,
-    width: 44,
+    width: 26,
+  },
+  barraSeleccion: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio3,
   },
   pieFoto: { gap: 2, padding: espacios.espacio2 },
   esqueletos: { flexDirection: 'row', gap: espacios.espacio3 },
@@ -699,6 +965,11 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     overflow: 'hidden',
     width: 180,
+  },
+  vistaPreviaEdicion: {
+    borderRadius: radios.radioTarjeta,
+    height: 112,
+    width: '100%',
   },
   bloque: { gap: espacios.espacio2 },
   filaEncabezadoEstilo: {
