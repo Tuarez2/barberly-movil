@@ -41,38 +41,28 @@ interface PropiedadesPantallaPaso {
   children: ReactNode;
 }
 
-// Paso de la reserva (App 2.0, Figma 69:261): EncabezadoPaso, título, subtítulo, contenido
-// desplazable y, si hay, la barra de abajo.
-export function PantallaPaso({
+interface PropiedadesMarcoPantallaPaso extends Omit<PropiedadesPantallaPaso, 'hayEleccion'> {
+  alVolver: () => void;
+  alCerrar?: () => void;
+  hoja?: ReactNode;
+}
+
+// Presentación compartida entre la reserva y el registro de citas (D-107).
+export function MarcoPantallaPaso({
   paso,
   totalPasos = TOTAL_PASOS,
   titulo,
   subtitulo,
   pie,
-  hayEleccion,
   ocupado = false,
+  alVolver,
+  alCerrar,
+  hoja,
   testID,
   children,
-}: PropiedadesPantallaPaso) {
+}: PropiedadesMarcoPantallaPaso) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const estado = useEstadoReserva();
-  const volver = useVolverReserva();
-  const cerrar = useCerrarReserva();
-  const [confirmarSalida, setConfirmarSalida] = useState(false);
-
-  const tieneEleccion =
-    hayEleccion ?? Boolean(estado.servicioId || estado.barberoId || estado.iniciaEn);
-  const tSalir = textos.reserva.salir;
-
-  const alPresionarCerrar = () => {
-    if (ocupado) return;
-    if (tieneEleccion) {
-      setConfirmarSalida(true);
-    } else {
-      cerrar();
-    }
-  };
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
@@ -90,8 +80,8 @@ export function PantallaPaso({
         <EncabezadoPaso
           paso={paso}
           total={totalPasos}
-          alVolver={volver}
-          alCerrar={alPresionarCerrar}
+          alVolver={alVolver}
+          alCerrar={alCerrar}
           deshabilitado={ocupado}
         />
         <Entrada>
@@ -116,38 +106,70 @@ export function PantallaPaso({
         {children}
       </ScrollView>
       {pie}
-      <HojaInferior
-        visible={confirmarSalida && !ocupado}
-        alCerrar={() => setConfirmarSalida(false)}
-        etiquetaCerrar={tSalir.seguir}
-        testID="hoja-salir-reserva"
-      >
-        <View style={estilos.cabeceraHoja}>
-          <TituloDestacado
-            tramos={[tSalir.titulo[0], { texto: tSalir.titulo[1] }]}
-            estilo={tipografia.tituloHoja}
-          />
-          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-            {tSalir.texto}
-          </Text>
-        </View>
-        <Boton
-          etiqueta={tSalir.confirmar}
-          tipo="peligro"
-          alPresionar={() => {
-            setConfirmarSalida(false);
-            cerrar();
-          }}
-          testID="boton-confirmar-salir"
-        />
-        <Boton
-          etiqueta={tSalir.seguir}
-          tipo="secundario"
-          alPresionar={() => setConfirmarSalida(false)}
-          testID="boton-seguir-reservando"
-        />
-      </HojaInferior>
+      {hoja}
     </View>
+  );
+}
+
+export function PantallaPaso({ hayEleccion, ocupado = false, ...marco }: PropiedadesPantallaPaso) {
+  const { colores } = useTema();
+  const estado = useEstadoReserva();
+  const volver = useVolverReserva();
+  const cerrar = useCerrarReserva();
+  const [confirmarSalida, setConfirmarSalida] = useState(false);
+  const tieneEleccion =
+    hayEleccion ?? Boolean(estado.servicioId || estado.barberoId || estado.iniciaEn);
+  const tSalir = textos.reserva.salir;
+
+  const alPresionarCerrar = () => {
+    if (ocupado) return;
+    if (tieneEleccion) {
+      setConfirmarSalida(true);
+    } else {
+      cerrar();
+    }
+  };
+
+  return (
+    <MarcoPantallaPaso
+      {...marco}
+      ocupado={ocupado}
+      alVolver={volver}
+      alCerrar={alPresionarCerrar}
+      hoja={
+        <HojaInferior
+          visible={confirmarSalida && !ocupado}
+          alCerrar={() => setConfirmarSalida(false)}
+          etiquetaCerrar={tSalir.seguir}
+          testID="hoja-salir-reserva"
+        >
+          <View style={estilos.cabeceraHoja}>
+            <TituloDestacado
+              tramos={[tSalir.titulo[0], { texto: tSalir.titulo[1] }]}
+              estilo={tipografia.tituloHoja}
+            />
+            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+              {tSalir.texto}
+            </Text>
+          </View>
+          <Boton
+            etiqueta={tSalir.confirmar}
+            tipo="peligro"
+            alPresionar={() => {
+              setConfirmarSalida(false);
+              cerrar();
+            }}
+            testID="boton-confirmar-salir"
+          />
+          <Boton
+            etiqueta={tSalir.seguir}
+            tipo="secundario"
+            alPresionar={() => setConfirmarSalida(false)}
+            testID="boton-seguir-reservando"
+          />
+        </HojaInferior>
+      }
+    />
   );
 }
 

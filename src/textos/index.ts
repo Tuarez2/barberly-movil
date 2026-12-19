@@ -1176,6 +1176,13 @@ export const textos = {
     cargandoHorarios: 'Cargando horarios',
     sinHorarios: 'Sin horario ese día',
     sinDiasDisponibles: 'No hay horarios disponibles en los próximos días.',
+    pasos: {
+      servicio: 'Servicio',
+      fechaHora: ['Fecha y ', 'hora.'] as const,
+      pronto: 'Lo antes posible',
+      horaDeEntradaNoDisponible: 'Esa hora ya no está libre para este servicio',
+      sinServiciosPropios: 'Aún no tienes servicios activos asignados.',
+    },
     reintentar: 'Reintentar',
     zona: (zona: string) => `Horas de la barbería (${zona}).`,
     cliente: 'Cliente',
