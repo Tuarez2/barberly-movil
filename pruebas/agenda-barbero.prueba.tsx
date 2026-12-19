@@ -354,7 +354,7 @@ describe('T4.6: Hoy del barbero', () => {
     expect(await screen.findByText(textos.agenda.vacioTitulo)).toBeTruthy();
     expect(screen.getByTestId('boton-bloquear')).toBeTruthy();
     expect(screen.queryByTestId('linea-tiempo')).toBeNull();
-    expect(screen.getByLabelText('0 de 0 citas completadas')).toBeTruthy();
+    expect(screen.queryByTestId('resumen-dia')).toBeNull();
     expect(screen.queryByTestId('tarjeta-cita-sin-cerrar')).toBeNull();
   });
 
@@ -367,7 +367,7 @@ describe('T4.6: Hoy del barbero', () => {
     await screen.findByTestId('linea-tiempo');
 
     expect(pedidos()[0]?.searchParams.get('fecha')).toBe('2026-12-02');
-    expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Miércoles, 2.');
+    expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Miércoles 2');
     expect(screen.queryByTestId('linea-ahora')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-volver-hoy'));
     expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy');
@@ -1421,5 +1421,126 @@ describe('T10.92: cierre del día', () => {
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('linea-tiempo');
     expect(screen.queryByTestId('cierre-dia')).toBeNull();
+  });
+});
+
+describe('T10.95: Hoy abierto en otra fecha', () => {
+  const VIEJA = cita(6, 'CONFIRMADA', '2026-11-20T15:00:00Z', { pendienteDeCierre: true });
+
+  function abrirFecha(fecha: string, cambios: Partial<DiaAgenda> = {}) {
+    mockParametros = { fecha };
+    api([dia('2026-11-20', { totalCitas: 1, citas: [VIEJA] }), dia(fecha, cambios)]);
+  }
+
+  it('«Volver a hoy» es una píldora con borde e ícono junto al título, con el mismo destino y testID', async () => {
+    abrirFecha('2026-12-04');
+    await renderConConsultas(<Hoy />);
+    const pildora = await screen.findByTestId('boton-volver-hoy');
+    expect(pildora.props.accessibilityRole).toBe('button');
+    expect(pildora.props.accessibilityLabel).toBe('Volver a hoy');
+    expect(StyleSheet.flatten(pildora.props.style)).toMatchObject({
+      borderWidth: 1,
+      borderColor: colores.claro.colorBorde,
+    });
+    expect(within(pildora).getByText('Hoy')).toBeTruthy();
+    // Siempre visible: aparece también con el día vacío y comparte fila con el título.
+    expect(screen.getByTestId('sin-citas')).toBeTruthy();
+    expect(pildora.parent).toBeTruthy();
+    expect(within(pildora.parent!).getByTestId('titulo-agenda')).toBeTruthy();
+    await fireEvent.press(pildora);
+    expect(mockReemplazar).toHaveBeenCalledWith('/agenda/hoy');
+  });
+
+  it('en hoy no hay «Volver a hoy»', async () => {
+    api([dia('2026-11-30')]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('titulo-agenda');
+    expect(screen.queryByTestId('boton-volver-hoy')).toBeNull();
+  });
+
+  it.each([
+    ['2026-11-29', 'Ayer'],
+    ['2026-12-01', 'Mañana'],
+    ['2026-11-27', 'Viernes 27'],
+    ['2026-12-04', 'Viernes 4'],
+  ])('el título de %s es «%s», sin coma ni punto final', async (fecha, esperado) => {
+    abrirFecha(fecha);
+    await renderConConsultas(<Hoy />);
+    expect((await screen.findByTestId('titulo-agenda')).props.accessibilityLabel).toBe(esperado);
+  });
+
+  it('el título de hoy no cambia', async () => {
+    api([dia('2026-11-30')]);
+    await renderConConsultas(<Hoy />);
+    expect((await screen.findByTestId('titulo-agenda')).props.accessibilityLabel).toBe(
+      'Hoy, Andrés',
+    );
+  });
+
+  it('un día pasado sin citas dice «Este día no tuviste citas.» y no ofrece Bloquear', async () => {
+    abrirFecha('2026-11-29');
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByText('Este día no tuviste citas.')).toBeTruthy();
+    expect(screen.queryByTestId('boton-bloquear')).toBeNull();
+    expect(screen.queryByText(textos.agenda.vacioTexto)).toBeNull();
+  });
+
+  it('un día futuro sin citas dice «Aún no hay citas este día.» y ofrece Bloquear', async () => {
+    abrirFecha('2026-12-01');
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByText('Aún no hay citas este día.')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-bloquear'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/bloquear',
+      params: { fecha: '2026-12-01' },
+    });
+  });
+
+  it('con 0 citas el resumen no se muestra, tampoco hoy', async () => {
+    api([dia('2026-11-30')]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('sin-citas');
+    expect(screen.queryByTestId('resumen-dia')).toBeNull();
+    expect(screen.queryByTestId('progreso-citas-dia')).toBeNull();
+  });
+
+  it('un día pasado con citas usa la forma del cierre: atendidas/total, ganado y ausentes', async () => {
+    abrirFecha('2026-11-27', {
+      totalCitas: 2,
+      completadas: 1,
+      ingresos: '15.00',
+      citas: [
+        cita(1, 'COMPLETADA', '2026-11-27T15:00:00Z'),
+        cita(2, 'AUSENTE', '2026-11-27T16:00:00Z'),
+      ],
+      huecos: [],
+    });
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByLabelText('1 de 2 citas completadas')).toBeTruthy();
+    expect(screen.getByLabelText('$15.00 ganado')).toBeTruthy();
+    expect(screen.getByLabelText('1 ausente')).toBeTruthy();
+    expect(screen.queryByText(/por atender/)).toBeNull();
+  });
+
+  it('un día futuro con citas mantiene «por atender»', async () => {
+    abrirFecha('2026-12-01', {
+      totalCitas: 1,
+      citas: [cita(8, 'CONFIRMADA', '2026-12-01T15:00:00Z')],
+      huecos: [],
+    });
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByLabelText('1 cita por atender')).toBeTruthy();
+    expect(screen.queryByTestId('cierre-ausentes')).toBeNull();
+  });
+
+  it('la tarjeta de cita sin cerrar solo aparece en hoy', async () => {
+    abrirFecha('2026-12-01');
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('sin-citas');
+    // La consulta de pendientes llega aparte: se espera a que haya salido.
+    await waitFor(() =>
+      expect(pedidos().some((pedido) => pedido.searchParams.has('desde'))).toBe(true),
+    );
+    expect(screen.queryByTestId('tarjeta-cita-sin-cerrar')).toBeNull();
   });
 });
