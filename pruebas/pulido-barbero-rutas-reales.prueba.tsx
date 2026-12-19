@@ -578,9 +578,10 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
     expect(await screen.findByTestId('aviso-breve')).toHaveTextContent('Horario bloqueado.');
   });
 
-  it('Registrar cita: selecciona próximo día disponible, muestra "Sin horario ese día" y avisa al guardar', async () => {
+  it('Registrar cita: selecciona próximo día disponible, anuncia el día sin horario y avisa al registrar', async () => {
     await montarApp('/agenda/citas/nueva?fecha=2026-11-30');
     await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
 
     // 2026-11-30 está cerrado -> selecciona 2026-12-01 automáticamente.
     await screen.findByTestId(`hora-${HORA_LIBRE_REGISTRO}`);
@@ -588,19 +589,21 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
       selected: true,
     });
 
-    // Tocar un día sin horario muestra la leyenda corta.
-    await fireEvent.press(screen.getByTestId('dia-2026-12-02'));
-    expect(await screen.findByTestId('sin-horarios')).toHaveTextContent('Sin horario ese día');
+    // Un día sin horario se anuncia así en el calendario.
+    expect(screen.getByTestId('dia-2026-12-02').props.accessibilityLabel).toContain(
+      'Sin horario ese día',
+    );
 
-    // Volver al día libre, completar cliente sin cuenta y guardar.
-    await fireEvent.press(screen.getByTestId('dia-2026-12-01'));
+    // Con el día libre elegido, completar cliente sin cuenta y registrar.
     await fireEvent.press(await screen.findByTestId(`hora-${HORA_LIBRE_REGISTRO}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
     await fireEvent.changeText(await screen.findByTestId('campo-telefono'), '0991234567');
     await fireEvent.changeText(await screen.findByTestId('campo-nombre'), 'Sofía Ruiz');
-    await fireEvent.press(screen.getByTestId('boton-guardar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('boton-registrar-cita'));
 
     await waitFor(() => expect(ultimoPostCita).not.toBeNull());
-    expect(await screen.findByTestId('aviso-breve')).toHaveTextContent('Cita guardada.');
+    expect(await screen.findByTestId('aviso-breve')).toHaveTextContent('Cita registrada');
     expect(haptica.exito).toHaveBeenCalled();
   });
 

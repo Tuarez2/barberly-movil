@@ -114,9 +114,16 @@ function ElegirHorario({
   );
   const base = { servicioId, barberoId };
   const dias = useDiasDisponibles(barberiaId, { ...base, desde: tramo.desde, hasta: tramo.hasta });
+  // Una fecha sin hora orienta el calendario. Si está cerrada, se ofrece el primer día libre.
+  const fechaElegible =
+    borrador.fecha ??
+    (fechaDeEntrada &&
+    (entrada?.hora || dias.data?.some((dia) => dia.fecha === fechaDeEntrada && dia.disponible))
+      ? fechaDeEntrada
+      : null);
   const fecha =
-    fechaPreferida && fechaPreferida >= tramo.desde && fechaPreferida <= tramo.hasta
-      ? fechaPreferida
+    fechaElegible && fechaElegible >= tramo.desde && fechaElegible <= tramo.hasta
+      ? fechaElegible
       : (dias.data?.find((dia) => dia.disponible)?.fecha ?? null);
   const horarios = useDisponibilidad(barberiaId, fecha ? { ...base, fecha } : null);
   const horariosHoy = useDisponibilidad(barberiaId, { ...base, fecha: hoy });
@@ -162,7 +169,13 @@ function ElegirHorario({
   ]);
 
   const elegir = (fechaNueva: string | null, iniciaEn: string | null) => {
-    setBorrador((actual) => ({ ...actual, fecha: fechaNueva, iniciaEn, horarioDeEntrada: null }));
+    setBorrador((actual) => ({
+      ...actual,
+      fecha: fechaNueva,
+      iniciaEn,
+      horarioDeEntrada: null,
+      horarioOcupado: false,
+    }));
   };
 
   const moverTramo = (destino: number) => {
@@ -198,7 +211,9 @@ function ElegirHorario({
         </BarraInferior>
       }
     >
-      {entradaOcupada ? (
+      {borrador.horarioOcupado ? (
+        <Aviso mensaje={tCalendario.ocupado} testID="aviso-ocupado" />
+      ) : entradaOcupada ? (
         <Aviso
           tipo="informacion"
           mensaje={t.pasos.horaDeEntradaNoDisponible}

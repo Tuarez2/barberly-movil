@@ -30,6 +30,12 @@ export interface BorradorCita {
   cliente: { telefono: string; nombre: string; vinculado: ClienteEncontrado | null };
   notas: string;
   intento: ClaveIntento | null;
+  horarioOcupado: boolean;
+}
+
+interface CitaRegistrada {
+  cita: string;
+  fecha: string;
 }
 
 interface ContextoRegistrarCita {
@@ -37,6 +43,10 @@ interface ContextoRegistrarCita {
   barberoId: string;
   borrador: BorradorCita;
   setBorrador: Dispatch<SetStateAction<BorradorCita>>;
+  enviando: boolean;
+  setEnviando: Dispatch<SetStateAction<boolean>>;
+  registrada: CitaRegistrada | null;
+  setRegistrada: Dispatch<SetStateAction<CitaRegistrada | null>>;
 }
 
 const Contexto = createContext<ContextoRegistrarCita | null>(null);
@@ -59,9 +69,27 @@ export function ProveedorRegistrarCita({
     cliente: { telefono: '', nombre: '', vinculado: null },
     notas: '',
     intento: null,
+    horarioOcupado: false,
   });
+  const [enviando, setEnviando] = useState(false);
+  const [registrada, setRegistrada] = useState<CitaRegistrada | null>(null);
 
-  return <Contexto value={{ barberiaId, barberoId, borrador, setBorrador }}>{children}</Contexto>;
+  return (
+    <Contexto
+      value={{
+        barberiaId,
+        barberoId,
+        borrador,
+        setBorrador,
+        enviando,
+        setEnviando,
+        registrada,
+        setRegistrada,
+      }}
+    >
+      {children}
+    </Contexto>
+  );
 }
 
 export function useRegistrarCitaEnPasos() {

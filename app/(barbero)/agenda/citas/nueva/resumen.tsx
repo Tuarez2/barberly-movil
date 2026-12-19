@@ -1,7 +1,282 @@
-import { Redirect } from 'expo-router';
+// Registrar cita 4 Resumen (D-107, T10.105; RES-16, D-66, D-67). Ticket con lo elegido y «Cambiar» por
+// bloque. «Registrar cita» es la confirmación: POST /barberias/:id/citas con una claveIdempotencia
+// por intento (D2) que vive en el borrador, así que un reintento del mismo envío la reutiliza y
+// cualquier cambio de datos la renueva. HORARIO_OCUPADO vuelve a Fecha y hora; el resto de errores
+// se muestra aquí. Al registrar, el layout vuelve a Hoy en la fecha de la cita.
+import { Redirect, useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { RUTAS_REGISTRAR_CITA } from '@/agenda/registrar-cita/estado-registrar-cita';
+import {
+  RUTAS_REGISTRAR_CITA,
+  useRegistrarCitaEnPasos,
+} from '@/agenda/registrar-cita/estado-registrar-cita';
+import { useBarberia, useServiciosBarberia } from '@/api/barberias';
+import { ErrorApi } from '@/api/cliente';
+import { reintentarConRed, useEnLinea } from '@/api/conexion';
+import { esquemaRegistrarCita } from '@/api/contrato';
+import { claveDelIntento, telefonoEcuador, useRegistrarCita } from '@/api/registrar-cita';
+import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
+import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
+import { BarraInferior } from '@/componentes/barra-inferior';
+import { Boton } from '@/componentes/boton';
+import { EstadoError } from '@/componentes/estado-error';
+import { FilaDato } from '@/componentes/fila-dato';
+import { Perforado } from '@/componentes/perforado';
+import { MarcoPantallaPaso, MensajeVacio } from '@/reserva/pantalla-paso';
+import { espacios, radios, tipografia, useTema } from '@/tema';
+import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { fechaLocal, horaLocal, mayuscula, partesFecha } from '@/utilidades/fechas';
+import { haptica } from '@/utilidades/haptica';
+import { generarUuid } from '@/utilidades/uuid';
+
+const t = textos.registrarCita;
+const tReserva = textos.reserva.resumen;
+const tDetalle = textos.detalleBarberia;
+const TITULO = [t.pasos.resumen] as const;
+const MS_POR_MINUTO = 60_000;
 
 export default function RegistrarCitaResumen() {
-  return <Redirect href={RUTAS_REGISTRAR_CITA.entrada} />;
+  const router = useRouter();
+  const enLinea = useEnLinea();
+  const avisoBreve = useAvisoBreve();
+  const { barberiaId, barberoId, borrador, setBorrador, setEnviando, setRegistrada } =
+    useRegistrarCitaEnPasos();
+  const barberia = useBarberia(barberiaId);
+  const catalogo = useServiciosBarberia(barberiaId);
+  const registrar = useRegistrarCita(barberiaId);
+  // Freno síncrono contra el doble toque: isPending llega un render tarde.
+  const enviando = useRef(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const { servicioId, iniciaEn, cliente, notas } = borrador;
+  const zona = barberia.data?.zonaHoraria;
+  const servicio = catalogo.data?.find((item) => item.id === servicioId);
+  const telefono = telefonoEcuador(cliente.telefono);
+  const nombreCliente = cliente.vinculado?.nombre ?? cliente.nombre;
+
+  if (!servicioId) return <Redirect href={RUTAS_REGISTRAR_CITA.servicio} />;
+  if (!iniciaEn) return <Redirect href={RUTAS_REGISTRAR_CITA.fechaHora} />;
+  if (!telefono || !nombreCliente) return <Redirect href={RUTAS_REGISTRAR_CITA.cliente} />;
+
+  const cambiar = (ruta: string) => () => {
+    if (enviando.current) return;
+    router.dismissTo(ruta as never);
+  };
+
+  const registrarCita = () => {
+    if (enviando.current || !enLinea || !servicio || !zona) return;
+    const notasLimpias = notas.trim();
+    const base = {
+      servicioId: servicio.id,
+      barberoId,
+      iniciaEn,
+      ...(notasLimpias ? { notas: notasLimpias } : {}),
+      ...(cliente.vinculado
+        ? { clienteId: cliente.vinculado.id }
+        : { nombreCliente: cliente.nombre.trim(), telefonoCliente: telefono }),
+    };
+    // D2: la clave se reutiliza solo si nada cambió desde el intento anterior.
+    const intento = claveDelIntento(borrador.intento, base, generarUuid);
+    const entrada = { ...base, claveIdempotencia: intento.clave };
+    // La app solo adelanta lo evidente; el backend decide.
+    if (!esquemaRegistrarCita.safeParse(entrada).success) {
+      haptica.error();
+      setError(new ErrorApi('DATOS_INVALIDOS', 400, t.mensajes.DATOS_INVALIDOS ?? ''));
+      return;
+    }
+    enviando.current = true;
+    setEnviando(true);
+    setError(null);
+    setBorrador((anterior) => ({ ...anterior, intento }));
+    registrar.mutate(entrada, {
+      onSuccess: (cita) => {
+        haptica.exito();
+        avisoBreve.mostrar(t.pasos.registrada);
+        setRegistrada({ cita: cita.id, fecha: fechaLocal(new Date(iniciaEn), zona) });
+      },
+      onError: (falla) => {
+        haptica.error();
+        if (falla instanceof ErrorApi && falla.codigo === 'HORARIO_OCUPADO') {
+          // La hora ya no sirve: se vuelve a elegir con su aviso y la disponibilidad recargada.
+          setBorrador((anterior) => ({ ...anterior, iniciaEn: null, horarioOcupado: true }));
+          router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora);
+          return;
+        }
+        setError(falla);
+      },
+      onSettled: () => {
+        enviando.current = false;
+        setEnviando(false);
+      },
+    });
+  };
+
+  return (
+    <MarcoPantallaPaso
+      paso={4}
+      titulo={TITULO}
+      ocupado={registrar.isPending}
+      alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.cliente)}
+      testID="registrar-cita-resumen"
+      pie={
+        <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>
+          <Boton
+            etiqueta={t.pasos.registrar}
+            cargando={registrar.isPending}
+            deshabilitado={!enLinea || !servicio || !zona}
+            alPresionar={registrarCita}
+            testID="boton-registrar-cita"
+          />
+        </BarraInferior>
+      }
+    >
+      {barberia.isError || catalogo.isError ? (
+        <EstadoError
+          testID="error-resumen"
+          testIDReintentar="boton-reintentar"
+          mensaje={mensajeDeError(barberia.error ?? catalogo.error)}
+          cargando={barberia.isFetching || catalogo.isFetching}
+          alReintentar={() =>
+            void reintentarConRed(() => Promise.all([barberia.refetch(), catalogo.refetch()]))
+          }
+        />
+      ) : !zona || !catalogo.data ? null : !servicio ? (
+        <>
+          <MensajeVacio texto={t.pasos.servicioNoDisponible} testID="servicio-no-disponible" />
+          <Boton
+            etiqueta={t.pasos.cambiarBloque(t.servicio)}
+            tipo="secundario"
+            alPresionar={cambiar(RUTAS_REGISTRAR_CITA.servicio)}
+            testID="cambiar-servicio"
+          />
+        </>
+      ) : (
+        <Ticket
+          nombreServicio={servicio.nombre}
+          fecha={mayuscula(partesFecha(fechaLocal(new Date(iniciaEn), zona)).completa)}
+          horas={tReserva.rangoHora(
+            horaLocal(iniciaEn, zona),
+            horaLocal(
+              new Date(
+                Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
+              ).toISOString(),
+              zona,
+            ),
+          )}
+          duracion={tDetalle.duracion(servicio.duracionMinutos)}
+          precio={tDetalle.precio(servicio.precio)}
+          nombreCliente={nombreCliente}
+          telefono={telefono}
+          notas={notas.trim()}
+          alCambiar={{
+            servicio: cambiar(RUTAS_REGISTRAR_CITA.servicio),
+            fechaHora: cambiar(RUTAS_REGISTRAR_CITA.fechaHora),
+            cliente: cambiar(RUTAS_REGISTRAR_CITA.cliente),
+          }}
+        />
+      )}
+      {error ? <Aviso mensaje={mensajeDeError(error, t.mensajes)} testID="aviso-resumen" /> : null}
+    </MarcoPantallaPaso>
+  );
 }
+
+interface PropiedadesTicket {
+  nombreServicio: string;
+  fecha: string;
+  horas: string;
+  duracion: string;
+  precio: string;
+  nombreCliente: string;
+  telefono: string;
+  notas: string;
+  alCambiar: { servicio: () => void; fechaHora: () => void; cliente: () => void };
+}
+
+function Ticket({
+  nombreServicio,
+  fecha,
+  horas,
+  duracion,
+  precio,
+  nombreCliente,
+  telefono,
+  notas,
+  alCambiar,
+}: PropiedadesTicket) {
+  const { colores } = useTema();
+  return (
+    <View
+      style={[
+        estilos.ticket,
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+      ]}
+      testID="ticket-resumen"
+    >
+      <Bloque etiqueta={t.servicio} alCambiar={alCambiar.servicio} testID="servicio">
+        <FilaDato etiqueta={t.servicio} valor={nombreServicio} />
+        <FilaDato etiqueta={tReserva.precio} valor={precio} destacado />
+      </Bloque>
+      <Perforado />
+      <Bloque etiqueta={t.fecha} alCambiar={alCambiar.fechaHora} testID="fecha-hora">
+        <FilaDato etiqueta={tReserva.fecha} valor={fecha} />
+        <FilaDato etiqueta={tReserva.hora} valor={horas} />
+        <FilaDato etiqueta={tReserva.duracion} valor={duracion} />
+      </Bloque>
+      <Perforado />
+      <Bloque etiqueta={t.cliente} alCambiar={alCambiar.cliente} testID="cliente">
+        <FilaDato etiqueta={t.cliente} valor={nombreCliente} />
+        <FilaDato etiqueta={t.telefono} valor={telefono} />
+        <View
+          accessible
+          accessibilityLabel={`${t.notas}: ${notas || t.pasos.sinNotas}`}
+          style={estilos.notas}
+          testID="resumen-notas"
+        >
+          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+            {t.notas}
+          </Text>
+          <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+            {notas || t.pasos.sinNotas}
+          </Text>
+        </View>
+      </Bloque>
+    </View>
+  );
+}
+
+function Bloque({
+  etiqueta,
+  alCambiar,
+  testID,
+  children,
+}: {
+  etiqueta: string;
+  alCambiar: () => void;
+  testID: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <View style={estilos.bloque} testID={`bloque-${testID}`}>
+      {children}
+      <View style={estilos.cambiar}>
+        <Boton
+          etiqueta={t.pasos.cambiar}
+          tipo="texto"
+          etiquetaAccesible={t.pasos.cambiarBloque(etiqueta)}
+          alPresionar={alCambiar}
+          testID={`cambiar-${testID}`}
+        />
+      </View>
+    </View>
+  );
+}
+
+const estilos = StyleSheet.create({
+  ticket: { borderRadius: radios.radioTicket, borderWidth: 1, overflow: 'hidden' },
+  bloque: { paddingHorizontal: espacios.espacio4, paddingVertical: espacios.espacioCompacto },
+  cambiar: { alignItems: 'flex-end' },
+  notas: { gap: espacios.espacio1, paddingVertical: espacios.espacio1 },
+});

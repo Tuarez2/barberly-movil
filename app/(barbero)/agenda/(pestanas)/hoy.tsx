@@ -111,7 +111,7 @@ function AgendaDia({
   // D-105: Ausente se confirma en una hoja; guarda la cita pedida y el error que ve dentro de ella.
   const [ausentePendiente, setAusentePendiente] = useState<CitaAgenda | null>(null);
   const [errorAusente, setErrorAusente] = useState<string | null>(null);
-  const parametros = useLocalSearchParams<{ fecha?: string; pausa?: string }>();
+  const parametros = useLocalSearchParams<{ fecha?: string; pausa?: string; cita?: string }>();
   const ahora = useAhora();
   const hoy = hoyLocal(ahora, zona);
   const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
@@ -175,7 +175,13 @@ function AgendaDia({
   const citas = dia ? citasVisibles(dia) : [];
   const resumen = resumenDia(dia, ahora);
   const destacada = esHoy ? proximaCita(citas, ahora) : null;
-  const citaAncla = esHoy ? citas.find((cita) => cita.id === destacada?.id) : citas[0];
+  // D-107: tras registrar una cita llega `cita=<id>`. Si el refresco ya la trae, Hoy baja hasta ella;
+  // si no aparece al terminar de refrescar, no espera más y usa el ancla normal.
+  const idCitaPedida = parametros.cita || null;
+  const citaPedida = idCitaPedida ? citas.find((cita) => cita.id === idCitaPedida) : undefined;
+  const esperandoCita = Boolean(idCitaPedida) && !citaPedida && consulta.isFetching;
+  const citaAncla =
+    citaPedida ?? (esHoy ? citas.find((cita) => cita.id === destacada?.id) : citas[0]);
   const minutoAncla = citaAncla
     ? minutosEnDia(citaAncla.iniciaEn, fecha, zona)
     : esHoy
@@ -196,6 +202,7 @@ function AgendaDia({
       cicloDesplazamiento.current = { fecha, hecho: false };
     }
     if (
+      esperandoCita ||
       cicloDesplazamiento.current.hecho ||
       posicionLinea?.fecha !== fecha ||
       posicionAncla?.clave !== claveAncla ||
@@ -208,7 +215,26 @@ function AgendaDia({
       y: Math.max(0, posicionLinea.y + posicionAncla.y - espacios.espacio4),
       animated: !reducir,
     });
-  }, [claveAncla, enfocada, fecha, posicionAncla, posicionLinea, reducir]);
+    // La cita pedida ya cumplió su función: volver a Hoy más tarde no repite el desplazamiento.
+    if (idCitaPedida) router.setParams({ cita: undefined });
+  }, [
+    claveAncla,
+    enfocada,
+    esperandoCita,
+    fecha,
+    idCitaPedida,
+    posicionAncla,
+    posicionLinea,
+    reducir,
+    router,
+  ]);
+
+  // Si el refresco terminó y la cita no está en la respuesta, se suelta el parámetro y queda el ancla normal.
+  useEffect(() => {
+    if (enfocada && idCitaPedida && !citaPedida && !consulta.isFetching) {
+      router.setParams({ cita: undefined });
+    }
+  }, [citaPedida, consulta.isFetching, enfocada, idCitaPedida, router]);
 
   const ingresosDia = dia?.ingresos ?? '0.00';
   // D-104, T10.92: pasada la jornada y la última cita activa, Hoy se vuelve el cierre del día.
