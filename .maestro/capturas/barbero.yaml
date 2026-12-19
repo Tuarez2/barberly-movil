@@ -65,8 +65,23 @@ appId: app.barlis
       id: 'hoja-acciones-agenda'
     timeout: 5000
 - takeScreenshot: 'barbero-03-acciones-agenda'
+# D-107 (T10.106): «Registrar cita» abre el flujo en pasos desde la hoja de Agenda.
+- tapOn: 'Registrar cita'
+- extendedWaitUntil:
+    visible:
+      id: 'registrar-cita-servicio'
+    timeout: 10000
+- takeScreenshot: 'barbero-04-registrar-cita-servicio'
+- back
+
+- tapOn:
+    id: 'pestana-agregar'
+- extendedWaitUntil:
+    visible:
+      id: 'hoja-acciones-agenda'
+    timeout: 5000
 - tapOn: 'Bloquear horario'
-- takeScreenshot: 'barbero-04-bloquear'
+- takeScreenshot: 'barbero-05-bloquear'
 - back
 
 - tapOn:
@@ -75,7 +90,7 @@ appId: app.barlis
     visible:
       id: 'pantalla-perfil'
     timeout: 10000
-- takeScreenshot: 'barbero-05-perfil'
+- takeScreenshot: 'barbero-06-perfil'
 
 - runFlow:
     when:

@@ -75,8 +75,16 @@ export default function RegistrarCitaResumen() {
   const iniciaEn = envioDudoso?.iniciaEn ?? borrador.iniciaEn;
   const zona = barberia.data?.zonaHoraria;
   const servicio = catalogo.data?.find((item) => item.id === servicioId);
-  const telefono = telefonoEcuador(cliente.telefono);
-  const nombreCliente = cliente.vinculado?.nombre ?? cliente.nombre;
+  const telefonoBorrador = telefonoEcuador(cliente.telefono);
+  // Con un envío dudoso el ticket muestra lo enviado: cliente nuevo y notas salen de la entrada. El
+  // cliente vinculado solo viaja como `clienteId`, así que su nombre sigue saliendo del borrador.
+  const telefono = envioDudoso
+    ? (envioDudoso.telefonoCliente ?? telefonoBorrador)
+    : telefonoBorrador;
+  const nombreCliente = envioDudoso
+    ? (envioDudoso.nombreCliente ?? cliente.vinculado?.nombre ?? '')
+    : (cliente.vinculado?.nombre ?? cliente.nombre);
+  const notasMostradas = envioDudoso ? (envioDudoso.notas ?? '') : notas.trim();
 
   // Con un envío dudoso no se vuelve a un paso anterior: cambiar la hora crearía otra cita si la
   // primera ya existe. Atrás, el gesto y Android piden confirmar la salida.
@@ -227,7 +235,7 @@ export default function RegistrarCitaResumen() {
           precio={tDetalle.precio(servicio.precio)}
           nombreCliente={nombreCliente}
           telefono={telefono}
-          notas={notas.trim()}
+          notas={notasMostradas}
           bloqueado={dudoso}
           alCambiar={{
             servicio: cambiar(RUTAS_REGISTRAR_CITA.servicio),

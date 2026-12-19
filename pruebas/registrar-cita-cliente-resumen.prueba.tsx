@@ -437,6 +437,30 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
     expect(screen.getByTestId('boton-volver')).toBeDisabled();
   });
 
+  it('durante la duda el ticket sigue mostrando al cliente y las notas enviados', async () => {
+    respuestasPost = [corte];
+    clientes = [{ id: CLIENTE, nombre: 'Luis Pérez' }];
+    await llegarACliente();
+    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
+    await fireEvent.press(await screen.findByTestId('chip-usar-cliente'));
+    await fireEvent.changeText(screen.getByTestId('campo-notas'), 'Poco por los lados');
+    await continuarCliente();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(await screen.findByTestId('aviso-dudoso')).toBeTruthy();
+
+    expect(screen.getByLabelText('Cliente: Luis Pérez')).toBeTruthy();
+    expect(screen.getByLabelText('Notas: Poco por los lados')).toBeTruthy();
+    expect(screen.getByLabelText('Hora: 10:30 – 11:15')).toBeTruthy();
+  });
+
+  it('con un cliente nuevo, el ticket en duda muestra nombre y teléfono de la entrada enviada', async () => {
+    respuestasPost = [corte];
+    await llegarAlEnvioDudoso();
+    expect(screen.getByLabelText('Cliente: Ana Pérez')).toBeTruthy();
+    expect(screen.getByLabelText('Teléfono: +593991234567')).toBeTruthy();
+    expect(screen.getByLabelText(`Notas: ${t.pasos.sinNotas}`)).toBeTruthy();
+  });
+
   it('el reintento usa la misma clave y, si la cita ya existía, la devuelve sin crear otra', async () => {
     respuestasPost = [corte, () => respuesta(200, { datos: { id: CITA, estado: 'CONFIRMADA' } })];
     await llegarAlEnvioDudoso();
