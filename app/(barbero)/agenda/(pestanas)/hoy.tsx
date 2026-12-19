@@ -6,7 +6,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +64,8 @@ const t = textos.agenda;
 
 const TAMANO_ILUSTRACION = 120;
 const TAMANO_TIJERA = 48;
+const TAMANO_VOLVER = 16;
+const ALTO_VOLVER = 32;
 const ALTOS_ESQUELETO = [42, 66, 66, 42];
 
 export default function Hoy() {
@@ -224,7 +226,16 @@ function AgendaDia({
   const ausentes = citas.filter((cita) => cita.estado === 'AUSENTE').length;
   const partes = partesFecha(fecha);
   const [diaSemana = ''] = partes.completa.split(',');
-  const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
+  const titulo = esHoy
+    ? t.titulo(nombre)
+    : fecha === sumarDias(hoy, -1)
+      ? t.tituloAyer
+      : fecha === sumarDias(hoy, 1)
+        ? t.tituloManana
+        : t.tituloDia(mayuscula(diaSemana), partes.dia);
+  const esPasado = fecha < hoy;
+  // D-104, T10.95: con citas, el resumen se muestra; en un día pasado toma la forma del cierre.
+  const mostrarResumen = Boolean(dia) && citas.length > 0;
 
   const contenido = () => {
     if (consulta.isPending && consulta.fetchStatus !== 'paused') {
@@ -271,10 +282,10 @@ function AgendaDia({
                 <Icono nombre="tijera" color={colores.colorAcento} tamano={TAMANO_TIJERA} />
               </View>
             }
-            titulo={esHoy ? t.vacioTitulo : t.vacioDia}
-            mensaje={fecha >= hoy ? t.vacioTexto : undefined}
-            etiquetaAccion={fecha >= hoy ? t.bloquearHorario : undefined}
-            alAccionar={fecha >= hoy ? () => router.push(rutaBloquear({ fecha })) : undefined}
+            titulo={esHoy ? t.vacioTitulo : esPasado ? t.vacioPasado : t.vacioFuturo}
+            mensaje={esPasado ? undefined : t.vacioTexto}
+            etiquetaAccion={esPasado ? undefined : t.bloquearHorario}
+            alAccionar={esPasado ? undefined : () => router.push(rutaBloquear({ fecha }))}
             tipoAccion="secundario"
             deshabilitadoAccion={!enLinea}
             testID="sin-citas"
@@ -369,11 +380,29 @@ function AgendaDia({
               <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
                 {partes.completa.replace(',', '')}
               </Text>
-              <TituloDestacado
-                tramos={[titulo[0], { texto: titulo[1] }]}
-                estilo={estilos.titulo}
-                testID="titulo-agenda"
-              />
+              <View style={estilos.filaTitulo}>
+                <View style={estilos.tituloDia}>
+                  <TituloDestacado tramos={titulo} estilo={estilos.titulo} testID="titulo-agenda" />
+                </View>
+                {esHoy ? null : (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.volverHoy}
+                    hitSlop={espacios.espacio2}
+                    onPress={() => {
+                      haptica.toque();
+                      router.replace('/agenda/hoy');
+                    }}
+                    style={[estilos.volverHoy, { borderColor: colores.colorBorde }]}
+                    testID="boton-volver-hoy"
+                  >
+                    <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_VOLVER} />
+                    <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+                      {t.volverHoyCorto}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
               {esHoy && dia ? (
                 <Text
                   style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
@@ -387,18 +416,6 @@ function AgendaDia({
           </View>
         </Entrada>
         <BandaSinConexion actualizadoEn={consulta.dataUpdatedAt} zona={zona} />
-        {esHoy ? null : (
-          <Entrada indice={1}>
-            <View style={estilos.volver}>
-              <Boton
-                etiqueta={t.volverHoy}
-                tipo="texto"
-                alPresionar={() => router.replace('/agenda/hoy')}
-                testID="boton-volver-hoy"
-              />
-            </View>
-          </Entrada>
-        )}
         {esHoy && citas.length > 0 ? (
           <CitaDelMomento
             citas={citas}
@@ -423,17 +440,18 @@ function AgendaDia({
               alAccionar={accionarCita}
             />
           </Entrada>
-        ) : dia ? (
+        ) : mostrarResumen ? (
           <Entrada indice={1}>
             <ResumenDiaBarbero
-              key={dia.fecha}
+              key={fecha}
               resumen={resumen}
               ingresos={ingresosDia}
+              ausentes={esPasado ? ausentes : undefined}
               animar={enfocada}
             />
           </Entrada>
         ) : null}
-        {primeraSinCerrar && !enCierre ? (
+        {esHoy && primeraSinCerrar && !enCierre ? (
           <TarjetaCitaSinCerrar
             cita={primeraSinCerrar}
             total={sinCerrar}
@@ -482,7 +500,18 @@ const estilos = StyleSheet.create({
   },
   saludo: { flex: 1, gap: espacios.espacio1 },
   titulo: tipografia.tituloCita,
-  volver: { alignSelf: 'flex-start', marginVertical: -espacios.espacio3 },
+  filaTitulo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  tituloDia: { flex: 1 },
+  volverHoy: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    borderWidth: 1,
+    flexDirection: 'row',
+    flexShrink: 0,
+    gap: espacios.espacio1,
+    minHeight: ALTO_VOLVER,
+    paddingHorizontal: espacios.espacio3,
+  },
   esqueletos: { gap: espacios.espacio3, paddingLeft: espacios.espacio7 + espacios.espacio2 },
   ilustracion: {
     alignItems: 'center',

@@ -936,10 +936,13 @@ export const textos = {
       fraccionCitas: (hechas: number, total: number) => `${hechas}/${total}`,
     },
     // "Hoy, *Andrés*"
-    titulo: (nombre: string) => ['Hoy, ', nombre] as const,
-    // Otro día abierto desde Semana: "Lunes, *23.*"
-    tituloDia: (diaSemana: string, dia: string) => [`${diaSemana}, `, `${dia}.`] as const,
+    titulo: (nombre: string) => ['Hoy, ', { texto: nombre }] as const,
+    // Otro día abierto desde Semana: "Jueves *17*", o «Ayer» y «Mañana».
+    tituloDia: (diaSemana: string, dia: string) => [`${diaSemana} `, { texto: dia }] as const,
+    tituloAyer: [{ texto: 'Ayer' }] as const,
+    tituloManana: [{ texto: 'Mañana' }] as const,
     volverHoy: 'Volver a hoy',
+    volverHoyCorto: 'Hoy',
     miPerfil: 'Mi perfil',
     cargando: 'Cargando tu agenda',
     reintentar: 'Reintentar',
@@ -987,7 +990,8 @@ export const textos = {
       `De ${desde} a ${hasta}, ${texto}`,
     etiquetaAhora: (hora: string) => `Ahora, ${hora}`,
     vacioTitulo: 'Hoy no tienes citas',
-    vacioDia: 'No hay citas este día',
+    vacioPasado: 'Este día no tuviste citas.',
+    vacioFuturo: 'Aún no hay citas este día.',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
     bloquearHorario: 'Bloquear horario',
     pausa: 'Tomar pausa',
