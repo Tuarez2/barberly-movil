@@ -290,12 +290,46 @@ describe('T4.6: Hoy del barbero', () => {
       params: { id: EN_CURSO.id },
     });
 
-    // T4.8: el hueco libre abre Bloquear horario ya lleno con su fecha y sus horas.
+    // D-107, T10.106: el hueco libre ofrece registrar una cita ahí o bloquear el rango.
     await fireEvent.press(screen.getByTestId('libre-12:00'));
-    expect(mockEmpujar).toHaveBeenCalledWith({
+    expect(await screen.findByTestId('titulo-tramo-libre')).toHaveTextContent(
+      'Libre de 12:00 a 13:00',
+    );
+    await fireEvent.press(screen.getByTestId('tramo-registrar-cita'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(barbero)/agenda/citas/nueva',
+      params: { fecha: '2026-11-30', hora: '12:00' },
+    });
+
+    // T4.8: Bloquear horario se abre ya lleno con su fecha y sus horas.
+    await fireEvent.press(screen.getByTestId('libre-12:00'));
+    await fireEvent.press(await screen.findByTestId('tramo-bloquear'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
       pathname: '/(barbero)/agenda/bloquear',
       params: { fecha: '2026-11-30', desde: '12:00', hasta: '13:00' },
     });
+    await waitFor(() => expect(screen.queryByTestId('hoja-tramo-libre')).toBeNull());
+  });
+
+  it('D-107: sin conexión, el tramo libre no abre la hoja y, si ya estaba abierta, sus entradas no hacen nada', async () => {
+    api([HOY_CON_CITAS]);
+    await renderConConsultas(<Hoy />);
+    const tramo = await screen.findByTestId('libre-12:00');
+    await fireEvent.press(tramo);
+    await screen.findByTestId('hoja-tramo-libre');
+    await act(async () => {
+      onlineManager.setOnline(false);
+    });
+    try {
+      mockEmpujar.mockClear();
+      await fireEvent.press(screen.getByTestId('tramo-registrar-cita'));
+      await fireEvent.press(screen.getByTestId('tramo-bloquear'));
+      expect(mockEmpujar).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => {
+        onlineManager.setOnline(true);
+      });
+    }
   });
 
   it('se vuelve a pedir la agenda al volver la app al primer plano', async () => {
@@ -850,6 +884,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
       expect(scrollTo).toHaveBeenCalledWith({ y: 144, animated: true });
       expect(screen.queryByTestId('hora-11:00')).toBeNull();
       await fireEvent.press(screen.getByText('09:00 – 13:00 · Libre'));
+      await fireEvent.press(await screen.findByTestId('tramo-bloquear'));
       expect(mockEmpujar).toHaveBeenLastCalledWith({
         pathname: '/(barbero)/agenda/bloquear',
         params: { fecha, desde: '09:00', hasta: '13:00' },
@@ -874,6 +909,11 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     expect(screen.getByText('Libre hasta las 13:00')).toBeTruthy();
     expect(screen.queryByText('09:00 – 13:00 · Libre')).toBeNull();
     await fireEvent.press(tramo);
+    // Un tramo que ya empezó solo se ofrece de ahora en adelante, para registrar y para bloquear.
+    expect(await screen.findByTestId('titulo-tramo-libre')).toHaveTextContent(
+      'Libre de 11:00 a 13:00',
+    );
+    await fireEvent.press(screen.getByTestId('tramo-bloquear'));
     expect(mockEmpujar).toHaveBeenLastCalledWith({
       pathname: '/(barbero)/agenda/bloquear',
       params: { fecha: '2026-11-30', desde: '11:00', hasta: '13:00' },
