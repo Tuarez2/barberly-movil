@@ -6,6 +6,7 @@ import {
   useContext,
   useState,
 } from 'react';
+import type { EntradaRegistrarCita } from '@/api/contrato';
 import type { ClaveIntento, ClienteEncontrado } from '@/api/registrar-cita';
 
 export const RUTAS_REGISTRAR_CITA = {
@@ -47,10 +48,11 @@ interface ContextoRegistrarCita {
   setEnviando: Dispatch<SetStateAction<boolean>>;
   registrada: CitaRegistrada | null;
   setRegistrada: Dispatch<SetStateAction<CitaRegistrada | null>>;
-  // Un envío sin respuesta (corte de red, tiempo agotado, 5xx): la cita pudo crearse. Hasta que un
-  // reintento con la misma clave dé una respuesta definitiva no se puede cambiar nada (D2).
-  envioDudoso: boolean;
-  setEnvioDudoso: Dispatch<SetStateAction<boolean>>;
+  // Un envío sin respuesta (corte de red, tiempo agotado, 5xx): la cita pudo crearse. Guarda la
+  // entrada exacta enviada, que es lo único que se reenvía hasta que un reintento con la misma
+  // clave dé una respuesta definitiva: nada de lo que cambie debajo (horas, catálogo) la altera (D2).
+  envioDudoso: EntradaRegistrarCita | null;
+  setEnvioDudoso: Dispatch<SetStateAction<EntradaRegistrarCita | null>>;
   // El barbero confirmó salir aun con un envío dudoso: ya no se protege la salida.
   abandonar: boolean;
   setAbandonar: Dispatch<SetStateAction<boolean>>;
@@ -80,7 +82,7 @@ export function ProveedorRegistrarCita({
   });
   const [enviando, setEnviando] = useState(false);
   const [registrada, setRegistrada] = useState<CitaRegistrada | null>(null);
-  const [envioDudoso, setEnvioDudoso] = useState(false);
+  const [envioDudoso, setEnvioDudoso] = useState<EntradaRegistrarCita | null>(null);
   const [abandonar, setAbandonar] = useState(false);
 
   return (

@@ -96,7 +96,8 @@ function ElegirHorario({
   const router = useRouter();
   const { colores } = useTema();
   const enLinea = useEnLinea();
-  const { barberiaId, barberoId, borrador, setBorrador } = useRegistrarCitaEnPasos();
+  const { barberiaId, barberoId, borrador, setBorrador, enviando, envioDudoso } =
+    useRegistrarCitaEnPasos();
   const [tramoElegido, setTramoElegido] = useState<number | null>(null);
   const hoy = fechaLocal(new Date(), zona);
   const fechaMaxima = sumarDias(hoy, diasMaxAnticipacion);
@@ -147,8 +148,11 @@ function ElegirHorario({
 
   // Revalida lo guardado cuando responde el horario del servicio actual. Una respuesta de otra
   // selección no debe borrar una hora que el barbero acaba de elegir.
+  // Con un envío en curso o dudoso la hora enviada no se toca: la cita pudo crearse y su horario
+  // ya no figurar libre.
   useEffect(() => {
     const inicioAnterior = borrador.iniciaEn;
+    if (enviando || envioDudoso) return;
     if (!inicioAnterior || !horarios.isSuccess || horarios.isFetching || inicioAnterior === inicio)
       return;
     setBorrador((actual) =>
@@ -160,6 +164,8 @@ function ElegirHorario({
     );
   }, [
     borrador.iniciaEn,
+    enviando,
+    envioDudoso,
     fecha,
     horarios.isFetching,
     horarios.isSuccess,

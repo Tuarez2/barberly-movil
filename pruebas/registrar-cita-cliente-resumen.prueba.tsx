@@ -7,6 +7,7 @@ import { renderRouter } from 'expo-router/testing-library';
 import { Text } from 'react-native';
 
 import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
+import { TIEMPO_MAXIMO_REGISTRO_MS } from '@/api/registrar-cita';
 import { textos } from '@/textos';
 
 import LayoutRegistrarCita from '../app/(barbero)/agenda/citas/nueva/_layout';
@@ -42,11 +43,13 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   }),
 }));
 
-type RespuestaPost = () => Response | Promise<Response>;
+type RespuestaPost = (opciones?: RequestInit) => Response | Promise<Response>;
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 const fetchOriginal = globalThis.fetch;
 let clientes: { id: string; nombre: string }[];
+// Si es falso, la disponibilidad ya no ofrece la hora de mañana (como si otra cita la tomara).
+let horaMananaLibre = true;
 // Respuestas de POST en orden; la última se repite.
 let respuestasPost: RespuestaPost[];
 
@@ -63,7 +66,7 @@ function simularApi() {
     const { pathname } = new URL(url);
     if (opciones?.method === 'POST') {
       const siguiente = respuestasPost.length > 1 ? respuestasPost.shift() : respuestasPost[0];
-      return (siguiente as RespuestaPost)();
+      return (siguiente as RespuestaPost)(opciones);
     }
     if (pathname.endsWith('/clientes')) return respuesta(200, { datos: clientes });
     if (pathname.endsWith('/servicios')) {
@@ -84,7 +87,7 @@ function simularApi() {
     }
     if (pathname.endsWith('/disponibilidad')) {
       const fecha = new URL(url).searchParams.get('fecha');
-      const horas = fecha === HOY ? [PRIMERA] : [HORA_MANANA];
+      const horas = fecha === HOY ? [PRIMERA] : horaMananaLibre ? [HORA_MANANA] : [];
       return respuesta(200, {
         datos: { fecha, horarios: horas.map((iniciaEn) => ({ iniciaEn })) },
       });
@@ -172,6 +175,7 @@ beforeEach(() => {
   });
   fetchSimulado.mockReset();
   clientes = [];
+  horaMananaLibre = true;
   respuestasPost = [() => respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } })];
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   simularApi();
@@ -404,13 +408,21 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
 describe('T10.105: envío dudoso (sin respuesta)', () => {
   const corte = () => Promise.reject(new TypeError('Network request failed'));
 
-  async function llegarAlEnvioDudoso() {
+  // Tras el corte la disponibilidad se recarga (el hook invalida al fallar y al volver la red). Si la
+  // cita sí se creó, esa hora ya no figura libre: el Resumen debe seguir con lo que envió.
+  async function llegarAlEnvioDudoso({ horaSigueLibre = false } = {}) {
     await llegarAlResumenConClienteNuevo();
+    horaMananaLibre = horaSigueLibre;
     await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
     expect(await screen.findByTestId('aviso-dudoso')).toHaveTextContent(t.pasos.envioDudoso);
     await act(async () => {
       onlineManager.setOnline(true);
     });
+    await act(async () => {
+      await jest.runOnlyPendingTimersAsync();
+    });
+    expect(screen.getByTestId('registrar-cita-resumen')).toBeTruthy();
+    expect(screen.getByTestId('aviso-dudoso')).toBeTruthy();
   }
 
   it('avisa que no sabemos si se registró y solo ofrece Reintentar, sin Cambiar ni volver', async () => {
@@ -440,10 +452,35 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
 
   it('un fallo del servidor también deja la duda y sigue bloqueando los cambios', async () => {
     respuestasPost = [() => respuesta(500, { error: { codigo: 'INTERNO', mensaje: '' } })];
+    await llegarAlEnvioDudoso();
+    expect(screen.getByTestId('cambiar-fecha-hora')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    await waitFor(() => expect(pedidosPost()).toHaveLength(2));
+    expect(pedidosPost()[1]?.cuerpo).toEqual(pedidosPost()[0]?.cuerpo);
+  });
+
+  it('un POST que no responde vence y queda como envío dudoso, con el mismo reintento', async () => {
+    respuestasPost = [
+      (opciones) =>
+        new Promise((_, rechazar) => {
+          opciones?.signal?.addEventListener('abort', () =>
+            rechazar(Object.assign(new Error('Aborted'), { name: 'AbortError' })),
+          );
+        }),
+      () => respuesta(200, { datos: { id: CITA, estado: 'CONFIRMADA' } }),
+    ];
     await llegarAlResumenConClienteNuevo();
     await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(screen.queryByTestId('aviso-dudoso')).toBeNull();
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(TIEMPO_MAXIMO_REGISTRO_MS);
+    });
     expect(await screen.findByTestId('aviso-dudoso')).toBeTruthy();
     expect(screen.getByTestId('cambiar-fecha-hora')).toBeDisabled();
+
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
+    expect(pedidosPost()[1]?.cuerpo).toEqual(pedidosPost()[0]?.cuerpo);
   });
 
   it('una respuesta definitiva del reintento termina la duda: se puede cambiar y la clave se renueva', async () => {
@@ -452,7 +489,7 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
       () => respuesta(409, { error: { codigo: 'CRUCE_DEL_CLIENTE', mensaje: '' } }),
       () => respuesta(201, { datos: { id: CITA, estado: 'CONFIRMADA' } }),
     ];
-    await llegarAlEnvioDudoso();
+    await llegarAlEnvioDudoso({ horaSigueLibre: true });
     await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
 
     expect(await screen.findByText(t.mensajes.CRUCE_DEL_CLIENTE as string)).toBeTruthy();

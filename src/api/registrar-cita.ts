@@ -45,16 +45,27 @@ export function useClientePorTelefono(barberiaId: string, telefono: string | nul
   });
 }
 
+// Sin límite, un POST colgado dejaría el envío «en curso» para siempre. Al vencer se aborta y el
+// Resumen lo trata como un envío dudoso: se reintenta con la misma clave (D2).
+export const TIEMPO_MAXIMO_REGISTRO_MS = 20_000;
+
 export async function registrarCita(
   barberiaId: string,
   entrada: EntradaRegistrarCita,
 ): Promise<Cita> {
-  const { datos } = await pedir<Cita>(`${rutaBarberia(barberiaId)}/citas`, {
-    metodo: 'POST',
-    cuerpo: entrada,
-    autenticado: true,
-  });
-  return datos;
+  const control = new AbortController();
+  const temporizador = setTimeout(() => control.abort(), TIEMPO_MAXIMO_REGISTRO_MS);
+  try {
+    const { datos } = await pedir<Cita>(`${rutaBarberia(barberiaId)}/citas`, {
+      metodo: 'POST',
+      cuerpo: entrada,
+      autenticado: true,
+      senal: control.signal,
+    });
+    return datos;
+  } finally {
+    clearTimeout(temporizador);
+  }
 }
 
 export function useRegistrarCita(barberiaId: string) {

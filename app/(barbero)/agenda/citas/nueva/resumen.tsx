@@ -14,7 +14,7 @@ import {
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
-import { esquemaRegistrarCita } from '@/api/contrato';
+import { type EntradaRegistrarCita, esquemaRegistrarCita } from '@/api/contrato';
 import { claveDelIntento, telefonoEcuador, useRegistrarCita } from '@/api/registrar-cita';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -68,7 +68,11 @@ export default function RegistrarCitaResumen() {
   const [error, setError] = useState<unknown>(null);
   const [saliendo, setSaliendo] = useState(false);
 
-  const { servicioId, iniciaEn, cliente, notas } = borrador;
+  const dudoso = envioDudoso !== null;
+  const { cliente, notas } = borrador;
+  // Con un envío dudoso se muestra y se reenvía lo que se envió, no lo que el borrador tenga ahora.
+  const servicioId = envioDudoso?.servicioId ?? borrador.servicioId;
+  const iniciaEn = envioDudoso?.iniciaEn ?? borrador.iniciaEn;
   const zona = barberia.data?.zonaHoraria;
   const servicio = catalogo.data?.find((item) => item.id === servicioId);
   const telefono = telefonoEcuador(cliente.telefono);
@@ -76,7 +80,7 @@ export default function RegistrarCitaResumen() {
 
   // Con un envío dudoso no se vuelve a un paso anterior: cambiar la hora crearía otra cita si la
   // primera ya existe. Atrás, el gesto y Android piden confirmar la salida.
-  const desactivarSalida = usePreventRemove(envioDudoso && !abandonar, () => setSaliendo(true));
+  const desactivarSalida = usePreventRemove(dudoso && !abandonar, () => setSaliendo(true));
   useEffect(() => {
     if (!abandonar) return;
     router.dismissTo({
@@ -85,17 +89,62 @@ export default function RegistrarCitaResumen() {
     });
   }, [abandonar, iniciaEn, router, zona]);
 
-  if (!servicioId) return <Redirect href={RUTAS_REGISTRAR_CITA.servicio} />;
-  if (!iniciaEn) return <Redirect href={RUTAS_REGISTRAR_CITA.fechaHora} />;
-  if (!telefono || !nombreCliente) return <Redirect href={RUTAS_REGISTRAR_CITA.cliente} />;
+  if (!dudoso) {
+    if (!servicioId) return <Redirect href={RUTAS_REGISTRAR_CITA.servicio} />;
+    if (!iniciaEn) return <Redirect href={RUTAS_REGISTRAR_CITA.fechaHora} />;
+    if (!telefono || !nombreCliente) return <Redirect href={RUTAS_REGISTRAR_CITA.cliente} />;
+  }
 
   const cambiar = (ruta: string) => () => {
-    if (enviando.current || envioDudoso) return;
+    if (enviando.current || dudoso) return;
     router.dismissTo(ruta as never);
   };
 
+  const enviar = (entrada: EntradaRegistrarCita) => {
+    enviando.current = true;
+    setEnviando(true);
+    setError(null);
+    registrar.mutate(entrada, {
+      onSuccess: (cita) => {
+        haptica.exito();
+        avisoBreve.mostrar(t.pasos.registrada);
+        setEnvioDudoso(null);
+        setRegistrada({ cita: cita.id, fecha: fechaLocal(new Date(entrada.iniciaEn), zona ?? '') });
+      },
+      onError: (falla) => {
+        haptica.error();
+        if (esDudoso(falla)) {
+          // Se reintenta con la misma entrada y clave: si la cita existe, el servidor la devuelve.
+          setEnvioDudoso(entrada);
+          setError(null);
+          return;
+        }
+        // Respuesta definitiva: ya se puede cambiar lo que falte y la clave se renueva con los datos.
+        setEnvioDudoso(null);
+        if (falla instanceof ErrorApi && falla.codigo === 'HORARIO_OCUPADO') {
+          desactivarSalida();
+          // La hora ya no sirve: se vuelve a elegir con su aviso y la disponibilidad recargada.
+          setBorrador((anterior) => ({ ...anterior, iniciaEn: null, horarioOcupado: true }));
+          router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora);
+          return;
+        }
+        setError(falla);
+      },
+      onSettled: () => {
+        enviando.current = false;
+        setEnviando(false);
+      },
+    });
+  };
+
   const registrarCita = () => {
-    if (enviando.current || !enLinea || !servicio || !zona) return;
+    if (enviando.current || !enLinea || !zona) return;
+    // Reintento de un envío dudoso: exactamente lo mismo, con la misma clave.
+    if (envioDudoso) {
+      enviar(envioDudoso);
+      return;
+    }
+    if (!servicio || !iniciaEn || !servicioId || !telefono) return;
     const notasLimpias = notas.trim();
     const base = {
       servicioId: servicio.id,
@@ -115,56 +164,23 @@ export default function RegistrarCitaResumen() {
       setError(new ErrorApi('DATOS_INVALIDOS', 400, t.mensajes.DATOS_INVALIDOS ?? ''));
       return;
     }
-    enviando.current = true;
-    setEnviando(true);
-    setError(null);
     setBorrador((anterior) => ({ ...anterior, intento }));
-    registrar.mutate(entrada, {
-      onSuccess: (cita) => {
-        haptica.exito();
-        avisoBreve.mostrar(t.pasos.registrada);
-        setEnvioDudoso(false);
-        setRegistrada({ cita: cita.id, fecha: fechaLocal(new Date(iniciaEn), zona) });
-      },
-      onError: (falla) => {
-        haptica.error();
-        if (esDudoso(falla)) {
-          // Se reintenta con la misma clave: si la cita existe, el servidor la devuelve.
-          setEnvioDudoso(true);
-          setError(null);
-          return;
-        }
-        // Respuesta definitiva: ya se puede cambiar lo que falte y la clave se renueva con los datos.
-        setEnvioDudoso(false);
-        if (falla instanceof ErrorApi && falla.codigo === 'HORARIO_OCUPADO') {
-          desactivarSalida();
-          // La hora ya no sirve: se vuelve a elegir con su aviso y la disponibilidad recargada.
-          setBorrador((anterior) => ({ ...anterior, iniciaEn: null, horarioOcupado: true }));
-          router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora);
-          return;
-        }
-        setError(falla);
-      },
-      onSettled: () => {
-        enviando.current = false;
-        setEnviando(false);
-      },
-    });
+    enviar(entrada);
   };
 
   return (
     <MarcoPantallaPaso
       paso={4}
       titulo={TITULO}
-      ocupado={registrar.isPending || envioDudoso}
+      ocupado={registrar.isPending || dudoso}
       alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.cliente)}
       testID="registrar-cita-resumen"
       pie={
         <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>
           <Boton
-            etiqueta={envioDudoso ? t.reintentar : t.pasos.registrar}
+            etiqueta={dudoso ? t.reintentar : t.pasos.registrar}
             cargando={registrar.isPending}
-            deshabilitado={!enLinea || !servicio || !zona}
+            deshabilitado={!enLinea || !zona || (!servicio && !dudoso)}
             alPresionar={registrarCita}
             testID="boton-registrar-cita"
           />
@@ -181,17 +197,19 @@ export default function RegistrarCitaResumen() {
             void reintentarConRed(() => Promise.all([barberia.refetch(), catalogo.refetch()]))
           }
         />
-      ) : !zona || !catalogo.data ? null : !servicio ? (
-        <>
-          <MensajeVacio texto={t.pasos.servicioNoDisponible} testID="servicio-no-disponible" />
-          <Boton
-            etiqueta={t.pasos.cambiarBloque(t.servicio)}
-            tipo="secundario"
-            deshabilitado={envioDudoso}
-            alPresionar={cambiar(RUTAS_REGISTRAR_CITA.servicio)}
-            testID="cambiar-servicio"
-          />
-        </>
+      ) : !zona || !catalogo.data || !iniciaEn || !telefono ? null : !servicio ? (
+        dudoso ? null : (
+          <>
+            <MensajeVacio texto={t.pasos.servicioNoDisponible} testID="servicio-no-disponible" />
+            <Boton
+              etiqueta={t.pasos.cambiarBloque(t.servicio)}
+              tipo="secundario"
+              deshabilitado={dudoso}
+              alPresionar={cambiar(RUTAS_REGISTRAR_CITA.servicio)}
+              testID="cambiar-servicio"
+            />
+          </>
+        )
       ) : (
         <Ticket
           nombreServicio={servicio.nombre}
@@ -210,7 +228,7 @@ export default function RegistrarCitaResumen() {
           nombreCliente={nombreCliente}
           telefono={telefono}
           notas={notas.trim()}
-          bloqueado={envioDudoso}
+          bloqueado={dudoso}
           alCambiar={{
             servicio: cambiar(RUTAS_REGISTRAR_CITA.servicio),
             fechaHora: cambiar(RUTAS_REGISTRAR_CITA.fechaHora),
@@ -218,7 +236,7 @@ export default function RegistrarCitaResumen() {
           }}
         />
       )}
-      {envioDudoso ? <Aviso mensaje={t.pasos.envioDudoso} testID="aviso-dudoso" /> : null}
+      {dudoso ? <Aviso mensaje={t.pasos.envioDudoso} testID="aviso-dudoso" /> : null}
       {error ? <Aviso mensaje={mensajeDeError(error, t.mensajes)} testID="aviso-resumen" /> : null}
       <HojaConfirmar
         visible={saliendo}
