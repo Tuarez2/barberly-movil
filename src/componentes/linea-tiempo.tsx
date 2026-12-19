@@ -107,11 +107,9 @@ export function colorPuntoEstadoCita(estado: EstadoCita, colores: ColoresTema): 
 // De la apertura (o primera actividad) al cierre (o última actividad), en horas completas.
 function rangoHoras(tramos: Tramo[], ahora: number | null, jornada: Tramo | null): Rango {
   const minutos = tramos.flatMap((tramo) => [tramo.inicio, tramo.fin]);
-  if (jornada) {
-    minutos.push(jornada.inicio, jornada.fin);
-  } else if (ahora !== null) {
-    minutos.push(ahora);
-  }
+  if (jornada) minutos.push(jornada.inicio, jornada.fin);
+  // Hoy la línea de «ahora» siempre cabe, también antes de abrir o después del cierre.
+  if (ahora !== null) minutos.push(ahora);
   if (minutos.length === 0) return { inicio: HORA_INICIAL, fin: HORA_INICIAL + 1 };
   const inicio = Math.floor(Math.min(...minutos) / 60);
   const fin = Math.max(Math.ceil(Math.max(...minutos) / 60), inicio + 1);
@@ -310,8 +308,12 @@ export function LineaTiempo({
         const desde = horaDeMinutos(tramo.inicio);
         const hasta = horaDeMinutos(tramo.fin);
         const extraTactil = medidas.compacto ? Math.ceil((ALTO_MINIMO - medidas.height) / 2) : 0;
-        // Un tramo que ya empezó solo se puede bloquear de ahora en adelante: el rótulo lo dice.
-        const enCurso = tramo.largo && minutoAhora !== null && tramo.inicio < minutoAhora;
+        // Un tramo que ya terminó es solo referencia: sin «Libre» y sin acción. Uno que ya empezó
+        // solo se puede bloquear de ahora en adelante y el rótulo lo dice.
+        const terminado = minutoAhora !== null && tramo.fin <= minutoAhora;
+        const enCurso =
+          !terminado && tramo.largo && minutoAhora !== null && tramo.inicio < minutoAhora;
+        const accion = terminado ? undefined : tramo.accion;
         return (
           <Entrada
             key={`libre-${tramo.inicio}`}
@@ -319,15 +321,21 @@ export function LineaTiempo({
             estilo={[estilos.bloque, { top: medidas.top, height: medidas.height }]}
           >
             <Pressable
-              accessibilityRole={tramo.accion ? 'button' : undefined}
-              accessibilityLabel={enCurso ? t.libreHasta(hasta) : t.etiquetaLibre(desde, hasta)}
-              accessibilityHint={tramo.accion ? t.pistaLibre : undefined}
-              disabled={!tramo.accion}
+              accessibilityRole={accion ? 'button' : undefined}
+              accessibilityLabel={
+                terminado
+                  ? t.etiquetaLibreTerminado(desde, hasta)
+                  : enCurso
+                    ? t.libreHasta(hasta)
+                    : t.etiquetaLibre(desde, hasta)
+              }
+              accessibilityHint={accion ? t.pistaLibre : undefined}
+              disabled={!accion}
               hitSlop={extraTactil > 0 ? { top: extraTactil, bottom: extraTactil } : undefined}
               onPress={() => {
-                if (!tramo.accion) return;
+                if (!accion) return;
                 haptica.toque();
-                alPresionarLibre(tramo.accion);
+                alPresionarLibre(accion);
               }}
               style={({ pressed }) => [
                 estilos.relleno,
@@ -343,16 +351,18 @@ export function LineaTiempo({
                 numberOfLines={1}
                 style={[
                   medidas.compacto ? tipografia.bloqueFecha : tipografia.ayudaFuerte,
-                  { color: colores.colorAcentoTexto },
+                  { color: terminado ? colores.colorTextoSecundario : colores.colorAcentoTexto },
                 ]}
               >
-                {enCurso
-                  ? t.libreHasta(hasta)
-                  : tramo.largo
-                    ? t.libreLargo(desde, hasta)
-                    : medidas.compacto
-                      ? t.libreCorto(desde, hasta)
-                      : t.libre(desde, hasta)}
+                {terminado
+                  ? t.libreTerminado(desde, hasta)
+                  : enCurso
+                    ? t.libreHasta(hasta)
+                    : tramo.largo
+                      ? t.libreLargo(desde, hasta)
+                      : medidas.compacto
+                        ? t.libreCorto(desde, hasta)
+                        : t.libre(desde, hasta)}
               </Text>
             </Pressable>
           </Entrada>
@@ -418,10 +428,7 @@ function BloqueCita({
   const cerrada = cita.estado === 'COMPLETADA' || cita.estado === 'AUSENTE';
   const nombre = nombreCorto(cita.cliente.nombre, t.cliente);
   const servicio = t.servicio(cita.servicio.nombre, duracionMinutos(cita));
-  // Citas sin cuenta (D-67): nombreCliente y telefonoCliente llegan en `cliente`.
-  const telefono = cita.cliente.telefono;
-  const detalle = telefono ? `${servicio} · ${telefono}` : servicio;
-  const subtituloVisible = compacta ? servicio : detalle;
+  // El contacto del cliente vive solo en el detalle de la cita.
   const colorPunto = colorPuntoEstadoCita(cita.estado, colores);
   const etiquetaEstado = destacada
     ? destacada.enCurso
@@ -438,7 +445,7 @@ function BloqueCita({
     desde,
     hasta,
     nombre,
-    detalle,
+    servicio,
     etiquetaEstado ?? tEstados[cita.estado],
   );
   const etiquetaAccesible = marcaTexto
@@ -516,7 +523,7 @@ function BloqueCita({
           style={[tipografia.ayuda, compacta && estilos.servicioCompacto, { color: colorServicio }]}
           testID={`servicio-cita-${cita.id}`}
         >
-          {subtituloVisible}
+          {servicio}
         </Text>
       </View>
       {cita.estado === 'COMPLETADA' ? (
