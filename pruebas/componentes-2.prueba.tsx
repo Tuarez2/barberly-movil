@@ -288,7 +288,7 @@ describe('App 2.0: NavPestanas (70:842 y 77:1022, D-100)', () => {
     mockReducir = false;
   });
 
-  it('el menú del barbero trata Agregar a la agenda como acción', async () => {
+  it('el menú del barbero etiqueta «Agenda» el «+» y lo trata como acción', async () => {
     const alElegir = jest.fn();
     await render(<NavPestanas pestanas={PESTANAS_BARBERO} activa="hoy" alElegir={alElegir} />);
 
@@ -300,11 +300,37 @@ describe('App 2.0: NavPestanas (70:842 y 77:1022, D-100)', () => {
     expect(screen.getByText('Semana')).toBeTruthy();
     expect(screen.queryByText('Bloquear')).toBeNull();
     expect(screen.getByText('Perfil')).toBeTruthy();
+    // Como las demás pestañas: ícono y etiqueta visible.
+    expect(screen.getByText('Agenda')).toBeTruthy();
 
-    const botonAgregar = screen.getByRole('button', { name: 'Agregar a la agenda' });
+    const botonAgregar = screen.getByRole('button', { name: 'Agenda' });
+    expect(botonAgregar.props.accessibilityHint).toBe('Acciones de agenda');
+    expect(botonAgregar.props.accessibilityState?.selected).toBeUndefined();
     expect(estiloPlano(botonAgregar)).toMatchObject({ flex: 1, minHeight: 48 });
     await fireEvent.press(botonAgregar);
     expect(alElegir).toHaveBeenCalledWith('agregar');
+  });
+});
+
+describe('T10.93: etiqueta del menú del barbero', () => {
+  it('el menú del cliente no cambia', async () => {
+    await render(
+      <NavPestanas pestanas={PESTANAS_CLIENTE} activa="explorar" alElegir={jest.fn()} />,
+    );
+    expect(PESTANAS_CLIENTE.map((pestana) => pestana.etiqueta)).toEqual([
+      'Explorar',
+      'Mis citas',
+      'Asesor',
+      'Perfil',
+    ]);
+    expect(screen.queryByText('Agenda')).toBeNull();
+  });
+
+  it('las cuatro pestañas del barbero muestran su etiqueta', async () => {
+    await render(<NavPestanas pestanas={PESTANAS_BARBERO} activa="semana" alElegir={jest.fn()} />);
+    for (const etiqueta of ['Hoy', 'Semana', 'Agenda', 'Perfil']) {
+      expect(screen.getByText(etiqueta)).toBeTruthy();
+    }
   });
 });
 
