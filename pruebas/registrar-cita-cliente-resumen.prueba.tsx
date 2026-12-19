@@ -459,6 +459,22 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
     expect(pedidosPost()[1]?.cuerpo).toEqual(pedidosPost()[0]?.cuerpo);
   });
 
+  it('vence aunque la espera no obedezca la señal (renovación de token colgada)', async () => {
+    respuestasPost = [
+      () => new Promise<Response>(() => undefined),
+      () => respuesta(200, { datos: { id: CITA, estado: 'CONFIRMADA' } }),
+    ];
+    await llegarAlResumenConClienteNuevo();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(TIEMPO_MAXIMO_REGISTRO_MS);
+    });
+    expect(await screen.findByTestId('aviso-dudoso')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
+    expect(await screen.findByTestId('hoy-falso')).toBeTruthy();
+    expect(pedidosPost()[1]?.cuerpo).toEqual(pedidosPost()[0]?.cuerpo);
+  });
+
   it('un POST que no responde vence y queda como envío dudoso, con el mismo reintento', async () => {
     respuestasPost = [
       (opciones) =>

@@ -54,14 +54,24 @@ export async function registrarCita(
   entrada: EntradaRegistrarCita,
 ): Promise<Cita> {
   const control = new AbortController();
+  // `pedir` puede esperar a la renovación del token, que no lleva esta señal: se compite contra el
+  // vencimiento para que la mutación siempre termine y el envío no quede «en curso» para siempre.
+  const vencido = new Promise<never>((_, rechazar) => {
+    control.signal.addEventListener('abort', () =>
+      rechazar(Object.assign(new Error('Tiempo agotado'), { name: 'AbortError' })),
+    );
+  });
   const temporizador = setTimeout(() => control.abort(), TIEMPO_MAXIMO_REGISTRO_MS);
   try {
-    const { datos } = await pedir<Cita>(`${rutaBarberia(barberiaId)}/citas`, {
-      metodo: 'POST',
-      cuerpo: entrada,
-      autenticado: true,
-      senal: control.signal,
-    });
+    const { datos } = await Promise.race([
+      pedir<Cita>(`${rutaBarberia(barberiaId)}/citas`, {
+        metodo: 'POST',
+        cuerpo: entrada,
+        autenticado: true,
+        senal: control.signal,
+      }),
+      vencido,
+    ]);
     return datos;
   } finally {
     clearTimeout(temporizador);
