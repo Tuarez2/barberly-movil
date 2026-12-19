@@ -1,7 +1,7 @@
 // Mi lista de espera del cliente (App 2.0; T4.13; NOT-04, D-52).
 // GET /lista-espera/mias y DELETE /lista-espera/:id. Solo vive en el grupo (cliente).
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
@@ -32,27 +33,27 @@ export default function MiListaEspera() {
   const consulta = useMiListaEspera();
   const eliminar = useEliminarListaEspera();
   const [salioDe, setSalioDe] = useState<string | null>(null);
-
-  // Freno síncrono contra el doble toque: isPending llega un render tarde.
-  const enviando = useRef(false);
-  const idEnCurso = eliminar.isPending ? eliminar.variables : null;
+  // D-105: salir se confirma en una hoja; el error de la API se ve dentro de ella.
+  const [saliendoDe, setSaliendoDe] = useState<InscripcionEspera | null>(null);
 
   const volver = () => (router.canGoBack() ? router.back() : router.replace('/perfil'));
 
-  const salir = (inscripcion: InscripcionEspera) => {
-    if (enviando.current) return;
-    enviando.current = true;
+  const pedirSalir = (inscripcion: InscripcionEspera) => {
+    eliminar.reset();
     setSalioDe(null);
-    eliminar.mutate(inscripcion.id, {
-      onSettled: () => {
-        enviando.current = false;
-      },
-      onSuccess: () => {
-        haptica.exito();
-        setSalioDe(inscripcion.barberia.nombre);
-      },
-      onError: () => haptica.error(),
-    });
+    setSaliendoDe(inscripcion);
+  };
+
+  const confirmarSalir = async () => {
+    if (!saliendoDe) return;
+    try {
+      await eliminar.mutateAsync(saliendoDe.id);
+      haptica.exito();
+      setSalioDe(saliendoDe.barberia.nombre);
+      setSaliendoDe(null);
+    } catch {
+      haptica.error();
+    }
   };
 
   const contenido = () => {
@@ -93,12 +94,6 @@ export default function MiListaEspera() {
             testID="aviso-resultado-lista-espera"
           />
         ) : null}
-        {eliminar.isError ? (
-          <Aviso
-            mensaje={mensajeDeError(eliminar.error, t.mensajes)}
-            testID="error-salir-lista-espera"
-          />
-        ) : null}
         {inscripciones.length === 0 ? (
           <Entrada indice={1}>
             <View style={estilos.vacio} testID="sin-lista-espera">
@@ -118,7 +113,6 @@ export default function MiListaEspera() {
             const nombreBarbero =
               inscripcion.barbero?.nombreVisible ?? textos.reserva.barbero.cualquiera;
             const fechaLegible = mayuscula(partesFecha(inscripcion.fecha).completa);
-            const cargando = idEnCurso === inscripcion.id;
             return (
               <Entrada key={inscripcion.id} indice={indice + 1}>
                 <View
@@ -148,9 +142,7 @@ export default function MiListaEspera() {
                   <Boton
                     etiqueta={t.salir}
                     tipo="secundario"
-                    cargando={cargando}
-                    deshabilitado={eliminar.isPending}
-                    alPresionar={() => salir(inscripcion)}
+                    alPresionar={() => pedirSalir(inscripcion)}
                     testID={`boton-salir-${inscripcion.id}`}
                   />
                 </View>
@@ -212,6 +204,26 @@ export default function MiListaEspera() {
         </Entrada>
       </View>
       {contenido()}
+      <HojaConfirmar
+        visible={saliendoDe !== null}
+        titulo={t.hojaSalir.titulo}
+        texto={
+          saliendoDe
+            ? t.hojaSalir.texto(
+                saliendoDe.barberia.nombre,
+                mayuscula(partesFecha(saliendoDe.fecha).completa),
+              )
+            : ''
+        }
+        etiquetaConfirmar={t.hojaSalir.confirmar}
+        etiquetaCancelar={t.hojaSalir.cancelar}
+        destructiva
+        cargando={eliminar.isPending}
+        error={eliminar.isError ? mensajeDeError(eliminar.error, t.mensajes) : null}
+        alConfirmar={confirmarSalir}
+        alCerrar={() => setSaliendoDe(null)}
+        testID="hoja-salir-lista-espera"
+      />
     </ScrollView>
   );
 }

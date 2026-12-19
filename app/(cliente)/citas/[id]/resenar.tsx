@@ -33,7 +33,7 @@ import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
-import { HojaInferior } from '@/componentes/hoja-inferior';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -466,38 +466,23 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
         </View>
       </BarraInferior>
 
-      <HojaInferior
+      <HojaConfirmar
         visible={hojaBorrarAbierta}
-        alCerrar={() => {
-          if (!eliminar.isPending) setHojaBorrarAbierta(false);
-        }}
-        etiquetaCerrar={t.hojaBorrar.cancelar}
+        titulo={t.hojaBorrar.titulo}
+        texto={t.hojaBorrar.advertencia}
+        etiquetaConfirmar={t.hojaBorrar.confirmar}
+        etiquetaCancelar={t.hojaBorrar.cancelar}
+        destructiva
+        cargando={eliminar.isPending}
+        alConfirmar={confirmarBorrado}
+        alCerrar={() => setHojaBorrarAbierta(false)}
         testID="hoja-borrar-resena"
-      >
-        <View style={estilos.hojaContenido}>
-          <TituloDestacado tramos={[t.hojaBorrar.titulo[0], { texto: t.hojaBorrar.titulo[1] }]} />
-          <Text
-            style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
-            testID="advertencia-borrar-resena"
-          >
-            {t.hojaBorrar.advertencia}
-          </Text>
-          <Boton
-            etiqueta={t.hojaBorrar.confirmar}
-            tipo="peligro"
-            cargando={eliminar.isPending}
-            alPresionar={confirmarBorrado}
-            testID="boton-confirmar-borrado"
-          />
-          <Boton
-            etiqueta={t.hojaBorrar.cancelar}
-            tipo="secundario"
-            deshabilitado={eliminar.isPending}
-            alPresionar={() => setHojaBorrarAbierta(false)}
-            testID="boton-cancelar-borrado"
-          />
-        </View>
-      </HojaInferior>
+        ids={{
+          texto: 'advertencia-borrar-resena',
+          confirmar: 'boton-confirmar-borrado',
+          cancelar: 'boton-cancelar-borrado',
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }

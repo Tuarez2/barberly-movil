@@ -37,9 +37,8 @@ import { FilaDato } from '@/componentes/fila-dato';
 import { MarcaClienteChip } from '@/componentes/marca-cliente';
 import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
-import { HojaInferior } from '@/componentes/hoja-inferior';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -212,6 +211,7 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [hojaServicioAbierta, setHojaServicioAbierta] = useState(false);
   const [confirmandoAusente, setConfirmandoAusente] = useState(false);
+  const [errorAusente, setErrorAusente] = useState<string | null>(null);
   const [avisoAccion, setAvisoAccion] = useState<string | null>(null);
   const [avisoApp, setAvisoApp] = useState<string | null>(null);
 
@@ -244,33 +244,24 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   const completar = () =>
     router.push({ pathname: '/(barbero)/agenda/citas/[id]/pago', params: { id: cita.id } });
 
-  // D-105: Ausente no se puede deshacer, así que primero se confirma.
+  // D-105: Ausente no se puede deshacer, así que primero se confirma en HojaConfirmar.
   const pedirAusente = () => {
     setAvisoAccion(null);
+    setErrorAusente(null);
     setConfirmandoAusente(true);
   };
 
-  const marcarAusente = () => {
-    if (enviando.current || !confirmandoAusente) return;
-    enviando.current = true;
-    setAvisoAccion(null);
-    ausente.mutate(
-      { ...variables, entrada: { estado: 'AUSENTE' } },
-      {
-        onSuccess: () => {
-          enviando.current = false;
-          haptica.exito();
-          setConfirmandoAusente(false);
-          avisoBreve.mostrar(textos.agenda.avisosBreves.citaAusente);
-        },
-        onError: (error) => {
-          enviando.current = false;
-          haptica.error();
-          setConfirmandoAusente(false);
-          setAvisoAccion(mensajeDeError(error, t.mensajes));
-        },
-      },
-    );
+  const marcarAusente = async () => {
+    setErrorAusente(null);
+    try {
+      await ausente.mutateAsync({ ...variables, entrada: { estado: 'AUSENTE' } });
+      haptica.exito();
+      setConfirmandoAusente(false);
+      avisoBreve.mostrar(textos.agenda.avisosBreves.citaAusente);
+    } catch (error) {
+      haptica.error();
+      setErrorAusente(mensajeDeError(error, t.mensajes));
+    }
   };
 
   const abrirHoja = () => {
@@ -565,40 +556,23 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
         alCerrar={() => setHojaServicioAbierta(false)}
       />
 
-      <HojaInferior
+      <HojaConfirmar
         visible={confirmandoAusente}
-        alCerrar={() => {
-          if (!ausente.isPending) setConfirmandoAusente(false);
-        }}
-        etiquetaCerrar={t.hojaAusente.cancelar}
+        titulo={t.hojaAusente.titulo}
+        texto={t.hojaAusente.texto(nombre)}
+        etiquetaConfirmar={t.hojaAusente.confirmar}
+        etiquetaCancelar={t.hojaAusente.cancelar}
+        cargando={ausente.isPending}
+        error={errorAusente}
+        alConfirmar={marcarAusente}
+        alCerrar={() => setConfirmandoAusente(false)}
         testID="hoja-confirmar-ausente"
-      >
-        <View style={estilos.hojaAusente}>
-          <TituloDestacado
-            tramos={[t.hojaAusente.titulo[0], { texto: t.hojaAusente.titulo[1] }]}
-            estilo={tipografia.tituloHoja}
-          />
-          <Text
-            style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
-            testID="texto-confirmar-ausente"
-          >
-            {t.hojaAusente.texto(nombre)}
-          </Text>
-          <Boton
-            etiqueta={t.hojaAusente.confirmar}
-            cargando={ausente.isPending}
-            alPresionar={marcarAusente}
-            testID="boton-confirmar-ausente"
-          />
-          <Boton
-            etiqueta={t.hojaAusente.cancelar}
-            tipo="secundario"
-            deshabilitado={ausente.isPending}
-            alPresionar={() => setConfirmandoAusente(false)}
-            testID="boton-cancelar-ausente"
-          />
-        </View>
-      </HojaInferior>
+        ids={{
+          texto: 'texto-confirmar-ausente',
+          confirmar: 'boton-confirmar-ausente',
+          cancelar: 'boton-cancelar-ausente',
+        }}
+      />
 
       <HojaCancelarCitas
         visible={hojaAbierta}
@@ -676,7 +650,6 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacioCompacto,
   },
   botones: { gap: espacios.espacio1 },
-  hojaAusente: { gap: espacios.espacio4 },
   accionesSecundarias: {
     alignItems: 'center',
     flexDirection: 'row',

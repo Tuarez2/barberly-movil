@@ -719,6 +719,13 @@ export const textos = {
     // Resumen: la cita se creó, pero la foto no subió (CU-07 A6).
     falloAlReservar:
       'Tu cita está reservada. Puedes volver a subir la foto desde el detalle de la cita.',
+    // D-105: quitar la foto guardada se confirma (borra datos en la API).
+    hojaQuitar: {
+      titulo: ['Quitar ', 'foto.'] as const,
+      texto: 'Tu barbero dejará de ver esta foto de referencia. Puedes subir otra cuando quieras.',
+      confirmar: 'Quitar foto',
+      cancelar: 'Volver',
+    },
     // PUT y DELETE /citas/:id/foto-referencia: textos propios para algunos códigos.
     errores: {
       DATOS_INVALIDOS: 'Esa imagen no sirve. Usa una foto JPEG o PNG de hasta 5 MB.',
@@ -925,8 +932,6 @@ export const textos = {
       llamar: 'Llamar',
       ficha: 'Ficha',
       ausente: 'Ausente',
-      confirmarAusente: '¿Marcar como ausente?',
-      confirmarAusenteMensaje: (nombre: string) => `Se registrará la ausencia de ${nombre}.`,
       sinMarcador: 'No pudimos abrir el marcador en tu teléfono.',
       acciones: 'Acciones de agenda',
       cerrarAcciones: 'Cerrar acciones de agenda',
@@ -1394,7 +1399,7 @@ export const textos = {
     hojaQuitar: {
       // "Quitar *bloqueo.*"
       titulo: ['Quitar ', 'bloqueo.'] as const,
-      confirmar: 'Sí, quitar bloqueo',
+      confirmar: 'Quitar bloqueo',
       cancelar: 'Mantener bloqueo',
     },
     confirmarTitulo: 'Quitar bloqueo',
@@ -1477,11 +1482,17 @@ export const textos = {
     // Retirar el consentimiento del asesor (hoja 75:894; IA-01, RN-28).
     asesor: 'Asesor de estilo',
     retirarConsentimiento: 'Retirar consentimiento',
+    hojaSalir: {
+      titulo: ['Cerrar ', 'sesión.'] as const,
+      texto: 'Para volver a entrar tendrás que iniciar sesión de nuevo.',
+      confirmar: 'Cerrar sesión',
+      cancelar: 'Volver',
+    },
     hojaRetirar: {
       titulo: ['Retirar ', 'consentimiento.'] as const,
       texto:
         'El asesor dejará de analizar tus fotos. Para volver a usarlo deberás aceptar de nuevo.',
-      confirmar: 'Sí, retirar',
+      confirmar: 'Retirar consentimiento',
       mantener: 'Mantener',
       retirado: 'Listo. Retiraste tu consentimiento para el asesor de estilo.',
     },
@@ -1537,6 +1548,14 @@ export const textos = {
     vacioTexto:
       'Cuando un día no tenga horarios libres, podrás pedir que te avisemos si se libera uno.',
     salio: (barberia: string) => `Saliste de la lista de espera de ${barberia}.`,
+    // D-105: salir pierde el lugar en la lista, así que se confirma.
+    hojaSalir: {
+      titulo: ['Salir de la ', 'lista.'] as const,
+      texto: (barberia: string, fecha: string) =>
+        `Dejarás de recibir avisos de ${barberia} para el ${fecha}. Para volver tendrás que anotarte de nuevo.`,
+      confirmar: 'Salir de la lista',
+      cancelar: 'Volver',
+    },
     mensajes: {
       NO_ENCONTRADO: 'Esa inscripción ya no estaba en tu lista de espera.',
     },
@@ -1551,6 +1570,14 @@ export const textos = {
     rol: (rol: string) => `Te invitaron como ${rol.toLocaleLowerCase('es')}.`,
     aceptar: 'Aceptar',
     rechazar: 'Rechazar',
+    // D-105: rechazar avisa a la barbería y no se puede deshacer, así que se confirma.
+    hojaRechazar: {
+      titulo: ['Rechazar ', 'invitación.'] as const,
+      texto: (barberia: string) =>
+        `Rechazarás la invitación de ${barberia}. Si cambias de idea, tendrá que invitarte de nuevo.`,
+      confirmar: 'Rechazar invitación',
+      cancelar: 'Volver',
+    },
     etiquetaInvitacion: (barberia: string, rol: string) => `${barberia}, invitación como ${rol}`,
     vacioTitulo: 'Sin invitaciones',
     vacioTexto: 'Pide a tu barbería que te invite con este correo.',
@@ -1716,7 +1743,7 @@ export const textos = {
     hojaBorrar: {
       titulo: ['¿Borrar ', 'tu reseña?'] as const,
       advertencia: 'Si ya pasaron 30 días desde tu visita, no podrás volver a calificarla.',
-      confirmar: 'Sí, borrar reseña',
+      confirmar: 'Borrar reseña',
       cancelar: 'Mantener reseña',
     },
   },
@@ -1764,7 +1791,7 @@ export const textos = {
     hojaBorrar: {
       titulo: ['¿Borrar ', 'esta foto?'] as const,
       texto: 'La foto se eliminará de tu portafolio y ya no será visible para los clientes.',
-      confirmar: 'Sí, borrar foto',
+      confirmar: 'Borrar foto',
       cancelar: 'Cancelar',
     },
     altFoto: (estilo: string) => `Trabajo de corte ${estilo}`,

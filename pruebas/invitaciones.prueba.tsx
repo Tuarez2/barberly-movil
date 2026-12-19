@@ -219,6 +219,14 @@ describe('T2.17: pantalla de Invitaciones (CU-20, D-06, D-44)', () => {
     await renderConConsultas(<Invitaciones />, cliente);
 
     await fireEvent.press(await screen.findByTestId(`boton-rechazar-${INV_NORTE.id}`));
+    // T10.98: rechazar se confirma; abrir la hoja y volver no envía nada.
+    expect(screen.getByTestId('hoja-rechazar-invitacion-texto')).toHaveTextContent(
+      /Barbería Norte/,
+    );
+    await fireEvent.press(screen.getByTestId('hoja-rechazar-invitacion-cancelar'));
+    expect(llamadas('PATCH')).toHaveLength(0);
+    await fireEvent.press(screen.getByTestId(`boton-rechazar-${INV_NORTE.id}`));
+    await fireEvent.press(screen.getByTestId('hoja-rechazar-invitacion-confirmar'));
 
     expect(await screen.findByTestId('aviso-resultado-invitacion')).toBeTruthy();
     expect(screen.getByText(t.rechazada('Barbería Norte'))).toBeTruthy();

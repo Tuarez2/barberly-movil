@@ -167,6 +167,12 @@ describe('T1.12: entrada según el rol', () => {
     expect(screen.getByText('Barbería Centro')).toBeTruthy();
     expect(screen.getByText('Barbero')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-cerrar-sesion'));
+    // D-105: cerrar sesión se confirma antes de salir; Volver no hace nada.
+    expect(mockSesion.salir).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('hoja-cerrar-sesion-cancelar'));
+    expect(mockSesion.salir).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('boton-cerrar-sesion'));
+    await fireEvent.press(screen.getByTestId('hoja-cerrar-sesion-confirmar'));
     await waitFor(() => expect(mockSesion.salir).toHaveBeenCalled());
   });
 });

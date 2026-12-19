@@ -520,6 +520,16 @@ describe('T4.13: Perfil y pantalla Mi lista de espera (NOT-04, D-52)', () => {
     expect(screen.getByText('Barba · con Cualquiera disponible')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
+    // T10.98: salir de la lista se confirma; abrirla y volver no envía nada.
+    expect(screen.getByTestId('hoja-salir-lista-espera-texto')).toHaveTextContent(
+      /Barbería Centro/,
+    );
+    await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-cancelar'));
+    expect(llamadas('DELETE', `/${INSCRIPCION_LUIS.id}`)).toHaveLength(0);
+    expect(screen.getByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
+    await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-confirmar'));
 
     await waitFor(() =>
       expect(screen.queryByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeNull(),
@@ -533,10 +543,11 @@ describe('T4.13: Perfil y pantalla Mi lista de espera (NOT-04, D-52)', () => {
   it('evita doble envío de DELETE al tocar dos veces seguidas en Salir', async () => {
     configurarApi();
     await renderConConsultas(<MiListaEspera />);
-    const botonSalir = await screen.findByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`);
+    await fireEvent.press(await screen.findByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
+    const botonConfirmar = screen.getByTestId('hoja-salir-lista-espera-confirmar');
 
     const responderDelete = pausarRespuestas(fetchSimulado);
-    await dobleToque(botonSalir);
+    await dobleToque(botonConfirmar);
     await responderDelete();
 
     await waitFor(() =>
@@ -566,8 +577,10 @@ describe('T4.13: Perfil y pantalla Mi lista de espera (NOT-04, D-52)', () => {
     configurarApi({ respuestaDeleteLista: async () => errorApi(404, 'NO_ENCONTRADO') });
     await fireEvent.press(screen.getByTestId('boton-reintentar'));
     await fireEvent.press(await screen.findByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
+    await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-confirmar'));
 
-    expect(await screen.findByTestId('error-salir-lista-espera')).toBeTruthy();
+    // T10.98: el error se ve dentro de la hoja, que sigue abierta.
+    expect(await screen.findByTestId('hoja-salir-lista-espera-error')).toBeTruthy();
     expect(screen.getByText(tLista.mensajes.NO_ENCONTRADO)).toBeTruthy();
   });
 });
