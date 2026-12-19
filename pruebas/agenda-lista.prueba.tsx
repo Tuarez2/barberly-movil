@@ -8,7 +8,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import type { AccionCita } from '@/agenda/acciones-cita';
 import { AgendaLista } from '@/agenda/agenda-lista';
 import type { Bloqueo, CitaAgenda, EstadoCita, MarcaCliente } from '@/api/contrato';
-import { colores } from '@/tema';
+import { colores, ForzarModo, type ModoTema } from '@/tema';
 
 const ZONA = 'America/Guayaquil';
 const FECHA = '2026-11-30';
@@ -72,6 +72,7 @@ interface Opciones {
   alPresionarCita?: (cita: CitaAgenda) => void;
   alAccionarCita?: (cita: CitaAgenda, accion: AccionCita) => void;
   pasadoAbiertoInicial?: boolean;
+  modo?: ModoTema;
 }
 
 async function montar({
@@ -84,24 +85,27 @@ async function montar({
   alPresionarLibre = jest.fn(),
   // Casi todas las pruebas miran las filas, así que el grupo «Antes» empieza abierto.
   pasadoAbiertoInicial = true,
+  modo = 'claro',
   ...resto
 }: Opciones = {}) {
   return render(
-    <GestureHandlerRootView>
-      <AgendaLista
-        fecha={FECHA}
-        zona={ZONA}
-        citas={citas}
-        bloqueos={bloqueos}
-        libres={libres}
-        destacada={destacada}
-        ahora={ahora ? new Date(iso(ahora)) : null}
-        jornada={jornada}
-        alPresionarLibre={alPresionarLibre ?? undefined}
-        pasadoAbiertoInicial={pasadoAbiertoInicial}
-        {...resto}
-      />
-    </GestureHandlerRootView>,
+    <ForzarModo modo={modo}>
+      <GestureHandlerRootView>
+        <AgendaLista
+          fecha={FECHA}
+          zona={ZONA}
+          citas={citas}
+          bloqueos={bloqueos}
+          libres={libres}
+          destacada={destacada}
+          ahora={ahora ? new Date(iso(ahora)) : null}
+          jornada={jornada}
+          alPresionarLibre={alPresionarLibre ?? undefined}
+          pasadoAbiertoInicial={pasadoAbiertoInicial}
+          {...resto}
+        />
+      </GestureHandlerRootView>
+    </ForzarModo>,
   );
 }
 
@@ -209,7 +213,7 @@ describe('D-108: filas de cita', () => {
           color?: string;
         }
       ).color,
-    ).toBe(colores.claro.colorTextoPrimario);
+    ).toBe(colores.claro.colorTinta);
     expect(screen.queryByTestId(`etiqueta-destacada-${otra.id}`)).toBeNull();
     const plana = StyleSheet.flatten(screen.getByTestId(`cita-${otra.id}`).props.style) as {
       borderLeftWidth?: number;
@@ -523,5 +527,99 @@ describe('D-108: fila ancla del desplazamiento', () => {
       nativeEvent: { layout: { y: 90, x: 0, width: 300, height: 16 } },
     });
     expect(alUbicarAncla).toHaveBeenCalledWith(90);
+  });
+});
+
+// D-108: la lista usa solo tokens del tema y cada estado se dice con una palabra, no solo con el color.
+function luminancia(hex: string): number {
+  const canal = (inicio: number) => {
+    const valor = parseInt(hex.slice(inicio, inicio + 2), 16) / 255;
+    return valor <= 0.03928 ? valor / 12.92 : ((valor + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * canal(1) + 0.7152 * canal(3) + 0.0722 * canal(5);
+}
+function contraste(a: string, b: string): number {
+  const [claro, oscuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x) as [number, number];
+  return (claro + 0.05) / (oscuro + 0.05);
+}
+
+describe.each<ModoTema>(['claro', 'oscuro'])('D-108: colores de la lista en tema %s', (modo) => {
+  const paleta = colores[modo];
+  const hecha = cita(1, '09:00', '09:45', 'COMPLETADA');
+  const ausente = cita(2, '10:00', '10:45', 'AUSENTE');
+  const pendiente = cita(3, '11:00', '11:45', 'PENDIENTE');
+  const colorDe = (testID: string) =>
+    (StyleSheet.flatten(screen.getByTestId(testID).props.style) as { color?: string }).color;
+
+  it('cada estado usa su token, con una palabra, y todos leen bien sobre la superficie (4,5:1)', async () => {
+    await montar({ citas: [hecha, ausente, pendiente], modo });
+    expect(colorDe(`estado-cita-${hecha.id}`)).toBe(paleta.colorExito);
+    expect(colorDe(`estado-cita-${pendiente.id}`)).toBe(paleta.colorAviso);
+    expect(colorDe(`estado-cita-${ausente.id}`)).toBe(paleta.colorTextoSecundario);
+    for (const token of [
+      paleta.colorExito,
+      paleta.colorAviso,
+      paleta.colorTextoSecundario,
+      paleta.colorTinta,
+    ]) {
+      expect(contraste(token, paleta.colorSuperficie)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('la barra roja de la cita destacada y la línea de ahora son los únicos rojos', async () => {
+    const enCurso = cita(4, '12:00', '12:45');
+    await montar({
+      citas: [hecha, enCurso],
+      ahora: '12:10',
+      destacada: { id: enCurso.id, enCurso: true },
+      pasadoAbiertoInicial: true,
+      modo,
+    });
+    const tarjeta = StyleSheet.flatten(
+      screen.getByTestId(`cita-destacada-${enCurso.id}`).props.style,
+    ) as { borderLeftColor?: string };
+    expect(tarjeta.borderLeftColor).toBe(paleta.colorPrimario);
+    const plana = StyleSheet.flatten(screen.getByTestId(`cita-${hecha.id}`).props.style) as {
+      borderLeftColor?: string;
+    };
+    expect(plana.borderLeftColor).not.toBe(paleta.colorPrimario);
+    expect(colorDe(`etiqueta-destacada-${enCurso.id}`)).toBe(paleta.colorTinta);
+  });
+
+  it('el hueco libre no usa rojo y lleva «+»', async () => {
+    await montar({ libres: [{ inicio: hora('13:00'), fin: hora('14:00') }], modo });
+    const borde = (
+      StyleSheet.flatten(screen.getByTestId('libre-13:00').props.style) as {
+        borderColor?: string;
+      }
+    ).borderColor;
+    expect(borde).toBe(paleta.colorBorde);
+    expect(screen.getByTestId('icono-mas', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('con fuente grande no hay altura fija: la fila solo fija un mínimo y la hora no crece sin límite', async () => {
+    await montar({ citas: [hecha], modo });
+    const tarjeta = StyleSheet.flatten(screen.getByTestId(`cita-${hecha.id}`).props.style) as {
+      height?: number;
+      minHeight?: number;
+    };
+    expect(tarjeta.height).toBeUndefined();
+    expect(tarjeta.minHeight).toBe(64);
+    expect(screen.getByTestId(`hora-cita-${hecha.id}`).props.maxFontSizeMultiplier).toBe(1.2);
+    expect(screen.getByTestId(`servicio-cita-${hecha.id}`).props.numberOfLines).toBe(1);
+  });
+});
+
+describe('D-26: movimiento reducido', () => {
+  it('con «reducir movimiento» la lista muestra todas las filas a la vez', async () => {
+    const citas = Array.from({ length: 12 }, (_, indice) =>
+      cita(
+        indice + 1,
+        `${String(9 + (indice % 8)).padStart(2, '0')}:00`,
+        `${String(9 + (indice % 8)).padStart(2, '0')}:30`,
+      ),
+    );
+    await montar({ citas });
+    expect(screen.getAllByTestId(/^fila-cita-/)).toHaveLength(12);
   });
 });

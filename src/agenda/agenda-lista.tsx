@@ -362,7 +362,7 @@ function FilaCita({
               ) : null}
               {palabraDestacada ? (
                 <Text
-                  style={{ color: colores.colorTextoPrimario }}
+                  style={{ color: colores.colorTinta }}
                   testID={`etiqueta-destacada-${cita.id}`}
                 >
                   {palabraDestacada}
