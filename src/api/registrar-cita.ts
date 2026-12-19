@@ -45,16 +45,37 @@ export function useClientePorTelefono(barberiaId: string, telefono: string | nul
   });
 }
 
+// Sin límite, un POST colgado dejaría el envío «en curso» para siempre. Al vencer se aborta y el
+// Resumen lo trata como un envío dudoso: se reintenta con la misma clave (D2).
+export const TIEMPO_MAXIMO_REGISTRO_MS = 20_000;
+
 export async function registrarCita(
   barberiaId: string,
   entrada: EntradaRegistrarCita,
 ): Promise<Cita> {
-  const { datos } = await pedir<Cita>(`${rutaBarberia(barberiaId)}/citas`, {
-    metodo: 'POST',
-    cuerpo: entrada,
-    autenticado: true,
+  const control = new AbortController();
+  // `pedir` puede esperar a la renovación del token, que no lleva esta señal: se compite contra el
+  // vencimiento para que la mutación siempre termine y el envío no quede «en curso» para siempre.
+  const vencido = new Promise<never>((_, rechazar) => {
+    control.signal.addEventListener('abort', () =>
+      rechazar(Object.assign(new Error('Tiempo agotado'), { name: 'AbortError' })),
+    );
   });
-  return datos;
+  const temporizador = setTimeout(() => control.abort(), TIEMPO_MAXIMO_REGISTRO_MS);
+  try {
+    const { datos } = await Promise.race([
+      pedir<Cita>(`${rutaBarberia(barberiaId)}/citas`, {
+        metodo: 'POST',
+        cuerpo: entrada,
+        autenticado: true,
+        senal: control.signal,
+      }),
+      vencido,
+    ]);
+    return datos;
+  } finally {
+    clearTimeout(temporizador);
+  }
 }
 
 export function useRegistrarCita(barberiaId: string) {

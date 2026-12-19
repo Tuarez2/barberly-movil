@@ -6,6 +6,7 @@ import {
   useContext,
   useState,
 } from 'react';
+import type { EntradaRegistrarCita } from '@/api/contrato';
 import type { ClaveIntento, ClienteEncontrado } from '@/api/registrar-cita';
 
 export const RUTAS_REGISTRAR_CITA = {
@@ -30,6 +31,12 @@ export interface BorradorCita {
   cliente: { telefono: string; nombre: string; vinculado: ClienteEncontrado | null };
   notas: string;
   intento: ClaveIntento | null;
+  horarioOcupado: boolean;
+}
+
+interface CitaRegistrada {
+  cita: string;
+  fecha: string;
 }
 
 interface ContextoRegistrarCita {
@@ -37,6 +44,18 @@ interface ContextoRegistrarCita {
   barberoId: string;
   borrador: BorradorCita;
   setBorrador: Dispatch<SetStateAction<BorradorCita>>;
+  enviando: boolean;
+  setEnviando: Dispatch<SetStateAction<boolean>>;
+  registrada: CitaRegistrada | null;
+  setRegistrada: Dispatch<SetStateAction<CitaRegistrada | null>>;
+  // Un envío sin respuesta (corte de red, tiempo agotado, 5xx): la cita pudo crearse. Guarda la
+  // entrada exacta enviada, que es lo único que se reenvía hasta que un reintento con la misma
+  // clave dé una respuesta definitiva: nada de lo que cambie debajo (horas, catálogo) la altera (D2).
+  envioDudoso: EntradaRegistrarCita | null;
+  setEnvioDudoso: Dispatch<SetStateAction<EntradaRegistrarCita | null>>;
+  // El barbero confirmó salir aun con un envío dudoso: ya no se protege la salida.
+  abandonar: boolean;
+  setAbandonar: Dispatch<SetStateAction<boolean>>;
 }
 
 const Contexto = createContext<ContextoRegistrarCita | null>(null);
@@ -59,9 +78,33 @@ export function ProveedorRegistrarCita({
     cliente: { telefono: '', nombre: '', vinculado: null },
     notas: '',
     intento: null,
+    horarioOcupado: false,
   });
+  const [enviando, setEnviando] = useState(false);
+  const [registrada, setRegistrada] = useState<CitaRegistrada | null>(null);
+  const [envioDudoso, setEnvioDudoso] = useState<EntradaRegistrarCita | null>(null);
+  const [abandonar, setAbandonar] = useState(false);
 
-  return <Contexto value={{ barberiaId, barberoId, borrador, setBorrador }}>{children}</Contexto>;
+  return (
+    <Contexto
+      value={{
+        barberiaId,
+        barberoId,
+        borrador,
+        setBorrador,
+        enviando,
+        setEnviando,
+        envioDudoso,
+        setEnvioDudoso,
+        abandonar,
+        setAbandonar,
+        registrada,
+        setRegistrada,
+      }}
+    >
+      {children}
+    </Contexto>
+  );
 }
 
 export function useRegistrarCitaEnPasos() {

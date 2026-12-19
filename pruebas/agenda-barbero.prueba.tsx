@@ -6,6 +6,7 @@ import { act as actSincrono } from 'react';
 import { AppState, type AppStateStatus, ScrollView, StyleSheet } from 'react-native';
 
 import type { CitaAgenda, DiaAgenda, EstadoCita } from '@/api/contrato';
+import { claveAgenda } from '@/agenda/agenda';
 import { colorPuntoEstadoCita, LineaTiempo } from '@/componentes/linea-tiempo';
 import { colores } from '@/tema';
 import { textos } from '@/textos';
@@ -17,6 +18,7 @@ import { crearClienteConsultas, renderConConsultas } from './utilidades';
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
+const mockFijarParametros = jest.fn();
 let mockParametros: Record<string, string> = {};
 let mockReducir = false;
 let mockEnfocada = true;
@@ -31,7 +33,12 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => mockEnfocada,
   useFocusEffect: jest.fn(),
   useLocalSearchParams: () => mockParametros,
-  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: mockReemplazar }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: mockReemplazar,
+    setParams: mockFijarParametros,
+  }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -724,6 +731,75 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     } finally {
       scrollTo.mockRestore();
     }
+  });
+
+  describe('D-107: Hoy tras registrar una cita (cita=<id>)', () => {
+    const dosCitas = dia('2026-11-30', {
+      totalCitas: 3,
+      citas: [HECHA, EN_CURSO, PENDIENTE],
+      huecos: [],
+    });
+
+    async function medirLinea() {
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+    }
+
+    it('baja a la cita registrada cuando aparece en la respuesta y suelta el parámetro', async () => {
+      mockParametros = { cita: PENDIENTE.id };
+      api([dosCitas]);
+      const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+      try {
+        await renderConConsultas(<Hoy />);
+        await medirLinea();
+        // Sin `cita` ancla a la cita en curso de las 09:45 (y 264); con `cita`, a la de las 11:00.
+        expect(scrollTo).toHaveBeenCalledTimes(1);
+        const [{ y }] = scrollTo.mock.calls[0] as [{ y: number }];
+        expect(y).toBeGreaterThan(264);
+        expect(mockFijarParametros).toHaveBeenCalledWith({ cita: undefined });
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
+
+    it('espera el refresco y baja a la cita cuando llega en esa respuesta', async () => {
+      mockParametros = { cita: PENDIENTE.id };
+      api([dosCitas]);
+      const cliente = crearClienteConsultas();
+      // Caché anterior al registro: la cita aún no está.
+      const anterior = dia('2026-11-30', { totalCitas: 2, citas: [HECHA, EN_CURSO], huecos: [] });
+      cliente.setQueryData(claveAgenda(BARBERIA_ID, { fecha: '2026-11-30' }), {
+        desde: '2026-11-30',
+        hasta: '2026-11-30',
+        completadas: 0,
+        ingresos: '0.00',
+        dias: [anterior],
+      });
+      const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+      try {
+        await renderConConsultas(<Hoy />, cliente);
+        await medirLinea();
+        await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(1));
+        const [{ y }] = scrollTo.mock.calls[0] as [{ y: number }];
+        expect(y).toBeGreaterThan(264);
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
+
+    it('si la cita no aparece tras el refresco no espera más y usa el ancla normal', async () => {
+      mockParametros = { cita: '00000000-0000-4000-8000-0000000000ff' };
+      api([dosCitas]);
+      const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+      try {
+        await renderConConsultas(<Hoy />);
+        await medirLinea();
+        expect(scrollTo).toHaveBeenCalledWith({ y: 264, animated: true });
+        await waitFor(() => expect(mockFijarParametros).toHaveBeenCalledWith({ cita: undefined }));
+      } finally {
+        scrollTo.mockRestore();
+      }
+    });
   });
 
   it('respeta el gesto del barbero si empieza a desplazar antes de medir la línea', async () => {
