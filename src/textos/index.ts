@@ -1000,6 +1000,44 @@ export const textos = {
     etiquetaBloqueo: (desde: string, hasta: string, texto: string) =>
       `De ${desde} a ${hasta}, ${texto}`,
     etiquetaAhora: (hora: string) => `Ahora, ${hora}`,
+    // Agenda en lista (D-108, T10.109). Una sola marca del cliente por cita, como palabra.
+    lista: {
+      abreA: (hora: string) => `Abre a las ${hora}`,
+      cierre: (hora: string) => `Cierre · ${hora}`,
+      libreRango: (desde: string, hasta: string) => `Libre · ${desde} – ${hasta}`,
+      etiquetaLibreSinAccion: (desde: string, hasta: string) =>
+        `Libre de ${desde} a ${hasta}. Sin conexión: por ahora no se puede registrar ni bloquear`,
+      rangoBloqueo: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+      marca: {
+        AUSENCIAS: 'Ausencias',
+        PRIMERA_VISITA: 'Nuevo',
+        VOLVIO: 'Volvió',
+        FRECUENTE: 'Frecuente',
+      },
+      marcaAccesible: {
+        AUSENCIAS: 'con ausencias anteriores',
+        PRIMERA_VISITA: 'cliente nuevo',
+        VOLVIO: 'volvió',
+        FRECUENTE: 'cliente frecuente',
+      },
+      estado: { COMPLETADA: 'Completada', AUSENTE: 'Ausente', PENDIENTE: 'Pendiente' },
+      estadoAccesible: { COMPLETADA: 'completada', AUSENTE: 'ausente', PENDIENTE: 'pendiente' },
+      destacadaAccesible: { enCurso: 'en curso', proxima: 'próxima' },
+      duracionCorta: (minutos: number) => {
+        if (minutos < 60) return `${minutos} min`;
+        const resto = minutos % 60;
+        return resto === 0 ? `${minutos / 60} h` : `${Math.floor(minutos / 60)} h ${resto} min`;
+      },
+      duracionAccesible: (minutos: number) => {
+        const horas = Math.floor(minutos / 60);
+        const resto = minutos % 60;
+        const partes = [
+          horas > 0 ? `${horas} ${horas === 1 ? 'hora' : 'horas'}` : null,
+          resto > 0 ? `${resto} ${resto === 1 ? 'minuto' : 'minutos'}` : null,
+        ];
+        return partes.filter(Boolean).join(' ');
+      },
+    },
     vacioTitulo: 'Hoy no tienes citas',
     vacioPasado: 'Este día no tuviste citas.',
     vacioFuturo: 'Aún no hay citas este día.',
