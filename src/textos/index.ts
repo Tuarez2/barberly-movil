@@ -977,6 +977,7 @@ export const textos = {
     libre: (desde: string, hasta: string) => `Libre ${desde}–${hasta} · Bloquear`,
     libreCorto: (desde: string, hasta: string) => `Libre ${desde}–${hasta}`,
     libreLargo: (desde: string, hasta: string) => `${desde} – ${hasta} · Libre`,
+    libreHasta: (hasta: string) => `Libre hasta las ${hasta}`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
     pistaLibre: 'Bloquea este horario',
     bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),

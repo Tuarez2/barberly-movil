@@ -752,6 +752,27 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     }
   });
 
+  it('rotula «Libre hasta las 13:00» el tramo largo que ya empezó y abre Bloquear desde ahora', async () => {
+    // Ahora = 11:00; el tramo libre 09:00-13:00 ya empezó y la cita de las 14:00 lo sigue.
+    jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z'));
+    api([
+      dia('2026-11-30', {
+        totalCitas: 1,
+        citas: [cita(8, 'CONFIRMADA', '2026-11-30T19:00:00Z')],
+        huecos: [{ iniciaEn: '2026-11-30T14:00:00Z', terminaEn: '2026-11-30T18:00:00Z' }],
+      }),
+    ]);
+    await renderConConsultas(<Hoy />);
+    const tramo = await screen.findByLabelText('Libre hasta las 13:00');
+    expect(screen.getByText('Libre hasta las 13:00')).toBeTruthy();
+    expect(screen.queryByText('09:00 – 13:00 · Libre')).toBeNull();
+    await fireEvent.press(tramo);
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(barbero)/agenda/bloquear',
+      params: { fecha: '2026-11-30', desde: '11:00', hasta: '13:00' },
+    });
+  });
+
   it('con movimiento reducido Hoy abre en la cita destacada con las cifras definitivas', async () => {
     jest.setSystemTime(new Date('2026-11-30T16:00:00.000Z'));
     mockReducir = true;

@@ -59,7 +59,7 @@ const PUNTO_AHORA = 12;
 const GROSOR_AHORA = 2;
 const ALFA_ESTADO = 0.14;
 const ALFA_PASADO = 0.05;
-const OPACIDAD_HORA_PASADA = 0.45;
+const OPACIDAD_LINEA_PASADA = 0.45;
 const OPACIDAD_BLOQUE_PASADO = 0.6;
 const HORA_INICIAL = 8;
 
@@ -262,7 +262,7 @@ export function LineaTiempo({
               style={[
                 estilos.linea,
                 { backgroundColor: colores.colorBorde, top: y(hora * 60) },
-                pasada && estilos.horaPasada,
+                pasada && estilos.lineaPasada,
               ]}
             />
           </View>
@@ -310,6 +310,8 @@ export function LineaTiempo({
         const desde = horaDeMinutos(tramo.inicio);
         const hasta = horaDeMinutos(tramo.fin);
         const extraTactil = medidas.compacto ? Math.ceil((ALTO_MINIMO - medidas.height) / 2) : 0;
+        // Un tramo que ya empezó solo se puede bloquear de ahora en adelante: el rótulo lo dice.
+        const enCurso = tramo.largo && minutoAhora !== null && tramo.inicio < minutoAhora;
         return (
           <Entrada
             key={`libre-${tramo.inicio}`}
@@ -318,7 +320,7 @@ export function LineaTiempo({
           >
             <Pressable
               accessibilityRole={tramo.accion ? 'button' : undefined}
-              accessibilityLabel={t.etiquetaLibre(desde, hasta)}
+              accessibilityLabel={enCurso ? t.libreHasta(hasta) : t.etiquetaLibre(desde, hasta)}
               accessibilityHint={tramo.accion ? t.pistaLibre : undefined}
               disabled={!tramo.accion}
               hitSlop={extraTactil > 0 ? { top: extraTactil, bottom: extraTactil } : undefined}
@@ -344,11 +346,13 @@ export function LineaTiempo({
                   { color: colores.colorAcentoTexto },
                 ]}
               >
-                {tramo.largo
-                  ? t.libreLargo(desde, hasta)
-                  : medidas.compacto
-                    ? t.libreCorto(desde, hasta)
-                    : t.libre(desde, hasta)}
+                {enCurso
+                  ? t.libreHasta(hasta)
+                  : tramo.largo
+                    ? t.libreLargo(desde, hasta)
+                    : medidas.compacto
+                      ? t.libreCorto(desde, hasta)
+                      : t.libre(desde, hasta)}
               </Text>
             </Pressable>
           </Entrada>
@@ -581,7 +585,7 @@ const estilos = StyleSheet.create({
     lineHeight: ALTO_TEXTO_HORA,
     position: 'absolute',
   },
-  horaPasada: { opacity: OPACIDAD_HORA_PASADA },
+  lineaPasada: { opacity: OPACIDAD_LINEA_PASADA },
   pasado: { borderRadius: radios.radioChico, left: ANCHO_HORAS, position: 'absolute', right: 0 },
   bloquePasado: { opacity: OPACIDAD_BLOQUE_PASADO },
   linea: { height: 1, left: ANCHO_HORAS, position: 'absolute', right: 0 },
