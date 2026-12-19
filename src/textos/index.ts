@@ -1399,7 +1399,7 @@ export const textos = {
     hojaQuitar: {
       // "Quitar *bloqueo.*"
       titulo: ['Quitar ', 'bloqueo.'] as const,
-      confirmar: 'Sí, quitar bloqueo',
+      confirmar: 'Quitar bloqueo',
       cancelar: 'Mantener bloqueo',
     },
     confirmarTitulo: 'Quitar bloqueo',
@@ -1492,7 +1492,7 @@ export const textos = {
       titulo: ['Retirar ', 'consentimiento.'] as const,
       texto:
         'El asesor dejará de analizar tus fotos. Para volver a usarlo deberás aceptar de nuevo.',
-      confirmar: 'Sí, retirar',
+      confirmar: 'Retirar consentimiento',
       mantener: 'Mantener',
       retirado: 'Listo. Retiraste tu consentimiento para el asesor de estilo.',
     },
@@ -1743,7 +1743,7 @@ export const textos = {
     hojaBorrar: {
       titulo: ['¿Borrar ', 'tu reseña?'] as const,
       advertencia: 'Si ya pasaron 30 días desde tu visita, no podrás volver a calificarla.',
-      confirmar: 'Sí, borrar reseña',
+      confirmar: 'Borrar reseña',
       cancelar: 'Mantener reseña',
     },
   },
@@ -1791,7 +1791,7 @@ export const textos = {
     hojaBorrar: {
       titulo: ['¿Borrar ', 'esta foto?'] as const,
       texto: 'La foto se eliminará de tu portafolio y ya no será visible para los clientes.',
-      confirmar: 'Sí, borrar foto',
+      confirmar: 'Borrar foto',
       cancelar: 'Cancelar',
     },
     altFoto: (estilo: string) => `Trabajo de corte ${estilo}`,

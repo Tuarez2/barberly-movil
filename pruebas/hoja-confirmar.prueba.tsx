@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { StyleSheet } from 'react-native';
 
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
+import { textos } from '@/textos';
 import { colores } from '@/tema';
 
 jest.mock('react-native-reanimated', () => ({
@@ -132,5 +133,21 @@ describe('HojaConfirmar', () => {
 
     expect(normal.backgroundColor).toBe(colores.claro.colorPrimario);
     expect(peligro.backgroundColor).not.toBe(colores.claro.colorPrimario);
+  });
+
+  it('D-105: los botones de las hojas migradas nombran la acción, sin «Sí»', () => {
+    const confirmaciones = [
+      textos.portafolio.hojaBorrar.confirmar,
+      textos.resenar.hojaBorrar.confirmar,
+      textos.disponibilidad.hojaQuitar.confirmar,
+      textos.perfil.hojaRetirar.confirmar,
+    ];
+
+    expect(confirmaciones).toEqual([
+      'Borrar foto',
+      'Borrar reseña',
+      'Quitar bloqueo',
+      'Retirar consentimiento',
+    ]);
   });
 });
