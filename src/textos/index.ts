@@ -998,6 +998,9 @@ export const textos = {
         `Antes · ${desde} – ${hasta} · ${citas === 0 ? 'sin citas' : citas === 1 ? '1 cita' : `${citas} citas`}`,
       etiquetaAntes: (desde: string, hasta: string, citas: number) =>
         `Antes, de ${desde} a ${hasta}, ${citas === 0 ? 'sin citas' : citas === 1 ? '1 cita' : `${citas} citas`}`,
+      // Cita confirmada que ya terminó y sigue sin cerrar (RN-20): sale del grupo «Antes».
+      sinCerrar: 'Sin cerrar',
+      sinCerrarAccesible: 'sin cerrar',
       pistaAntesCerrado: 'Muestra lo que ya pasó',
       pistaAntesAbierto: 'Oculta lo que ya pasó',
       marca: {

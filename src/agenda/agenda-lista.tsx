@@ -60,6 +60,9 @@ interface PropiedadesAgendaLista {
   // Hoy: lo que ya terminó va en un grupo plegado, cerrado al entrar. `true` lo abre desde el inicio
   // (el cierre del día, «Ver el día completo»). Otras fechas no tienen grupo.
   pasadoAbiertoInicial?: boolean;
+  // Hoy: las CONFIRMADAS ya terminadas se muestran sobre la línea de ahora con «Sin cerrar» y no entran en
+  // «Antes». En el cierre del día se apaga: ya van en «Por cerrar».
+  sinCerrarAparte?: boolean;
 }
 
 export function AgendaLista({
@@ -77,8 +80,19 @@ export function AgendaLista({
   alPresionarCita,
   alAccionarCita,
   pasadoAbiertoInicial = false,
+  sinCerrarAparte = true,
 }: PropiedadesAgendaLista) {
-  const filas = construirFilas({ fecha, zona, citas, bloqueos, libres, jornada, ahora, destacada });
+  const filas = construirFilas({
+    fecha,
+    zona,
+    citas,
+    bloqueos,
+    libres,
+    jornada,
+    ahora,
+    destacada,
+    sinCerrarAparte,
+  });
   const claveAncla = claveDeAncla(filas, minutoAncla, ahora !== null);
   const grupo = ahora ? grupoPasado(filas, jornada) : null;
   const [pasadoAbierto, setPasadoAbierto] = useState(pasadoAbiertoInicial);
@@ -166,6 +180,7 @@ function grupoPasado(filas: Fila[], jornada: JornadaAgenda | null): GrupoPasado 
   const prefijo: Fila[] = [];
   for (const fila of filas.slice(0, Math.max(fin, 0))) {
     if (!fila.pasada || (fila.tipo !== 'cita' && fila.tipo !== 'bloqueo')) break;
+    if (fila.tipo === 'cita' && fila.sinCerrar) break;
     prefijo.push(fila);
   }
   const primera = prefijo[0];
@@ -248,8 +263,17 @@ function claveDeAncla(filas: Fila[], minuto: number | null, esHoy: boolean): str
           0,
         );
   const anterior = filas[indice - 1];
-  if (esHoy && anterior?.tipo === 'ahora') return anterior.clave;
-  return filas[indice]?.clave ?? null;
+  const fila = esHoy && anterior?.tipo === 'ahora' ? anterior : filas[indice];
+  if (!fila) return null;
+  if (fila.tipo !== 'ahora') return fila.clave;
+  // Las sin cerrar quedan justo encima de la línea de ahora: entran en la vista con ella.
+  let primera = filas.indexOf(fila);
+  while (primera > 0) {
+    const previa = filas[primera - 1];
+    if (previa?.tipo !== 'cita' || !previa.sinCerrar) break;
+    primera -= 1;
+  }
+  return filas[primera]?.clave ?? null;
 }
 
 function FilaCita({
@@ -264,7 +288,7 @@ function FilaCita({
   alAccionar?: (cita: CitaAgenda, accion: AccionCita) => void;
 }) {
   const { colores } = useTema();
-  const { cita, destacada, marca } = fila;
+  const { cita, destacada, marca, sinCerrar } = fila;
   const hora = horaDeMinutos(fila.inicio);
   const minutos = duracionMinutos(cita);
   const nombre = nombreCorto(cita.cliente.nombre, t.cliente);
@@ -280,7 +304,9 @@ function FilaCita({
         : colores.colorTextoSecundario;
   const palabraDestacada = destacada ? (destacada.enCurso ? t.enCurso : t.proxima) : null;
   // Lo pasado se atenúa por color de texto, nunca por opacidad.
-  const colorPrincipal = fila.pasada ? colores.colorTextoSecundario : colores.colorTinta;
+  // Una cita sin cerrar pide acción: no se atenúa.
+  const colorPrincipal =
+    fila.pasada && !sinCerrar ? colores.colorTextoSecundario : colores.colorTinta;
   const colorNombre =
     cita.estado === 'COMPLETADA' || cita.estado === 'AUSENTE'
       ? colores.colorTextoSecundario
@@ -292,6 +318,7 @@ function FilaCita({
     cita.servicio.nombre,
     marca ? tl.marcaAccesible[marca] : null,
     estado ? tl.estadoAccesible[estado] : null,
+    sinCerrar ? tl.sinCerrarAccesible : null,
     destacada ? tl.destacadaAccesible[destacada.enCurso ? 'enCurso' : 'proxima'] : null,
   ]
     .filter(Boolean)
@@ -360,8 +387,16 @@ function FilaCita({
           >
             {nombre}
           </Text>
-          {estado || palabraDestacada ? (
+          {estado || sinCerrar || palabraDestacada ? (
             <Text style={[tipografia.ayudaFuerte, estilos.palabras]}>
+              {sinCerrar ? (
+                <Text style={{ color: colores.colorAviso }} testID={`sin-cerrar-${cita.id}`}>
+                  {tl.sinCerrar}
+                </Text>
+              ) : null}
+              {sinCerrar && (estado || palabraDestacada) ? (
+                <Text style={{ color: colores.colorTextoSecundario }}>{' · '}</Text>
+              ) : null}
               {estado ? (
                 <Text style={{ color: colorEstado }} testID={`estado-cita-${cita.id}`}>
                   {tl.estado[estado]}

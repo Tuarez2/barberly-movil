@@ -659,7 +659,7 @@ describe('T10.110: Hoy en lista, lo pasado plegado y el desplazamiento', () => {
   });
 
   describe('grupo «Antes»', () => {
-    const confirmadaPasada = cita(10, 'CONFIRMADA', '2026-11-30T15:00:00Z'); // 10:00-10:45
+    const ausentePasada = cita(10, 'AUSENTE', '2026-11-30T15:00:00Z'); // 10:00-10:45
     const completadaPasada = cita(11, 'COMPLETADA', '2026-11-30T16:00:00Z'); // 11:00-11:45
     const bloqueoPasado = {
       id: '00000000-0000-4000-8000-0000000000c9',
@@ -677,7 +677,7 @@ describe('T10.110: Hoy en lista, lo pasado plegado y el desplazamiento', () => {
       api([
         dia('2026-11-30', {
           totalCitas: 3,
-          citas: [confirmadaPasada, completadaPasada, futura],
+          citas: [ausentePasada, completadaPasada, futura],
           bloqueos: [bloqueoPasado],
           huecos: [],
           jornada: { inicio: '09:00', fin: '21:00' },
@@ -693,7 +693,7 @@ describe('T10.110: Hoy en lista, lo pasado plegado y el desplazamiento', () => {
       expect(grupo.props.accessibilityRole).toBe('button');
       expect(grupo.props.accessibilityState).toMatchObject({ expanded: false });
       expect(grupo.props.accessibilityLabel).toBe('Antes, de 09:00 a 15:00, 2 citas');
-      expect(screen.queryByTestId(`cita-${confirmadaPasada.id}`)).toBeNull();
+      expect(screen.queryByTestId(`cita-${ausentePasada.id}`)).toBeNull();
       expect(screen.queryByTestId(`cita-${completadaPasada.id}`)).toBeNull();
       expect(screen.queryByTestId(`bloqueo-${bloqueoPasado.id}`)).toBeNull();
       // Lo que sigue a ahora queda a la vista.
@@ -708,18 +708,104 @@ describe('T10.110: Hoy en lista, lo pasado plegado y el desplazamiento', () => {
       expect(screen.getByTestId('grupo-pasado').props.accessibilityState).toMatchObject({
         expanded: true,
       });
-      expect(sinOpacidad(`cita-${confirmadaPasada.id}`)).toBeUndefined();
+      expect(sinOpacidad(`cita-${ausentePasada.id}`)).toBeUndefined();
       expect(sinOpacidad(`cita-${completadaPasada.id}`)).toBeUndefined();
       expect(sinOpacidad(`bloqueo-${bloqueoPasado.id}`)).toBeUndefined();
       expect(
-        StyleSheet.flatten(screen.getByTestId(`hora-cita-${confirmadaPasada.id}`).props.style),
+        StyleSheet.flatten(screen.getByTestId(`hora-cita-${ausentePasada.id}`).props.style),
       ).toMatchObject({ color: colores.claro.colorTextoSecundario });
       expect(screen.getByTestId(`bloqueo-${bloqueoPasado.id}`)).toBeTruthy();
 
       await fireEvent.press(screen.getByTestId('grupo-pasado'));
-      expect(screen.queryByTestId(`cita-${confirmadaPasada.id}`)).toBeNull();
+      expect(screen.queryByTestId(`cita-${ausentePasada.id}`)).toBeNull();
       expect(screen.getByTestId('grupo-pasado').props.accessibilityState).toMatchObject({
         expanded: false,
+      });
+    });
+
+    describe('«Sin cerrar»: CONFIRMADA que ya terminó', () => {
+      // 11:00-11:45, ya terminó y nadie la cerró.
+      const sinCerrar = cita(13, 'CONFIRMADA', '2026-11-30T16:00:00Z');
+
+      function conSinCerrar(estado: EstadoCita = 'CONFIRMADA') {
+        // Ahora = 15:00 (UTC 20:00), jornada = 09:00-21:00.
+        jest.setSystemTime(new Date('2026-11-30T20:00:00.000Z'));
+        api([
+          dia('2026-11-30', {
+            totalCitas: 3,
+            citas: [ausentePasada, { ...sinCerrar, estado }, futura],
+            huecos: [],
+            jornada: { inicio: '09:00', fin: '21:00' },
+          }),
+        ]);
+      }
+
+      it('queda visible sobre la línea de ahora con el grupo plegado, que no la cuenta', async () => {
+        conSinCerrar();
+        await renderConConsultas(<Hoy />);
+        const grupo = await screen.findByTestId('grupo-pasado');
+        expect(grupo).toHaveTextContent('Antes · 09:00 – 15:00 · 1 cita');
+        expect(grupo.props.accessibilityState).toMatchObject({ expanded: false });
+        expect(screen.queryByTestId(`cita-${ausentePasada.id}`)).toBeNull();
+
+        const tarjeta = screen.getByTestId(`cita-${sinCerrar.id}`);
+        expect(screen.getByTestId(`sin-cerrar-${sinCerrar.id}`)).toHaveTextContent('Sin cerrar');
+        expect(
+          StyleSheet.flatten(screen.getByTestId(`sin-cerrar-${sinCerrar.id}`).props.style),
+        ).toMatchObject({ color: colores.claro.colorAviso });
+        expect(tarjeta.props.accessibilityLabel).toContain('sin cerrar');
+        // No se atenúa como lo pasado: pide acción.
+        expect(
+          StyleSheet.flatten(screen.getByTestId(`hora-cita-${sinCerrar.id}`).props.style),
+        ).toMatchObject({ color: colores.claro.colorTinta });
+
+        const orden = screen.getAllByTestId(/^fila-/).map((fila) => String(fila.props.testID));
+        expect(orden).toEqual([
+          `fila-cita-${sinCerrar.id}`,
+          'fila-ahora',
+          `fila-cita-${futura.id}`,
+        ]);
+      });
+
+      it('conserva tocar para abrir el detalle y las acciones de deslizar', async () => {
+        conSinCerrar();
+        await renderConConsultas(<Hoy />);
+        const tarjeta = await screen.findByTestId(`cita-${sinCerrar.id}`);
+        expect(tarjeta.props.accessibilityActions.map((a: { name: string }) => a.name)).toEqual([
+          'completar',
+          'ausente',
+        ]);
+        await fireEvent(tarjeta, 'accessibilityAction', {
+          nativeEvent: { actionName: 'completar' },
+        });
+        expect(mockEmpujar).toHaveBeenCalledWith({
+          pathname: '/(barbero)/agenda/citas/[id]/pago',
+          params: { id: sinCerrar.id },
+        });
+        await fireEvent.press(tarjeta);
+        expect(mockEmpujar).toHaveBeenLastCalledWith({
+          pathname: '/(barbero)/agenda/citas/[id]',
+          params: { id: sinCerrar.id },
+        });
+      });
+
+      it('al completarla sale de ahí y pasa al grupo «Antes»', async () => {
+        conSinCerrar();
+        await renderConConsultas(<Hoy />);
+        await screen.findByTestId(`sin-cerrar-${sinCerrar.id}`);
+
+        conSinCerrar('COMPLETADA');
+        await act(async () => {
+          screen.getByTestId('agenda-hoy').props.refreshControl.props.onRefresh();
+        });
+        await waitFor(() => expect(screen.queryByTestId(`cita-${sinCerrar.id}`)).toBeNull());
+        expect(screen.queryByTestId(`sin-cerrar-${sinCerrar.id}`)).toBeNull();
+        expect(screen.getByTestId('grupo-pasado')).toHaveTextContent(
+          'Antes · 09:00 – 15:00 · 2 citas',
+        );
+        await fireEvent.press(screen.getByTestId('grupo-pasado'));
+        expect(screen.getByTestId(`cita-${sinCerrar.id}`)).toBeTruthy();
+        expect(screen.queryByTestId(`sin-cerrar-${sinCerrar.id}`)).toBeNull();
       });
     });
 
@@ -1467,6 +1553,25 @@ describe('T10.92: cierre del día', () => {
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('cierre-dia');
     expect(screen.getByTestId(`por-cerrar-${tarde.id}`)).toBeTruthy();
+  });
+
+  it('el día completo del cierre no separa las sin cerrar: van en su hora, sin «Sin cerrar»', async () => {
+    const tarde = cita(4, 'CONFIRMADA', '2026-11-30T22:15:00Z', {
+      terminaEn: '2026-11-30T23:00:00.000Z',
+    });
+    jest.setSystemTime(new Date('2026-11-30T23:10:00.000Z'));
+    api([dia('2026-11-30', { totalCitas: 2, citas: [ATENDIDA_1, tarde], huecos: [] })]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('cierre-dia');
+    expect(screen.getByTestId(`por-cerrar-${tarde.id}`)).toBeTruthy();
+    await abrirDiaCompleto();
+    expect(screen.getByTestId(`cita-${tarde.id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`sin-cerrar-${tarde.id}`)).toBeNull();
+    // La de las 17:15 empezó tras el cierre de las 17:00: queda después de «Cierre», fuera del grupo.
+    expect(screen.getByTestId('grupo-pasado')).toHaveTextContent('Antes · 09:00 – 18:10 · 1 cita');
+    expect(screen.getByTestId('grupo-pasado').props.accessibilityState).toMatchObject({
+      expanded: true,
+    });
   });
 
   it('la última cita terminó pero la jornada sigue abierta: todavía no hay cierre', async () => {

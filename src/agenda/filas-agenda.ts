@@ -47,6 +47,8 @@ export type Fila =
       cita: CitaAgenda;
       destacada: CitaDestacada | null;
       marca: MarcaCliente | null;
+      // Hoy: CONFIRMADA que ya terminó y sigue sin cerrar. Va fuera de «Antes», sobre la línea de ahora.
+      sinCerrar: boolean;
     })
   | (FilaBase & { tipo: 'bloqueo'; bloqueo: Bloqueo })
   // `empezado`: el tramo ya corre (hoy, desde el próximo bloque de 15 minutos): «Libre hasta las…».
@@ -63,6 +65,9 @@ export interface EntradaFilas {
   // Solo en el día de hoy.
   ahora: Date | null;
   destacada: CitaDestacada | null;
+  // Saca de su sitio las CONFIRMADAS ya terminadas y las pone sobre la línea de ahora, con «Sin
+  // cerrar». Se apaga en el cierre del día, donde ya van en «Por cerrar».
+  sinCerrarAparte?: boolean;
 }
 
 // Desempate a la misma hora: los marcos de la jornada van antes que lo que empieza en ese minuto.
@@ -84,6 +89,7 @@ export function construirFilas({
   jornada,
   ahora,
   destacada,
+  sinCerrarAparte = true,
 }: EntradaFilas): Fila[] {
   const minutoAhora = ahora ? minutosEnDia(ahora.toISOString(), fecha, zona) : null;
   const terminada = (fin: number) => minutoAhora !== null && fin <= minutoAhora;
@@ -103,6 +109,7 @@ export function construirFilas({
         cita,
         destacada: destacada?.id === cita.id ? destacada : null,
         marca: elegirMarca([cita.marcaCliente]),
+        sinCerrar: sinCerrarAparte && cita.estado === 'CONFIRMADA' && terminada(fin),
       };
     });
   const filasBloqueos = bloqueos.map((bloqueo): Fila => {
@@ -168,6 +175,14 @@ export function construirFilas({
     const primeraFutura = filas.findIndex((otra) => !otra.pasada);
     const posicion = enCurso >= 0 ? enCurso : primeraFutura >= 0 ? primeraFutura : filas.length;
     filas.splice(posicion, 0, fila);
+
+    // Las sin cerrar salen de su hora y quedan juntas, en orden, justo encima de la línea de ahora.
+    const sinCerrar = filas.filter((otra) => otra.tipo === 'cita' && otra.sinCerrar);
+    if (sinCerrar.length > 0) {
+      const resto = filas.filter((otra) => !sinCerrar.includes(otra));
+      resto.splice(resto.indexOf(fila), 0, ...sinCerrar);
+      return resto;
+    }
   }
   return filas;
 }

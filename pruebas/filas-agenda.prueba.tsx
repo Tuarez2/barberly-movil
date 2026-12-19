@@ -292,4 +292,83 @@ describe('D-108: construirFilas', () => {
     const libres = filas.filter((fila) => fila.tipo === 'libre');
     expect(libres.map((fila) => [fila.inicio, fila.fin])).toEqual([[hora('09:00'), hora('12:00')]]);
   });
+
+  describe('CONFIRMADAS que ya terminaron (sin cerrar)', () => {
+    const hecha = cita(1, '09:00', '09:45', 'COMPLETADA');
+    const sinCerrarA = cita(2, '10:00', '10:45');
+    const sinCerrarB = cita(3, '11:00', '11:45');
+    const enCurso = cita(4, '12:00', '12:45');
+
+    it('salen de su hora y quedan juntas, en orden, justo encima de la línea de ahora', () => {
+      const filas = construirFilas({
+        ...BASE,
+        ahora: enHora('12:10'),
+        destacada: { id: enCurso.id, enCurso: true },
+        citas: [hecha, sinCerrarA, sinCerrarB, enCurso],
+        bloqueos: [],
+        libres: [],
+      });
+      expect(claves(filas)).toEqual([
+        `cita-${hecha.id}`,
+        `cita-${sinCerrarA.id}`,
+        `cita-${sinCerrarB.id}`,
+        'ahora',
+        `cita-${enCurso.id}`,
+      ]);
+      expect(filas.map((fila) => fila.tipo === 'cita' && fila.sinCerrar)).toEqual([
+        false,
+        true,
+        true,
+        false,
+        false,
+      ]);
+    });
+
+    it('con una completada entre ellas, la completada se queda con lo pasado y las sin cerrar bajan', () => {
+      const intermedia = cita(5, '10:15', '10:30', 'COMPLETADA');
+      const filas = construirFilas({
+        ...BASE,
+        ahora: enHora('12:10'),
+        citas: [sinCerrarA, intermedia, sinCerrarB],
+        bloqueos: [],
+        libres: [],
+      });
+      expect(claves(filas)).toEqual([
+        `cita-${intermedia.id}`,
+        `cita-${sinCerrarA.id}`,
+        `cita-${sinCerrarB.id}`,
+        'ahora',
+      ]);
+    });
+
+    it('una CONFIRMADA que aún no terminó, una AUSENTE o una PENDIENTE no cuentan', () => {
+      const futura = cita(6, '14:00', '14:45');
+      const ausente = cita(7, '09:00', '09:30', 'AUSENTE');
+      const pendiente = cita(8, '09:30', '10:00', 'PENDIENTE');
+      const filas = construirFilas({
+        ...BASE,
+        ahora: enHora('12:10'),
+        citas: [futura, ausente, pendiente],
+        bloqueos: [],
+        libres: [],
+      });
+      expect(filas.some((fila) => fila.tipo === 'cita' && fila.sinCerrar)).toBe(false);
+    });
+
+    it('sin separar (cierre del día) o en otra fecha, ninguna es «sin cerrar» y van en su hora', () => {
+      const separadas = construirFilas({
+        ...BASE,
+        ahora: enHora('12:10'),
+        citas: [sinCerrarA, hecha],
+        bloqueos: [],
+        libres: [],
+        sinCerrarAparte: false,
+      });
+      expect(separadas.some((fila) => fila.tipo === 'cita' && fila.sinCerrar)).toBe(false);
+      expect(claves(separadas)).toEqual([`cita-${hecha.id}`, `cita-${sinCerrarA.id}`, 'ahora']);
+
+      const otraFecha = construirFilas({ ...BASE, citas: [sinCerrarA], bloqueos: [], libres: [] });
+      expect(otraFecha.some((fila) => fila.tipo === 'cita' && fila.sinCerrar)).toBe(false);
+    });
+  });
 });
