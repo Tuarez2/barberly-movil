@@ -4,6 +4,7 @@ import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-na
 
 import {
   RUTAS_REGISTRAR_CITA,
+  useCancelarRegistroCita,
   useRegistrarCitaEnPasos,
 } from '@/agenda/registrar-cita/estado-registrar-cita';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -31,6 +32,7 @@ type ErroresCliente = Partial<Record<'telefono' | 'nombre' | 'notas', string>>;
 
 export default function RegistrarCitaCliente() {
   const router = useRouter();
+  const cancelarRegistro = useCancelarRegistroCita();
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const { barberiaId, borrador, setBorrador } = useRegistrarCitaEnPasos();
@@ -94,6 +96,8 @@ export default function RegistrarCitaCliente() {
         paso={3}
         titulo={[t.pasos.cliente]}
         alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora)}
+        alCerrar={cancelarRegistro}
+        etiquetaCerrar={t.pasos.cancelarRegistro}
         testID="registrar-cita-cliente"
         pie={
           <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>

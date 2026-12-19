@@ -44,6 +44,7 @@ interface PropiedadesPantallaPaso {
 interface PropiedadesMarcoPantallaPaso extends Omit<PropiedadesPantallaPaso, 'hayEleccion'> {
   alVolver: () => void;
   alCerrar?: () => void;
+  etiquetaCerrar?: string;
   hoja?: ReactNode;
 }
 
@@ -57,6 +58,7 @@ export function MarcoPantallaPaso({
   ocupado = false,
   alVolver,
   alCerrar,
+  etiquetaCerrar,
   hoja,
   testID,
   children,
@@ -82,6 +84,7 @@ export function MarcoPantallaPaso({
           total={totalPasos}
           alVolver={alVolver}
           alCerrar={alCerrar}
+          etiquetaCerrar={etiquetaCerrar}
           deshabilitado={ocupado}
         />
         <Entrada>

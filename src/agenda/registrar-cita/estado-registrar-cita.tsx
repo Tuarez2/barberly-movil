@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import {
   createContext,
   type Dispatch,
@@ -124,4 +125,12 @@ export function useRegistrarCitaEnPasos() {
   const contexto = useContext(Contexto);
   if (!contexto) throw new Error('Falta el proveedor de Registrar cita');
   return contexto;
+}
+
+// La X de cada paso (D-107, T10.108): sale del flujo por la misma puerta que Atrás en el primer paso.
+// El layout decide: con datos pide «¿Descartar la cita?»; sin datos sale directo a Hoy; con un envío
+// en curso no deja salir (y la X va deshabilitada, igual que Atrás).
+export function useCancelarRegistroCita() {
+  const router = useRouter();
+  return () => router.dismissTo(RUTAS_REGISTRAR_CITA.hoy);
 }

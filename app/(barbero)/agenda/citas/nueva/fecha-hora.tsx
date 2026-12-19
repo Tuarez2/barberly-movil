@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   RUTAS_REGISTRAR_CITA,
+  useCancelarRegistroCita,
   useRegistrarCitaEnPasos,
 } from '@/agenda/registrar-cita/estado-registrar-cita';
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
@@ -39,6 +40,7 @@ const FORMATO_HORA = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export default function RegistrarCitaFechaHora() {
   const router = useRouter();
+  const cancelarRegistro = useCancelarRegistroCita();
   const { barberiaId, borrador } = useRegistrarCitaEnPasos();
   const barberia = useBarberia(barberiaId);
   const catalogo = useServiciosBarberia(barberiaId);
@@ -65,6 +67,8 @@ export default function RegistrarCitaFechaHora() {
       paso={2}
       titulo={[t.pasos.fechaHora[0], { texto: t.pasos.fechaHora[1] }]}
       alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.servicio)}
+      alCerrar={cancelarRegistro}
+      etiquetaCerrar={t.pasos.cancelarRegistro}
       testID="registrar-cita-fecha-hora"
     >
       {barberia.isError ? (
@@ -94,6 +98,7 @@ function ElegirHorario({
   diasMaxAnticipacion: number;
 }) {
   const router = useRouter();
+  const cancelarRegistro = useCancelarRegistroCita();
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const { barberiaId, barberoId, borrador, setBorrador, enviando, envioDudoso } =
@@ -201,6 +206,8 @@ function ElegirHorario({
       titulo={[t.pasos.fechaHora[0], { texto: t.pasos.fechaHora[1] }]}
       subtitulo={nombreServicio ? { icono: 'tijera', texto: nombreServicio } : undefined}
       alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.servicio)}
+      alCerrar={cancelarRegistro}
+      etiquetaCerrar={t.pasos.cancelarRegistro}
       testID="registrar-cita-fecha-hora"
       pie={
         <BarraInferior

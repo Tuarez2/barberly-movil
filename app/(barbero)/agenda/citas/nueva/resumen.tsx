@@ -10,6 +10,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import {
   type EnvioDudoso,
   RUTAS_REGISTRAR_CITA,
+  useCancelarRegistroCita,
   useRegistrarCitaEnPasos,
 } from '@/agenda/registrar-cita/estado-registrar-cita';
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
@@ -47,6 +48,7 @@ function esDudoso(error: unknown): boolean {
 
 export default function RegistrarCitaResumen() {
   const router = useRouter();
+  const cancelarRegistro = useCancelarRegistroCita();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const {
@@ -200,8 +202,10 @@ export default function RegistrarCitaResumen() {
     <MarcoPantallaPaso
       paso={4}
       titulo={TITULO}
-      ocupado={registrar.isPending || dudoso}
+      ocupado={registrar.isPending || enviandoContexto || dudoso}
       alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.cliente)}
+      alCerrar={cancelarRegistro}
+      etiquetaCerrar={t.pasos.cancelarRegistro}
       testID="registrar-cita-resumen"
       pie={
         <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>
