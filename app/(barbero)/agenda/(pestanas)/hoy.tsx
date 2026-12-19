@@ -26,6 +26,8 @@ import {
   useAhora,
 } from '@/agenda/agenda';
 import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
+import { CierreDia } from '@/agenda/cierre-dia';
+import { cierreIniciado, citasPorCerrar } from '@/agenda/cierre';
 import { CitaDelMomento } from '@/agenda/cita-del-momento';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
@@ -99,6 +101,7 @@ function AgendaDia({
   const [posicionAncla, setPosicionAncla] = useState<{ clave: string; y: number }>();
   const cicloDesplazamiento = useRef<{ fecha: string; hecho: boolean } | null>(null);
   const [pausaCerrada, setPausaCerrada] = useState<string>();
+  const [verDiaCompleto, setVerDiaCompleto] = useState(false);
   const [avisoAccion, setAvisoAccion] = useState<{ mensaje: string; exito: boolean } | null>(null);
   const ausente = useCambiarEstadoCita();
   const confirmando = useRef(false);
@@ -215,6 +218,10 @@ function AgendaDia({
   }, [claveAncla, enfocada, fecha, posicionAncla, posicionLinea, reducir]);
 
   const ingresosDia = dia?.ingresos ?? '0.00';
+  // D-104, T10.92: pasada la jornada y la última cita activa, Hoy se vuelve el cierre del día.
+  const enCierre = esHoy && Boolean(dia) && cierreIniciado(citas, dia?.jornada, fecha, ahora, zona);
+  const porCerrar = enCierre ? citasPorCerrar(citas, consultaSinCerrar.citas, ahora) : [];
+  const ausentes = citas.filter((cita) => cita.estado === 'AUSENTE').length;
   const partes = partesFecha(fecha);
   const [diaSemana = ''] = partes.completa.split(',');
   const titulo = esHoy ? t.titulo(nombre) : t.tituloDia(mayuscula(diaSemana), partes.dia);
@@ -276,7 +283,7 @@ function AgendaDia({
         </Entrada>
       );
     }
-    return (
+    const linea = (
       <View
         key={fecha}
         onLayout={(evento) => setPosicionLinea({ fecha, y: evento.nativeEvent.layout.y })}
@@ -307,6 +314,23 @@ function AgendaDia({
             );
           }}
         />
+      </View>
+    );
+    if (!enCierre) return linea;
+    return (
+      <View style={estilos.diaCompleto}>
+        <Boton
+          etiqueta={verDiaCompleto ? t.cierre.ocultarDia : t.cierre.verDiaCompleto}
+          tipo="texto"
+          expandido={verDiaCompleto}
+          alPresionar={() => {
+            // Abrir el día no debe llevar la vista a la cita ancla.
+            cicloDesplazamiento.current = { fecha, hecho: true };
+            setVerDiaCompleto((abierto) => !abierto);
+          }}
+          testID="boton-ver-dia-completo"
+        />
+        {verDiaCompleto ? linea : null}
       </View>
     );
   };
@@ -383,7 +407,23 @@ function AgendaDia({
             alVerFicha={(cita) => abrirCita(cita, true)}
           />
         ) : null}
-        {dia ? (
+        {dia && enCierre ? (
+          <Entrada indice={1}>
+            <CierreDia
+              resumen={resumen}
+              ausentes={ausentes}
+              ingresos={ingresosDia}
+              animar={enfocada}
+              porCerrar={porCerrar}
+              fecha={fecha}
+              zona={zona}
+              ahora={ahora}
+              enLinea={enLinea}
+              alAbrir={(cita) => abrirCita(cita)}
+              alAccionar={accionarCita}
+            />
+          </Entrada>
+        ) : dia ? (
           <Entrada indice={1}>
             <ResumenDiaBarbero
               key={dia.fecha}
@@ -393,7 +433,7 @@ function AgendaDia({
             />
           </Entrada>
         ) : null}
-        {primeraSinCerrar ? (
+        {primeraSinCerrar && !enCierre ? (
           <TarjetaCitaSinCerrar
             cita={primeraSinCerrar}
             total={sinCerrar}
@@ -431,6 +471,7 @@ function AgendaDia({
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
+  diaCompleto: { gap: espacios.espacio3 },
   contenido: { flexGrow: 1, gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
   cabecera: {
     alignItems: 'center',

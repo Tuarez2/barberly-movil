@@ -1028,6 +1028,16 @@ export const textos = {
       diaLibre: 'Día libre',
       jornadaTerminada: 'Jornada terminada',
     },
+    // Cierre del día en Hoy (D-104, T10.92).
+    cierre: {
+      titulo: 'Cierre del día',
+      ausentes: (cantidad: number) => `${cantidad} ${cantidad === 1 ? 'ausente' : 'ausentes'}`,
+      porCerrar: 'Por cerrar',
+      porCerrarTotal: (total: number) => `Por cerrar · ${total}`,
+      sinPendientes: 'Todo cerrado. Buen trabajo hoy.',
+      verDiaCompleto: 'Ver el día completo',
+      ocultarDia: 'Ocultar el día completo',
+    },
     // Tarjeta de la primera cita sin cerrar en Hoy (D-104, T10.91).
     tarjetaSinCerrar: {
       titulo: 'Sin cerrar',

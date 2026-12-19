@@ -133,6 +133,11 @@ function api(dias: DiaAgenda[]) {
   });
 }
 
+// Pasado el cierre Hoy muestra el día contraído (T10.92): se abre con «Ver el día completo».
+async function abrirDiaCompleto() {
+  await fireEvent.press(await screen.findByTestId('boton-ver-dia-completo'));
+}
+
 function pedidos(): URL[] {
   // Solo la agenda: Hoy también pide la barbería para conocer su zona horaria.
   return fetchSimulado.mock.calls
@@ -778,6 +783,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     jest.setSystemTime(new Date('2026-12-01T03:00:00.000Z'));
     api([dia('2026-11-30', { totalCitas: 1, citas: [HECHA] })]);
     await renderConConsultas(<Hoy />);
+    await abrirDiaCompleto();
     expect((await screen.findByTestId('linea-ahora')).props.accessibilityLabel).toBe(
       'Ahora, 22:00',
     );
@@ -788,6 +794,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
     jest.setSystemTime(new Date('2026-12-01T04:35:00.000Z'));
     api([dia('2026-11-30', { totalCitas: 1, citas: [HECHA] })]);
     await renderConConsultas(<Hoy />);
+    await abrirDiaCompleto();
     expect((await screen.findByTestId('linea-ahora')).props.accessibilityLabel).toBe(
       'Ahora, 23:35',
     );
@@ -832,6 +839,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
       jest.setSystemTime(new Date('2026-12-01T04:35:00.000Z'));
       api([diaConJornada('20:00')]);
       await renderConConsultas(<Hoy />);
+      await abrirDiaCompleto();
       expect(await screen.findByText('20:00 – 23:35 · Después del cierre')).toBeTruthy();
       expect(screen.queryByTestId('hora-22:00')).toBeNull();
       const caja = cajaDe('fuera-jornada-20:00');
@@ -844,6 +852,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
       jest.setSystemTime(new Date('2026-12-01T01:30:00.000Z'));
       api([diaConJornada('20:00')]);
       await renderConConsultas(<Hoy />);
+      await abrirDiaCompleto();
       await screen.findByTestId('linea-ahora');
       expect(screen.queryByText(/Después del cierre/)).toBeNull();
       expect(screen.getByTestId('hora-20:00')).toBeTruthy();
@@ -861,6 +870,7 @@ describe('T10.90: apertura, desplazamiento y contraste de las horas', () => {
         }),
       ]);
       await renderConConsultas(<Hoy />);
+      await abrirDiaCompleto();
       await screen.findByTestId('linea-ahora');
       expect(screen.queryByText(/Después del cierre|Antes de abrir/)).toBeNull();
     });
@@ -1167,5 +1177,192 @@ describe('T10.91: frase de contexto y tarjeta de cita sin cerrar', () => {
         onlineManager.setOnline(true);
       });
     }
+  });
+});
+
+describe('T10.92: cierre del día', () => {
+  // Hoy 30 nov, 17:30 en Guayaquil (UTC-5); la jornada cierra a las 17:00.
+  const A_LAS_1730 = new Date('2026-11-30T22:30:00.000Z');
+  const ATENDIDA_1 = cita(1, 'COMPLETADA', '2026-11-30T14:00:00Z');
+  const ATENDIDA_2 = cita(2, 'COMPLETADA', '2026-11-30T15:00:00Z');
+  const AUSENTE = cita(3, 'AUSENTE', '2026-11-30T16:00:00Z');
+  const CERRADO = dia('2026-11-30', {
+    totalCitas: 3,
+    completadas: 2,
+    ingresos: '30.00',
+    citas: [ATENDIDA_1, ATENDIDA_2, AUSENTE],
+    huecos: [],
+  });
+
+  it('antes de que termine la jornada no hay cierre: sigue el resumen del día', async () => {
+    jest.setSystemTime(new Date('2026-11-30T21:00:00.000Z')); // 16:00
+    api([CERRADO]);
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByTestId('resumen-dia')).toBeTruthy();
+    expect(screen.queryByTestId('cierre-dia')).toBeNull();
+    expect(screen.getByTestId('linea-tiempo')).toBeTruthy();
+  });
+
+  it('con la jornada terminada y sin citas por atender muestra atendidas, ausentes y ganado', async () => {
+    jest.setSystemTime(A_LAS_1730);
+    api([CERRADO]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('cierre-dia');
+    expect(screen.getByTestId('cierre-resumen')).toBeTruthy();
+    expect(screen.getByLabelText('2 de 3 citas completadas')).toBeTruthy();
+    expect(screen.getByLabelText('$30.00 ganado')).toBeTruthy();
+    expect(screen.getByLabelText('1 ausente')).toBeTruthy();
+    expect(screen.queryByTestId('resumen-dia')).toBeNull();
+    expect(screen.getByTestId('contexto-hoy')).toHaveTextContent('Jornada terminada');
+  });
+
+  it('sin pendientes muestra un mensaje breve y la línea de tiempo contraída se abre con «Ver el día completo»', async () => {
+    jest.setSystemTime(A_LAS_1730);
+    api([CERRADO]);
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByTestId('cierre-sin-pendientes')).toHaveTextContent(
+      'Todo cerrado. Buen trabajo hoy.',
+    );
+    expect(screen.queryByTestId('linea-tiempo')).toBeNull();
+
+    const boton = screen.getByTestId('boton-ver-dia-completo');
+    expect(boton.props.accessibilityState.expanded).toBe(false);
+    expect(screen.getByText('Ver el día completo')).toBeTruthy();
+
+    await fireEvent.press(boton);
+    expect(await screen.findByTestId('linea-tiempo')).toBeTruthy();
+    expect(screen.getByText('Ocultar el día completo')).toBeTruthy();
+    expect(screen.getByTestId('boton-ver-dia-completo').props.accessibilityState.expanded).toBe(
+      true,
+    );
+
+    await fireEvent.press(screen.getByTestId('boton-ver-dia-completo'));
+    expect(screen.queryByTestId('linea-tiempo')).toBeNull();
+    expect(screen.getByText('Ver el día completo')).toBeTruthy();
+  });
+
+  it('abrir el día completo no desplaza la vista a la cita ancla', async () => {
+    jest.setSystemTime(A_LAS_1730);
+    api([CERRADO]);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      await renderConConsultas(<Hoy />);
+      await abrirDiaCompleto();
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      scrollTo.mockRestore();
+    }
+  });
+
+  it('el cierre espera a la última cita activa aunque la jornada ya haya terminado', async () => {
+    // Una confirmada de 17:15 a 18:00: a las 17:30 todavía corre; a las 18:10 ya terminó.
+    const tarde = cita(4, 'CONFIRMADA', '2026-11-30T22:15:00Z', {
+      terminaEn: '2026-11-30T23:00:00.000Z',
+    });
+    const conTarde = dia('2026-11-30', { totalCitas: 1, citas: [tarde], huecos: [] });
+    jest.setSystemTime(A_LAS_1730);
+    api([conTarde]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('contexto-hoy');
+    expect(screen.queryByTestId('cierre-dia')).toBeNull();
+  });
+
+  it('pasada la última cita activa y el fin de la jornada empieza el cierre con esa cita por cerrar', async () => {
+    const tarde = cita(4, 'CONFIRMADA', '2026-11-30T22:15:00Z', {
+      terminaEn: '2026-11-30T23:00:00.000Z',
+    });
+    jest.setSystemTime(new Date('2026-11-30T23:10:00.000Z'));
+    api([dia('2026-11-30', { totalCitas: 1, citas: [tarde], huecos: [] })]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('cierre-dia');
+    expect(screen.getByTestId(`por-cerrar-${tarde.id}`)).toBeTruthy();
+  });
+
+  it('la última cita terminó pero la jornada sigue abierta: todavía no hay cierre', async () => {
+    jest.setSystemTime(new Date('2026-11-30T21:00:00.000Z')); // 16:00, jornada hasta 17:00
+    api([dia('2026-11-30', { totalCitas: 1, citas: [ATENDIDA_1], huecos: [] })]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('contexto-hoy');
+    expect(screen.queryByTestId('cierre-dia')).toBeNull();
+  });
+
+  it('con 0 citas en el día se mantiene el estado vacío', async () => {
+    jest.setSystemTime(A_LAS_1730);
+    api([dia('2026-11-30')]);
+    await renderConConsultas(<Hoy />);
+    expect(await screen.findByText(textos.agenda.vacioTitulo)).toBeTruthy();
+    expect(screen.queryByTestId('cierre-dia')).toBeNull();
+  });
+
+  it('«Por cerrar» une las terminadas de hoy y las pendientes de cierre, ordenadas y sin duplicados', async () => {
+    const vieja = cita(6, 'CONFIRMADA', '2026-11-20T15:00:00Z', { pendienteDeCierre: true });
+    const terminada = cita(4, 'CONFIRMADA', '2026-11-30T17:00:00Z');
+    const pendienteYTerminada = cita(7, 'CONFIRMADA', '2026-11-30T16:30:00Z', {
+      pendienteDeCierre: true,
+    });
+    const sinConfirmar = cita(5, 'PENDIENTE', '2026-11-30T18:00:00Z');
+    jest.setSystemTime(A_LAS_1730);
+    api([
+      dia('2026-11-20', { totalCitas: 1, citas: [vieja] }),
+      dia('2026-11-30', {
+        totalCitas: 4,
+        citas: [terminada, sinConfirmar, pendienteYTerminada, ATENDIDA_1],
+        huecos: [],
+      }),
+    ]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('cierre-dia');
+
+    const ids = screen.getAllByTestId(/^por-cerrar-0000/).map((nodo) => nodo.props.testID);
+    expect(ids).toEqual([
+      `por-cerrar-${vieja.id}`,
+      `por-cerrar-${pendienteYTerminada.id}`,
+      `por-cerrar-${terminada.id}`,
+    ]);
+    expect(screen.getByText('Por cerrar · 3')).toBeTruthy();
+    expect(screen.queryByTestId('tarjeta-cita-sin-cerrar')).toBeNull();
+    expect(screen.queryByTestId(`por-cerrar-${sinConfirmar.id}`)).toBeNull();
+    expect(screen.queryByTestId('cierre-sin-pendientes')).toBeNull();
+  });
+
+  it('desde «Por cerrar» se completa, se marca ausente y se abre el detalle', async () => {
+    const terminada = cita(4, 'CONFIRMADA', '2026-11-30T17:00:00Z');
+    jest.setSystemTime(A_LAS_1730);
+    api([dia('2026-11-30', { totalCitas: 1, citas: [terminada], huecos: [] })]);
+    const alerta = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    try {
+      await renderConConsultas(<Hoy />);
+      await fireEvent.press(await screen.findByTestId(`por-cerrar-completar-${terminada.id}`));
+      expect(mockEmpujar).toHaveBeenCalledWith({
+        pathname: '/(barbero)/agenda/citas/[id]/pago',
+        params: { id: terminada.id },
+      });
+      await fireEvent.press(screen.getByTestId(`por-cerrar-ausente-${terminada.id}`));
+      expect(alerta).toHaveBeenCalledTimes(1);
+      await fireEvent.press(screen.getByText('Cliente4 Pérez'));
+      expect(mockEmpujar).toHaveBeenLastCalledWith({
+        pathname: '/(barbero)/agenda/citas/[id]',
+        params: { id: terminada.id },
+      });
+    } finally {
+      alerta.mockRestore();
+    }
+  });
+
+  it('otra fecha abierta desde Semana nunca muestra el cierre', async () => {
+    jest.setSystemTime(A_LAS_1730);
+    mockParametros = { fecha: '2026-11-29' };
+    api([
+      dia('2026-11-29', {
+        totalCitas: 1,
+        citas: [cita(8, 'COMPLETADA', '2026-11-29T15:00Z')],
+        huecos: [],
+      }),
+    ]);
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('linea-tiempo');
+    expect(screen.queryByTestId('cierre-dia')).toBeNull();
   });
 });
