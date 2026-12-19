@@ -24,7 +24,7 @@ import {
 } from '@/agenda/agenda';
 import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
 import { DeslizarCita } from '@/agenda/deslizar-cita';
-import type { Bloqueo, CitaAgenda, EstadoCita, JornadaAgenda } from '@/api/contrato';
+import type { Bloqueo, CitaAgenda, EstadoCita, HuecoAgenda, JornadaAgenda } from '@/api/contrato';
 import { textos } from '@/textos';
 import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import type { ColoresTema } from '@/tema/colores';
@@ -47,6 +47,7 @@ const ALTO_MINIMO = 44;
 // Mínimo visible para pintar un hueco compacto (< 30 min) sin pisar tarjetas vecinas.
 const ALTO_MINIMO_COMPACTO = 16;
 const ALTO_HUECO_LARGO = ALTO_MINIMO + SEPARACION * 2;
+const MINUTOS_HUECO_LARGO = 120;
 // Con menos alto (p. ej. citas de 30 min = 50 px), el bloque usa distribución compacta para mostrar
 // nombre + servicio y duración en dos líneas legibles sin cortarse.
 const ALTO_CON_SERVICIO = 60;
@@ -58,7 +59,7 @@ const PUNTO_AHORA = 12;
 const GROSOR_AHORA = 2;
 const ALFA_ESTADO = 0.14;
 const ALFA_PASADO = 0.05;
-const OPACIDAD_HORA_PASADA = 0.45;
+const OPACIDAD_LINEA_PASADA = 0.45;
 const OPACIDAD_BLOQUE_PASADO = 0.6;
 const HORA_INICIAL = 8;
 
@@ -67,6 +68,9 @@ interface PropiedadesLineaTiempo {
   citas: CitaAgenda[];
   bloqueos: Bloqueo[];
   libres: Tramo[];
+  huecosDia?: readonly HuecoAgenda[];
+  minutoAncla?: number | null;
+  alUbicarAncla?: (posicion: number) => void;
   destacada: CitaDestacada | null;
   // Solo en el día de hoy.
   ahora: Date | null;
@@ -119,6 +123,9 @@ export function LineaTiempo({
   citas,
   bloqueos,
   libres,
+  huecosDia,
+  minutoAncla = null,
+  alUbicarAncla,
   destacada,
   ahora,
   jornada = null,
@@ -138,16 +145,40 @@ export function LineaTiempo({
     ...tramoBloqueo(bloqueo, fecha, zona),
   }));
   const tramosOcupados: Tramo[] = [...tramosCitas, ...tramosBloqueos];
-  const libresVisibles = depurarHuecosLibres(libres, tramosOcupados);
+  const libresTocables = depurarHuecosLibres(libres, tramosOcupados);
+  const libresDelDia = huecosDia
+    ? depurarHuecosLibres(
+        huecosDia.map((hueco) => ({
+          inicio: minutosEnDia(hueco.iniciaEn, fecha, zona),
+          fin: minutosEnDia(hueco.terminaEn, fecha, zona),
+        })),
+        tramosOcupados,
+      )
+    : libresTocables;
+  const largos = libresDelDia.filter((tramo) => tramo.fin - tramo.inicio >= MINUTOS_HUECO_LARGO);
+  const libresVisibles = [
+    ...largos.map((tramo) => ({
+      ...tramo,
+      largo: true,
+      accion: libresTocables.find(
+        (libre) => libre.inicio >= tramo.inicio && libre.fin <= tramo.fin,
+      ),
+    })),
+    ...libresTocables
+      .filter(
+        (libre) => !largos.some((tramo) => libre.inicio >= tramo.inicio && libre.fin <= tramo.fin),
+      )
+      .map((tramo) => ({ ...tramo, largo: false, accion: tramo })),
+  ].sort((a, b) => a.inicio - b.inicio);
   const tramoJornada = jornada
     ? { inicio: minutosDeHora(jornada.inicio), fin: minutosDeHora(jornada.fin) }
     : null;
   const minutoAhora = ahora ? minutosEnDia(ahora.toISOString(), fecha, zona) : null;
   const rango = rangoHoras([...tramosOcupados, ...libresVisibles], minutoAhora, tramoJornada);
-  const comprimidos = libresVisibles.flatMap((tramo) => {
-    const alto = (tramo.fin - tramo.inicio) * PX_MINUTO;
-    return alto > ALTO_HUECO_LARGO ? [{ ...tramo, reduccion: alto - ALTO_HUECO_LARGO }] : [];
-  });
+  const comprimidos = largos.map((tramo) => ({
+    ...tramo,
+    reduccion: (tramo.fin - tramo.inicio) * PX_MINUTO - ALTO_HUECO_LARGO,
+  }));
   // En los huecos largos se comprime la escala, manteniendo el orden de las citas y del marcador.
   const y = (minutos: number) => {
     const reduccion = comprimidos.reduce((total, tramo) => {
@@ -156,6 +187,13 @@ export function LineaTiempo({
     }, 0);
     return (minutos - rango.inicio * 60) * PX_MINUTO + MARGEN_VERTICAL - reduccion;
   };
+  const posicionAncla =
+    minutoAncla === null
+      ? null
+      : y(Math.min(Math.max(minutoAncla, rango.inicio * 60), rango.fin * 60));
+  useEffect(() => {
+    if (posicionAncla !== null) alUbicarAncla?.(posicionAncla);
+  }, [alUbicarAncla, posicionAncla]);
   const topePasado =
     minutoAhora !== null
       ? Math.min(Math.max(minutoAhora, rango.inicio * 60), rango.fin * 60)
@@ -215,7 +253,6 @@ export function LineaTiempo({
                 style={[
                   estilos.hora,
                   { color: colores.colorTextoSecundario, top: y(hora * 60) - ALTO_TEXTO_HORA / 2 },
-                  pasada && estilos.horaPasada,
                 ]}
               >
                 {etiquetaHora}
@@ -225,7 +262,7 @@ export function LineaTiempo({
               style={[
                 estilos.linea,
                 { backgroundColor: colores.colorBorde, top: y(hora * 60) },
-                pasada && estilos.horaPasada,
+                pasada && estilos.lineaPasada,
               ]}
             />
           </View>
@@ -273,6 +310,8 @@ export function LineaTiempo({
         const desde = horaDeMinutos(tramo.inicio);
         const hasta = horaDeMinutos(tramo.fin);
         const extraTactil = medidas.compacto ? Math.ceil((ALTO_MINIMO - medidas.height) / 2) : 0;
+        // Un tramo que ya empezó solo se puede bloquear de ahora en adelante: el rótulo lo dice.
+        const enCurso = tramo.largo && minutoAhora !== null && tramo.inicio < minutoAhora;
         return (
           <Entrada
             key={`libre-${tramo.inicio}`}
@@ -280,13 +319,15 @@ export function LineaTiempo({
             estilo={[estilos.bloque, { top: medidas.top, height: medidas.height }]}
           >
             <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={t.etiquetaLibre(desde, hasta)}
-              accessibilityHint={t.pistaLibre}
+              accessibilityRole={tramo.accion ? 'button' : undefined}
+              accessibilityLabel={enCurso ? t.libreHasta(hasta) : t.etiquetaLibre(desde, hasta)}
+              accessibilityHint={tramo.accion ? t.pistaLibre : undefined}
+              disabled={!tramo.accion}
               hitSlop={extraTactil > 0 ? { top: extraTactil, bottom: extraTactil } : undefined}
               onPress={() => {
+                if (!tramo.accion) return;
                 haptica.toque();
-                alPresionarLibre(tramo);
+                alPresionarLibre(tramo.accion);
               }}
               style={({ pressed }) => [
                 estilos.relleno,
@@ -305,7 +346,13 @@ export function LineaTiempo({
                   { color: colores.colorAcentoTexto },
                 ]}
               >
-                {medidas.compacto ? t.libreCorto(desde, hasta) : t.libre(desde, hasta)}
+                {enCurso
+                  ? t.libreHasta(hasta)
+                  : tramo.largo
+                    ? t.libreLargo(desde, hasta)
+                    : medidas.compacto
+                      ? t.libreCorto(desde, hasta)
+                      : t.libre(desde, hasta)}
               </Text>
             </Pressable>
           </Entrada>
@@ -538,7 +585,7 @@ const estilos = StyleSheet.create({
     lineHeight: ALTO_TEXTO_HORA,
     position: 'absolute',
   },
-  horaPasada: { opacity: OPACIDAD_HORA_PASADA },
+  lineaPasada: { opacity: OPACIDAD_LINEA_PASADA },
   pasado: { borderRadius: radios.radioChico, left: ANCHO_HORAS, position: 'absolute', right: 0 },
   bloquePasado: { opacity: OPACIDAD_BLOQUE_PASADO },
   linea: { height: 1, left: ANCHO_HORAS, position: 'absolute', right: 0 },
