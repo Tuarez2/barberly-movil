@@ -277,7 +277,14 @@ describe('Detalle (72:590)', () => {
     await waitFor(() => expect(uriMiniatura()).toBe(URL_FOTO_NUEVA));
     await waitFor(() => expect(screen.getByRole('button', { name: t.quitar })).toBeEnabled());
 
+    // T10.98: Quitar se confirma; abrir la hoja y volver no envía nada.
     await fireEvent.press(screen.getByRole('button', { name: t.quitar }));
+    await fireEvent.press(screen.getByTestId('hoja-quitar-foto-cancelar'));
+    expect(pedidos('DELETE')).toHaveLength(0);
+    expect(uriMiniatura()).toBe(URL_FOTO_NUEVA);
+
+    await fireEvent.press(screen.getByRole('button', { name: t.quitar }));
+    await fireEvent.press(screen.getByTestId('hoja-quitar-foto-confirmar'));
     expect(await screen.findByRole('button', { name: t.agregar })).toBeTruthy();
     expect(pedidos('DELETE')).toHaveLength(1);
   });

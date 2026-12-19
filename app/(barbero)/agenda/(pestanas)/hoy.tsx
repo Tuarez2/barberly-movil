@@ -6,7 +6,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,6 +46,7 @@ import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { LineaTiempo } from '@/componentes/linea-tiempo';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
@@ -61,6 +62,7 @@ import { haptica } from '@/utilidades/haptica';
 import { mayuscula, partesFecha, sumarDias } from '@/utilidades/fechas';
 
 const t = textos.agenda;
+const tAusente = textos.citaBarbero.hojaAusente;
 
 const TAMANO_ILUSTRACION = 120;
 const TAMANO_TIJERA = 48;
@@ -106,7 +108,9 @@ function AgendaDia({
   const [verDiaCompleto, setVerDiaCompleto] = useState(false);
   const [avisoAccion, setAvisoAccion] = useState<{ mensaje: string; exito: boolean } | null>(null);
   const ausente = useCambiarEstadoCita();
-  const confirmando = useRef(false);
+  // D-105: Ausente se confirma en una hoja; guarda la cita pedida y el error que ve dentro de ella.
+  const [ausentePendiente, setAusentePendiente] = useState<CitaAgenda | null>(null);
+  const [errorAusente, setErrorAusente] = useState<string | null>(null);
   const parametros = useLocalSearchParams<{ fecha?: string; pausa?: string }>();
   const ahora = useAhora();
   const hoy = hoyLocal(ahora, zona);
@@ -144,40 +148,27 @@ function AgendaDia({
       completar(cita);
       return;
     }
-    if (confirmando.current || ausente.isPending) return;
-    confirmando.current = true;
-    const cerrar = () => {
-      confirmando.current = false;
-    };
-    Alert.alert(
-      t.premium.confirmarAusente,
-      t.premium.confirmarAusenteMensaje(cita.cliente.nombre?.trim() || t.cliente),
-      [
-        { text: t.premium.cerrarAcciones, style: 'cancel', onPress: cerrar },
-        {
-          text: t.premium.ausente,
-          style: 'destructive',
-          onPress: () => {
-            setAvisoAccion(null);
-            ausente.mutate(
-              { id: cita.id, barberiaId, entrada: { estado: 'AUSENTE' } },
-              {
-                onSuccess: () => {
-                  haptica.exito();
-                  setAvisoAccion({ mensaje: t.avisosBreves.citaAusente, exito: true });
-                },
-                onError: (error) => {
-                  haptica.error();
-                  setAvisoAccion({ mensaje: mensajeDeError(error), exito: false });
-                },
-                onSettled: cerrar,
-              },
-            );
-          },
-        },
-      ],
-      { cancelable: true, onDismiss: cerrar },
-    );
+    if (ausente.isPending) return;
+    setErrorAusente(null);
+    setAusentePendiente(cita);
+  };
+
+  const confirmarAusente = async () => {
+    if (!ausentePendiente) return;
+    setErrorAusente(null);
+    try {
+      await ausente.mutateAsync({
+        id: ausentePendiente.id,
+        barberiaId,
+        entrada: { estado: 'AUSENTE' },
+      });
+      haptica.exito();
+      setAusentePendiente(null);
+      setAvisoAccion({ mensaje: t.avisosBreves.citaAusente, exito: true });
+    } catch (error) {
+      haptica.error();
+      setErrorAusente(mensajeDeError(error));
+    }
   };
 
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
@@ -472,6 +463,18 @@ function AgendaDia({
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
         ) : null}
       </ScrollView>
+      <HojaConfirmar
+        visible={ausentePendiente !== null}
+        titulo={tAusente.titulo}
+        texto={tAusente.texto(ausentePendiente?.cliente.nombre?.trim() || t.cliente)}
+        etiquetaConfirmar={tAusente.confirmar}
+        etiquetaCancelar={tAusente.cancelar}
+        cargando={ausente.isPending}
+        error={errorAusente}
+        alConfirmar={confirmarAusente}
+        alCerrar={() => setAusentePendiente(null)}
+        testID="hoja-confirmar-ausente"
+      />
       {esHoy ? (
         <HojaPausaRapida
           visible={pausaAbierta}

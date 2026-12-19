@@ -3,10 +3,11 @@
 // anticipo aprobado) y PATCH /citas/:id/estado con COMPLETADA, método (EFECTIVO, TRANSFERENCIA o
 // DEUNA) y monto prellenado con el sugerido; si el monto difiere, motivoAjuste es obligatorio. Con
 // montoSugerido "0.00" el anticipo cubrió el precio: se completa sin método ni monto (D-46). La API
-// decide siempre: aquí solo se evita mandar lo que sabemos que rechazará.
+// decide siempre: aquí solo se evita mandar lo que sabemos que rechazará. «¿Hiciste otro servicio?»
+// (RN-CS-C, D-105) cambia el servicio realizado: recalcula el sugerido y manda `servicioId` solo si cambió.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,11 +15,18 @@ import { z } from 'zod';
 
 import { EncabezadoAgenda } from '@/agenda/encabezado';
 import { useAhora } from '@/agenda/agenda';
-import { anticipoPagado, centavos, useCambiarEstadoCita, useCitaPersonal } from '@/api/citas';
+import {
+  anticipoPagado,
+  centavos,
+  textoDeCentavos,
+  useCambiarEstadoCita,
+  useCitaPersonal,
+} from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import {
   type CitaPersonal,
   type EntradaCambiarEstadoCita,
+  type ServicioBarberia,
   MAXIMO_MOTIVO_AJUSTE,
   METODOS_PAGO_FINAL,
 } from '@/api/contrato';
@@ -31,6 +39,7 @@ import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaDato } from '@/componentes/fila-dato';
+import { HojaServicioRealizado } from '@/componentes/hoja-servicio-realizado';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -142,8 +151,18 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [aviso, setAviso] = useState<string | null>(null);
-  const sugerido = cita.montoSugerido;
-  const [esquema] = useState(() => esquemaPago(sugerido ?? '0.00'));
+  // Servicio realizado distinto del reservado (RN-CS-C); nulo = el reservado.
+  const [realizado, setRealizado] = useState<ServicioBarberia | null>(null);
+  const [hojaServicioAbierta, setHojaServicioAbierta] = useState(false);
+  const anticipo = anticipoPagado(cita);
+  // Con otro servicio, el sugerido es su precio menos el anticipo, nunca negativo (RN-32, RN-36).
+  const sugeridoPara = (servicio: ServicioBarberia | null): string | null => {
+    if (cita.montoSugerido === null || servicio === null) return cita.montoSugerido;
+    const resto = centavos(servicio.precio) - (anticipo ? centavos(anticipo) : 0);
+    return textoDeCentavos(Math.max(resto, 0));
+  };
+  const sugerido = sugeridoPara(realizado);
+  const esquema = useMemo(() => esquemaPago(sugerido ?? '0.00'), [sugerido]);
   const formulario = useForm<EntradaPago, unknown, SalidaPago>({
     resolver: zodResolver(esquema),
     defaultValues: { metodo: 'EFECTIVO', monto: sugerido ?? '', motivoAjuste: '' },
@@ -154,8 +173,21 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
   const iniciada = Date.parse(cita.iniciaEn) <= ahora;
   const cubierto = sugerido !== null && centavos(sugerido) === 0;
   const conAjuste = sugerido !== null && !cubierto && difiere(monto, sugerido);
-  const anticipo = anticipoPagado(cita);
   const nombre = cita.cliente.nombre?.trim() || tCita.cliente;
+  const precioServicio = realizado?.precio ?? cita.precioReserva;
+  const servicioId = realizado?.id;
+
+  const elegirServicio = (servicio: ServicioBarberia) => {
+    const nuevo = servicio.id === cita.servicio.id ? null : servicio;
+    setRealizado(nuevo);
+    setAviso(null);
+    // El monto vuelve al nuevo sugerido y el motivo anterior ya no aplica.
+    formulario.reset({
+      metodo: formulario.getValues('metodo'),
+      monto: sugeridoPara(nuevo) ?? '',
+      motivoAjuste: '',
+    });
+  };
 
   const volverAlDetalle = () =>
     router.canGoBack()
@@ -197,10 +229,11 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
       ...(sugerido !== null && centavos(datos.monto) !== centavos(sugerido)
         ? { motivoAjuste: datos.motivoAjuste }
         : {}),
+      ...(servicioId ? { servicioId } : {}),
     });
 
   const completar = () => {
-    if (cubierto) enviar({ estado: 'COMPLETADA' });
+    if (cubierto) enviar({ estado: 'COMPLETADA', ...(servicioId ? { servicioId } : {}) });
     else void formulario.handleSubmit(completarConPago)();
   };
 
@@ -247,7 +280,16 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
             )}
             <Entrada indice={1}>
               <View style={[estilos.tarjeta, { backgroundColor: colores.colorSuperficie }]}>
-                <FilaDato etiqueta={tCita.precio} valor={precio(cita.precioReserva)} />
+                <FilaDato etiqueta={t.servicio} valor={realizado?.nombre ?? cita.servicio.nombre} />
+                {realizado ? (
+                  <Text
+                    style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                    testID="servicio-reservado"
+                  >
+                    {t.servicioReservado(cita.servicio.nombre)}
+                  </Text>
+                ) : null}
+                <FilaDato etiqueta={tCita.precio} valor={precio(precioServicio)} />
                 {anticipo ? <FilaDato etiqueta={tCita.anticipo} valor={precio(anticipo)} /> : null}
                 <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
                 <FilaDato
@@ -267,6 +309,13 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
                   }
                 />
               </View>
+              <Boton
+                etiqueta={t.otroServicio}
+                tipo="texto"
+                deshabilitado={mutacion.isPending}
+                alPresionar={() => setHojaServicioAbierta(true)}
+                testID="boton-otro-servicio"
+              />
             </Entrada>
 
             {cubierto ? (
@@ -344,6 +393,19 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
           </>
         )}
       </ScrollView>
+
+      {disponible ? (
+        <HojaServicioRealizado
+          visible={hojaServicioAbierta}
+          barberiaId={cita.barberia.id}
+          barberoId={cita.barbero.id}
+          servicioReservadoId={cita.servicio.id}
+          servicioElegidoId={realizado?.id ?? cita.servicio.id}
+          anticipoPagado={anticipo}
+          alElegir={elegirServicio}
+          alCerrar={() => setHojaServicioAbierta(false)}
+        />
+      ) : null}
 
       {disponible ? (
         <BarraInferior>

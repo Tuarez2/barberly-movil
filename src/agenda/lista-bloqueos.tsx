@@ -10,8 +10,7 @@ import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
-import { HojaInferior } from '@/componentes/hoja-inferior';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -165,41 +164,23 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
       {borrar.isError ? (
         <Aviso mensaje={mensajeDeError(borrar.error)} testID="error-quitar" />
       ) : null}
-      <HojaInferior
+      <HojaConfirmar
         visible={seleccionado !== null}
+        titulo={t.hojaQuitar.titulo}
+        texto={seleccionado ? t.confirmarTexto(seleccionado.cuando) : ''}
+        etiquetaConfirmar={t.hojaQuitar.confirmar}
+        etiquetaCancelar={t.hojaQuitar.cancelar}
+        destructiva
+        cargando={borrar.isPending}
+        alConfirmar={confirmarQuitar}
         alCerrar={cerrarHoja}
-        etiquetaCerrar={t.hojaQuitar.cancelar}
         testID="hoja-quitar-bloqueo"
-      >
-        <View style={estilos.hojaContenido}>
-          <TituloDestacado
-            tramos={[t.hojaQuitar.titulo[0], { texto: t.hojaQuitar.titulo[1] }]}
-            estilo={tipografia.tituloHoja}
-          />
-          {seleccionado ? (
-            <Text
-              style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
-              testID="texto-confirmar-quitar-bloqueo"
-            >
-              {t.confirmarTexto(seleccionado.cuando)}
-            </Text>
-          ) : null}
-          <Boton
-            etiqueta={t.hojaQuitar.confirmar}
-            tipo="peligro"
-            cargando={borrar.isPending}
-            alPresionar={confirmarQuitar}
-            testID="boton-confirmar-quitar-bloqueo"
-          />
-          <Boton
-            etiqueta={t.hojaQuitar.cancelar}
-            tipo="secundario"
-            deshabilitado={borrar.isPending}
-            alPresionar={cerrarHoja}
-            testID="boton-cancelar-quitar-bloqueo"
-          />
-        </View>
-      </HojaInferior>
+        ids={{
+          texto: 'texto-confirmar-quitar-bloqueo',
+          confirmar: 'boton-confirmar-quitar-bloqueo',
+          cancelar: 'boton-cancelar-quitar-bloqueo',
+        }}
+      />
     </View>
   );
 }

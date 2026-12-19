@@ -37,6 +37,7 @@ import { FilaDato } from '@/componentes/fila-dato';
 import { MarcaClienteChip } from '@/componentes/marca-cliente';
 import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
@@ -209,6 +210,8 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [hojaServicioAbierta, setHojaServicioAbierta] = useState(false);
+  const [confirmandoAusente, setConfirmandoAusente] = useState(false);
+  const [errorAusente, setErrorAusente] = useState<string | null>(null);
   const [avisoAccion, setAvisoAccion] = useState<string | null>(null);
   const [avisoApp, setAvisoApp] = useState<string | null>(null);
 
@@ -220,6 +223,8 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   const iniciada = Date.parse(cita.iniciaEn) <= ahora;
   const restante = Math.ceil((Date.parse(cita.terminaEn) - ahora) / MILISEGUNDOS_MINUTO);
   const enCurso = activa && iniciada && restante > 0;
+  // D-105: el personal cambia el servicio solo mientras ahora < terminaEn; después, Completar y Ausente.
+  const puedeCambiarServicio = cita.estado === 'CONFIRMADA' && restante > 0;
   const anticipo = anticipoPagado(cita);
   const precio = textos.detalleBarberia.precio;
   const ocupada = ausente.isPending || cancelar.isPending;
@@ -239,25 +244,24 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   const completar = () =>
     router.push({ pathname: '/(barbero)/agenda/citas/[id]/pago', params: { id: cita.id } });
 
-  const marcarAusente = () => {
-    if (enviando.current) return;
-    enviando.current = true;
+  // D-105: Ausente no se puede deshacer, así que primero se confirma en HojaConfirmar.
+  const pedirAusente = () => {
     setAvisoAccion(null);
-    ausente.mutate(
-      { ...variables, entrada: { estado: 'AUSENTE' } },
-      {
-        onSuccess: () => {
-          enviando.current = false;
-          haptica.exito();
-          avisoBreve.mostrar(textos.agenda.avisosBreves.citaAusente);
-        },
-        onError: (error) => {
-          enviando.current = false;
-          haptica.error();
-          setAvisoAccion(mensajeDeError(error, t.mensajes));
-        },
-      },
-    );
+    setErrorAusente(null);
+    setConfirmandoAusente(true);
+  };
+
+  const marcarAusente = async () => {
+    setErrorAusente(null);
+    try {
+      await ausente.mutateAsync({ ...variables, entrada: { estado: 'AUSENTE' } });
+      haptica.exito();
+      setConfirmandoAusente(false);
+      avisoBreve.mostrar(textos.agenda.avisosBreves.citaAusente);
+    } catch (error) {
+      haptica.error();
+      setErrorAusente(mensajeDeError(error, t.mensajes));
+    }
   };
 
   const abrirHoja = () => {
@@ -349,7 +353,7 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
                   tipo="texto"
                   cargando={ausente.isPending}
                   deshabilitado={!enLinea || ocupada}
-                  alPresionar={marcarAusente}
+                  alPresionar={pedirAusente}
                   testID="boton-ausente"
                 />
               ) : null}
@@ -507,7 +511,7 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
             {cita.estado === 'CANCELADA' && cita.motivoCancelacion ? (
               <FilaDato etiqueta={t.motivoCancelacion} valor={cita.motivoCancelacion} />
             ) : null}
-            {cita.estado === 'CONFIRMADA' ? (
+            {puedeCambiarServicio ? (
               <Boton
                 etiqueta={t.cambiarServicio}
                 tipo="texto"
@@ -550,6 +554,24 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
         anticipoPagado={anticipo}
         alCambiar={() => avisoBreve.mostrar(textos.agenda.avisosBreves.servicioCambiado)}
         alCerrar={() => setHojaServicioAbierta(false)}
+      />
+
+      <HojaConfirmar
+        visible={confirmandoAusente}
+        titulo={t.hojaAusente.titulo}
+        texto={t.hojaAusente.texto(nombre)}
+        etiquetaConfirmar={t.hojaAusente.confirmar}
+        etiquetaCancelar={t.hojaAusente.cancelar}
+        cargando={ausente.isPending}
+        error={errorAusente}
+        alConfirmar={marcarAusente}
+        alCerrar={() => setConfirmandoAusente(false)}
+        testID="hoja-confirmar-ausente"
+        ids={{
+          texto: 'texto-confirmar-ausente',
+          confirmar: 'boton-confirmar-ausente',
+          cancelar: 'boton-cancelar-ausente',
+        }}
       />
 
       <HojaCancelarCitas

@@ -229,7 +229,7 @@ describe('T5.2: Retirar consentimiento (hoja 75:894)', () => {
     expect(screen.queryByTestId('boton-abrir-retirar-consentimiento')).toBeNull();
   });
 
-  it('RN-28: Sí, retirar envía PUT con consentimiento false', async () => {
+  it('RN-28: Retirar consentimiento envía PUT con consentimiento false', async () => {
     mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
     api();
     await renderConConsultas(<Perfil />);

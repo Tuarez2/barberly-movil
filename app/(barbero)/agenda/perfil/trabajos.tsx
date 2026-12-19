@@ -42,6 +42,7 @@ import { CampoTexto } from '@/componentes/campo-texto';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -612,35 +613,19 @@ export default function MisTrabajos() {
       </HojaInferior>
 
       {/* Hoja de confirmación de borrado */}
-      <HojaInferior
+      <HojaConfirmar
         visible={fotoABorrar !== null}
-        alCerrar={() => {
-          if (!borrado.isPending) setFotoABorrar(null);
-        }}
-        etiquetaCerrar={tBorrar.cancelar}
+        titulo={tBorrar.titulo}
+        texto={tBorrar.texto}
+        etiquetaConfirmar={tBorrar.confirmar}
+        etiquetaCancelar={tBorrar.cancelar}
+        destructiva
+        cargando={borrado.isPending}
+        alConfirmar={confirmarBorrado}
+        alCerrar={() => setFotoABorrar(null)}
         testID="hoja-borrar-trabajo"
-      >
-        <View style={estilos.contenidoHoja}>
-          <TituloDestacado tramos={[tBorrar.titulo[0], { texto: tBorrar.titulo[1] }]} />
-          <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-            {tBorrar.texto}
-          </Text>
-          <Boton
-            etiqueta={tBorrar.confirmar}
-            tipo="peligro"
-            cargando={borrado.isPending}
-            alPresionar={() => void confirmarBorrado()}
-            testID="boton-confirmar-borrar-foto"
-          />
-          <Boton
-            etiqueta={tBorrar.cancelar}
-            tipo="secundario"
-            deshabilitado={borrado.isPending}
-            alPresionar={() => setFotoABorrar(null)}
-            testID="boton-cancelar-borrar-foto"
-          />
-        </View>
-      </HojaInferior>
+        ids={{ confirmar: 'boton-confirmar-borrar-foto', cancelar: 'boton-cancelar-borrar-foto' }}
+      />
     </View>
   );
 }

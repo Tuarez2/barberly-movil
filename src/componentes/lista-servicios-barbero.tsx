@@ -1,0 +1,204 @@
+// Servicios activos que ofrece un barbero, para elegir uno (sin disponibilidad). La comparten
+// «Cambiar servicio» (O6, D-83) y el servicio realizado al completar (RN-CS-C, D-105).
+import { useMemo } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+
+import { useBarberosBarberia, useServiciosBarberia } from '@/api/barberias';
+import { centavos } from '@/api/citas';
+import type { ServicioBarberia } from '@/api/contrato';
+import { Aviso } from '@/componentes/aviso';
+import { Boton } from '@/componentes/boton';
+import { Esqueleto } from '@/componentes/esqueleto';
+import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
+
+const t = textos.detalleCita.cambiarServicio;
+
+export interface OpcionesServicio {
+  opciones: ServicioBarberia[];
+  cargando: boolean;
+  error: unknown;
+  reintentar: () => void;
+}
+
+// Los servicios de la barbería que el barbero ofrece (si no se encuentra al barbero, todos).
+export function useOpcionesServicio(barberiaId: string, barberoId: string): OpcionesServicio {
+  const servicios = useServiciosBarberia(barberiaId);
+  const barberos = useBarberosBarberia(barberiaId);
+
+  const opciones = useMemo(() => {
+    const listaServicios = servicios.data ?? [];
+    const barbero = (barberos.data ?? []).find((b) => b.id === barberoId);
+    if (!barbero) return listaServicios;
+    const ofrecidos = new Set(barbero.servicios);
+    return listaServicios.filter((servicio) => ofrecidos.has(servicio.id));
+  }, [servicios.data, barberos.data, barberoId]);
+
+  return {
+    opciones,
+    cargando: servicios.isPending || barberos.isPending,
+    error: servicios.isError ? servicios.error : barberos.isError ? barberos.error : null,
+    reintentar: () => {
+      void servicios.refetch();
+      void barberos.refetch();
+    },
+  };
+}
+
+interface PropiedadesListaServicios {
+  estado: OpcionesServicio;
+  // El servicio de la cita: lleva la etiqueta y, salvo `permitirActual`, no se puede elegir.
+  servicioActualId: string;
+  etiquetaActual?: string;
+  permitirActual?: boolean;
+  elegidoId: string | null;
+  alElegir: (servicio: ServicioBarberia) => void;
+  anticipoPagado: string | null;
+  // Texto bajo un servicio con precio menor que el anticipo pagado (RN-36); ese servicio no se elige.
+  notaAnticipo: (anticipo: string) => string;
+  bloqueado?: boolean;
+}
+
+export function ListaServiciosBarbero({
+  estado,
+  servicioActualId,
+  etiquetaActual = t.actual,
+  permitirActual = false,
+  elegidoId,
+  alElegir,
+  anticipoPagado,
+  notaAnticipo,
+  bloqueado = false,
+}: PropiedadesListaServicios) {
+  const { colores } = useTema();
+  const anticipoCentavos = anticipoPagado ? centavos(anticipoPagado) : 0;
+
+  if (estado.cargando) {
+    return (
+      <View
+        accessibilityLabel={t.cargando}
+        accessibilityRole="progressbar"
+        style={estilos.lista}
+        testID="esqueleto-cambiar-servicio"
+      >
+        <Esqueleto alto={64} radio={radios.radioOpcion} />
+        <Esqueleto alto={64} radio={radios.radioOpcion} />
+      </View>
+    );
+  }
+  if (estado.error) {
+    return (
+      <View style={estilos.lista} testID="error-carga-servicios">
+        <Aviso mensaje={mensajeDeError(estado.error)} />
+        <Boton
+          etiqueta={t.reintentar}
+          tipo="secundario"
+          alPresionar={estado.reintentar}
+          testID="boton-reintentar-servicios"
+        />
+      </View>
+    );
+  }
+  if (estado.opciones.length === 0) {
+    return (
+      <Text
+        style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
+        testID="sin-opciones-servicio"
+      >
+        {t.sinOpciones}
+      </Text>
+    );
+  }
+  return (
+    <ScrollView style={estilos.scroll} contentContainerStyle={estilos.lista}>
+      {estado.opciones.map((servicio) => {
+        const esActual = servicio.id === servicioActualId;
+        const superaAnticipo = anticipoCentavos > 0 && centavos(servicio.precio) < anticipoCentavos;
+        const deshabilitado = (esActual && !permitirActual) || superaAnticipo || bloqueado;
+        const seleccionado = elegidoId === servicio.id;
+        const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
+        const precio = textos.detalleBarberia.precio(servicio.precio);
+
+        return (
+          <Pressable
+            key={servicio.id}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: seleccionado, disabled: deshabilitado }}
+            disabled={deshabilitado}
+            onPress={() => {
+              haptica.toque();
+              alElegir(servicio);
+            }}
+            testID={`opcion-servicio-${servicio.id}`}
+            style={[
+              estilos.opcion,
+              {
+                backgroundColor: seleccionado
+                  ? conAlfa(colores.colorPrimario, 0.08)
+                  : colores.colorSuperficie,
+                borderColor: seleccionado ? colores.colorPrimario : colores.colorBorde,
+                opacity: deshabilitado ? 0.55 : 1,
+              },
+            ]}
+          >
+            <View style={estilos.filaOpcion}>
+              <Text
+                style={[
+                  tipografia.cuerpoFuerte,
+                  estilos.nombreOpcion,
+                  { color: colores.colorTinta },
+                ]}
+              >
+                {servicio.nombre}
+              </Text>
+              {esActual ? (
+                <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
+                  {etiquetaActual}
+                </Text>
+              ) : null}
+            </View>
+            <Text
+              style={[
+                tipografia.textoChico,
+                estilos.cifra,
+                { color: colores.colorTextoSecundario },
+              ]}
+            >
+              {textos.detalleBarberia.precioDuracion(precio, duracion)}
+            </Text>
+            {superaAnticipo && anticipoPagado ? (
+              <Text
+                style={[tipografia.ayuda, { color: colores.colorError }]}
+                testID={`nota-anticipo-${servicio.id}`}
+              >
+                {notaAnticipo(anticipoPagado)}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+const estilos = StyleSheet.create({
+  scroll: { maxHeight: 260 },
+  lista: { gap: espacios.espacio2 },
+  opcion: {
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    gap: espacios.espacio1,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio3,
+  },
+  filaOpcion: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'space-between',
+  },
+  nombreOpcion: { flex: 1 },
+  cifra: { fontVariant: ['tabular-nums'] },
+});

@@ -12,6 +12,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -53,6 +54,8 @@ export default function Invitaciones() {
   const responder = useResponderInvitacion();
   const [resultado, setResultado] = useState<ResultadoRespuesta | null>(null);
   const [correoCopiado, setCorreoCopiado] = useState(false);
+  // D-105: rechazar se confirma en una hoja; aceptar no, porque es lo que la persona busca.
+  const [rechazando, setRechazando] = useState<Invitacion | null>(null);
 
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
@@ -77,6 +80,24 @@ export default function Invitaciones() {
         onError: () => haptica.error(),
       },
     );
+  };
+
+  const pedirRechazo = (invitacion: Invitacion) => {
+    responder.reset();
+    setResultado(null);
+    setRechazando(invitacion);
+  };
+
+  const confirmarRechazo = async () => {
+    if (!rechazando) return;
+    try {
+      await responder.mutateAsync({ id: rechazando.id, respuesta: 'RECHAZAR' });
+      haptica.exito();
+      setResultado({ respuesta: 'RECHAZAR', barberia: rechazando.barberia.nombre });
+      setRechazando(null);
+    } catch {
+      haptica.error();
+    }
   };
 
   const contenido = () => {
@@ -131,7 +152,7 @@ export default function Invitaciones() {
             ) : null}
           </View>
         ) : null}
-        {responder.isError ? (
+        {responder.isError && !rechazando ? (
           <Aviso
             mensaje={mensajeDeError(responder.error, t.mensajes)}
             testID="error-responder-invitacion"
@@ -209,7 +230,7 @@ export default function Invitaciones() {
                         tipo="secundario"
                         cargando={cargandoRechazar}
                         deshabilitado={responder.isPending}
-                        alPresionar={() => enviar(invitacion, 'RECHAZAR')}
+                        alPresionar={() => pedirRechazo(invitacion)}
                         testID={`boton-rechazar-${invitacion.id}`}
                       />
                     </View>
@@ -282,6 +303,19 @@ export default function Invitaciones() {
         </Entrada>
       </View>
       {contenido()}
+      <HojaConfirmar
+        visible={rechazando !== null}
+        titulo={t.hojaRechazar.titulo}
+        texto={rechazando ? t.hojaRechazar.texto(rechazando.barberia.nombre) : ''}
+        etiquetaConfirmar={t.hojaRechazar.confirmar}
+        etiquetaCancelar={t.hojaRechazar.cancelar}
+        destructiva
+        cargando={responder.isPending}
+        error={responder.isError ? mensajeDeError(responder.error, t.mensajes) : null}
+        alConfirmar={confirmarRechazo}
+        alCerrar={() => setRechazando(null)}
+        testID="hoja-rechazar-invitacion"
+      />
     </ScrollView>
   );
 }

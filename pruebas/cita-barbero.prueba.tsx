@@ -1,11 +1,18 @@
 // T4.7 parte 1: detalle de una cita del barbero, cancelar con motivo, marcar ausente y completar
 // con Registrar pago (AGE-04, AGE-05, AGE-13, PAG-01, RN-14, RN-17, RN-32, RN-33, D-46). Se simula
 // fetch para usar las consultas y las mutaciones reales contra GET /citas/:id,
-// PATCH /citas/:id/cancelar y PATCH /citas/:id/estado.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+// PATCH /citas/:id/cancelar y PATCH /citas/:id/estado. T10.97: límite de Cambiar servicio, confirmar
+// Ausente y servicio realizado al completar (D-105, RN-CS-C).
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { AccessibilityInfo, Linking } from 'react-native';
 
-import type { CitaPersonal, EstadoCita, FichaEstilo } from '@/api/contrato';
+import type {
+  BarberoBarberia,
+  CitaPersonal,
+  EstadoCita,
+  FichaEstilo,
+  ServicioBarberia,
+} from '@/api/contrato';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
@@ -18,6 +25,46 @@ const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const t = textos.citaBarbero;
 const tPago = textos.registrarPago;
 const MINUTO = 60_000;
+
+const SERVICIO_RESERVADO_ID = '00000000-0000-4000-8000-000000000051';
+const SERVICIO_COMBO_ID = '00000000-0000-4000-8000-000000000052';
+const SERVICIO_BARATO_ID = '00000000-0000-4000-8000-000000000053';
+const BARBERO_ID = '00000000-0000-4000-8000-0000000000a1';
+const SERVICIOS: ServicioBarberia[] = [
+  {
+    id: SERVICIO_RESERVADO_ID,
+    nombre: 'Degradado',
+    descripcion: null,
+    precio: '25.00',
+    duracionMinutos: 45,
+  },
+  {
+    id: SERVICIO_COMBO_ID,
+    nombre: 'Corte y barba',
+    descripcion: null,
+    precio: '30.00',
+    duracionMinutos: 60,
+  },
+  {
+    id: SERVICIO_BARATO_ID,
+    nombre: 'Perfilado',
+    descripcion: null,
+    precio: '3.00',
+    duracionMinutos: 15,
+  },
+];
+const BARBEROS: BarberoBarberia[] = [
+  {
+    id: BARBERO_ID,
+    nombreVisible: 'Andrés',
+    urlFoto: null,
+    servicios: [SERVICIO_RESERVADO_ID, SERVICIO_COMBO_ID, SERVICIO_BARATO_ID],
+    calificacionPromedio: '4.80',
+    totalResenas: 8,
+    totalTrabajos: 0,
+    miniaturasPortafolio: [],
+  },
+];
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -67,8 +114,8 @@ function cita(estado: EstadoCita, cambios: Partial<CitaPersonal> = {}): CitaPers
       direccion: 'Av. Víctor Emilio Estrada 123',
       telefono: '+593991234567',
     },
-    servicio: { id: '00000000-0000-4000-8000-000000000051', nombre: 'Degradado' },
-    barbero: { id: '00000000-0000-4000-8000-0000000000a1', nombreVisible: 'Andrés', urlFoto: null },
+    servicio: { id: SERVICIO_RESERVADO_ID, nombre: 'Degradado' },
+    barbero: { id: BARBERO_ID, nombreVisible: 'Andrés', urlFoto: null },
     canceladaEn: null,
     motivoCancelacion: null,
     cancelacionTardia: false,
@@ -111,7 +158,7 @@ function error(status: number, codigo: string, detalles?: unknown) {
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 let citaServidor: CitaPersonal;
-let respuestaPatch: () => Response;
+let respuestaPatch: () => Response | Promise<Response>;
 // GET /citas/:id/ficha-estilo: por defecto, las notas de la cita y sin servicios anteriores.
 let respuestaFicha: () => Response;
 
@@ -129,7 +176,14 @@ function api() {
   fetchSimulado.mockImplementation(async (url, opciones) => {
     const ruta = new URL(url).pathname;
     if (opciones?.method === 'PATCH') return respuestaPatch();
+    if (ruta.endsWith('/servicios')) {
+      return respuesta(200, { datos: SERVICIOS, meta: { total: SERVICIOS.length } });
+    }
+    if (ruta.endsWith('/barberos')) {
+      return respuesta(200, { datos: BARBEROS, meta: { total: BARBEROS.length } });
+    }
     if (ruta.endsWith(`/citas/${ID}/ficha-estilo`)) return respuestaFicha();
+
     if (ruta.endsWith(`/citas/${ID}`)) return respuesta(200, { datos: citaServidor });
     return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } });
   });
@@ -178,7 +232,7 @@ describe('T4.7: detalle de la cita del barbero', () => {
   it('AGE-04: muestra cliente, teléfono, servicio, precio y notas; una futura solo se cancela', async () => {
     await abrirDetalle();
 
-    expect(screen.getByTestId('nombre-cliente')).toHaveTextContent('Carlos Mendoza');
+    expect(screen.getByTestId('nombre-cliente')).toHaveTextContent(/Carlos Mendoza/);
     expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('+593998887766');
     expect(screen.getByText('Degradado')).toBeTruthy();
     expect(screen.getByText('Confirmada')).toBeTruthy();
@@ -259,7 +313,7 @@ describe('T5.6: ficha de estilo (AGE-12, IA-06, HU-IA-03, RES-14, D-38, D-43)', 
     expect(await screen.findByTestId('error-ficha')).toBeTruthy();
     expect(screen.getByText(t.errorFicha)).toBeTruthy();
     expect(screen.queryByText('mensaje crudo')).toBeNull();
-    expect(screen.getByTestId('nombre-cliente')).toHaveTextContent('Carlos Mendoza');
+    expect(screen.getByTestId('nombre-cliente')).toHaveTextContent(/Carlos Mendoza/);
     expect(screen.getByTestId('boton-cancelar')).toBeTruthy();
 
     respuestaFicha = () => respuesta(200, { datos: ficha() });
@@ -340,6 +394,7 @@ describe('T4.7: marcar ausente (AGE-05)', () => {
     await abrirDetalle();
 
     await fireEvent.press(screen.getByTestId('boton-ausente'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
 
     await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
     expect(ultimoPatch()).toEqual({
@@ -356,8 +411,13 @@ describe('T4.7: marcar ausente (AGE-05)', () => {
     await abrirDetalle();
 
     await fireEvent.press(screen.getByTestId('boton-ausente'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
 
-    expect(await screen.findByTestId('aviso-accion')).toHaveTextContent(t.mensajes.ACCESO_DENEGADO);
+    // T10.98: el error se ve dentro de la hoja, que sigue abierta para reintentar.
+    expect(await screen.findByTestId('hoja-confirmar-ausente-error')).toHaveTextContent(
+      t.mensajes.ACCESO_DENEGADO,
+    );
+    expect(screen.getByTestId('boton-confirmar-ausente')).toBeTruthy();
   });
 });
 
@@ -529,6 +589,7 @@ describe('Pulido detalle de cita: Llamar, WhatsApp y avisos breves', () => {
       aceptar('AUSENTE');
       await abrirDetalle();
       await fireEvent.press(screen.getByTestId('boton-ausente'));
+      await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
       await waitFor(() => expect(anunciar).toHaveBeenCalledWith('Cita marcada como ausente.'));
 
       // Cancelar cita futura desde detalle.
@@ -543,5 +604,263 @@ describe('Pulido detalle de cita: Llamar, WhatsApp y avisos breves', () => {
     } finally {
       anunciar.mockRestore();
     }
+  });
+});
+
+describe('T10.97: Cambiar servicio hasta terminaEn (D-105, RN-CS-A)', () => {
+  it('antes de terminaEn, una CONFIRMADA ya iniciada ofrece Cambiar servicio', async () => {
+    citaServidor = iniciada();
+    await abrirDetalle();
+
+    expect(screen.getByTestId('boton-cambiar-servicio')).toBeTruthy();
+  });
+
+  it('una cita terminada sin cerrar solo ofrece Completar y Marcar ausente', async () => {
+    citaServidor = cita('CONFIRMADA', {
+      iniciaEn: desdeAhora(-90),
+      terminaEn: desdeAhora(-45),
+      puedeCancelar: false,
+    });
+    await abrirDetalle();
+
+    expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+    expect(screen.getByTestId('boton-completar')).toBeTruthy();
+    expect(screen.getByTestId('boton-ausente')).toBeTruthy();
+  });
+});
+
+describe('T10.97: confirmar Ausente en el detalle (D-105)', () => {
+  it('abrir la confirmación no envía nada y muestra el cliente', async () => {
+    citaServidor = iniciada();
+    await abrirDetalle();
+
+    await fireEvent.press(screen.getByTestId('boton-ausente'));
+
+    expect(screen.getByTestId('texto-confirmar-ausente')).toHaveTextContent(/Carlos Mendoza/);
+    expect(pedidosPatch()).toHaveLength(0);
+  });
+
+  it('Volver cierra la hoja sin efectos', async () => {
+    citaServidor = iniciada();
+    await abrirDetalle();
+
+    await fireEvent.press(screen.getByTestId('boton-ausente'));
+    await fireEvent.press(screen.getByTestId('boton-cancelar-ausente'));
+
+    expect(pedidosPatch()).toHaveLength(0);
+    expect(haptica.exito).not.toHaveBeenCalled();
+    expect(screen.getByTestId('boton-ausente')).toBeTruthy();
+  });
+
+  it('confirmar envía AUSENTE una sola vez aunque se toque dos veces', async () => {
+    citaServidor = iniciada();
+    // La API tarda: los dos toques llegan con la primera solicitud todavía en curso.
+    let liberar = () => {};
+    respuestaPatch = () =>
+      new Promise<Response>((resolver) => {
+        liberar = () => {
+          citaServidor = cita('AUSENTE', { puedeCancelar: false, montoSugerido: null });
+          resolver(respuesta(200, { datos: citaServidor }));
+        };
+      });
+    await abrirDetalle();
+
+    await fireEvent.press(screen.getByTestId('boton-ausente'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-ausente'));
+    expect(pedidosPatch()).toHaveLength(1);
+    await act(async () => liberar());
+
+    await waitFor(() => expect(screen.queryByTestId('boton-ausente')).toBeNull());
+    expect(pedidosPatch()).toHaveLength(1);
+    expect(ultimoPatch().cuerpo).toEqual({ estado: 'AUSENTE' });
+  });
+});
+
+describe('T10.97: servicio realizado en Registrar pago (RN-CS-C, D-105)', () => {
+  // Cita de $25.00 con anticipo de $5.00 (sugerido $20.00).
+  const conAnticipo = () => iniciada({ montoSugerido: '20.00' });
+
+  async function elegirServicio(id: string) {
+    await fireEvent.press(screen.getByTestId('boton-otro-servicio'));
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${id}`));
+    await fireEvent.press(screen.getByTestId('boton-usar-servicio'));
+  }
+
+  it('muestra el servicio reservado y, sin cambiarlo, no envía servicioId', async () => {
+    citaServidor = conAnticipo();
+    aceptar('COMPLETADA');
+    await abrirPago();
+
+    expect(screen.getByLabelText('Servicio: Degradado')).toBeTruthy();
+    expect(screen.getByTestId('boton-otro-servicio')).toHaveTextContent(tPago.otroServicio);
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({
+      estado: 'COMPLETADA',
+      metodo: 'EFECTIVO',
+      monto: '20.00',
+    });
+  });
+
+  it('la hoja lista los servicios del barbero sin disponibilidad, con el reservado marcado', async () => {
+    citaServidor = conAnticipo();
+    await abrirPago();
+
+    await fireEvent.press(screen.getByTestId('boton-otro-servicio'));
+
+    expect(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`)).toBeTruthy();
+    expect(screen.getByText('Reservado')).toBeTruthy();
+    expect(
+      fetchSimulado.mock.calls.some(([url]) => new URL(url).pathname.includes('disponibilidad')),
+    ).toBe(false);
+  });
+
+  it('otro servicio actualiza el precio y el monto sugerido, y envía servicioId', async () => {
+    citaServidor = conAnticipo();
+    aceptar('COMPLETADA');
+    await abrirPago();
+
+    await elegirServicio(SERVICIO_COMBO_ID);
+
+    // 30.00 menos el anticipo de 5.00.
+    expect(screen.getByTestId('monto-sugerido')).toHaveTextContent('$25.00');
+    expect(screen.getByTestId('campo-monto').props.value).toBe('25.00');
+    expect(screen.getByLabelText('Servicio: Corte y barba')).toBeTruthy();
+    expect(screen.getByLabelText('Precio: $30.00')).toBeTruthy();
+    expect(screen.getByTestId('servicio-reservado')).toHaveTextContent('Reservado: Degradado');
+    expect(screen.queryByTestId('campo-motivo-ajuste')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({
+      estado: 'COMPLETADA',
+      metodo: 'EFECTIVO',
+      monto: '25.00',
+      servicioId: SERVICIO_COMBO_ID,
+    });
+  });
+
+  it('el ajuste con motivo se compara contra el nuevo sugerido', async () => {
+    citaServidor = conAnticipo();
+    aceptar('COMPLETADA');
+    await abrirPago();
+    await elegirServicio(SERVICIO_COMBO_ID);
+
+    // 20.00 era el sugerido del servicio reservado; con el nuevo ya es un ajuste.
+    await fireEvent.changeText(screen.getByTestId('campo-monto'), '20.00');
+    expect(screen.getByTestId('campo-motivo-ajuste')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+    expect(await screen.findByText(tPago.errores.motivo)).toBeTruthy();
+    expect(pedidosPatch()).toHaveLength(0);
+
+    await fireEvent.changeText(screen.getByTestId('campo-motivo-ajuste'), 'Descuento de la casa');
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({
+      estado: 'COMPLETADA',
+      metodo: 'EFECTIVO',
+      monto: '20.00',
+      motivoAjuste: 'Descuento de la casa',
+      servicioId: SERVICIO_COMBO_ID,
+    });
+  });
+
+  it('se puede volver al servicio original: vuelve el sugerido y no se envía servicioId', async () => {
+    citaServidor = conAnticipo();
+    aceptar('COMPLETADA');
+    await abrirPago();
+    await elegirServicio(SERVICIO_COMBO_ID);
+
+    await elegirServicio(SERVICIO_RESERVADO_ID);
+
+    expect(screen.getByTestId('monto-sugerido')).toHaveTextContent('$20.00');
+    expect(screen.getByTestId('campo-monto').props.value).toBe('20.00');
+    expect(screen.queryByTestId('servicio-reservado')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({
+      estado: 'COMPLETADA',
+      metodo: 'EFECTIVO',
+      monto: '20.00',
+    });
+  });
+
+  it('un servicio de precio menor que el anticipo pagado sale deshabilitado con su nota', async () => {
+    citaServidor = conAnticipo();
+    await abrirPago();
+
+    await fireEvent.press(screen.getByTestId('boton-otro-servicio'));
+    const opcion = await screen.findByTestId(`opcion-servicio-${SERVICIO_BARATO_ID}`);
+
+    expect(opcion.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByTestId(`nota-anticipo-${SERVICIO_BARATO_ID}`)).toHaveTextContent(
+      'Menor que el anticipo pagado ($5.00)',
+    );
+    await fireEvent.press(opcion);
+    await fireEvent.press(screen.getByTestId('boton-usar-servicio'));
+    expect(screen.getByTestId('monto-sugerido')).toHaveTextContent('$20.00');
+  });
+
+  it('si el anticipo cubría el servicio reservado y el nuevo cuesta más, pide método y monto', async () => {
+    citaServidor = iniciada({ montoSugerido: '0.00' });
+    aceptar('COMPLETADA');
+    await abrirPago();
+    expect(screen.getByTestId('aviso-cubierto')).toBeTruthy();
+
+    // Anticipo de 25.00: el combo de 30.00 deja 5.00 por cobrar.
+    await elegirServicio(SERVICIO_COMBO_ID);
+
+    expect(screen.queryByTestId('aviso-cubierto')).toBeNull();
+    expect(screen.getByTestId('monto-sugerido')).toHaveTextContent('$5.00');
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({
+      estado: 'COMPLETADA',
+      metodo: 'EFECTIVO',
+      monto: '5.00',
+      servicioId: SERVICIO_COMBO_ID,
+    });
+  });
+
+  it('anticipo que cubría el servicio: elegir uno más caro pide pago y volver al original lo quita', async () => {
+    citaServidor = iniciada({ montoSugerido: '0.00' });
+    aceptar('COMPLETADA');
+    await abrirPago();
+
+    // Ida: con el servicio reservado el anticipo cubre todo, sin método ni monto.
+    expect(screen.getByTestId('aviso-cubierto')).toBeTruthy();
+    expect(screen.queryByTestId('campo-monto')).toBeNull();
+    expect(screen.queryByTestId('metodo-EFECTIVO')).toBeNull();
+    await elegirServicio(SERVICIO_COMBO_ID);
+    expect(screen.queryByTestId('aviso-cubierto')).toBeNull();
+    expect(screen.getByTestId('campo-monto').props.value).toBe('5.00');
+    expect(screen.getByTestId('metodo-EFECTIVO')).toBeTruthy();
+
+    // Vuelta: al regresar al reservado desaparecen y se completa sin pago ni servicioId.
+    await elegirServicio(SERVICIO_RESERVADO_ID);
+    expect(screen.getByTestId('aviso-cubierto')).toBeTruthy();
+    expect(screen.queryByTestId('campo-monto')).toBeNull();
+    expect(screen.queryByTestId('metodo-EFECTIVO')).toBeNull();
+    expect(screen.queryByTestId('servicio-reservado')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    await waitFor(() => expect(pedidosPatch()).toHaveLength(1));
+    expect(ultimoPatch().cuerpo).toEqual({ estado: 'COMPLETADA' });
+  });
+
+  it('ANTICIPO_SUPERA_PRECIO de la API se muestra en la pantalla', async () => {
+    citaServidor = conAnticipo();
+    respuestaPatch = error(409, 'ANTICIPO_SUPERA_PRECIO');
+    await abrirPago();
+    await elegirServicio(SERVICIO_COMBO_ID);
+
+    await fireEvent.press(screen.getByTestId('boton-completar-cita'));
+
+    expect(await screen.findByTestId('aviso-pago')).toBeTruthy();
   });
 });

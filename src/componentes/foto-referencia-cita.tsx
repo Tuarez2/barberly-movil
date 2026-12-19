@@ -20,6 +20,7 @@ import { haptica } from '@/utilidades/haptica';
 
 import { Aviso } from './aviso';
 import { Boton } from './boton';
+import { HojaConfirmar } from './hoja-confirmar';
 import { Esqueleto } from './esqueleto';
 import { FotoReferencia } from './foto-referencia';
 
@@ -246,6 +247,9 @@ export function FotoReferenciaGuardada({
   const [error, setError] = useState<string | null>(errorInicial);
   // La foto elegida se ve mientras sube.
   const [enCamino, setEnCamino] = useState<string | null>(null);
+  // D-105: Quitar borra la foto en la API, así que primero se confirma dentro de una hoja.
+  const [confirmandoQuitar, setConfirmandoQuitar] = useState(false);
+  const [errorQuitar, setErrorQuitar] = useState<string | null>(null);
   // Freno síncrono: la galería abierta o la subida en curso no admiten otro toque.
   const eligiendo = useRef(false);
   const ocupada = subir.isPending || enCamino ? 'subiendo' : quitar.isPending ? 'quitando' : null;
@@ -282,28 +286,50 @@ export function FotoReferenciaGuardada({
     }
   };
 
-  const borrar = () => {
+  const pedirQuitar = () => {
     if (ocupada) return;
     setError(null);
-    quitar.mutate(citaId, {
-      onSuccess: () => alCambiar?.(null),
-      onError: (fallo) => {
-        haptica.error();
-        setError(mensajeDeError(fallo, t.errores));
-      },
-    });
+    setErrorQuitar(null);
+    setConfirmandoQuitar(true);
+  };
+
+  const borrar = async () => {
+    setErrorQuitar(null);
+    try {
+      await quitar.mutateAsync(citaId);
+      setConfirmandoQuitar(false);
+      alCambiar?.(null);
+    } catch (fallo) {
+      haptica.error();
+      setErrorQuitar(mensajeDeError(fallo, t.errores));
+    }
   };
 
   return (
-    <FotoReferenciaCita
-      uri={enCamino ?? url ?? null}
-      alElegir={() => void elegir()}
-      alQuitar={borrar}
-      ocupada={ocupada}
-      error={error}
-      testID={testID}
-      sinMarco={sinMarco}
-    />
+    <>
+      <FotoReferenciaCita
+        uri={enCamino ?? url ?? null}
+        alElegir={() => void elegir()}
+        alQuitar={pedirQuitar}
+        ocupada={ocupada}
+        error={error}
+        testID={testID}
+        sinMarco={sinMarco}
+      />
+      <HojaConfirmar
+        visible={confirmandoQuitar}
+        titulo={t.hojaQuitar.titulo}
+        texto={t.hojaQuitar.texto}
+        etiquetaConfirmar={t.hojaQuitar.confirmar}
+        etiquetaCancelar={t.hojaQuitar.cancelar}
+        destructiva
+        cargando={quitar.isPending}
+        error={errorQuitar}
+        alConfirmar={borrar}
+        alCerrar={() => setConfirmandoQuitar(false)}
+        testID="hoja-quitar-foto"
+      />
+    </>
   );
 }
 
