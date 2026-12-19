@@ -71,6 +71,7 @@ interface Opciones {
   alPresionarLibre?: ((tramo: { inicio: number; fin: number }) => void) | null;
   alPresionarCita?: (cita: CitaAgenda) => void;
   alAccionarCita?: (cita: CitaAgenda, accion: AccionCita) => void;
+  pasadoAbiertoInicial?: boolean;
 }
 
 async function montar({
@@ -81,6 +82,8 @@ async function montar({
   destacada = null,
   jornada = JORNADA,
   alPresionarLibre = jest.fn(),
+  // Casi todas las pruebas miran las filas, así que el grupo «Antes» empieza abierto.
+  pasadoAbiertoInicial = true,
   ...resto
 }: Opciones = {}) {
   return render(
@@ -95,6 +98,7 @@ async function montar({
         ahora={ahora ? new Date(iso(ahora)) : null}
         jornada={jornada}
         alPresionarLibre={alPresionarLibre ?? undefined}
+        pasadoAbiertoInicial={pasadoAbiertoInicial}
         {...resto}
       />
     </GestureHandlerRootView>,
@@ -269,6 +273,85 @@ describe('D-108: filas de cita', () => {
     const futura = cita(1, '15:00', '15:45');
     await montar({ citas: [futura], ahora: '10:00', alAccionarCita: jest.fn() });
     expect(screen.getByTestId(`cita-${futura.id}`).props.accessibilityActions).toBeUndefined();
+  });
+});
+
+describe('D-108, T10.110: grupo «Antes» en el día de hoy', () => {
+  const hecha = cita(1, '09:00', '09:45', 'COMPLETADA');
+  const otra = cita(2, '10:00', '10:30', 'COMPLETADA');
+  const enCurso = cita(3, '12:00', '12:45');
+
+  it('cerrado por defecto: una fila con el rango y la cantidad, sin las citas pasadas', async () => {
+    await montar({
+      citas: [hecha, otra, enCurso],
+      ahora: '12:10',
+      destacada: { id: enCurso.id, enCurso: true },
+      pasadoAbiertoInicial: false,
+    });
+    const grupo = screen.getByTestId('grupo-pasado');
+    expect(grupo).toHaveTextContent('Antes · 09:00 – 12:10 · 2 citas');
+    expect(grupo.props.accessibilityState).toMatchObject({ expanded: false });
+    expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
+    expect(screen.queryByTestId(`cita-${otra.id}`)).toBeNull();
+    expect(screen.getByTestId(`cita-destacada-${enCurso.id}`)).toBeTruthy();
+    expect(ordenDeFilas()).toEqual(['fila-ahora', `fila-cita-${enCurso.id}`]);
+  });
+
+  it('se abre y se cierra con un toque, en su sitio y antes de la línea de ahora', async () => {
+    await montar({
+      citas: [hecha, otra, enCurso],
+      ahora: '12:10',
+      destacada: { id: enCurso.id, enCurso: true },
+      pasadoAbiertoInicial: false,
+    });
+    await fireEvent.press(screen.getByTestId('grupo-pasado'));
+    expect(screen.getByTestId('grupo-pasado').props.accessibilityState).toMatchObject({
+      expanded: true,
+    });
+    expect(ordenDeFilas()).toEqual([
+      `fila-cita-${hecha.id}`,
+      `fila-cita-${otra.id}`,
+      'fila-ahora',
+      `fila-cita-${enCurso.id}`,
+    ]);
+    await fireEvent.press(screen.getByTestId('grupo-pasado'));
+    expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
+  });
+
+  it('una sola cita dice «1 cita»', async () => {
+    await montar({ citas: [hecha], ahora: '12:10', pasadoAbiertoInicial: false });
+    expect(screen.getByTestId('grupo-pasado')).toHaveTextContent('Antes · 09:00 – 12:10 · 1 cita');
+  });
+
+  it('sin pasado no hay grupo', async () => {
+    await montar({ citas: [enCurso], ahora: '09:30' });
+    expect(screen.queryByTestId('grupo-pasado')).toBeNull();
+  });
+
+  it('otra fecha nunca lo tiene: todo se ve sin agrupar', async () => {
+    await montar({ citas: [hecha], pasadoAbiertoInicial: false });
+    expect(screen.queryByTestId('grupo-pasado')).toBeNull();
+    expect(screen.getByTestId(`cita-${hecha.id}`)).toBeTruthy();
+  });
+
+  it('si la fila ancla queda dentro del grupo cerrado, lo abre una sola vez', async () => {
+    const alUbicarAncla = jest.fn();
+    await montar({
+      citas: [hecha, enCurso],
+      ahora: '12:10',
+      destacada: { id: enCurso.id, enCurso: true },
+      pasadoAbiertoInicial: false,
+      minutoAncla: hora('09:00'),
+      alUbicarAncla,
+    });
+    expect(screen.getByTestId(`cita-${hecha.id}`)).toBeTruthy();
+    await fireEvent(screen.getByTestId(`fila-cita-${hecha.id}`), 'layout', {
+      nativeEvent: { layout: { y: 52, x: 0, width: 300, height: 64 } },
+    });
+    expect(alUbicarAncla).toHaveBeenCalledWith(52);
+    // El barbero lo cierra y no se vuelve a abrir solo.
+    await fireEvent.press(screen.getByTestId('grupo-pasado'));
+    expect(screen.queryByTestId(`cita-${hecha.id}`)).toBeNull();
   });
 });
 
