@@ -1208,9 +1208,10 @@ describe('T10.92: cierre del día', () => {
     api([CERRADO]);
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('cierre-dia');
-    expect(screen.getByLabelText('2 atendidas')).toBeTruthy();
-    expect(screen.getByLabelText('1 ausentes')).toBeTruthy();
+    expect(screen.getByTestId('cierre-resumen')).toBeTruthy();
+    expect(screen.getByLabelText('2 de 3 citas completadas')).toBeTruthy();
     expect(screen.getByLabelText('$30.00 ganado')).toBeTruthy();
+    expect(screen.getByLabelText('1 ausente')).toBeTruthy();
     expect(screen.queryByTestId('resumen-dia')).toBeNull();
     expect(screen.getByTestId('contexto-hoy')).toHaveTextContent('Jornada terminada');
   });
@@ -1224,9 +1225,35 @@ describe('T10.92: cierre del día', () => {
     );
     expect(screen.queryByTestId('linea-tiempo')).toBeNull();
 
-    await abrirDiaCompleto();
+    const boton = screen.getByTestId('boton-ver-dia-completo');
+    expect(boton.props.accessibilityState.expanded).toBe(false);
+    expect(screen.getByText('Ver el día completo')).toBeTruthy();
+
+    await fireEvent.press(boton);
     expect(await screen.findByTestId('linea-tiempo')).toBeTruthy();
-    expect(screen.queryByTestId('boton-ver-dia-completo')).toBeNull();
+    expect(screen.getByText('Ocultar el día completo')).toBeTruthy();
+    expect(screen.getByTestId('boton-ver-dia-completo').props.accessibilityState.expanded).toBe(
+      true,
+    );
+
+    await fireEvent.press(screen.getByTestId('boton-ver-dia-completo'));
+    expect(screen.queryByTestId('linea-tiempo')).toBeNull();
+    expect(screen.getByText('Ver el día completo')).toBeTruthy();
+  });
+
+  it('abrir el día completo no desplaza la vista a la cita ancla', async () => {
+    jest.setSystemTime(A_LAS_1730);
+    api([CERRADO]);
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    try {
+      await renderConConsultas(<Hoy />);
+      await abrirDiaCompleto();
+      const linea = await screen.findByTestId('contenedor-linea-tiempo');
+      await fireEvent(linea, 'layout', { nativeEvent: { layout: { y: 100 } } });
+      expect(scrollTo).not.toHaveBeenCalled();
+    } finally {
+      scrollTo.mockRestore();
+    }
   });
 
   it('el cierre espera a la última cita activa aunque la jornada ya haya terminado', async () => {

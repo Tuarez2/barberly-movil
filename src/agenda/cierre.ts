@@ -36,13 +36,3 @@ export function citasPorCerrar(
   for (const cita of sinCerrar) unicas.set(cita.id, cita);
   return [...unicas.values()].sort((a, b) => Date.parse(a.iniciaEn) - Date.parse(b.iniciaEn));
 }
-
-export function resumenCierre(citas: readonly CitaAgenda[]): {
-  atendidas: number;
-  ausentes: number;
-} {
-  return {
-    atendidas: citas.filter((cita) => cita.estado === 'COMPLETADA').length,
-    ausentes: citas.filter((cita) => cita.estado === 'AUSENTE').length,
-  };
-}

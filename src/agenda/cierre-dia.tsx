@@ -3,23 +3,24 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CitaAgenda } from '@/api/contrato';
 import { Boton } from '@/componentes/boton';
 import { Icono } from '@/componentes/icono';
-import { ResumenCifras } from '@/componentes/resumen-cifras';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { espacios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { fechaLocal, horaLocal } from '@/utilidades/fechas';
 
 import { type AccionCita, puedeCerrarCita } from './acciones-cita';
-import { duracionMinutos } from './agenda';
+import { duracionMinutos, type ResumenDia } from './agenda';
 import { cuandoCita } from './cuando-cita';
+import { ResumenDiaBarbero } from './resumen-dia-barbero';
 
 const t = textos.agenda;
 const TAMANO_FLECHA = 20;
 
 interface Propiedades {
-  atendidas: number;
+  resumen: ResumenDia;
   ausentes: number;
   ingresos: string;
+  animar: boolean;
   porCerrar: readonly CitaAgenda[];
   fecha: string;
   zona: string;
@@ -32,9 +33,10 @@ interface Propiedades {
 // D-104: lo que dejó el día (atendidas, ausentes y ganado) y un solo bloque «Por cerrar» con las
 // citas terminadas que siguen sin cerrar (RN-20). Sin pendientes, un mensaje breve.
 export function CierreDia({
-  atendidas,
+  resumen,
   ausentes,
   ingresos,
+  animar,
   porCerrar,
   fecha,
   zona,
@@ -54,13 +56,12 @@ export function CierreDia({
       >
         {t.cierre.titulo}
       </Text>
-      <ResumenCifras
-        testID="cierre-cifras"
-        cifras={[
-          { clave: 'atendidas', valor: String(atendidas), texto: t.cierre.atendidas },
-          { clave: 'ausentes', valor: String(ausentes), texto: t.cierre.ausentes },
-          { clave: 'ganado', valor: t.semana.ingresosValor(ingresos), texto: t.cierre.ganado },
-        ]}
+      <ResumenDiaBarbero
+        resumen={resumen}
+        ingresos={ingresos}
+        ausentes={ausentes}
+        animar={animar}
+        testID="cierre-resumen"
       />
       <Tarjeta estilo={estilos.porCerrar} testID="por-cerrar">
         <Text

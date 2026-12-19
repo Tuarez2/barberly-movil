@@ -1031,9 +1031,7 @@ export const textos = {
     // Cierre del día en Hoy (D-104, T10.92).
     cierre: {
       titulo: 'Cierre del día',
-      atendidas: 'atendidas',
-      ausentes: 'ausentes',
-      ganado: 'ganado',
+      ausentes: (cantidad: number) => `${cantidad} ${cantidad === 1 ? 'ausente' : 'ausentes'}`,
       porCerrar: 'Por cerrar',
       porCerrarTotal: (total: number) => `Por cerrar · ${total}`,
       sinPendientes: 'Todo cerrado. Buen trabajo hoy.',
