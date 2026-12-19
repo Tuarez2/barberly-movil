@@ -20,6 +20,7 @@ import {
   type AnalisisFotoPortafolio,
   type CodigoEstiloCorte,
   type EntradaEditarFotoPortafolio,
+  type EntradaEliminarFotosPortafolio,
   type FotoPortafolio,
   type RespuestaPortafolio,
 } from './contrato';
@@ -210,27 +211,53 @@ export async function eliminarFotoPortafolio(barberiaId: string, fotoId: string)
   );
 }
 
+function actualizarPortafolioTrasBorrado(
+  clienteConsultas: QueryClient,
+  barberiaId: string,
+  perfilId: string,
+  ids: readonly string[],
+) {
+  const eliminadas = new Set(ids);
+  clienteConsultas.setQueryData<InfiniteData<RespuestaPortafolio>>(
+    clavePortafolio(barberiaId, perfilId, undefined, MAXIMO_FOTOS_PORTAFOLIO),
+    (anterior) => {
+      if (!anterior) return anterior;
+      const retiradas = anterior.pages
+        .flatMap((pagina) => pagina.datos)
+        .filter((foto) => eliminadas.has(foto.id)).length;
+      if (retiradas === 0) return anterior;
+      return {
+        ...anterior,
+        pages: anterior.pages.map((pagina) => ({
+          datos: pagina.datos.filter((foto) => !eliminadas.has(foto.id)),
+          meta: { ...pagina.meta, total: Math.max(0, pagina.meta.total - retiradas) },
+        })),
+      };
+    },
+  );
+  void invalidarPortafolio(clienteConsultas, barberiaId, perfilId);
+}
+
 export function useEliminarFotoPortafolio(barberiaId: string, perfilId: string) {
   const clienteConsultas = useQueryClient();
   return useMutation({
     mutationFn: (fotoId: string) => eliminarFotoPortafolio(barberiaId, fotoId),
-    onSuccess: (ignorado, fotoId) => {
-      clienteConsultas.setQueryData<InfiniteData<RespuestaPortafolio>>(
-        clavePortafolio(barberiaId, perfilId, undefined, MAXIMO_FOTOS_PORTAFOLIO),
-        (anterior) => {
-          if (!anterior?.pages.some((pagina) => pagina.datos.some((foto) => foto.id === fotoId))) {
-            return anterior;
-          }
-          return {
-            ...anterior,
-            pages: anterior.pages.map((pagina) => ({
-              datos: pagina.datos.filter((foto) => foto.id !== fotoId),
-              meta: { ...pagina.meta, total: pagina.meta.total - 1 },
-            })),
-          };
-        },
-      );
-      void invalidarPortafolio(clienteConsultas, barberiaId, perfilId);
+    onSuccess: (ignorado, fotoId) =>
+      actualizarPortafolioTrasBorrado(clienteConsultas, barberiaId, perfilId, [fotoId]),
+  });
+}
+
+export function useEliminarFotosPortafolio(barberiaId: string, perfilId: string) {
+  const clienteConsultas = useQueryClient();
+  return useMutation({
+    mutationFn: async (cuerpo: EntradaEliminarFotosPortafolio) => {
+      await pedir<void>(`/barberias/${encodeURIComponent(barberiaId)}/portafolio/eliminar`, {
+        metodo: 'POST',
+        autenticado: true,
+        cuerpo,
+      });
     },
+    onSuccess: (ignorado, { ids }) =>
+      actualizarPortafolioTrasBorrado(clienteConsultas, barberiaId, perfilId, ids),
   });
 }

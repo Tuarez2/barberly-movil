@@ -4,6 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
+  BackHandler,
   FlatList,
   Pressable,
   RefreshControl,
@@ -30,6 +31,7 @@ import {
   TIEMPO_MAXIMO_ANALISIS_PORTAFOLIO_MS,
   useEditarFotoPortafolio,
   useEliminarFotoPortafolio,
+  useEliminarFotosPortafolio,
   usePortafolioBarbero,
   useSubirFotoPortafolio,
 } from '@/api/portafolio';
@@ -55,10 +57,12 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.portafolio;
 const tAgregar = textos.portafolio.hojaAgregar;
 const tBorrar = textos.portafolio.hojaBorrar;
+const tSeleccion = textos.portafolio.seleccion;
 const TAMANO_VOLVER = 44;
 const MAXIMO_DESCRIPCION = 120;
 
 type HojaTrabajo = { modo: 'agregar' } | { modo: 'editar'; foto: FotoPortafolio };
+type SolicitudBorrado = { modo: 'una'; fotoId: string } | { modo: 'varias'; ids: string[] };
 
 export default function MisTrabajos() {
   const router = useRouter();
@@ -82,6 +86,7 @@ export default function MisTrabajos() {
   const subida = useSubirFotoPortafolio(barberiaId, perfilId);
   const edicion = useEditarFotoPortafolio(barberiaId, perfilId);
   const borrado = useEliminarFotoPortafolio(barberiaId, perfilId);
+  const borradoMultiple = useEliminarFotosPortafolio(barberiaId, perfilId);
 
   const fotos = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const total = consulta.data?.pages[0]?.meta.total ?? fotos.length;
@@ -90,12 +95,19 @@ export default function MisTrabajos() {
   const [hoja, setHoja] = useState<HojaTrabajo>({ modo: 'agregar' });
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [fotoVisibleId, setFotoVisibleId] = useState<string | null>(null);
-  const [fotoABorrar, setFotoABorrar] = useState<FotoPortafolio | null>(null);
+  const [seleccion, setSeleccion] = useState<ReadonlySet<string> | null>(null);
+  const [solicitudBorrado, setSolicitudBorrado] = useState<SolicitudBorrado | null>(null);
+  const [confirmacionAbierta, setConfirmacionAbierta] = useState(false);
   const [avisoSubida, setAvisoSubida] = useState(false);
   const fotoEnEdicion = hoja.modo === 'editar' ? hoja.foto : null;
   const tituloHoja = fotoEnEdicion ? t.hojaEditar.titulo : tAgregar.titulo;
   const indiceVisor = fotos.findIndex((foto) => foto.id === fotoVisibleId);
   const cerrarVisor = () => setFotoVisibleId(null);
+  const enSeleccion = seleccion !== null;
+  const idsSeleccionados = fotos.filter((foto) => seleccion?.has(foto.id)).map((foto) => foto.id);
+  const borrandoVarias = solicitudBorrado?.modo === 'varias';
+  const cantidadBorrado = solicitudBorrado?.modo === 'varias' ? solicitudBorrado.ids.length : 1;
+  const mutacionBorrado = borrandoVarias ? borradoMultiple : borrado;
 
   // Estado del formulario de subida dentro de la hoja inferior.
   const [uriElegida, setUriElegida] = useState<string | null>(null);
@@ -128,6 +140,15 @@ export default function MisTrabajos() {
   };
 
   useEffect(() => () => cancelarAnalisis(), []);
+
+  useEffect(() => {
+    if (!enSeleccion) return;
+    const retroceso = BackHandler.addEventListener('hardwareBackPress', () => {
+      setSeleccion(null);
+      return true;
+    });
+    return () => retroceso.remove();
+  }, [enSeleccion]);
 
   const limpiarFormulario = () => {
     cancelarAnalisis();
@@ -322,24 +343,54 @@ export default function MisTrabajos() {
   const prepararBorrado = (foto: FotoPortafolio) => {
     if (!enLinea) return;
     borrado.reset();
-    setFotoABorrar(foto);
+    setSolicitudBorrado({ modo: 'una', fotoId: foto.id });
+    setConfirmacionAbierta(true);
+  };
+
+  const prepararBorradoMultiple = () => {
+    if (!enLinea || idsSeleccionados.length === 0) return;
+    borradoMultiple.reset();
+    setSolicitudBorrado({ modo: 'varias', ids: idsSeleccionados });
+    setConfirmacionAbierta(true);
   };
 
   const confirmarBorrado = async () => {
-    if (!enLinea || !fotoABorrar || borrado.isPending) return;
-    const posicion = fotos.findIndex((foto) => foto.id === fotoABorrar.id);
-    const siguiente = posicion >= 0 ? fotos[posicion + 1] : undefined;
+    if (!enLinea || !solicitudBorrado || mutacionBorrado.isPending) return;
     try {
-      await borrado.mutateAsync(fotoABorrar.id);
+      if (solicitudBorrado.modo === 'varias') {
+        await borradoMultiple.mutateAsync({ ids: solicitudBorrado.ids });
+        setSeleccion(null);
+      } else {
+        const posicion = fotos.findIndex((foto) => foto.id === solicitudBorrado.fotoId);
+        const siguiente = posicion >= 0 ? fotos[posicion + 1] : undefined;
+        await borrado.mutateAsync(solicitudBorrado.fotoId);
+        setFotoVisibleId(siguiente?.id ?? null);
+      }
       haptica.exito();
-      setFotoABorrar(null);
-      setFotoVisibleId(siguiente?.id ?? null);
+      setConfirmacionAbierta(false);
       setAvisoSubida(false);
-      avisoBreve.mostrar(t.borradaExito);
+      avisoBreve.mostrar(
+        cantidadBorrado === 1 ? t.borradaExito : tSeleccion.borradas(cantidadBorrado),
+      );
     } catch {
       // El error de la mutación se muestra en la hoja para permitir el reintento.
       haptica.error();
     }
+  };
+
+  const tocarFoto = (id: string) => {
+    haptica.toque();
+    if (!enSeleccion) {
+      setFotoVisibleId(id);
+      return;
+    }
+    setSeleccion((actual) => {
+      if (!actual) return null;
+      const nuevas = new Set(actual);
+      if (nuevas.has(id)) nuevas.delete(id);
+      else nuevas.add(id);
+      return nuevas;
+    });
   };
 
   const volver = () => {
@@ -365,25 +416,55 @@ export default function MisTrabajos() {
         importantForAccessibility={indiceVisor >= 0 ? 'no-hide-descendants' : 'auto'}
       >
         <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={textos.volver}
-            onPress={volver}
-            style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
-            testID="boton-volver-mis-trabajos"
-          >
-            <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
-          </Pressable>
-          <View style={estilos.contadorInsignia} testID="contador-portafolio">
-            <Text style={[tipografia.ayudaFuerte, estilos.cifra, { color: colores.colorTinta }]}>
-              {t.contador(total, MAXIMO_FOTOS_PORTAFOLIO)}
-            </Text>
-          </View>
+          {enSeleccion ? (
+            <>
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[tipografia.cuerpoFuerte, estilos.flexible, { color: colores.colorTinta }]}
+                testID="contador-fotos-seleccionadas"
+              >
+                {tSeleccion.cantidad(idsSeleccionados.length)}
+              </Text>
+              <Boton
+                etiqueta={tSeleccion.cancelar}
+                tipo="secundario"
+                alPresionar={() => setSeleccion(null)}
+                testID="boton-cancelar-seleccion"
+              />
+            </>
+          ) : (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={textos.volver}
+                onPress={volver}
+                style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
+                testID="boton-volver-mis-trabajos"
+              >
+                <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
+              </Pressable>
+              <View style={estilos.contadorInsignia} testID="contador-portafolio">
+                <Text
+                  style={[tipografia.ayudaFuerte, estilos.cifra, { color: colores.colorTinta }]}
+                >
+                  {t.contador(total, MAXIMO_FOTOS_PORTAFOLIO)}
+                </Text>
+              </View>
+              <Boton
+                etiqueta={tSeleccion.iniciar}
+                tipo="secundario"
+                deshabilitado={fotos.length === 0}
+                alPresionar={() => setSeleccion(new Set())}
+                testID="boton-seleccionar-trabajos"
+              />
+            </>
+          )}
         </View>
 
         <FlatList
           testID="lista-mis-trabajos"
           data={fotos}
+          extraData={seleccion}
           numColumns={2}
           keyExtractor={(foto) => foto.id}
           columnWrapperStyle={estilos.filaCuadricula}
@@ -394,17 +475,21 @@ export default function MisTrabajos() {
                   <View style={estilos.flexible}>
                     <TituloDestacado tramos={[t.tituloBarbero[0], { texto: t.tituloBarbero[1] }]} />
                   </View>
-                  <Boton
-                    etiqueta={t.agregar}
-                    tipo="secundario"
-                    deshabilitado={!enLinea || enLimite || !barberiaId || !perfilId}
-                    alPresionar={abrirHojaAgregar}
-                    testID="boton-agregar-trabajo"
-                  />
+                  {!enSeleccion ? (
+                    <Boton
+                      etiqueta={t.agregar}
+                      tipo="secundario"
+                      deshabilitado={!enLinea || enLimite || !barberiaId || !perfilId}
+                      alPresionar={abrirHojaAgregar}
+                      testID="boton-agregar-trabajo"
+                    />
+                  ) : null}
                 </View>
-                {!enLinea ? <NotaSinConexion /> : null}
-                {enLimite ? <Aviso tipo="informacion" mensaje={t.limiteAlcanzado} /> : null}
-                {avisoSubida ? (
+                {!enLinea && !enSeleccion ? <NotaSinConexion /> : null}
+                {enLimite && !enSeleccion ? (
+                  <Aviso tipo="informacion" mensaje={t.limiteAlcanzado} />
+                ) : null}
+                {avisoSubida && !enSeleccion ? (
                   <Aviso tipo="informacion" mensaje={t.subidaExito} testID="aviso-mis-trabajos" />
                 ) : null}
               </View>
@@ -412,17 +497,29 @@ export default function MisTrabajos() {
           }
           renderItem={({ item }) => {
             const nombreEstilo = nombreEstiloCorte(item.estilo);
+            const seleccionada = seleccion?.has(item.id) ?? false;
             return (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t.visor.abrir(nombreEstilo)}
-                onPress={() => {
-                  haptica.toque();
-                  setFotoVisibleId(item.id);
-                }}
+                accessibilityLabel={
+                  enSeleccion ? t.altFoto(nombreEstilo) : t.visor.abrir(nombreEstilo)
+                }
+                accessibilityState={enSeleccion ? { selected: seleccionada } : undefined}
+                onPress={() => tocarFoto(item.id)}
+                onLongPress={
+                  enSeleccion
+                    ? undefined
+                    : () => {
+                        haptica.toque();
+                        setSeleccion(new Set([item.id]));
+                      }
+                }
                 style={[
                   estilos.tarjetaFoto,
-                  { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+                  {
+                    backgroundColor: colores.colorSuperficie,
+                    borderColor: seleccionada ? colores.colorTinta : colores.colorBorde,
+                  },
                 ]}
                 testID={`foto-portafolio-${item.id}`}
               >
@@ -435,6 +532,25 @@ export default function MisTrabajos() {
                     style={StyleSheet.absoluteFill}
                     testID={`imagen-portafolio-${item.id}`}
                   />
+                  {enSeleccion ? (
+                    <View
+                      accessibilityElementsHidden
+                      importantForAccessibility="no-hide-descendants"
+                      style={[
+                        estilos.marcaSeleccion,
+                        {
+                          backgroundColor: seleccionada
+                            ? colores.colorTinta
+                            : colores.colorSuperficie,
+                          borderColor: seleccionada ? colores.colorFondo : colores.colorTinta,
+                        },
+                      ]}
+                    >
+                      {seleccionada ? (
+                        <Icono nombre="check" tamano={16} color={colores.colorFondo} />
+                      ) : null}
+                    </View>
+                  ) : null}
                 </View>
                 <View style={estilos.pieFoto}>
                   <Text
@@ -521,9 +637,29 @@ export default function MisTrabajos() {
           }
           contentContainerStyle={[
             estilos.contenido,
-            { paddingBottom: margenes.bottom + espacios.espacio5 },
+            { paddingBottom: (enSeleccion ? 0 : margenes.bottom) + espacios.espacio5 },
           ]}
         />
+        {enSeleccion ? (
+          <View
+            style={[
+              estilos.barraSeleccion,
+              {
+                borderColor: colores.colorBorde,
+                paddingBottom: margenes.bottom + espacios.espacio3,
+              },
+            ]}
+          >
+            <NotaSinConexion />
+            <Boton
+              etiqueta={tSeleccion.eliminar(idsSeleccionados.length)}
+              tipo="peligro"
+              deshabilitado={!enLinea || idsSeleccionados.length === 0}
+              alPresionar={prepararBorradoMultiple}
+              testID="boton-eliminar-seleccion"
+            />
+          </View>
+        ) : null}
       </View>
 
       {indiceVisor >= 0 ? (
@@ -720,24 +856,33 @@ export default function MisTrabajos() {
 
       {/* Hoja de confirmación de borrado */}
       <HojaConfirmar
-        visible={fotoABorrar !== null}
-        titulo={tBorrar.titulo}
-        texto={tBorrar.texto}
-        etiquetaConfirmar={tBorrar.confirmar}
+        visible={confirmacionAbierta}
+        titulo={cantidadBorrado > 1 ? tSeleccion.tituloBorrar(cantidadBorrado) : tBorrar.titulo}
+        texto={cantidadBorrado > 1 ? tSeleccion.textoBorrar : tBorrar.texto}
+        etiquetaConfirmar={
+          cantidadBorrado > 1 ? tSeleccion.confirmarBorrar(cantidadBorrado) : tBorrar.confirmar
+        }
         etiquetaCancelar={tBorrar.cancelar}
         destructiva
-        cargando={borrado.isPending}
+        cargando={mutacionBorrado.isPending}
         error={
           !enLinea
             ? textos.sinConexion.explicacionAccion
-            : borrado.isError
-              ? mensajeDeError(borrado.error)
+            : mutacionBorrado.isError
+              ? mensajeDeError(mutacionBorrado.error)
               : null
         }
         alConfirmar={confirmarBorrado}
-        alCerrar={() => setFotoABorrar(null)}
-        testID="hoja-borrar-trabajo"
-        ids={{ confirmar: 'boton-confirmar-borrar-foto', cancelar: 'boton-cancelar-borrar-foto' }}
+        alCerrar={() => setConfirmacionAbierta(false)}
+        testID={borrandoVarias ? 'hoja-borrar-trabajos' : 'hoja-borrar-trabajo'}
+        ids={
+          borrandoVarias
+            ? undefined
+            : {
+                confirmar: 'boton-confirmar-borrar-foto',
+                cancelar: 'boton-cancelar-borrar-foto',
+              }
+        }
       />
     </View>
   );
@@ -748,6 +893,7 @@ const estilos = StyleSheet.create({
   cabecera: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: espacios.espacio2,
     justifyContent: 'space-between',
     paddingHorizontal: espacios.espacio4,
     paddingBottom: espacios.espacio2,
@@ -784,6 +930,23 @@ const estilos = StyleSheet.create({
     overflow: 'hidden',
   },
   marcoFoto: { aspectRatio: 1, position: 'relative', width: '100%' },
+  marcaSeleccion: {
+    alignItems: 'center',
+    borderRadius: radios.radioPestana,
+    borderWidth: 1.5,
+    height: 26,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: espacios.espacio2,
+    top: espacios.espacio2,
+    width: 26,
+  },
+  barraSeleccion: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio3,
+  },
   pieFoto: { gap: 2, padding: espacios.espacio2 },
   esqueletos: { flexDirection: 'row', gap: espacios.espacio3 },
   estado: {

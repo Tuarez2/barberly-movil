@@ -3,7 +3,7 @@
 // contador "N de 30", borrado con confirmacion, cachePolicy="disk" y deshabilitado sin conexion.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Dimensions } from 'react-native';
+import { BackHandler, Dimensions } from 'react-native';
 
 import { comprimirFoto } from '@/api/asesor';
 import { claveBarberia, claveBarberos, claveServicios } from '@/api/barberias';
@@ -38,11 +38,19 @@ const FOTO_2: FotoPortafolio = {
   descripcion: null,
   creadaEn: '2026-12-07T14:00:00.000Z',
 };
+const FOTO_3: FotoPortafolio = {
+  ...FOTO_2,
+  id: '33333333-3333-4333-8333-333333333333',
+  estilo: 'mullet',
+  url: 'https://cdn.test/barberos/p1/portafolio-3.jpg',
+};
+const RUTA_BORRADO_MULTIPLE = `/barberias/${BARBERIA_ID}/portafolio/eliminar`;
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
 const mockReemplazar = jest.fn();
 let mockSegmentos = ['(barbero)', 'agenda', '(pestanas)', 'perfil'];
+let fotos: FotoPortafolio[];
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -125,13 +133,13 @@ beforeEach(() => {
   reiniciarConexionParaPruebas();
   marcarEnLinea();
   mockSegmentos = ['(barbero)', 'agenda', '(pestanas)', 'perfil'];
-  let fotos = [FOTO_1, FOTO_2];
+  fotos = [FOTO_1, FOTO_2];
   (pedir as jest.Mock).mockImplementation(
     async (
       ruta: string,
       opciones?: {
         metodo?: string;
-        cuerpo?: Partial<Pick<FotoPortafolio, 'estilo' | 'descripcion'>>;
+        cuerpo?: Partial<Pick<FotoPortafolio, 'estilo' | 'descripcion'>> & { ids?: string[] };
       },
     ) => {
       if (opciones?.metodo === 'POST' && ruta.endsWith('/portafolio/analizar')) {
@@ -142,6 +150,10 @@ beforeEach(() => {
             rostroFrontal: false,
           },
         };
+      }
+      if (opciones?.metodo === 'POST' && ruta === RUTA_BORRADO_MULTIPLE) {
+        fotos = fotos.filter((foto) => !opciones.cuerpo?.ids?.includes(foto.id));
+        return { datos: undefined };
       }
       if (opciones?.metodo === 'POST' && ruta.includes('/portafolio')) {
         return {
@@ -398,36 +410,167 @@ describe('T10.102 (D-106): visor, edición y borrado individual', () => {
     );
   });
 
-  it.each(['PATCH', 'DELETE'])('invalida las consultas públicas tras %s', async (metodo) => {
-    const cliente = crearClienteConsultas();
-    const claves = [
-      claveBarberia(BARBERIA_ID),
-      claveServicios(BARBERIA_ID),
-      claveBarberos(BARBERIA_ID),
-      claveBarberos(BARBERIA_ID, 'fade'),
-      claveBarberos(BARBERIA_ID, undefined, 'servicio'),
-      clavePortafolio(BARBERIA_ID, PERFIL_ID, 'fade'),
-      ['asesor', 'barberias', 'fade'],
-    ];
-    for (const clave of claves) cliente.setQueryData(clave, []);
-    const otraBarberia = claveBarberos('otra-barberia');
-    cliente.setQueryData(otraBarberia, []);
-    await renderConConsultas(<MisTrabajos />, cliente);
-    await abrirPrimeraFoto();
+  it.each(['PATCH', 'DELETE', 'POST'])(
+    'invalida las consultas públicas tras %s',
+    async (metodo) => {
+      const cliente = crearClienteConsultas();
+      const claves = [
+        claveBarberia(BARBERIA_ID),
+        claveServicios(BARBERIA_ID),
+        claveBarberos(BARBERIA_ID),
+        claveBarberos(BARBERIA_ID, 'fade'),
+        claveBarberos(BARBERIA_ID, undefined, 'servicio'),
+        clavePortafolio(BARBERIA_ID, PERFIL_ID, 'fade'),
+        ['asesor', 'barberias', 'fade'],
+      ];
+      for (const clave of claves) cliente.setQueryData(clave, []);
+      const otraBarberia = claveBarberos('otra-barberia');
+      cliente.setQueryData(otraBarberia, []);
+      await renderConConsultas(<MisTrabajos />, cliente);
+      if (metodo === 'POST') {
+        await fireEvent(await screen.findByTestId(`foto-portafolio-${FOTO_1.id}`), 'longPress');
+        await fireEvent.press(screen.getByTestId('boton-eliminar-seleccion'));
+        await fireEvent.press(await screen.findByTestId('hoja-borrar-trabajos-confirmar'));
+      } else {
+        await abrirPrimeraFoto();
 
-    if (metodo === 'PATCH') {
-      await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
-      await fireEvent.press(await screen.findByTestId('chip-estilo-taper'));
-      await fireEvent.press(screen.getByTestId('boton-guardar-trabajo'));
-    } else {
-      await fireEvent.press(screen.getByTestId('boton-eliminar-trabajo'));
-      await fireEvent.press(await screen.findByTestId('boton-confirmar-borrar-foto'));
+        if (metodo === 'PATCH') {
+          await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
+          await fireEvent.press(await screen.findByTestId('chip-estilo-taper'));
+          await fireEvent.press(screen.getByTestId('boton-guardar-trabajo'));
+        } else {
+          await fireEvent.press(screen.getByTestId('boton-eliminar-trabajo'));
+          await fireEvent.press(await screen.findByTestId('boton-confirmar-borrar-foto'));
+        }
+      }
+
+      await waitFor(() => {
+        for (const clave of claves) expect(cliente.getQueryState(clave)?.isInvalidated).toBe(true);
+      });
+      expect(cliente.getQueryState(otraBarberia)?.isInvalidated).toBe(false);
+    },
+  );
+});
+
+describe('T10.103 (D-106): selección múltiple', () => {
+  const tarjeta = (foto: FotoPortafolio) => `foto-portafolio-${foto.id}`;
+
+  it('entra desde la cabecera, marca y desmarca de forma accesible y permite cancelar sin borrar', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await screen.findByTestId(tarjeta(FOTO_1));
+    await fireEvent.press(screen.getByTestId('boton-seleccionar-trabajos'));
+    const botonEliminar = () => screen.getByTestId('boton-eliminar-seleccion');
+    expect(screen.getByText('0 seleccionadas')).toBeTruthy();
+    expect(botonEliminar()).toBeDisabled();
+    expect(screen.getByText('Eliminar (0)')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId(tarjeta(FOTO_1)));
+    expect(screen.getByTestId(tarjeta(FOTO_1)).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByText('1 seleccionada')).toBeTruthy();
+    expect(botonEliminar()).toBeEnabled();
+    expect(screen.queryByTestId('visor-trabajos')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId(tarjeta(FOTO_1)));
+    expect(screen.getByTestId(tarjeta(FOTO_1)).props.accessibilityState.selected).toBe(false);
+    expect(botonEliminar()).toBeDisabled();
+    await fireEvent.press(screen.getByTestId(tarjeta(FOTO_2)));
+    await fireEvent.press(screen.getByTestId('boton-cancelar-seleccion'));
+    expect(screen.queryByTestId('boton-eliminar-seleccion')).toBeNull();
+    expect(screen.getByText('2 de 30')).toBeTruthy();
+    expect(pedir).not.toHaveBeenCalledWith(RUTA_BORRADO_MULTIPLE, expect.anything());
+  });
+
+  it('selecciona por pulsación larga y usa el retroceso de Android para salir sin navegar', async () => {
+    let retroceder: Parameters<typeof BackHandler.addEventListener>[1] | undefined;
+    const quitar = jest.fn();
+    const suscribir = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((evento, accion) => {
+        if (evento === 'hardwareBackPress') retroceder = accion;
+        return { remove: quitar };
+      });
+    try {
+      await renderConConsultas(<MisTrabajos />);
+      await fireEvent(await screen.findByTestId(tarjeta(FOTO_2)), 'longPress');
+      expect(screen.getByTestId(tarjeta(FOTO_2)).props.accessibilityState.selected).toBe(true);
+      expect(screen.queryByTestId('visor-trabajos')).toBeNull();
+
+      await act(async () => {
+        expect(retroceder?.({ type: 'hardwareBackPress', timeStamp: 0 })).toBe(true);
+      });
+      expect(quitar).toHaveBeenCalled();
+      expect(mockVolver).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('boton-cancelar-seleccion')).toBeNull();
+      expect(screen.getByText('2 de 30')).toBeTruthy();
+      expect(pedir).not.toHaveBeenCalledWith(RUTA_BORRADO_MULTIPLE, expect.anything());
+    } finally {
+      suscribir.mockRestore();
     }
+  });
 
-    await waitFor(() => {
-      for (const clave of claves) expect(cliente.getQueryState(clave)?.isInvalidated).toBe(true);
+  it('pide confirmación y envía solo las fotos seleccionadas antes de actualizar el contador', async () => {
+    fotos.push(FOTO_3);
+    await renderConConsultas(
+      <ProveedorAvisoBreve>
+        <MisTrabajos />
+      </ProveedorAvisoBreve>,
+    );
+    await fireEvent(await screen.findByTestId(tarjeta(FOTO_1)), 'longPress');
+    await fireEvent.press(screen.getByTestId(tarjeta(FOTO_3)));
+    expect(screen.getByText('2 seleccionadas')).toBeTruthy();
+    expect(screen.getByText('Eliminar (2)')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-eliminar-seleccion'));
+    expect(await screen.findByRole('button', { name: 'Borrar 2 fotos' })).toBeTruthy();
+    expect(pedir).not.toHaveBeenCalledWith(RUTA_BORRADO_MULTIPLE, expect.anything());
+    await fireEvent.press(screen.getByTestId('hoja-borrar-trabajos-cancelar'));
+    expect(await screen.findByText('2 seleccionadas')).toBeTruthy();
+    expect(pedir).not.toHaveBeenCalledWith(RUTA_BORRADO_MULTIPLE, expect.anything());
+
+    await fireEvent.press(screen.getByTestId('boton-eliminar-seleccion'));
+    await fireEvent.press(screen.getByTestId('hoja-borrar-trabajos-confirmar'));
+    expect(await screen.findByText('1 de 30')).toBeTruthy();
+    expect(screen.getByText('2 fotos eliminadas de tu portafolio.')).toBeTruthy();
+    expect(screen.queryByTestId(tarjeta(FOTO_1))).toBeNull();
+    expect(screen.queryByTestId(tarjeta(FOTO_3))).toBeNull();
+    expect(screen.getByTestId(tarjeta(FOTO_2))).toBeTruthy();
+    expect(screen.queryByTestId('boton-eliminar-seleccion')).toBeNull();
+    expect(pedir).toHaveBeenCalledWith(RUTA_BORRADO_MULTIPLE, {
+      metodo: 'POST',
+      autenticado: true,
+      cuerpo: { ids: [FOTO_1.id, FOTO_3.id] },
     });
-    expect(cliente.getQueryState(otraBarberia)?.isInvalidated).toBe(false);
+  });
+
+  it('mantiene la selección ante un error del lote y permite reintentar desde la hoja', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await fireEvent(await screen.findByTestId(tarjeta(FOTO_1)), 'longPress');
+    await fireEvent.press(screen.getByTestId(tarjeta(FOTO_2)));
+    await fireEvent.press(screen.getByTestId('boton-eliminar-seleccion'));
+    (pedir as jest.Mock).mockRejectedValueOnce(
+      new ErrorApi('NO_ENCONTRADO', 404, 'Fallo de prueba'),
+    );
+    await fireEvent.press(await screen.findByTestId('hoja-borrar-trabajos-confirmar'));
+    expect(await screen.findByTestId('hoja-borrar-trabajos-error')).toBeTruthy();
+    expect(screen.getByTestId('hoja-borrar-trabajos-confirmar')).toBeEnabled();
+
+    await fireEvent.press(screen.getByTestId('hoja-borrar-trabajos-cancelar'));
+    expect(await screen.findByText('2 seleccionadas')).toBeTruthy();
+    expect(screen.getByTestId(tarjeta(FOTO_1)).props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId(tarjeta(FOTO_2)).props.accessibilityState.selected).toBe(true);
+    await fireEvent.press(screen.getByTestId('boton-eliminar-seleccion'));
+    await fireEvent.press(await screen.findByTestId('hoja-borrar-trabajos-confirmar'));
+    expect(await screen.findByText('0 de 30')).toBeTruthy();
+  });
+
+  it('mantiene el lote seleccionado pero bloquea eliminar al perder la conexión', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    await fireEvent(await screen.findByTestId(tarjeta(FOTO_1)), 'longPress');
+    await act(async () => reportarSinConexion());
+    expect(screen.getByText('1 seleccionada')).toBeTruthy();
+    expect(screen.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
+    expect(screen.getByTestId('boton-eliminar-seleccion')).toBeDisabled();
+    expect(screen.queryByTestId('hoja-borrar-trabajos')).toBeNull();
+    expect(pedir).not.toHaveBeenCalledWith(RUTA_BORRADO_MULTIPLE, expect.anything());
   });
 });
 

@@ -1808,6 +1808,17 @@ export const textos = {
       titulo: ['Editar ', 'trabajo.'] as const,
       guardar: 'Guardar cambios',
     },
+    seleccion: {
+      iniciar: 'Seleccionar',
+      cancelar: 'Cancelar',
+      cantidad: (total: number) => (total === 1 ? '1 seleccionada' : `${total} seleccionadas`),
+      eliminar: (total: number) => `Eliminar (${total})`,
+      tituloBorrar: (total: number) => ['¿Borrar ', `${total} fotos?`] as const,
+      confirmarBorrar: (total: number) => `Borrar ${total} fotos`,
+      textoBorrar:
+        'Las fotos se eliminarán de tu portafolio y ya no serán visibles para los clientes.',
+      borradas: (total: number) => `${total} fotos eliminadas de tu portafolio.`,
+    },
     altFoto: (estilo: string) => `Trabajo de corte ${estilo}`,
     altMiniatura: (estilo: string) => `Muestra de ${estilo}`,
   },
