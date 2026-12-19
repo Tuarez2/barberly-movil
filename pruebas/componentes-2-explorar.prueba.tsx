@@ -197,7 +197,7 @@ describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
       expect(estiloPlano(screen.getByTestId('pildora-semana')).backgroundColor).toBe(
         paleta.colorPrimario,
       );
-      expect(screen.getByRole('button', { name: 'Agregar a la agenda' })).toBeOnTheScreen();
+      expect(screen.getByRole('button', { name: 'Agenda' })).toBeOnTheScreen();
     },
   );
 
@@ -258,7 +258,7 @@ describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
     expect(navigateToTab).toHaveBeenCalledWith('semana-1');
     await fireEvent.press(screen.getByRole('tab', { name: 'Perfil' }));
     expect(navigateToTab).toHaveBeenCalledWith('perfil-1');
-    await fireEvent.press(screen.getByRole('button', { name: 'Agregar a la agenda' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Agenda' }));
     await fireEvent.press(await screen.findByRole('button', { name: 'Bloquear horario' }));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(barbero)/agenda/bloquear',

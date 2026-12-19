@@ -124,6 +124,7 @@ export const textos = {
     perfil: 'Perfil',
     hoy: 'Hoy',
     semana: 'Semana',
+    agenda: 'Agenda',
     bloquear: 'Bloquear horario',
     bloquearCorto: 'Bloquear',
   },
@@ -927,24 +928,28 @@ export const textos = {
       confirmarAusente: '¿Marcar como ausente?',
       confirmarAusenteMensaje: (nombre: string) => `Se registrará la ausencia de ${nombre}.`,
       sinMarcador: 'No pudimos abrir el marcador en tu teléfono.',
-      agregar: 'Agregar a la agenda',
       acciones: 'Acciones de agenda',
       cerrarAcciones: 'Cerrar acciones de agenda',
       pausa: 'Pausa rápida',
-      progreso: (hechas: number, total: number) => `${hechas} de ${total} citas completadas`,
+      progreso: (hechas: number, total: number) =>
+        `${hechas} de ${total} ${total === 1 ? 'cita completada' : 'citas completadas'}`,
+      fraccionCitas: (hechas: number, total: number) => `${hechas}/${total}`,
     },
     // "Hoy, *Andrés*"
-    titulo: (nombre: string) => ['Hoy, ', nombre] as const,
-    // Otro día abierto desde Semana: "Lunes, *23.*"
-    tituloDia: (diaSemana: string, dia: string) => [`${diaSemana}, `, `${dia}.`] as const,
+    titulo: (nombre: string) => ['Hoy, ', { texto: nombre }] as const,
+    // Otro día abierto desde Semana: "Jueves *17*", o «Ayer» y «Mañana».
+    tituloDia: (diaSemana: string, dia: string) => [`${diaSemana} `, { texto: dia }] as const,
+    tituloAyer: [{ texto: 'Ayer' }] as const,
+    tituloManana: [{ texto: 'Mañana' }] as const,
     volverHoy: 'Volver a hoy',
+    volverHoyCorto: 'Hoy',
     miPerfil: 'Mi perfil',
     cargando: 'Cargando tu agenda',
     reintentar: 'Reintentar',
     resumen: {
       citas: (total: number) => (total === 1 ? 'cita' : 'citas'),
-      hechas: 'hechas',
-      porAtender: 'por atender',
+      citasPorAtender: (cantidad: number) =>
+        `${cantidad} ${cantidad === 1 ? 'cita' : 'citas'} por atender`,
       ocupacion: 'ocupación',
     },
     etiquetaResumen: (valor: string, texto: string) => `${valor} ${texto}`,
@@ -972,6 +977,12 @@ export const textos = {
     ) => `De ${desde} a ${hasta}, ${cliente}, ${servicio}, ${estado}`,
     libre: (desde: string, hasta: string) => `Libre ${desde}–${hasta} · Bloquear`,
     libreCorto: (desde: string, hasta: string) => `Libre ${desde}–${hasta}`,
+    libreLargo: (desde: string, hasta: string) => `${desde} – ${hasta} · Libre`,
+    libreHasta: (hasta: string) => `Libre hasta las ${hasta}`,
+    antesDeAbrir: (desde: string, hasta: string) => `${desde} – ${hasta} · Antes de abrir`,
+    despuesDelCierre: (desde: string, hasta: string) => `${desde} – ${hasta} · Después del cierre`,
+    libreTerminado: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+    etiquetaLibreTerminado: (desde: string, hasta: string) => `De ${desde} a ${hasta}, ya pasó`,
     etiquetaLibre: (desde: string, hasta: string) => `Libre de ${desde} a ${hasta}`,
     pistaLibre: 'Bloquea este horario',
     bloqueado: (motivo: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
@@ -979,7 +990,8 @@ export const textos = {
       `De ${desde} a ${hasta}, ${texto}`,
     etiquetaAhora: (hora: string) => `Ahora, ${hora}`,
     vacioTitulo: 'Hoy no tienes citas',
-    vacioDia: 'No hay citas este día',
+    vacioPasado: 'Este día no tuviste citas.',
+    vacioFuturo: 'Aún no hay citas este día.',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
     bloquearHorario: 'Bloquear horario',
     pausa: 'Tomar pausa',
@@ -1010,9 +1022,32 @@ export const textos = {
           : `Tienes ${total} citas de esta semana sin cerrar.`,
     },
     pistaCita: 'Abre el detalle de la cita',
-    // Acceso a Citas sin cerrar desde Hoy (AGE-11, RN-20).
-    sinCerrar: (total: number) =>
-      total === 1 ? 'Tienes 1 cita sin cerrar.' : `Tienes ${total} citas sin cerrar.`,
+    // Frase bajo el saludo de Hoy (D-104).
+    contexto: {
+      proxima: (hora: string) => `Tu próxima cita es a las ${hora}`,
+      atendiendo: (nombre: string) => `Estás atendiendo a ${nombre}`,
+      atendiendoSinNombre: 'Estás atendiendo una cita',
+      diaLibre: 'Día libre',
+      jornadaTerminada: 'Jornada terminada',
+    },
+    // Cierre del día en Hoy (D-104, T10.92).
+    cierre: {
+      titulo: 'Cierre del día',
+      ausentes: (cantidad: number) => `${cantidad} ${cantidad === 1 ? 'ausente' : 'ausentes'}`,
+      porCerrar: 'Por cerrar',
+      porCerrarTotal: (total: number) => `Por cerrar · ${total}`,
+      sinPendientes: 'Todo cerrado. Buen trabajo hoy.',
+      verDiaCompleto: 'Ver el día completo',
+      ocultarDia: 'Ocultar el día completo',
+    },
+    // Tarjeta de la primera cita sin cerrar en Hoy (D-104, T10.91).
+    tarjetaSinCerrar: {
+      titulo: 'Sin cerrar',
+      verTodas: 'Ver todas',
+      etiqueta: (cliente: string, cuando: string, servicio: string) =>
+        `Cita sin cerrar: ${cliente}, ${cuando}, ${servicio}`,
+    },
+    // Pista del acceso a Citas sin cerrar desde Semana (AGE-11, RN-20).
     pistaSinCerrar: 'Abre las citas sin cerrar',
     // Avisos breves tras confirmar acciones del barbero (D-26).
     avisosBreves: {

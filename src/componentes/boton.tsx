@@ -19,6 +19,8 @@ interface PropiedadesBoton {
   tipo?: 'primario' | 'secundario' | 'peligro' | 'texto' | 'textoPeligro';
   cargando?: boolean;
   deshabilitado?: boolean;
+  // Para botones que abren o cierran algo: lo anuncia el lector de pantalla.
+  expandido?: boolean;
   unaLinea?: boolean;
   iconoIzquierdo?: ReactNode;
   alPresionar: () => void;
@@ -36,6 +38,7 @@ export function Boton({
   tipo = 'primario',
   cargando = false,
   deshabilitado = false,
+  expandido,
   unaLinea = false,
   iconoIzquierdo,
   alPresionar,
@@ -87,7 +90,7 @@ export function Boton({
       <PresionableAnimado
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
-        accessibilityState={{ disabled: inactivo, busy: cargando }}
+        accessibilityState={{ disabled: inactivo, busy: cargando, expanded: expandido }}
         disabled={inactivo}
         testID={testID}
         onPressIn={presion.alEntrar}

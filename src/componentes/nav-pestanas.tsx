@@ -17,7 +17,8 @@ import { Icono, type NombreIcono } from './icono';
 export interface Pestana<Seccion extends string> {
   seccion: Seccion;
   etiqueta: string;
-  soloIcono?: boolean;
+  // Lo que anuncia el lector de pantalla además de la etiqueta (p. ej. qué abre una acción).
+  pista?: string;
   icono: NombreIcono;
   // Una acción en lugar de una sección (Bloquear horario): nunca queda activa.
   esAccion?: boolean;
@@ -84,6 +85,7 @@ function ItemPestana<Seccion extends string>({
     <Pressable
       accessibilityRole={pestana.esAccion ? 'button' : 'tab'}
       accessibilityLabel={pestana.etiqueta}
+      accessibilityHint={pestana.pista}
       accessibilityState={pestana.esAccion ? undefined : { selected: esActiva }}
       testID={`pestana-${pestana.seccion}`}
       onPress={() => {
@@ -113,17 +115,15 @@ function ItemPestana<Seccion extends string>({
           tamano={TAMANO_ICONO}
         />
       </View>
-      {pestana.soloIcono ? null : (
-        <Text
-          style={[
-            esActiva ? tipografia.ayudaFuerte : tipografia.ayuda,
-            estilos.etiqueta,
-            { color: esActiva ? colorTextoActivo : colorInactivo },
-          ]}
-        >
-          {pestana.etiqueta}
-        </Text>
-      )}
+      <Text
+        style={[
+          esActiva ? tipografia.ayudaFuerte : tipografia.ayuda,
+          estilos.etiqueta,
+          { color: esActiva ? colorTextoActivo : colorInactivo },
+        ]}
+      >
+        {pestana.etiqueta}
+      </Text>
     </Pressable>
   );
 }

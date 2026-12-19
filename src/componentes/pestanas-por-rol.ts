@@ -14,8 +14,8 @@ export const PESTANAS_BARBERO = [
   { seccion: 'semana', etiqueta: textos.navegacion.semana, icono: 'calendario' },
   {
     seccion: 'agregar',
-    etiqueta: textos.agenda.premium.agregar,
-    soloIcono: true,
+    etiqueta: textos.navegacion.agenda,
+    pista: textos.agenda.premium.acciones,
     icono: 'mas',
     esAccion: true,
   },
