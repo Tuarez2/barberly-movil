@@ -1,7 +1,8 @@
-// Destino pendiente en memoria para deep links de barberia sin sesion (E4D.G, T10.30, D-82).
-// Solo admite rutas internas exactas /barberias/<uuid> para evitar redirecciones abiertas.
+// D-82, D-109: solo destinos internos exactos de barbería o perfil de barbero.
 const PATRON_BARBERIA =
   /^\/barberias\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const PATRON_PERFIL_BARBERO =
+  /^\/barberias\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/barberos\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 let destinoPendiente: string | null = null;
 
@@ -10,8 +11,12 @@ export function esRutaBarberiaDeepLink(ruta: string | null | undefined): ruta is
   return PATRON_BARBERIA.test(ruta.trim());
 }
 
+export function esRutaPerfilBarberoDeepLink(ruta: string | null | undefined): ruta is string {
+  return typeof ruta === 'string' && PATRON_PERFIL_BARBERO.test(ruta.trim());
+}
+
 export function guardarDestinoPendiente(ruta: string | null | undefined): void {
-  if (!esRutaBarberiaDeepLink(ruta)) return;
+  if (!esRutaBarberiaDeepLink(ruta) && !esRutaPerfilBarberoDeepLink(ruta)) return;
   destinoPendiente = ruta.trim();
 }
 

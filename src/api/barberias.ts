@@ -8,6 +8,7 @@ import type {
   CodigoEstiloCorte,
   DetalleBarberia,
   MetaPaginacion,
+  PerfilBarberoReserva,
   RespuestaListadoBarberias,
   ServicioBarberia,
 } from './contrato';
@@ -108,6 +109,19 @@ export function claveBarberos(id: string, estilo?: CodigoEstiloCorte, servicioId
 export async function obtenerBarberia(id: string): Promise<DetalleBarberia> {
   const { datos } = await pedir<DetalleBarberia>(rutaBarberia(id), { autenticado: true });
   return datos;
+}
+
+export function usePerfilBarberoReserva(barberiaId: string, perfilId: string) {
+  return useQuery({
+    queryKey: ['perfil-barbero-reserva', barberiaId, perfilId],
+    queryFn: async ({ signal }) => {
+      const { datos } = await pedir<PerfilBarberoReserva>(
+        `${rutaBarberia(barberiaId)}/barberos/${encodeURIComponent(perfilId)}`,
+        { autenticado: true, senal: signal },
+      );
+      return datos;
+    },
+  });
 }
 
 export async function listarServiciosBarberia(id: string): Promise<ServicioBarberia[]> {

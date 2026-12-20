@@ -101,7 +101,7 @@ export default function DetalleBarberia() {
 }
 
 function EstadoDetalle() {
-  const parametros = useLocalSearchParams<{ id: string }>();
+  const parametros = useLocalSearchParams<{ id: string; aviso?: string }>();
   const id = String(parametros.id);
   const { width: ancho, height: alto } = useWindowDimensions();
   const altoPortada = Math.round(Math.max(200, Math.min(300, ancho * 0.67, alto * 0.36)));
@@ -226,6 +226,16 @@ function EstadoDetalle() {
       aviso={
         <>
           <BandaSinConexion actualizadoEn={detalle.dataUpdatedAt} zona={detalle.data.zonaHoraria} />
+          {parametros.aviso === 'barbero-no-disponible' &&
+          detalle.data.visibleParaClientes &&
+          detalle.data.publicada !== false &&
+          detalle.data.activo !== false ? (
+            <Aviso
+              tipo="informacion"
+              mensaje={textos.perfilBarberoReserva.yaNoAtiende}
+              testID="aviso-barbero-no-disponible"
+            />
+          ) : null}
           {refrescoFallido && enLinea ? (
             <Aviso mensaje={mensajeDeError(refrescoFallido.error)} testID="error-refresco" />
           ) : null}
