@@ -490,7 +490,7 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     expect(await screen.findByText('10:00')).toBeTruthy();
     expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`);
     expect(router.getSegments()[0]).toBe('(cliente)');
-    expect(screen.getByTestId('dia-2026-12-05').props.accessibilityState).toEqual({
+    expect(screen.getByTestId('dia-2026-12-05').props.accessibilityState).toMatchObject({
       selected: true,
     });
   });

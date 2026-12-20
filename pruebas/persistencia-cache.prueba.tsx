@@ -332,23 +332,24 @@ describe('D-73: adaptador de archivo por usuarioId, buster y archivos dañados',
 
     // Archivo dañado
     mockArchivos.set(ruta, '{json-roto');
+    const busterVigente = obtenerBusterCache('1.0.0');
     const cliente1 = new QueryClient();
     await expect(
       persistQueryClientRestore({
         queryClient: cliente1,
         persister,
         maxAge: MAX_EDAD_CACHE_MS,
-        buster: '1.0.0-v1',
+        buster: busterVigente,
       }),
     ).rejects.toThrow();
     expect(mockArchivos.has(ruta)).toBe(false);
 
-    // Buster de otra versión
+    // Buster de un esquema anterior (v1 antes de D-110): se descarta automáticamente.
     mockArchivos.set(
       ruta,
       JSON.stringify({
         timestamp: Date.now(),
-        buster: '0.9.0-v1',
+        buster: '1.0.0-v1',
         clientState: { mutations: [], queries: [] },
       }),
     );
@@ -357,7 +358,7 @@ describe('D-73: adaptador de archivo por usuarioId, buster y archivos dañados',
       queryClient: cliente2,
       persister,
       maxAge: MAX_EDAD_CACHE_MS,
-      buster: '1.0.0-v1',
+      buster: busterVigente,
     });
     expect(mockArchivos.has(ruta)).toBe(false);
   });

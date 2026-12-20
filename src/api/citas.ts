@@ -203,6 +203,7 @@ export function useCita(id: string) {
   return useQuery({
     queryKey: claveCita(id),
     queryFn: () => obtenerCita(id),
+    enabled: Boolean(id),
     refetchInterval: (consulta) =>
       consulta.state.data?.estado === 'PENDIENTE' && consulta.state.data.politicaAnticipo
         ? 10000
