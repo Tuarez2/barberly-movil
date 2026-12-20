@@ -189,6 +189,17 @@ export default function ReservaFechaHora() {
   const barberoReprogramar =
     esReprogramar && !barbero && ofrecen.length === 1 ? ofrecen[0] : barbero;
   const barberoActivo = esReprogramar ? barberoReprogramar : barbero;
+  const citaReprogramada = consultaCitaReprogramada.data;
+  const horaActualMismoBarbero =
+    esReprogramar && citaReprogramada && barberoActivo?.id === citaReprogramada.barbero.id
+      ? citaReprogramada.iniciaEn
+      : null;
+  const horaEfectiva =
+    hora &&
+    horaActualMismoBarbero &&
+    Date.parse(hora.iniciaEn) === Date.parse(horaActualMismoBarbero)
+      ? null
+      : hora;
   const problemaEfectivo =
     esReprogramar && problema === 'barbero' && ofrecen.length > 0 ? null : problema;
   const listo =
@@ -215,33 +226,37 @@ export default function ReservaFechaHora() {
           ? [tReprogramar.tituloFechaHora[0], { texto: tReprogramar.tituloFechaHora[1] }]
           : [t.titulo[0], { texto: t.titulo[1] }]
       }
-      hayEleccion={esReprogramar ? hora !== null : Boolean(estado.servicioId || hora !== null)}
+      hayEleccion={
+        esReprogramar ? horaEfectiva !== null : Boolean(estado.servicioId || horaEfectiva !== null)
+      }
       testID="reserva-fecha-hora"
       pie={
         listo ? (
           <BarraInferior
             etiqueta={t.tuCita}
             estiloEtiqueta="bloque"
-            valor={hora ? hora.texto : t.eligeHora}
+            valor={horaEfectiva ? horaEfectiva.texto : t.eligeHora}
             varianteValor="marca"
-            valorAtenuado={!hora}
+            valorAtenuado={!horaEfectiva}
           >
             <Boton
               etiqueta={t.continuar}
-              etiquetaAccesible={hora ? hora.etiquetaAccesible : t.etiquetaContinuarSinHora}
+              etiquetaAccesible={
+                horaEfectiva ? horaEfectiva.etiquetaAccesible : t.etiquetaContinuarSinHora
+              }
               iconoDerecho={
                 <Icono nombre="flechaDerecha" color={colores.colorSobrePrimario} tamano={18} />
               }
-              deshabilitado={!hora}
+              deshabilitado={!horaEfectiva}
               alPresionar={() => {
-                if (!hora) return;
+                if (!horaEfectiva) return;
                 if (esReprogramar && estado.reprogramarCitaId) {
                   router.push({
                     pathname: '/(cliente)/citas/[id]/reprogramar',
                     params: {
                       id: estado.reprogramarCitaId,
                       barberoId: barberoActivo?.id ?? estado.barberoId ?? '',
-                      iniciaEn: hora.iniciaEn,
+                      iniciaEn: horaEfectiva.iniciaEn,
                     },
                   });
                   return;
@@ -251,7 +266,7 @@ export default function ReservaFechaHora() {
                     ...estado,
                     fecha: null,
                     cambiar: null,
-                    iniciaEn: hora.iniciaEn,
+                    iniciaEn: horaEfectiva.iniciaEn,
                   }),
                 );
               }}
@@ -345,8 +360,9 @@ export default function ReservaFechaHora() {
                   barberoId={barberoActivo?.id ?? null}
                   barberoNombre={barberoActivo?.nombreVisible ?? null}
                   reprogramarCitaId={estado.reprogramarCitaId ?? null}
-                  horaActualCita={consultaCitaReprogramada.data?.iniciaEn ?? null}
-                  hora={hora}
+                  horaActualCita={citaReprogramada?.iniciaEn ?? null}
+                  horaActualMismoBarbero={horaActualMismoBarbero}
+                  hora={horaEfectiva}
                   alElegirHora={setHora}
                   alCambiarBarbero={
                     esReprogramar && ofrecen.length > 1 ? () => setHojaBarbero(true) : undefined
@@ -539,6 +555,7 @@ interface PropiedadesElegir {
   barberoNombre: string | null;
   reprogramarCitaId: string | null;
   horaActualCita: string | null;
+  horaActualMismoBarbero: string | null;
   hora: HoraElegida | null;
   alElegirHora: (hora: HoraElegida | null) => void;
   alCambiarBarbero?: () => void;
@@ -557,6 +574,7 @@ function ElegirFechaHora({
   barberoNombre,
   reprogramarCitaId,
   horaActualCita,
+  horaActualMismoBarbero,
   hora,
   alElegirHora,
   alCambiarBarbero,
@@ -901,6 +919,7 @@ function ElegirFechaHora({
         ocultarListaEspera={Boolean(reprogramarCitaId) || barberia.listaEsperaDisponible === false}
         mensajesReglas={mensajesReglas}
         elegida={hora?.iniciaEn ?? null}
+        horaActualBloqueada={horaActualMismoBarbero}
         alElegir={(iniciaEn, textoHora) => {
           limpiarOcupado();
           alElegirHora({
@@ -959,6 +978,7 @@ interface PropiedadesHorarios {
   ocultarListaEspera?: boolean;
   mensajesReglas: Record<string, string>;
   elegida: string | null;
+  horaActualBloqueada: string | null;
   alElegir: (iniciaEn: string, hora: string) => void;
 }
 
@@ -1091,6 +1111,7 @@ function Horarios({
   ocultarListaEspera = false,
   mensajesReglas,
   elegida,
+  horaActualBloqueada,
   alElegir,
 }: PropiedadesHorarios) {
   const { colores } = useTema();
@@ -1171,7 +1192,14 @@ function Horarios({
                     >
                       <ChipHora
                         hora={celda.hora}
-                        estado={celda.iniciaEn === elegida ? 'seleccionada' : 'libre'}
+                        estado={
+                          horaActualBloqueada !== null &&
+                          Date.parse(celda.iniciaEn) === Date.parse(horaActualBloqueada)
+                            ? 'actual'
+                            : celda.iniciaEn === elegida
+                              ? 'seleccionada'
+                              : 'libre'
+                        }
                         alPresionar={() => alElegir(celda.iniciaEn, celda.hora)}
                         testID={`hora-${celda.iniciaEn}`}
                       />
@@ -1381,7 +1409,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacioIcono,
   },
-  filaHoras: { flexDirection: 'row', gap: espacios.espacio2 },
+  filaHoras: { alignItems: 'stretch', flexDirection: 'row', gap: espacios.espacio2 },
   celda: { flex: 1 },
   tarjetaDiaLleno: {
     alignItems: 'center',

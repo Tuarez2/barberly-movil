@@ -142,6 +142,8 @@ export const textos = {
     bloquearCorto: 'Bloquear',
   },
   horaOcupada: 'ocupada',
+  horaActual: 'Actual',
+  horaActualAccesible: (hora: string) => `${hora}, tu hora actual`,
   carga: 'Preparando tu agenda',
   sinConexion: {
     titulo: 'Sin conexión',
