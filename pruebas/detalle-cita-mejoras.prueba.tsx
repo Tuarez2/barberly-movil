@@ -151,11 +151,14 @@ describe('E4B.H app: plazo de cancelación', () => {
 
 describe('E4B.H app: plazo vencido con la pantalla abierta', () => {
   it('al llegar la hora límite pasa a fuera de plazo y quita la hora', async () => {
-    const limite = new Date(Date.now() + 300).toISOString();
+    const limite = new Date(Date.now() + 1000).toISOString();
     await abrir(cita('CONFIRMADA', { cancelableHastaEn: limite }));
     expect(screen.getByTestId('nota-plazo')).toBeTruthy();
 
     jest.setSystemTime(Date.parse(limite) + 1000);
+    await act(async () => {
+      jest.advanceTimersByTime(1100);
+    });
     expect(await screen.findByTestId('aviso-fuera-de-plazo')).toBeTruthy();
     expect(screen.queryByTestId('nota-plazo')).toBeNull();
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
