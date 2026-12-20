@@ -6,7 +6,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/componentes/boton';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { consumirDestinoPendiente } from '@/sesion/destino-pendiente';
+import {
+  consumirDestinoPendiente,
+  esRutaPerfilBarberoDeepLink,
+  verDestinoPendiente,
+} from '@/sesion/destino-pendiente';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { rutaInicial } from '@/sesion/rol';
 import { textos } from '@/textos';
@@ -29,8 +33,8 @@ export default function Inicio() {
     return <Redirect href="/como-usaras" />;
   }
   if (estado === 'con-sesion' && activa !== undefined) {
-    // D-82: si llegó por deep link barlis://barberias/:id sin sesión, volver a esa barbería.
-    if (activa === null) {
+    // D-82, D-109: el enlace de perfil abre la vista de cliente aunque la cuenta sea de un barbero.
+    if (activa === null || esRutaPerfilBarberoDeepLink(verDestinoPendiente())) {
       const pendiente = consumirDestinoPendiente();
       if (pendiente) return <Redirect href={pendiente as Href} />;
     }

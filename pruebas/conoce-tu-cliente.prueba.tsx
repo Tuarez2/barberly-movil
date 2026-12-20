@@ -19,6 +19,8 @@ import { colores } from '@/tema/colores';
 const mockRedirecciones: string[] = [];
 let mockRuta = '/barberias/11111111-1111-4111-8111-111111111111';
 let mockEstadoSesion: 'sin-sesion' | 'con-sesion' = 'sin-sesion';
+let mockPerfilCompleto = true;
+let mockTerminosVigentes = true;
 
 jest.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => {
@@ -34,7 +36,12 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
     estado: mockEstadoSesion,
     perfil:
       mockEstadoSesion === 'con-sesion'
-        ? { id: 'u1', perfilCompleto: true, terminosVigentes: true, membresias: [] }
+        ? {
+            id: 'u1',
+            perfilCompleto: mockPerfilCompleto,
+            terminosVigentes: mockTerminosVigentes,
+            membresias: [],
+          }
         : null,
     activa: mockEstadoSesion === 'con-sesion' ? null : undefined,
     eleccionUsoPendiente: false,
@@ -45,6 +52,7 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 }));
 
 const ID_BARBERIA = '11111111-1111-4111-8111-111111111111';
+const RUTA_PERFIL = `/barberias/${ID_BARBERIA}/barberos/22222222-2222-4222-8222-222222222222`;
 
 describe('T10.30 (D-82): MarcaClienteChip en la app del barbero', () => {
   it('renderiza las 4 marcas con sus textos exactos y no muestra nada con null', async () => {
@@ -70,6 +78,55 @@ describe('T10.30 (D-82): MarcaClienteChip en la app del barbero', () => {
     expect(estiloTexto.color).toBe(colores.claro.colorAviso);
     expect(estiloTexto.color).not.toBe(colores.claro.colorPrimario);
     expect(estiloChip.backgroundColor).not.toBe(colores.claro.colorPrimario);
+  });
+});
+
+describe('T10.115 (D-109): retorno al perfil de barbero', () => {
+  beforeEach(() => {
+    limpiarDestinoPendiente();
+    mockRedirecciones.length = 0;
+    mockRuta = RUTA_PERFIL;
+    mockEstadoSesion = 'con-sesion';
+    mockPerfilCompleto = true;
+    mockTerminosVigentes = true;
+  });
+
+  it.each([
+    { estado: 'sin-sesion', incompleto: false, terminos: true, destino: '/bienvenida' },
+    { estado: 'con-sesion', incompleto: true, terminos: true, destino: '/completar-perfil' },
+    { estado: 'con-sesion', incompleto: false, terminos: false, destino: '/aceptar-terminos' },
+  ] as const)(
+    'retoma el enlace si el acceso pasa por $destino',
+    async ({ estado, incompleto, terminos, destino }) => {
+      mockEstadoSesion = estado;
+      mockPerfilCompleto = !incompleto;
+      mockTerminosVigentes = terminos;
+      await render(<LayoutCliente />);
+      expect(mockRedirecciones).toEqual([destino]);
+      expect(verDestinoPendiente()).toBe(RUTA_PERFIL);
+
+      mockEstadoSesion = 'con-sesion';
+      mockPerfilCompleto = true;
+      mockTerminosVigentes = true;
+      mockRedirecciones.length = 0;
+      await render(<Inicio />);
+      expect(mockRedirecciones).toEqual([RUTA_PERFIL]);
+      expect(verDestinoPendiente()).toBeNull();
+    },
+  );
+
+  it('entra con sesión vigente y descarta destinos que no sean rutas internas exactas', async () => {
+    await render(<LayoutCliente />);
+    expect(mockRedirecciones).toEqual([]);
+    for (const ruta of [
+      `https://ajeno.example${RUTA_PERFIL}`,
+      `${RUTA_PERFIL}/trabajos`,
+      `${RUTA_PERFIL}?extra=otro`,
+      `/barberias/${ID_BARBERIA}/barberos/invalido`,
+    ]) {
+      guardarDestinoPendiente(ruta);
+    }
+    expect(verDestinoPendiente()).toBeNull();
   });
 });
 

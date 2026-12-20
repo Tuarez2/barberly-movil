@@ -1,4 +1,13 @@
 export const textos = {
+  perfilBarberoReserva: {
+    servicios: 'Servicios',
+    trabajos: 'Trabajos',
+    sinTrabajos: 'Aún no tiene trabajos para mostrar.',
+    sinServicios: 'Por ahora no tiene servicios disponibles para reservar.',
+    reservasNoDisponibles: 'Este perfil no acepta reservas por ahora.',
+    yaNoAtiende: 'Este barbero ya no atiende aquí',
+    viendoFoto: (estilo: string) => `Ver trabajo de ${estilo}`,
+  },
   anticipo: {
     titulo: (monto: string) => `Anticipo de $${monto}`,
     resumenPago: (monto: string, saldo: string) =>

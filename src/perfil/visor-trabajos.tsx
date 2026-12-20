@@ -37,8 +37,8 @@ interface PropiedadesVisor {
   enLinea: boolean;
   alCambiar: (foto: FotoPortafolio) => void;
   alCerrar: () => void;
-  alEditar: (foto: FotoPortafolio) => void;
-  alEliminar: (foto: FotoPortafolio) => void;
+  alEditar?: (foto: FotoPortafolio) => void;
+  alEliminar?: (foto: FotoPortafolio) => void;
 }
 
 export function VisorTrabajos({
@@ -201,29 +201,35 @@ export function VisorTrabajos({
         }}
       />
 
-      <View style={[estilos.pie, { paddingBottom: margenes.bottom + espacios.espacio4 }]}>
-        <NotaSinConexion testID="aviso-visor-sin-conexion" />
-        <View style={estilos.acciones}>
-          <View style={estilos.accion}>
-            <Boton
-              etiqueta={t.visor.editar}
-              tipo="secundario"
-              deshabilitado={!enLinea}
-              alPresionar={() => alEditar(foto)}
-              testID="boton-editar-trabajo"
-            />
-          </View>
-          <View style={estilos.accion}>
-            <Boton
-              etiqueta={t.visor.eliminar}
-              tipo="peligro"
-              deshabilitado={!enLinea}
-              alPresionar={() => alEliminar(foto)}
-              testID="boton-eliminar-trabajo"
-            />
+      {!enLinea || alEditar || alEliminar ? (
+        <View style={[estilos.pie, { paddingBottom: margenes.bottom + espacios.espacio4 }]}>
+          <NotaSinConexion testID="aviso-visor-sin-conexion" />
+          <View style={estilos.acciones}>
+            {alEditar ? (
+              <View style={estilos.accion}>
+                <Boton
+                  etiqueta={t.visor.editar}
+                  tipo="secundario"
+                  deshabilitado={!enLinea}
+                  alPresionar={() => alEditar(foto)}
+                  testID="boton-editar-trabajo"
+                />
+              </View>
+            ) : null}
+            {alEliminar ? (
+              <View style={estilos.accion}>
+                <Boton
+                  etiqueta={t.visor.eliminar}
+                  tipo="peligro"
+                  deshabilitado={!enLinea}
+                  alPresionar={() => alEliminar(foto)}
+                  testID="boton-eliminar-trabajo"
+                />
+              </View>
+            ) : null}
           </View>
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }

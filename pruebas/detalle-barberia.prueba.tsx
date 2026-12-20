@@ -14,13 +14,14 @@ const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
 const mockAhoraHorario = jest.fn(() => new Date('2026-12-21T18:30:00.000Z'));
+let mockAviso: string | undefined;
 
 jest.mock('@/utilidades/usar-ahora-visible', () => ({ useAhoraVisible: () => mockAhoraHorario() }));
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   usePreventRemove: jest.fn(),
-  useLocalSearchParams: () => ({ id: '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90' }),
+  useLocalSearchParams: () => ({ id: ID, aviso: mockAviso }),
   useRouter: () => ({
     push: mockEmpujar,
     back: mockVolver,
@@ -157,8 +158,26 @@ describe('T10.57: número de WhatsApp para el contacto público', () => {
 describe('T2.13: Detalle de barbería', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockAviso = undefined;
     fetchSimulado.mockReset();
     globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  it('D-109: informa del barbero que ya no atiende si la barbería acepta reservas', async () => {
+    mockAviso = 'barbero-no-disponible';
+    api();
+    await renderConConsultas(<Detalle />);
+
+    expect(await screen.findByText('Este barbero ya no atiende aquí')).toBeTruthy();
+  });
+
+  it('D-109: muestra el aviso de pausa de la barbería sin atribuirla al barbero', async () => {
+    mockAviso = 'barbero-no-disponible';
+    api({ ...BARBERIA, visibleParaClientes: false });
+    await renderConConsultas(<Detalle />);
+
+    expect(await screen.findByTestId('aviso-barberia-pausada')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-barbero-no-disponible')).toBeNull();
   });
 
   it('BUS-05: muestra esqueletos y luego datos, estado, horario, cierres, servicios y barberos', async () => {
