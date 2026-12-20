@@ -143,7 +143,14 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 function diasDiciembre(disponibles: string[] = ['2026-12-02', '2026-12-05']): DiaDisponible[] {
   return Array.from({ length: 31 }, (_, indice) => {
     const fecha = `2026-12-${String(indice + 1).padStart(2, '0')}`;
-    return { fecha, disponible: disponibles.includes(fecha) };
+    const disponible = disponibles.includes(fecha);
+    return {
+      fecha,
+      disponible,
+      libres: disponible ? 4 : 0,
+      cerrado: false,
+      primerInicio: disponible ? `${fecha}T14:00:00.000Z` : null,
+    };
   });
 }
 
