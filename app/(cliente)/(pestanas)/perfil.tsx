@@ -23,7 +23,6 @@ import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
-import { TarjetaEnlaceBarbero } from '@/perfil/tarjeta-enlace-barbero';
 import { ofreceCambio } from '@/sesion/barberia-activa';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -247,20 +246,23 @@ export default function Perfil() {
           />
         ) : null}
 
-        {/* D-109: el enlace y QR del barbero, de su membresía activa. */}
-        {esBarbero && activa?.barberoId ? (
-          <Entrada indice={2}>
-            <TarjetaEnlaceBarbero barberiaId={activa.barberia.id} perfilId={activa.barberoId} />
-          </Entrada>
-        ) : null}
-
         {/* BARBERÍAS */}
         <Entrada indice={2}>
           <GrupoPerfil titulo={t.secciones.barberias}>
             {esBarbero ? (
               <>
+                {/* D-109: el enlace y QR del barbero, de su membresía activa. */}
+                {activa?.barberoId ? (
+                  <FilaOpcion
+                    primera
+                    icono="qr"
+                    etiqueta={textos.enlaceBarbero.titulo}
+                    alPresionar={() => router.push('/(barbero)/agenda/perfil/enlace')}
+                    testID="boton-abrir-mi-enlace"
+                  />
+                ) : null}
                 <FilaOpcion
-                  primera
+                  primera={!activa?.barberoId}
                   icono="imagen"
                   etiqueta={textos.portafolio.perfilFila}
                   alPresionar={() => router.push('/(barbero)/agenda/perfil/trabajos')}

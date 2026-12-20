@@ -16,6 +16,7 @@ import { TarjetaEnlaceBarbero } from '@/perfil/tarjeta-enlace-barbero';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
+import EnlaceBarbero from '../app/(barbero)/agenda/perfil/enlace';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
@@ -47,6 +48,7 @@ const mockBorrados: string[] = [];
 const mockPedirPermiso = jest.fn();
 const mockCrearAsset = jest.fn();
 const mockMostrarAviso = jest.fn();
+const mockEmpujar = jest.fn();
 let mockSegmentos = ['(barbero)', 'agenda', 'perfil'];
 let mockActiva: MembresiaUsuario | null = null;
 
@@ -75,7 +77,7 @@ const crearPerfil = (): PerfilUsuario => ({
 });
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: jest.fn() }),
   useSegments: () => mockSegmentos,
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -446,35 +448,93 @@ async function montarPerfil() {
   await waitFor(() => expect(cliente.isFetching()).toBe(0));
 }
 
-describe('T10.117 (D-109): la tarjeta en el Perfil', () => {
-  it('el barbero la ve con el enlace de su membresía activa', async () => {
-    const otra: MembresiaUsuario = {
-      ...MEMBRESIA,
-      id: 'm2',
-      barberoId: '33333333-3333-4333-8333-333333333333',
-      barberia: { id: '44444444-4444-4444-8444-444444444444', nombre: 'Otra' },
-    };
-    mockActiva = otra;
+describe('T10.117 (D-109): la fila «Mi enlace para reservar» en el Perfil', () => {
+  it('el barbero con perfil la ve en Barberías, antes de «Mis trabajos», y abre su pantalla', async () => {
     await montarPerfil();
 
-    await fireEvent.press(await screen.findByTestId('boton-copiar-enlace'));
-    await waitFor(() =>
-      expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
-        `${ORIGEN}/b/${otra.barberia.id}/barbero/${otra.barberoId}`,
-      ),
-    );
+    const fila = screen.getByTestId('boton-abrir-mi-enlace');
+    expect(screen.getByText(t.titulo)).toBeTruthy();
+    const ids = screen
+      .getAllByTestId(/^boton-abrir-mi-enlace$|^boton-abrir-mis-trabajos$/)
+      .map((nodo) => nodo.props.testID);
+    expect(ids).toEqual(['boton-abrir-mi-enlace', 'boton-abrir-mis-trabajos']);
+    await fireEvent.press(fila);
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/enlace');
   });
 
-  it('el cliente y quien no tiene membresía de barbero no la ven', async () => {
+  it('la tarjeta ya no aparece dentro del Perfil', async () => {
+    await montarPerfil();
+    expect(screen.queryByTestId('tarjeta-enlace-barbero')).toBeNull();
+    expect(screen.queryByTestId('qr-enlace-barbero')).toBeNull();
+    expect(screen.queryByTestId('boton-copiar-enlace')).toBeNull();
+  });
+
+  it('el cliente no la ve', async () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     mockActiva = null;
     await montarPerfil();
-    expect(screen.queryByTestId('tarjeta-enlace-barbero')).toBeNull();
+    expect(screen.queryByTestId('boton-abrir-mi-enlace')).toBeNull();
+    expect(screen.getByTestId('boton-abrir-lista-espera')).toBeTruthy();
   });
 
-  it('un barbero sin perfil de barbero aún no la ve', async () => {
+  it('un barbero sin perfil de barbero en la membresía activa no la ve y «Mis trabajos» queda primero', async () => {
     mockActiva = { ...MEMBRESIA, barberoId: null };
     await montarPerfil();
+    expect(screen.queryByTestId('boton-abrir-mi-enlace')).toBeNull();
+    expect(screen.getByTestId('boton-abrir-mis-trabajos')).toBeTruthy();
+  });
+
+  it('el propietario sin perfil de barbero (sin membresía de barbero activa) no la ve', async () => {
+    mockActiva = null;
+    await montarPerfil();
+    expect(screen.queryByTestId('boton-abrir-mi-enlace')).toBeNull();
+  });
+});
+
+describe('T10.117 (D-109): pantalla «Mi enlace para reservar»', () => {
+  const montarPantalla = async (conCache = true) => {
+    const cliente = crearClienteConsultas();
+    if (conCache)
+      cliente.setQueryData(clavePerfilBarberoReserva(BARBERIA, BARBERO), PERFIL_PUBLICO);
+    await renderConConsultas(<EnlaceBarbero />, cliente);
+    await waitFor(() => expect(cliente.isFetching()).toBe(0));
+  };
+
+  it('muestra el encabezado, el volver, la tarjeta con QR, nombre público y las tres acciones', async () => {
+    await montarPantalla();
+
+    expect(screen.getByRole('header', { name: t.titulo })).toBeTruthy();
+    expect(screen.getByText(t.descripcion)).toBeTruthy();
+    expect(screen.getByTestId('boton-volver')).toBeTruthy();
+    expect(screen.getByTestId('tarjeta-enlace-barbero')).toBeTruthy();
+    expect(screen.getByTestId('qr-enlace-barbero').props.accessibilityLabel).toBe(
+      t.altQr(NOMBRE_PUBLICO),
+    );
+    for (const id of ['boton-copiar-enlace', 'boton-compartir-enlace', 'boton-guardar-qr']) {
+      expect(screen.getByTestId(id)).toBeTruthy();
+    }
+  });
+
+  it('usa el enlace de la membresía activa', async () => {
+    await montarPantalla();
+    await fireEvent.press(screen.getByTestId('boton-copiar-enlace'));
+    await waitFor(() => expect(Clipboard.setStringAsync).toHaveBeenCalledWith(ENLACE));
+  });
+
+  it('sin base pública muestra el aviso de configuración y ninguna acción', async () => {
+    delete process.env.EXPO_PUBLIC_URL_BASE_PUBLICA;
+    await montarPantalla(false);
+
+    expect(screen.getByTestId('aviso-sin-base-publica')).toBeTruthy();
+    expect(screen.queryByTestId('boton-copiar-enlace')).toBeNull();
+    expect(screen.queryByTestId('qr-enlace-barbero')).toBeNull();
+  });
+
+  it('sin perfil de barbero en la membresía activa no muestra la tarjeta', async () => {
+    mockActiva = { ...MEMBRESIA, barberoId: null };
+    await montarPantalla(false);
+
+    expect(screen.getByTestId('aviso-sin-perfil-barbero')).toBeTruthy();
     expect(screen.queryByTestId('tarjeta-enlace-barbero')).toBeNull();
   });
 });

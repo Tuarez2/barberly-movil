@@ -1,4 +1,5 @@
-// «Mi enlace para reservar» en el Perfil del barbero (E4D.AA, T10.117, D-109, D-72): QR grande,
+// «Mi enlace para reservar» del barbero (E4D.AA, T10.117, D-109, D-72), en su pantalla propia
+// `(barbero)/agenda/perfil/enlace` (el encabezado y la descripción los pone la pantalla): QR grande,
 // copiar el enlace, compartirlo con la hoja nativa y guardar el QR en la galería. Todo es local:
 // funciona sin conexión; guardar depende del permiso de la galería. Sin EXPO_PUBLIC_URL_BASE_PUBLICA
 // muestra un aviso y no ofrece nada. El permiso de solo escritura se pide al tocar «Guardar QR» y el
@@ -8,7 +9,7 @@
 // la marca y el mensaje no nombra a nadie: nunca se usa el nombre de la cuenta.
 import * as Clipboard from 'expo-clipboard';
 import { useRef, useState } from 'react';
-import { Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type Svg from 'react-native-svg';
 
 import { usePerfilBarberoReserva } from '@/api/barberias';
@@ -20,7 +21,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { textos } from '@/textos';
-import { espacios, tipografia, useTema } from '@/tema';
+import { espacios, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { urlEnlaceBarbero } from './enlace-barbero';
@@ -108,21 +109,12 @@ export function TarjetaEnlaceBarbero({ barberiaId, perfilId }: Propiedades) {
   return (
     <Tarjeta testID="tarjeta-enlace-barbero">
       <View style={estilos.contenido}>
-        <Text
-          accessibilityRole="header"
-          style={[tipografia.subtitulo, { color: colores.colorTinta }]}
-        >
-          {t.titulo}
-        </Text>
         {enlace && esperandoNombre ? (
           <View testID="cargando-enlace-barbero">
             <Esqueleto alto={anchoQr} />
           </View>
         ) : enlace ? (
           <>
-            <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-              {t.descripcion}
-            </Text>
             <View style={estilos.qr}>
               <QrBarbero
                 enlace={enlace}

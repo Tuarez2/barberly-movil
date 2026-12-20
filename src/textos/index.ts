@@ -1528,6 +1528,7 @@ export const textos = {
     descripcion: 'Comparte este enlace o código QR para que tus clientes reserven directo contigo.',
     altQr: (nombre: string) => `Código QR para reservar con ${nombre}`,
     altQrSinNombre: 'Código QR para reservar conmigo',
+    sinPerfil: 'Tu perfil de barbero todavía no está disponible en esta barbería.',
     copiar: 'Copiar enlace',
     copiado: 'Enlace copiado.',
     errorCopiar: 'No pudimos copiar el enlace. Inténtalo de nuevo.',
