@@ -51,7 +51,8 @@ export default function ReservaServicio() {
   const elegido = opciones?.find((servicio) => servicio.id === elegidoId);
   const perfilAceptaReservas = perfil.data?.aceptaReservas === true;
   const disponible =
-    !estado.barberoFijo || (perfilAceptaReservas && enLinea && !perfil.isError && !servicios.isError);
+    !estado.barberoFijo ||
+    (perfilAceptaReservas && enLinea && !perfil.isError && !servicios.isError);
 
   // T8.59: si llega con servicio elegido (sin aviso de servicio no disponible), salta el paso 1
   // reemplazando la ruta para que "Atrás" vuelva al detalle de la barbería.
