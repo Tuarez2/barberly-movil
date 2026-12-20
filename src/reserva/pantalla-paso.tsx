@@ -1,12 +1,13 @@
 // Marco común de los pasos de la reserva (T3.7, App 2.0 en T3.10): encabezado con pasos, título,
 // contenido desplazable, barra de abajo y los estados de carga, error y barbería no disponible de
 // las consultas que usa cada paso.
-import type { UseQueryResult } from '@tanstack/react-query';
+import { type UseQueryResult, useQueryClient } from '@tanstack/react-query';
 import { useNavigation, useRouter } from 'expo-router';
 import { Children, isValidElement, type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { reiniciarOfertaDeBarbero } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
 import { Boton } from '@/componentes/boton';
@@ -218,6 +219,7 @@ interface PropiedadesConsultas {
   consultas: UseQueryResult<unknown>[];
   cargando: string;
   esqueleto?: ReactNode;
+  mostrarDatosTrasError?: boolean;
   children: () => ReactNode;
 }
 
@@ -226,6 +228,7 @@ export function ContenidoConsultas({
   consultas,
   cargando,
   esqueleto,
+  mostrarDatosTrasError = true,
   children,
 }: PropiedadesConsultas) {
   const volver = useVolverReserva();
@@ -233,7 +236,9 @@ export function ContenidoConsultas({
   const noEncontrada = consultas.some(
     (c) => c.error instanceof ErrorApi && CODIGOS_NO_DISPONIBLE.has(c.error.codigo),
   );
-  const fallida = consultas.find((c) => c.isError && c.data === undefined);
+  const fallida = consultas.find(
+    (c) => c.isError && (!mostrarDatosTrasError || c.data === undefined),
+  );
 
   if (noEncontrada) {
     return (
@@ -306,20 +311,29 @@ const ETIQUETA_VOLVER = {
 // enlace manipulado).
 export function VolverAElegir({ paso, texto, testID }: PropiedadesVolverAElegir) {
   const router = useRouter();
+  const clienteConsultas = useQueryClient();
   const estado = useEstadoReserva();
+  const mantenerBarbero = estado.barberoFijo && paso !== 'fecha-hora';
+  const pasoDestino = mantenerBarbero ? 'servicio' : paso;
   const destino = {
     ...estado,
-    servicioId: paso === 'servicio' ? null : estado.servicioId,
-    barberoId: paso === 'fecha-hora' ? estado.barberoId : null,
+    servicioId: pasoDestino === 'servicio' ? null : estado.servicioId,
+    barberoId: estado.barberoFijo || pasoDestino === 'fecha-hora' ? estado.barberoId : null,
     iniciaEn: null,
   };
   return (
     <View style={estilos.estado} testID={testID}>
       <MensajeVacio texto={texto} />
       <Boton
-        etiqueta={ETIQUETA_VOLVER[paso]}
+        etiqueta={ETIQUETA_VOLVER[pasoDestino]}
         tipo="secundario"
-        alPresionar={() => router.replace(rutaPaso(paso, destino))}
+        alPresionar={() => {
+          const ruta = rutaPaso(pasoDestino, destino);
+          if (mantenerBarbero && estado.barberoId) {
+            void reiniciarOfertaDeBarbero(clienteConsultas, estado.barberiaId, estado.barberoId);
+            router.dismissTo(ruta);
+          } else router.replace(ruta);
+        }}
       />
     </View>
   );

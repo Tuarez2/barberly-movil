@@ -5,6 +5,10 @@ export const textos = {
     sinTrabajos: 'Aún no tiene trabajos para mostrar.',
     sinServicios: 'Por ahora no tiene servicios disponibles para reservar.',
     reservasNoDisponibles: 'Este perfil no acepta reservas por ahora.',
+    reservarCon: (nombre: string) => `Reservar con ${nombre}`,
+    servicioNoOfrecido:
+      'Este servicio ya no está disponible con el barbero elegido. Elige otro servicio.',
+    sinDias: 'Este barbero no tiene horarios libres en los próximos días para este servicio.',
     yaNoAtiende: 'Este barbero ya no atiende aquí',
     viendoFoto: (estilo: string) => `Ver trabajo de ${estilo}`,
   },

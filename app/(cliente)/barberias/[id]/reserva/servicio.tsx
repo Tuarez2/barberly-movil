@@ -1,14 +1,22 @@
 // Reserva 1 Servicio (App 2.0, nodo 69:261; T3.7 y T3.10): servicios activos de la barbería; uno solo
 // por cita (RES-01). Se elige uno (con su toque háptico) y Continuar abre el paso 2 con él. Desde
 // el asesor (RES-13) la reserva empieza en el paso 2 con el servicio ya elegido.
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { useBarberia, useServiciosBarberia } from '@/api/barberias';
+import { useBarberia, usePerfilBarberoReserva, useServiciosBarberia } from '@/api/barberias';
+import { ErrorApi } from '@/api/cliente';
+import { useEnLinea } from '@/api/conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
+import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
-import { rutaPaso, useAvisoReserva, useEstadoReserva } from '@/reserva/estado-reserva';
+import {
+  progresoPaso,
+  rutaPaso,
+  useAvisoReserva,
+  useEstadoReserva,
+} from '@/reserva/estado-reserva';
 import { OpcionServicioReserva } from '@/reserva/opcion-servicio-reserva';
 import {
   ContenidoConsultas,
@@ -27,14 +35,27 @@ export default function ReservaServicio() {
   // "Reservar de nuevo": el servicio de la cita anterior ya no está activo.
   const aviso = useAvisoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
+  const perfil = usePerfilBarberoReserva(
+    estado.barberiaId,
+    estado.barberoFijo ? estado.barberoId : null,
+  );
+  const enLinea = useEnLinea();
   // Solo para el subtítulo: viene en caché desde el detalle; si falta, el paso sigue igual.
   const barberia = useBarberia(estado.barberiaId);
   const [elegidoId, setElegidoId] = useState(estado.servicioId);
-  const elegido = servicios.data?.find((servicio) => servicio.id === elegidoId);
+  const opciones = estado.barberoFijo
+    ? servicios.data?.filter((servicio) =>
+        perfil.data?.servicios.some(({ id }) => id === servicio.id),
+      )
+    : servicios.data;
+  const elegido = opciones?.find((servicio) => servicio.id === elegidoId);
+  const perfilAtiende = perfil.data?.atiende === true;
+  const disponible =
+    !estado.barberoFijo || (perfilAtiende && enLinea && !perfil.isError && !servicios.isError);
 
   // T8.59: si llega con servicio elegido (sin aviso de servicio no disponible), salta el paso 1
   // reemplazando la ruta para que "Atrás" vuelva al detalle de la barbería.
-  const debeSaltarPaso = Boolean(estado.servicioId && !aviso);
+  const debeSaltarPaso = Boolean(!estado.barberoFijo && estado.servicioId && !aviso);
   useEffect(() => {
     if (!debeSaltarPaso || !estado.servicioId) return;
     router.replace(
@@ -47,35 +68,57 @@ export default function ReservaServicio() {
 
   if (debeSaltarPaso) return null;
 
+  if (
+    estado.barberoFijo &&
+    (!estado.barberoId ||
+      (perfil.error instanceof ErrorApi && perfil.error.codigo === 'NO_ENCONTRADO'))
+  ) {
+    return (
+      <Redirect
+        href={{
+          pathname: '/(cliente)/barberias/[id]',
+          params: { id: estado.barberiaId, aviso: 'barbero-no-disponible' },
+        }}
+      />
+    );
+  }
+
   const continuar = () => {
-    if (!elegido) return;
+    if (!elegido || !disponible) return;
     router.push(
-      rutaPaso('barbero', {
+      rutaPaso(estado.barberoFijo ? 'fecha-hora' : 'barbero', {
         barberiaId: estado.barberiaId,
         servicioId: elegido.id,
-        barberoId: null,
+        barberoId: estado.barberoFijo ? estado.barberoId : null,
+        barberoFijo: estado.barberoFijo,
         // La consulta del asesor (RES-13) sigue solo si se mantiene el servicio recomendado.
         consultaEstiloId: elegido.id === estado.servicioId ? estado.consultaEstiloId : null,
       }),
     );
   };
 
+  const progreso = progresoPaso(1, false, estado.barberoFijo);
+  const nombre = perfil.data?.nombreVisible ?? barberia.data?.nombre;
+
   return (
     <PantallaPaso
-      paso={1}
+      paso={progreso.paso}
+      totalPasos={progreso.totalPasos}
       titulo={[t.titulo[0], { texto: t.titulo[1] }]}
-      subtitulo={barberia.data ? { icono: 'ubicacion', texto: barberia.data.nombre } : undefined}
-      hayEleccion={elegidoId !== null}
+      subtitulo={
+        nombre ? { icono: perfil.data ? 'usuario' : 'ubicacion', texto: nombre } : undefined
+      }
+      hayEleccion={estado.barberoFijo ? Boolean(elegido) : elegidoId !== null}
       testID="reserva-servicio"
       pie={
-        servicios.data?.length ? (
+        opciones?.length ? (
           <BarraInferior
             etiqueta={elegido?.nombre}
             valor={elegido ? tDetalle.precio(elegido.precio) : undefined}
           >
             <Boton
               etiqueta={textos.reserva.continuar}
-              deshabilitado={!elegido}
+              deshabilitado={!elegido || !disponible}
               alPresionar={continuar}
               testID="boton-continuar"
             />
@@ -83,9 +126,33 @@ export default function ReservaServicio() {
         ) : undefined
       }
     >
-      <ContenidoConsultas consultas={[servicios]} cargando={t.cargando}>
-        {() =>
-          servicios.data?.length ? (
+      {estado.barberoFijo ? <BandaSinConexion /> : null}
+      <ContenidoConsultas
+        consultas={estado.barberoFijo ? [servicios, perfil] : [servicios]}
+        cargando={t.cargando}
+        esqueleto={estado.barberoFijo && !enLinea ? <></> : undefined}
+        mostrarDatosTrasError={!estado.barberoFijo}
+      >
+        {() => {
+          if (estado.barberoFijo && !perfilAtiende) {
+            return (
+              <Aviso
+                tipo="informacion"
+                mensaje={textos.perfilBarberoReserva.reservasNoDisponibles}
+              />
+            );
+          }
+          if (!opciones?.length) {
+            return (
+              <MensajeVacio
+                texto={
+                  estado.barberoFijo ? textos.perfilBarberoReserva.sinServicios : t.sinServicios
+                }
+                testID="sin-servicios"
+              />
+            );
+          }
+          return (
             <>
               {aviso === 'servicio-no-disponible' ? (
                 <Aviso
@@ -95,7 +162,7 @@ export default function ReservaServicio() {
                 />
               ) : null}
               <ListaOpciones>
-                {servicios.data.map((servicio) => (
+                {opciones.map((servicio) => (
                   <OpcionServicioReserva
                     key={servicio.id}
                     servicio={servicio}
@@ -105,10 +172,8 @@ export default function ReservaServicio() {
                 ))}
               </ListaOpciones>
             </>
-          ) : (
-            <MensajeVacio texto={t.sinServicios} testID="sin-servicios" />
-          )
-        }
+          );
+        }}
       </ContenidoConsultas>
     </PantallaPaso>
   );

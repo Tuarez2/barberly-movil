@@ -16,6 +16,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Icono } from '@/componentes/icono';
 import { VisorTrabajos } from '@/perfil/visor-trabajos';
+import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -29,12 +30,13 @@ export default function PerfilBarbero() {
   const barberia = esquemaUuid.safeParse(id);
   const perfil = esquemaUuid.safeParse(perfilId);
   if (!barberia.success) return <Redirect href="/explorar" />;
+  const barberiaId = barberia.data.toLowerCase();
   if (!perfil.success) {
     return (
-      <Redirect href={{ pathname: '/(cliente)/barberias/[id]', params: { id: barberia.data } }} />
+      <Redirect href={{ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } }} />
     );
   }
-  return <ContenidoPerfil barberiaId={barberia.data} perfilId={perfil.data} />;
+  return <ContenidoPerfil barberiaId={barberiaId} perfilId={perfil.data.toLowerCase()} />;
 }
 
 function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilId: string }) {
@@ -148,6 +150,22 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
               )}
               {!datos.atiende && datos.servicios.length > 0 ? (
                 <Aviso tipo="informacion" mensaje={t.reservasNoDisponibles} />
+              ) : null}
+              {datos.atiende && datos.servicios.length > 0 ? (
+                <Boton
+                  etiqueta={t.reservarCon(datos.nombreVisible)}
+                  deshabilitado={!enLinea || perfil.isError}
+                  alPresionar={() =>
+                    router.push(
+                      rutaPaso('servicio', {
+                        barberiaId,
+                        servicioId: null,
+                        barberoId: perfilId,
+                        barberoFijo: true,
+                      }),
+                    )
+                  }
+                />
               ) : null}
             </View>
 
