@@ -225,9 +225,11 @@ afterEach(() => {
 function configurarApi({
   citaInicial = crearCitaActual(),
   alReprogramar,
+  primerInicioHoy = HORA_NUEVA_NO_CANCELABLE,
 }: {
   citaInicial?: CitaConFoto;
   alReprogramar?: (cuerpo: { iniciaEn: string; barberoId?: string }) => Response;
+  primerInicioHoy?: string;
 } = {}) {
   let citaActual = citaInicial;
   const urlsDisponibilidad: string[] = [];
@@ -329,7 +331,7 @@ function configurarApi({
             disponible: true,
             libres: 1,
             cerrado: false,
-            primerInicio: HORA_NUEVA_NO_CANCELABLE,
+            primerInicio: primerInicioHoy,
           },
           {
             fecha: MANANA,
@@ -467,6 +469,26 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
 
     await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
     expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
+  });
+
+  it('D-110: en reprogramar oculta «Lo más pronto» si coincide con la hora actual de la cita y la muestra si difiere', async () => {
+    // 1. primerInicio igual a HORA_ORIGINAL de la cita actual → no se muestra «Lo más pronto».
+    configurarApi({ primerInicioHoy: HORA_ORIGINAL });
+    const primero = await montarApp(`/citas/${CITA_ID}`);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await screen.findByTestId('selector-barbero-reprogramar');
+    await screen.findByTestId(`dia-${HOY}`);
+    expect(screen.queryByTestId('lo-mas-pronto')).toBeNull();
+    await primero.unmount();
+
+    // 2. primerInicio distinto de HORA_ORIGINAL → se muestra «Lo más pronto».
+    configurarApi({ primerInicioHoy: HORA_NUEVA_NO_CANCELABLE });
+    await montarApp(`/citas/${CITA_ID}`);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await screen.findByTestId('selector-barbero-reprogramar');
+    expect(await screen.findByTestId('lo-mas-pronto')).toBeTruthy();
   });
 
   it.each([

@@ -1,6 +1,7 @@
 // T3.8 parte A: reserva paso 3 Fecha y hora (RES-03, RES-04, RES-02, RN-23, D-26) y el resumen
 // provisional. Se simula fetch para usar las consultas reales; solo Date es falso (hoy fijo).
 import { fireEvent, screen, within } from '@testing-library/react-native';
+import { Dimensions } from 'react-native';
 
 import type {
   BarberoBarberia,
@@ -499,6 +500,121 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
 
     expect(await screen.findByTestId('barbero-no-disponible')).toBeTruthy();
     expect(llamadas('/disponibilidad/dias')).toHaveLength(0);
+  });
+
+  it('D-110: «Lo más pronto» aparece con el primer libre, pasa a Elegida y cambiar de día borra la hora', async () => {
+    const dias = diasDiciembre().map((dia) => {
+      if (dia.fecha === '2026-12-03') {
+        return { ...dia, disponible: false, libres: 0, cerrado: true, primerInicio: null };
+      }
+      if (dia.fecha === '2026-12-02') {
+        return { ...dia, libres: 9, primerInicio: '2026-12-02T14:00:00.000Z' };
+      }
+      if (dia.fecha === '2026-12-05') {
+        return { ...dia, libres: 2, primerInicio: '2026-12-05T15:00:00.000Z' };
+      }
+      return dia;
+    });
+    api({
+      dias,
+      horarios: async () => {
+        const ultimo = llamadas('/disponibilidad').at(-1);
+        const fecha = ultimo?.searchParams.get('fecha') ?? '2026-12-02';
+        const lista =
+          fecha === '2026-12-05' ? ['2026-12-05T15:00:00.000Z'] : (HORARIOS[fecha] ?? []);
+        return respuesta(200, {
+          datos: { fecha, horarios: lista.map((iniciaEn) => ({ iniciaEn })) },
+        });
+      },
+    });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    // Presente «Lo más pronto» y la leyenda de puntos.
+    const pronto = await screen.findByTestId('lo-mas-pronto');
+    expect(within(pronto).getByText('Mañana, 09:00')).toBeTruthy();
+    expect(screen.getByTestId('leyenda-dias')).toBeTruthy();
+    expect(
+      screen.getByLabelText('jueves 3 de diciembre, cerrado').props.accessibilityState,
+    ).toEqual({ selected: false, disabled: true });
+
+    // Tocar un día cerrado no dispara consulta de horarios para ese día.
+    await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+    expect(
+      llamadas('/disponibilidad').some((u) => u.searchParams.get('fecha') === '2026-12-03'),
+    ).toBe(false);
+
+    // Tocar «Elegir» en «Lo más pronto» selecciona ese día y esa hora, y el botón pasa a «Elegida».
+    const botonPronto = screen.getByTestId('boton-elegir-pronto');
+    expect(botonPronto.props.accessibilityLabel).toBe('Elegir mañana a las 09:00');
+    expect(botonPronto.props.accessibilityState).toEqual({ selected: false });
+
+    await fireEvent.press(botonPronto);
+    expect(within(screen.getByTestId('boton-elegir-pronto')).getByText('Elegida')).toBeTruthy();
+    expect(screen.getByTestId('boton-elegir-pronto').props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Continuar con miércoles 2 a las 09:00' }),
+    ).toBeTruthy();
+
+    // Cambiar de día borra la hora elegida, muestra «Elige una hora» y deshabilita Continuar.
+    await fireEvent.press(screen.getByTestId('dia-2026-12-05'));
+    await screen.findByTestId('hora-2026-12-05T15:00:00.000Z');
+    expect(screen.getByText('Elige una hora')).toBeTruthy();
+    const continuar = screen.getByRole('button', { name: 'Continuar, elige una hora primero' });
+    expect(continuar.props.accessibilityState).toMatchObject({ disabled: true });
+    expect(within(screen.getByTestId('boton-elegir-pronto')).getByText('Elegir')).toBeTruthy();
+  });
+
+  it('D-110: oculta «Lo más pronto» cuando no hay ningún día con libres > 0', async () => {
+    const dias = diasDiciembre().map((dia) => ({
+      ...dia,
+      disponible: false,
+      libres: 0,
+      cerrado: false,
+      primerInicio: null,
+    }));
+    api({ dias });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    await screen.findByTestId('sin-dias');
+    expect(screen.queryByTestId('lo-mas-pronto')).toBeNull();
+  });
+
+  it('D-110: la rejilla de horas usa 4 columnas en escala normal y baja a 3 columnas con fontScale 1,3', async () => {
+    const cuatroManana = [
+      '2026-12-02T14:00:00.000Z',
+      '2026-12-02T14:30:00.000Z',
+      '2026-12-02T15:00:00.000Z',
+      '2026-12-02T15:30:00.000Z',
+    ];
+    const espiaDimensiones = jest.spyOn(Dimensions, 'get');
+    const horarios4 = async () =>
+      respuesta(200, {
+        datos: {
+          fecha: '2026-12-02',
+          horarios: cuatroManana.map((iniciaEn) => ({ iniciaEn })),
+        },
+      });
+
+    try {
+      espiaDimensiones.mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 });
+      api({ horarios: horarios4 });
+      const normal = await renderConConsultas(<ReservaFechaHora />);
+      const bloque4 = await screen.findByTestId('bloque-manana');
+      // Cabecera + 1 fila de 4 chips.
+      expect(bloque4.children).toHaveLength(2);
+      await normal.unmount();
+
+      espiaDimensiones.mockReturnValue({ width: 360, height: 640, scale: 2, fontScale: 1.3 });
+      api({ horarios: horarios4 });
+      await renderConConsultas(<ReservaFechaHora />);
+      const bloque3 = await screen.findByTestId('bloque-manana');
+      // Cabecera + 2 filas (3 chips en la primera y 1 chip + 2 huecos en la segunda).
+      expect(bloque3.children).toHaveLength(3);
+    } finally {
+      espiaDimensiones.mockRestore();
+    }
   });
 });
 

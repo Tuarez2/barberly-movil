@@ -72,6 +72,84 @@ appId: app.barlis
           visible: 'Servicios'
           timeout: 10000
       - takeScreenshot: 'cliente-03-detalle-barberia'
+      # Reserva Premium pasos 3 y 4 (D-110): entra sin confirmar para no alterar la semilla.
+      - extendedWaitUntil:
+          visible:
+            id: 'boton-reservar'
+          timeout: 10000
+      - tapOn:
+          id: 'boton-reservar'
+      - extendedWaitUntil:
+          visible:
+            id: 'opcion-servicio-.*'
+          timeout: 10000
+      - tapOn:
+          id: 'opcion-servicio-.*'
+          index: 0
+      - tapOn:
+          id: 'boton-continuar'
+      - extendedWaitUntil:
+          visible:
+            id: 'fila-cualquiera'
+          timeout: 10000
+      - tapOn:
+          id: 'fila-cualquiera'
+      - tapOn:
+          id: 'boton-continuar'
+      - extendedWaitUntil:
+          visible:
+            id: 'tarjeta-tu-reserva'
+          timeout: 10000
+      - assertVisible:
+          id: 'tarjeta-tu-reserva'
+      - assertVisible:
+          id: 'leyenda-dias'
+      - takeScreenshot: 'cliente-11-reserva-fecha-hora'
+      - runFlow:
+          when:
+            visible:
+              id: 'lo-mas-pronto'
+          commands:
+            - assertVisible:
+                id: 'boton-elegir-pronto'
+            - tapOn:
+                id: 'boton-elegir-pronto'
+      - runFlow:
+          when:
+            notVisible:
+              id: 'lo-mas-pronto'
+          commands:
+            - scrollUntilVisible:
+                element:
+                  id: 'hora-.*'
+                direction: DOWN
+            - tapOn:
+                id: 'hora-.*'
+                index: 0
+      - tapOn:
+          id: 'boton-continuar'
+      - extendedWaitUntil:
+          visible:
+            id: 'ticket-resumen'
+          timeout: 10000
+      - assertVisible:
+          id: 'ticket-resumen'
+      - assertVisible:
+          id: 'boton-cambiar-hora'
+      - assertVisible:
+          id: 'boton-cambiar-servicio'
+      - assertVisible:
+          id: 'boton-cambiar-barbero'
+      - takeScreenshot: 'cliente-12-reserva-resumen'
+      - tapOn:
+          id: 'boton-cerrar-reserva'
+      - runFlow:
+          when:
+            visible:
+              id: 'boton-confirmar-salir'
+          commands:
+            - tapOn:
+                id: 'boton-confirmar-salir'
       - back
 
 - tapOn:
