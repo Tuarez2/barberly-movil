@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { claveCita } from '@/api/citas';
 import type { Cita, CitaConFoto, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
+import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
 import { textos } from '@/textos';
 
 import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
@@ -322,14 +323,17 @@ describe('Detalle (72:590)', () => {
 });
 
 describe('Resumen (70:410)', () => {
+  const botonFotoResumen = `${textos.reserva.resumen.fotoAgregar}. ${textos.reserva.resumen.fotoSubtitulo}`;
+
   beforeEach(() => {
+    limpiarBorradorReserva();
     mockParametros = { id: BARBERIA_ID, servicioId: CORTE.id, iniciaEn: INICIA_EN };
   });
 
   it('RES-14: la foto elegida se sube tras crear la cita y luego abre Cita lista', async () => {
     await renderConConsultas(<ReservaResumen />);
 
-    await fireEvent.press(await screen.findByRole('button', { name: t.agregar }));
+    await fireEvent.press(await screen.findByRole('button', { name: botonFotoResumen }));
     expect(await screen.findByTestId('foto-referencia-miniatura')).toBeTruthy();
     // Aún no hay cita: nada se sube hasta confirmar.
     expect(pedidos('PUT')).toHaveLength(0);
@@ -349,7 +353,7 @@ describe('Resumen (70:410)', () => {
     responderSubida = () => errorApi(500, 'INTERNO');
     await renderConConsultas(<ReservaResumen />);
 
-    await fireEvent.press(await screen.findByRole('button', { name: t.agregar }));
+    await fireEvent.press(await screen.findByRole('button', { name: botonFotoResumen }));
     await screen.findByTestId('foto-referencia-miniatura');
     await fireEvent.press(screen.getByTestId('boton-confirmar'));
 
@@ -365,7 +369,7 @@ describe('Resumen (70:410)', () => {
   it('Quitar descarta la foto elegida y no se sube', async () => {
     await renderConConsultas(<ReservaResumen />);
 
-    await fireEvent.press(await screen.findByRole('button', { name: t.agregar }));
+    await fireEvent.press(await screen.findByRole('button', { name: botonFotoResumen }));
     await fireEvent.press(await screen.findByRole('button', { name: t.quitar }));
     temporalesBorrados();
     await fireEvent.press(screen.getByTestId('boton-confirmar'));

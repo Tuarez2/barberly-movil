@@ -53,6 +53,14 @@ export const tipografia = {
     lineHeight: 83,
     fontVariant: ['tabular-nums'],
   },
+  // Hora principal del ticket en Resumen Premium (D-110).
+  horaResumen: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 56,
+    lineHeight: 60,
+    letterSpacing: -1.1,
+    fontVariant: ['tabular-nums'],
+  },
   nombrePortada: {
     fontFamily: fuentes.fraunces600,
     fontSize: 38,

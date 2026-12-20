@@ -7,7 +7,7 @@
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
@@ -25,7 +25,10 @@ import { Esqueleto } from './esqueleto';
 import { FotoReferencia } from './foto-referencia';
 
 const t = textos.fotoReferencia;
+const tResumen = textos.reserva.resumen;
 const TAMANO_MINIATURA = 64;
+const TAMANO_MINIATURA_RESUMEN = 56;
+const HIT_SLOP_QUITAR = { top: 10, bottom: 10, left: 10, right: 10 };
 
 // Foto lista para subir: el JPEG comprimido (bajo 5 MB) y los archivos temporales que dejó.
 export interface FotoPreparada {
@@ -125,6 +128,8 @@ interface PropiedadesFotoReferenciaCita {
   testID?: string;
   // Dentro de otra tarjeta, la miniatura va sin borde ni fondo propios.
   sinMarco?: boolean;
+  // Variante del Resumen Premium (D-110): botón con subtítulo y tarjeta compacta con miniatura 56.
+  variante?: 'normal' | 'resumen';
 }
 
 // Vista de la foto: recuadro para agregarla o miniatura con Cambiar y Quitar.
@@ -137,78 +142,161 @@ export function FotoReferenciaCita({
   error,
   testID = 'foto-referencia',
   sinMarco = false,
+  variante = 'normal',
 }: PropiedadesFotoReferenciaCita) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const inactiva = deshabilitada || ocupada !== null;
+  const esResumen = variante === 'resumen';
 
   return (
     <View style={estilos.seccion}>
       {uri ? (
-        <View
-          style={[
-            estilos.tarjeta,
-            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-            sinMarco && estilos.sinMarco,
-          ]}
-          testID={`${testID}-con-foto`}
-        >
-          <Image
-            accessibilityLabel={t.etiquetaFoto}
-            source={{ uri: urlArchivo(uri) }}
-            contentFit="cover"
-            // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
-            cachePolicy="memory"
-            transition={reducir ? 0 : movimiento.duracionBase}
-            style={[estilos.miniatura, { backgroundColor: colores.colorFondo }]}
-            testID={`${testID}-miniatura`}
-          />
-          <View style={estilos.textos}>
-            <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
-              {t.titulo}
-            </Text>
-            {ocupada === 'subiendo' ? (
-              <View
-                accessibilityLabel={t.subiendo}
-                accessibilityRole="progressbar"
-                style={estilos.subiendo}
-              >
-                <Esqueleto
-                  ancho={espacios.espacio4}
-                  alto={espacios.espacio4}
-                  radio={radios.radioTotal}
-                />
-                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                  {t.subiendo}
-                </Text>
+        esResumen ? (
+          <View
+            style={[
+              estilos.tarjetaResumen,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ]}
+            testID={`${testID}-con-foto`}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.cambiar}
+              accessibilityState={{ disabled: inactiva, busy: ocupada === 'subiendo' }}
+              disabled={inactiva}
+              onPress={() => {
+                haptica.toque();
+                alElegir();
+              }}
+              style={[estilos.infoResumen, inactiva && estilos.inactivo]}
+              testID={`${testID}-cambiar`}
+            >
+              <Image
+                accessibilityLabel={t.etiquetaFoto}
+                source={{ uri: urlArchivo(uri) }}
+                contentFit="cover"
+                // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
+                cachePolicy="memory"
+                transition={reducir ? 0 : movimiento.duracionBase}
+                style={[estilos.miniaturaResumen, { backgroundColor: colores.colorFondo }]}
+                testID={`${testID}-miniatura`}
+              />
+              <View style={estilos.textosResumen}>
+                {ocupada === 'subiendo' ? (
+                  <View
+                    accessibilityLabel={t.subiendo}
+                    accessibilityRole="progressbar"
+                    style={estilos.subiendo}
+                  >
+                    <Esqueleto
+                      ancho={espacios.espacio4}
+                      alto={espacios.espacio4}
+                      radio={radios.radioTotal}
+                    />
+                    <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+                      {t.subiendo}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+                    {tResumen.fotoAdjunta}
+                  </Text>
+                )}
               </View>
-            ) : (
-              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                {t.ayuda}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.quitar}
+              accessibilityState={{ disabled: inactiva, busy: ocupada === 'quitando' }}
+              disabled={inactiva}
+              hitSlop={HIT_SLOP_QUITAR}
+              onPress={() => {
+                haptica.toque();
+                alQuitar();
+              }}
+              style={[estilos.enlaceQuitar, inactiva && estilos.inactivo]}
+              testID={`${testID}-quitar`}
+            >
+              <Text
+                style={[
+                  tipografia.textoChicoFuerte,
+                  estilos.subrayado,
+                  { color: colores.colorTinta },
+                ]}
+              >
+                {t.quitar}
               </Text>
-            )}
-            <View style={estilos.acciones}>
-              <Boton
-                etiqueta={t.cambiar}
-                tipo="texto"
-                deshabilitado={inactiva}
-                alPresionar={alElegir}
-                testID={`${testID}-cambiar`}
-              />
-              <Boton
-                etiqueta={t.quitar}
-                tipo="texto"
-                deshabilitado={inactiva}
-                cargando={ocupada === 'quitando'}
-                alPresionar={alQuitar}
-                testID={`${testID}-quitar`}
-              />
+            </Pressable>
+          </View>
+        ) : (
+          <View
+            style={[
+              estilos.tarjeta,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              sinMarco && estilos.sinMarco,
+            ]}
+            testID={`${testID}-con-foto`}
+          >
+            <Image
+              accessibilityLabel={t.etiquetaFoto}
+              source={{ uri: urlArchivo(uri) }}
+              contentFit="cover"
+              // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
+              cachePolicy="memory"
+              transition={reducir ? 0 : movimiento.duracionBase}
+              style={[estilos.miniatura, { backgroundColor: colores.colorFondo }]}
+              testID={`${testID}-miniatura`}
+            />
+            <View style={estilos.textos}>
+              <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+                {t.titulo}
+              </Text>
+              {ocupada === 'subiendo' ? (
+                <View
+                  accessibilityLabel={t.subiendo}
+                  accessibilityRole="progressbar"
+                  style={estilos.subiendo}
+                >
+                  <Esqueleto
+                    ancho={espacios.espacio4}
+                    alto={espacios.espacio4}
+                    radio={radios.radioTotal}
+                  />
+                  <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                    {t.subiendo}
+                  </Text>
+                </View>
+              ) : (
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.ayuda}
+                </Text>
+              )}
+              <View style={estilos.acciones}>
+                <Boton
+                  etiqueta={t.cambiar}
+                  tipo="texto"
+                  deshabilitado={inactiva}
+                  alPresionar={alElegir}
+                  testID={`${testID}-cambiar`}
+                />
+                <Boton
+                  etiqueta={t.quitar}
+                  tipo="texto"
+                  deshabilitado={inactiva}
+                  cargando={ocupada === 'quitando'}
+                  alPresionar={alQuitar}
+                  testID={`${testID}-quitar`}
+                />
+              </View>
             </View>
           </View>
-        </View>
+        )
       ) : (
         <FotoReferencia
-          etiqueta={t.agregar}
+          etiqueta={esResumen ? tResumen.fotoAgregar : t.agregar}
+          subtitulo={esResumen ? tResumen.fotoSubtitulo : undefined}
+          icono={esResumen ? 'camara' : 'imagen'}
           cargando={ocupada === 'subiendo'}
           deshabilitado={deshabilitada}
           alPresionar={alElegir}
@@ -348,6 +436,33 @@ const estilos = StyleSheet.create({
     height: TAMANO_MINIATURA,
     width: TAMANO_MINIATURA,
   },
+  tarjetaResumen: {
+    alignItems: 'center',
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    padding: espacios.espacio3,
+  },
+  infoResumen: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+  },
+  miniaturaResumen: {
+    borderRadius: radios.radioBoton,
+    height: TAMANO_MINIATURA_RESUMEN,
+    width: TAMANO_MINIATURA_RESUMEN,
+  },
+  textosResumen: { flex: 1 },
+  enlaceQuitar: {
+    justifyContent: 'center',
+    minHeight: espacios.espacio6,
+    paddingHorizontal: espacios.espacio1,
+  },
+  subrayado: { textDecorationLine: 'underline' },
+  inactivo: { opacity: 0.5 },
   textos: { flex: 1, gap: espacios.espacio1 },
   subiendo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   acciones: { flexDirection: 'row', gap: espacios.espacio2, marginLeft: -espacios.espacio3 },

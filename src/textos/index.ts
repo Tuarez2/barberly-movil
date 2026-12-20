@@ -700,6 +700,41 @@ export const textos = {
       titulo: ['Revisa tu ', 'cita.'] as const,
       servicioCon: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
       rangoHora: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+      hastaHora: (hora: string) => `hasta ${hora}`,
+      cambiar: 'Cambiar',
+      etiquetaCambiarHora: 'Cambiar fecha y hora',
+      etiquetaCambiarServicio: 'Cambiar servicio',
+      etiquetaCambiarBarbero: 'Cambiar barbero',
+      etiquetaBarberia: (nombre: string, direccion?: string | null) =>
+        direccion ? `${nombre}, ${direccion}` : nombre,
+      etiquetaFechaHora: (fecha: string, desde: string, hasta: string) =>
+        `${fecha}, de ${desde} a ${hasta}`,
+      etiquetaServicio: (nombre: string, minutos: number) =>
+        `Servicio: ${nombre}, ${minutos === 1 ? '1 minuto' : `${minutos} minutos`}`,
+      etiquetaTeAtiende: (nombre: string, promedio?: string | null, totalResenas?: number) => {
+        if (!promedio || !totalResenas) return `Te atiende: ${nombre}`;
+        const calificacion = promedio.replace('.', ',');
+        const resenas = totalResenas === 1 ? '1 reseña' : `${totalResenas} reseñas`;
+        return `Te atiende: ${nombre}, ${calificacion} estrellas, ${resenas}`;
+      },
+      etiquetaTeAtiendeCualquiera: 'Te atiende: te asignamos uno al confirmar',
+      etiquetaTotal: (precio: string) => {
+        const valor = Number(precio);
+        const monto = (Number.isFinite(valor) ? valor.toFixed(2) : precio).replace('.', ',');
+        return `Total: ${monto} dólares`;
+      },
+      servicio: 'Servicio',
+      teAtiende: 'Te atiende',
+      teAsignamosUno: 'Te asignamos uno al confirmar',
+      total: 'Total',
+      paraTuBarbero: 'Para tu barbero',
+      paraTuBarberoAyuda: (barbero: string) => `Opcional. ${barbero} lo verá antes de tu cita.`,
+      paraTuBarberoAyudaCualquiera: 'Opcional. Tu barbero lo verá antes de tu cita.',
+      notasEtiqueta: 'Notas',
+      pistaNotasEjemplo: 'Ej. Bajito a los lados y sin tocar el largo de arriba.',
+      fotoAgregar: 'Agregar foto de referencia',
+      fotoSubtitulo: 'Un corte que te guste o tu Pruébatelo',
+      fotoAdjunta: 'Foto adjunta · Se sube al confirmar',
       fecha: 'Fecha',
       hora: 'Hora',
       duracion: 'Duración',

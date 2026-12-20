@@ -1,14 +1,16 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
-import { Icono } from './icono';
+import { Icono, type NombreIcono } from './icono';
 
 interface PropiedadesFotoReferencia {
   // "Agrega una foto de referencia".
   etiqueta: string;
+  subtitulo?: string;
+  icono?: NombreIcono;
   alPresionar: () => void;
   cargando?: boolean;
   deshabilitado?: boolean;
@@ -16,13 +18,17 @@ interface PropiedadesFotoReferencia {
 }
 
 const ALFA_BORDE = 0.6;
+const ALFA_CAJA_ICONO = 0.06;
 const GROSOR_BORDE = 1.5;
 const TAMANO_ICONO = 18;
+const TAMANO_CAJA_ICONO = 40;
 
-// Recuadro punteado para sumar una foto de referencia a la cita (App 2.0, 72:838): borde de 1,5 px
-// en texto secundario al 60 %, icono de imagen y la acción en negrita. Da un toque háptico.
+// Recuadro punteado para sumar una foto de referencia a la cita (App 2.0, 72:838; con subtítulo
+// opcional para el Resumen Premium, D-110): borde punteado, icono y acción con háptica.
 export function FotoReferencia({
   etiqueta,
+  subtitulo,
+  icono = 'imagen',
   alPresionar,
   cargando = false,
   deshabilitado = false,
@@ -34,7 +40,7 @@ export function FotoReferencia({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={subtitulo ? `${etiqueta}. ${subtitulo}` : etiqueta}
       accessibilityState={{ disabled: inactivo, busy: cargando }}
       disabled={inactivo}
       testID={testID}
@@ -44,6 +50,7 @@ export function FotoReferencia({
       }}
       style={({ pressed }) => [
         estilos.recuadro,
+        subtitulo ? estilos.recuadroDetallado : undefined,
         {
           backgroundColor: pressed ? colores.colorSuperficie : 'transparent',
           borderColor: conAlfa(colores.colorTextoSecundario, ALFA_BORDE),
@@ -51,12 +58,36 @@ export function FotoReferencia({
         deshabilitado && !cargando && estilos.inactivo,
       ]}
     >
-      {cargando ? (
+      {subtitulo ? (
+        <View
+          style={[
+            estilos.cajaIcono,
+            { backgroundColor: conAlfa(colores.colorTinta, ALFA_CAJA_ICONO) },
+          ]}
+        >
+          {cargando ? (
+            <Esqueleto ancho={TAMANO_ICONO} alto={TAMANO_ICONO} radio={radios.radioTotal} />
+          ) : (
+            <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+          )}
+        </View>
+      ) : cargando ? (
         <Esqueleto ancho={TAMANO_ICONO} alto={TAMANO_ICONO} radio={radios.radioTotal} />
       ) : (
-        <Icono nombre="imagen" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+        <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
       )}
-      <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
+      {subtitulo ? (
+        <View style={estilos.textos}>
+          <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+            {etiqueta}
+          </Text>
+          <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+            {subtitulo}
+          </Text>
+        </View>
+      ) : (
+        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
+      )}
     </Pressable>
   );
 }
@@ -72,7 +103,20 @@ const estilos = StyleSheet.create({
     gap: espacios.espacioCompacto,
     justifyContent: 'center',
     minHeight: espacios.espacio7,
+    paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacioOpcion,
   },
+  recuadroDetallado: {
+    gap: espacios.espacio3,
+    justifyContent: 'flex-start',
+  },
+  cajaIcono: {
+    alignItems: 'center',
+    borderRadius: radios.radioBoton,
+    height: TAMANO_CAJA_ICONO,
+    justifyContent: 'center',
+    width: TAMANO_CAJA_ICONO,
+  },
+  textos: { flex: 1, gap: espacios.espacio1 },
   inactivo: { opacity: 0.5 },
 });

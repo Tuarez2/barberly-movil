@@ -16,9 +16,12 @@ interface PropiedadesCampo extends Omit<TextInputProps, 'style'> {
   prefijo?: string;
   esClave?: boolean;
   bloqueado?: boolean;
+  // Área de texto de 96 dp de alto para notas (Resumen Premium, D-110).
+  areaTexto?: boolean;
 }
 
 const ALTO_CAJA = 54;
+const ALTO_AREA = 96;
 const TAMANO_ICONO_ALERTA = 14;
 const TAMANO_ICONO_CAMPO = 18;
 const TAMANO_ICONO_ESCUDO = 18;
@@ -36,6 +39,7 @@ export function CampoTexto({
   prefijo,
   esClave = false,
   bloqueado = false,
+  areaTexto = false,
   ...entrada
 }: PropiedadesCampo) {
   const { colores } = useTema();
@@ -70,7 +74,7 @@ export function CampoTexto({
     <View style={estilos.contenedor}>
       <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
       <View
-        style={[estilos.caja, estiloCaja]}
+        style={[estilos.caja, areaTexto && estilos.cajaArea, estiloCaja]}
         testID={entrada.testID ? `${entrada.testID}-caja` : 'caja-campo'}
       >
         {icono ? <Icono nombre={icono} color={colorIcono} tamano={TAMANO_ICONO_CAMPO} /> : null}
@@ -91,9 +95,12 @@ export function CampoTexto({
           selectionColor={colores.colorPrimario}
           placeholderTextColor={colores.colorTextoSecundario}
           secureTextEntry={esClave && !claveVisible}
+          multiline={areaTexto || entrada.multiline}
+          textAlignVertical={areaTexto ? 'top' : entrada.textAlignVertical}
           style={[
             tipografia.cuerpo,
             estilos.entrada,
+            areaTexto && estilos.entradaArea,
             { color: bloqueado ? colores.colorTextoSecundario : colores.colorTinta },
           ]}
           {...entrada}
@@ -165,11 +172,16 @@ const estilos = StyleSheet.create({
     minHeight: ALTO_CAJA,
     paddingHorizontal: espacios.espacio4,
   },
+  cajaArea: {
+    alignItems: 'flex-start',
+    minHeight: ALTO_AREA,
+  },
   prefijo: {
     borderRightWidth: 1,
     paddingRight: espacios.espacio2,
   },
   entrada: { flex: 1, paddingVertical: espacios.espacio3 },
+  entradaArea: { minHeight: ALTO_AREA },
   mostrar: {
     alignItems: 'center',
     justifyContent: 'center',

@@ -19,6 +19,8 @@ interface PropiedadesBarraInferior {
   // Texto corto encima del botón (política de cancelación del resumen).
   nota?: ReactNode;
   compacta?: boolean;
+  // El dato ocupa solo su ancho natural y la acción principal ocupa el resto (Resumen, D-110).
+  accionExpandida?: boolean;
   children: ReactNode;
   testID?: string;
 }
@@ -42,6 +44,7 @@ export function BarraInferior({
   valorAtenuado = false,
   nota,
   compacta = false,
+  accionExpandida = false,
   children,
   testID,
 }: PropiedadesBarraInferior) {
@@ -78,7 +81,7 @@ export function BarraInferior({
                 ? [etiqueta, valor].filter(Boolean).join(', ')
                 : undefined
             }
-            style={estilos.dato}
+            style={accionExpandida ? estilos.datoAjustado : estilos.dato}
           >
             {etiqueta ? (
               <Text
@@ -95,7 +98,7 @@ export function BarraInferior({
         ) : null}
         <View
           style={
-            valor === undefined
+            valor === undefined || accionExpandida
               ? estilos.accion
               : compacta
                 ? estilos.accionCompacta
@@ -120,6 +123,7 @@ const estilos = StyleSheet.create({
   },
   fila: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio4 },
   dato: { flex: 1 },
+  datoAjustado: { flexShrink: 0 },
   accion: { flex: 1 },
   accionConDato: { flexShrink: 0, minWidth: 140 },
   accionCompacta: { flex: 1.5 },
