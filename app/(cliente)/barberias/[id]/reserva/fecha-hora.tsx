@@ -9,7 +9,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -141,7 +141,35 @@ export default function ReservaFechaHora() {
     useSeleccionReserva();
   const aviso = useAvisoReserva();
   const barberia = useBarberia(estado.barberiaId);
-  const [hora, setHora] = useState<HoraElegida | null>(null);
+  const { ocupado: ocupadoParam } = useLocalSearchParams<{ ocupado?: string }>();
+  const zonaBarberia = barberia.data?.zonaHoraria;
+  const claveHoraInicial = `${estado.barberoId ?? ''}:${ocupadoParam ?? ''}:${estado.iniciaEn ?? ''}`;
+  const horaInicial = useMemo<HoraElegida | null>(() => {
+    if (ocupadoParam || !estado.iniciaEn || !zonaBarberia) return null;
+    const fechaInicio = fechaLocal(new Date(estado.iniciaEn), zonaBarberia);
+    if (!esFechaLocalValida(fechaInicio)) return null;
+    const partesInicio = partesFecha(fechaInicio);
+    const textoHora = horaLocal(estado.iniciaEn, zonaBarberia);
+    return {
+      iniciaEn: estado.iniciaEn,
+      texto: t.tuCitaValor(
+        partesInicio.diaSemana,
+        partesInicio.dia,
+        partesInicio.mesCorto,
+        textoHora,
+      ),
+      etiquetaAccesible: t.etiquetaContinuarCon(partesInicio.diaLargoNumero, textoHora),
+    };
+  }, [estado.iniciaEn, ocupadoParam, zonaBarberia]);
+  const [seleccionHora, setSeleccionHora] = useState<{
+    clave: string;
+    valor: HoraElegida | null;
+  } | null>(null);
+  const hora = seleccionHora?.clave === claveHoraInicial ? seleccionHora.valor : horaInicial;
+  const setHora = useCallback(
+    (valor: HoraElegida | null) => setSeleccionHora({ clave: claveHoraInicial, valor }),
+    [claveHoraInicial],
+  );
   const [hojaBarbero, setHojaBarbero] = useState(false);
   const esReprogramar = Boolean(estado.reprogramarCitaId);
   const consultaCitaReprogramada = useCita(estado.reprogramarCitaId ?? '');
@@ -218,7 +246,14 @@ export default function ReservaFechaHora() {
                   });
                   return;
                 }
-                router.push(rutaPaso('resumen', { ...estado, iniciaEn: hora.iniciaEn }));
+                router.push(
+                  rutaPaso('resumen', {
+                    ...estado,
+                    fecha: null,
+                    cambiar: null,
+                    iniciaEn: hora.iniciaEn,
+                  }),
+                );
               }}
               testID="boton-continuar"
             />

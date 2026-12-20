@@ -19,6 +19,7 @@ import { EstadoVacio } from '@/componentes/estado-vacio';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { type TramoTitulo, TituloDestacado } from '@/componentes/titulo-destacado';
+import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
 import { rutaPaso, TOTAL_PASOS, useEstadoReserva } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -198,6 +199,7 @@ export function useCerrarReserva() {
   const navegacion = useNavigation();
   const { barberiaId, reprogramarCitaId } = useEstadoReserva();
   return () => {
+    limpiarBorradorReserva();
     const padre = navegacion.getParent();
     // Solo si el propio padre tiene una pantalla debajo: canGoBack() también mira los navegadores de
     // arriba y podría sacar todo el grupo (cliente) al abrir la reserva desde una notificación.

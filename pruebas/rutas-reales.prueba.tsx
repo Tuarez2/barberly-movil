@@ -26,9 +26,12 @@ import type {
   DetalleBarberia,
   DiaDisponible,
   MembresiaUsuario,
+  PerfilBarberoReserva,
   PerfilUsuario,
+  Resena,
   ServicioBarberia,
 } from '@/api/contrato';
+import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
 
 jest.setTimeout(30_000);
 
@@ -177,6 +180,28 @@ const BARBERO: BarberoBarberia = {
   miniaturasPortafolio: [],
 };
 
+const PERFIL_BARBERO_RESERVA: PerfilBarberoReserva = {
+  nombreVisible: BARBERO.nombreVisible,
+  urlFoto: null,
+  barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' },
+  servicios: [{ id: SERVICIO_ID, nombre: SERVICIO.nombre }],
+  aceptaReservas: true,
+};
+
+const RESENA_CORTE: Resena = {
+  id: '88888888-8888-4888-8888-888888888888',
+  citaId: CITA_ID,
+  calificacion: 5,
+  comentario: 'Excelente corte clásico',
+  autor: 'Carlos',
+  barbero: { id: BARBERO_ID, nombreVisible: BARBERO.nombreVisible },
+  servicio: { id: SERVICIO_ID, nombre: SERVICIO.nombre },
+  esPropia: false,
+  editableHastaEn: null,
+  creadoEn: '2026-11-28T15:00:00.000Z',
+  actualizadoEn: '2026-11-28T15:00:00.000Z',
+};
+
 const CITA_RESUMIDA: CitaResumida = {
   id: CITA_ID,
   estado: 'CONFIRMADA',
@@ -271,6 +296,21 @@ function configurarApi(detalle: CitaConFoto = CITA_DETALLE) {
     }
     if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos`) {
       return respuesta(200, { datos: [BARBERO] });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`) {
+      return respuesta(200, { datos: PERFIL_BARBERO_RESERVA });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/resenas`) {
+      return respuesta(200, {
+        datos: [RESENA_CORTE],
+        meta: {
+          pagina: 1,
+          limite: 10,
+          total: 1,
+          promedio: '5.00',
+          distribucion: { '1': 0, '2': 0, '3': 0, '4': 0, '5': 1 },
+        },
+      });
     }
     if (ruta === `/api/v1/barberias/${BARBERIA_ID}/disponibilidad/dias`) {
       return respuesta(200, { datos: DIAS_DISPONIBLES });
@@ -376,6 +416,7 @@ afterAll(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  limpiarBorradorReserva();
   mockAlmacen.clear();
   mockAlmacen.set('barberly.tokenRenovacion', 'token-renovacion');
   mockPerfil = crearPerfil([]);
@@ -643,5 +684,167 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     await testRouter.back('/agenda/hoy');
     expect(router.getPathname()).toBe('/agenda/hoy');
     expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('D-110: Cambiar hora desde Resumen vuelve con dismissTo sin duplicar Fecha y hora ni Resumen en la pila', async () => {
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+
+    // Paso 1: Servicio → Continuar
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/barbero`),
+    );
+
+    // Paso 2: Barbero (Cualquiera) → Continuar
+    await fireEvent.press(await screen.findByTestId('fila-cualquiera'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    // Paso 3: Fecha y hora (5 dic, 10:00) → Continuar
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    // Paso 4: Resumen → escribir nota y tocar Cambiar hora (dismissTo a fecha-hora existente)
+    const campoNotas = await screen.findByTestId('campo-notas');
+    await fireEvent.changeText(campoNotas, 'Sin rebajar arriba');
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    // La hora sigue preseleccionada; Continuar vuelve al Resumen conservando la nota.
+    await waitFor(() =>
+      expect(screen.getByTestId('boton-continuar').props.accessibilityState).toMatchObject({
+        disabled: false,
+      }),
+    );
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+    expect((await screen.findByTestId('campo-notas')).props.value).toBe('Sin rebajar arriba');
+
+    // Atrás sigue el orden exacto de la pila sin duplicar Fecha y hora ni Resumen.
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`);
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/barbero`);
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('D-110: Cambiar servicio cuando se entró eligiendo servicio en el detalle deja Atrás saliendo al detalle sin duplicar', async () => {
+    const router = await montarApp(`/barberias/${BARBERIA_ID}`);
+
+    // Desde el detalle de la barbería, tocar el servicio salta el paso 1 (sinPasoServicio).
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/barbero`),
+    );
+
+    await fireEvent.press(await screen.findByTestId('fila-cualquiera'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Solo puntas');
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`),
+    );
+
+    // Continuar desde Servicio vuelve a Fecha y hora → Resumen conservando la nota y sin duplicar.
+    await fireEvent.press(await screen.findByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+    expect((await screen.findByTestId('campo-notas')).props.value).toBe('Solo puntas');
+
+    // Atrás recorre Resumen → Fecha y hora → Servicio → detalle de la barbería (sin Barbero ni duplicados).
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`);
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`);
+  });
+
+  it('D-110: Cambiar servicio desde «Quiero este corte» deja Atrás saliendo al detalle sin volver a Fecha y hora', async () => {
+    const router = await montarApp(`/barberias/${BARBERIA_ID}`);
+
+    // Pestaña Reseñas → seleccionar reseña → «Reservar este corte» salta Servicio y Barbero.
+    await fireEvent.press(await screen.findByText('Reseñas'));
+    await fireEvent.press(await screen.findByText(RESENA_CORTE.comentario!));
+    await fireEvent.press(await screen.findByTestId('boton-reservar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-servicio'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`),
+    );
+
+    // Desde Servicio, Atrás sale directo al detalle de la barbería (nunca vuelve a Fecha y hora).
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`);
+  });
+
+  it('D-110, D-109: Cambiar servicio desde el enlace del barbero (barberoFijo) vuelve a Servicio y Atrás sale al detalle', async () => {
+    const router = await montarApp(
+      `/barberias/${BARBERIA_ID}/reserva/servicio?barberoId=${BARBERO_ID}&barberoFijo=1`,
+    );
+
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+    expect(screen.queryByTestId('boton-cambiar-barbero')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`),
+    );
+    expect(testRouter.canGoBack()).toBe(false);
+
+    // El botón Atrás del encabezado sale al detalle de la barbería sin volver a Fecha y hora.
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
   });
 });

@@ -17,6 +17,7 @@ import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
 import { clavePerfilBarberoReserva } from '@/api/barberias';
 import { claveCita } from '@/api/citas';
+import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 import { withSpring, withTiming } from 'react-native-reanimated';
@@ -220,6 +221,7 @@ afterAll(() => jest.useRealTimers());
 
 beforeEach(() => {
   jest.clearAllMocks();
+  limpiarBorradorReserva();
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN };
@@ -230,13 +232,36 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     api();
     await renderConConsultas(<ReservaResumen />);
 
-    expect(await screen.findByLabelText('La Navaja, Corte con Cualquiera disponible')).toBeTruthy();
-    expect(screen.getByLabelText('Fecha: Miércoles, 2 de diciembre')).toBeTruthy();
-    expect(screen.getByLabelText('Hora: 13:00 – 13:30')).toBeTruthy();
-    expect(screen.getByLabelText('Duración: 30 min')).toBeTruthy();
-    expect(screen.getByLabelText('Precio: $25.00')).toBeTruthy();
+    expect(await screen.findByLabelText('La Navaja, Av. Amazonas 123')).toBeTruthy();
+    expect(screen.getByLabelText('Miércoles 2 de diciembre, de 13:00 a 13:30')).toBeTruthy();
+    expect(screen.getByLabelText('Servicio: Corte, 30 minutos')).toBeTruthy();
+    expect(screen.getByLabelText('Te atiende: te asignamos uno al confirmar')).toBeTruthy();
+    expect(screen.getByLabelText('Total: 25,00 dólares')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cambiar fecha y hora' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cambiar servicio' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cambiar barbero' })).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Paso 4 de 4' })).toBeTruthy();
     expect(screen.getByText('0/200')).toBeTruthy();
+  });
+
+  it('RES-05: agrupa la accesibilidad de Te atiende con calificación y reseñas del barbero', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, iniciaEn: INICIA_EN };
+    api();
+    const respuestaOriginal = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      if (new URL(url).pathname === `/api/v1/barberias/${ID}/barberos`) {
+        return respuesta(200, {
+          datos: [{ ...LUIS, calificacionPromedio: '4.80', totalResenas: 12 }],
+        });
+      }
+      return respuestaOriginal!(url, opciones);
+    });
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(
+      await screen.findByLabelText('Te atiende: Luis, 4,8 estrellas, 12 reseñas'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cambiar barbero' })).toBeTruthy();
   });
 
   it('CU-24 abre el detalle con el cobro pendiente antes de mostrar una confirmación', async () => {
@@ -679,12 +704,90 @@ describe('T3.8: revisión de seguridad del resumen', () => {
     expect(screen.getByTestId('campo-notas').props.editable).toBe(false);
   });
 
-  it('las notas son de una sola línea y el contador se lee completo', async () => {
+  it('las notas cierran el teclado con Enter, sanean texto pegado y el contador se lee completo', async () => {
     api();
     await renderConConsultas(<ReservaResumen />);
 
-    expect((await screen.findByTestId('campo-notas')).props.multiline).toBeFalsy();
-    expect(screen.getByLabelText('0 de 200 caracteres')).toBeTruthy();
+    const campo = await screen.findByTestId('campo-notas');
+    expect(campo.props.multiline).toBe(true);
+    expect(campo.props.submitBehavior).toBe('blurAndSubmit');
+    expect(campo.props.returnKeyType).toBe('done');
+    await fireEvent.changeText(campo, 'Linea uno\nLinea dos');
+    expect(screen.getByTestId('campo-notas').props.value).toBe('Linea uno Linea dos');
+    expect(screen.getByLabelText('19 de 200 caracteres')).toBeTruthy();
+  });
+
+  it('D-110: conserva la nota escrita tras pulsar Cambiar servicio y volver al Resumen', async () => {
+    api();
+    const cliente = crearClienteConsultas();
+    const primero = await renderConConsultas(<ReservaResumen />, cliente);
+
+    const campo = await screen.findByTestId('campo-notas');
+    await fireEvent.changeText(campo, 'Bajito a los lados');
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: {
+        id: ID,
+        servicioId: CORTE.id,
+        fecha: '2026-12-02',
+        cambiar: 'servicio',
+      },
+    });
+    await primero.unmount();
+
+    // Al volver al Resumen con otro servicio o el mismo, la nota sigue presente.
+    await renderConConsultas(<ReservaResumen />, cliente);
+    expect((await screen.findByTestId('campo-notas')).props.value).toBe('Bajito a los lados');
+    expect(screen.getByText('18/200')).toBeTruthy();
+  });
+
+  it('D-110, D2: conserva la clave con los mismos datos y la renueva al cambiar el barbero', async () => {
+    api(async () => errorApi(409, 'CRUCE_DEL_CLIENTE'));
+
+    const cliente = crearClienteConsultas();
+    // 1. Primer intento con Cualquiera disponible.
+    const visita1 = await renderConConsultas(<ReservaResumen />, cliente);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await screen.findByTestId('aviso-resumen');
+    await visita1.unmount();
+
+    // 2. Vuelve al Resumen con los mismos datos: conserva la misma claveIdempotencia.
+    const visita2 = await renderConConsultas(<ReservaResumen />, cliente);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await screen.findByTestId('aviso-resumen');
+    await visita2.unmount();
+
+    // 3. Cambia el barbero a Luis: la claveIdempotencia se renueva.
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, iniciaEn: INICIA_EN };
+    await renderConConsultas(<ReservaResumen />, cliente);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await screen.findByTestId('aviso-resumen');
+
+    const cuerpos = envios();
+    expect(cuerpos).toHaveLength(3);
+    expect(cuerpos[0]?.claveIdempotencia).toMatch(UUID);
+    expect(cuerpos[1]?.claveIdempotencia).toBe(cuerpos[0]?.claveIdempotencia);
+    expect(cuerpos[2]?.claveIdempotencia).toMatch(UUID);
+    expect(cuerpos[2]?.claveIdempotencia).not.toBe(cuerpos[0]?.claveIdempotencia);
+  });
+
+  it('D-110, D-109: oculta Cambiar barbero cuando la reserva viene del enlace del barbero', async () => {
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      barberoFijo: '1',
+      iniciaEn: INICIA_EN,
+    };
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    await screen.findByTestId('ticket-resumen');
+    expect(screen.getByTestId('boton-cambiar-hora')).toBeTruthy();
+    expect(screen.getByTestId('boton-cambiar-servicio')).toBeTruthy();
+    expect(screen.queryByTestId('boton-cambiar-barbero')).toBeNull();
   });
 });
 
