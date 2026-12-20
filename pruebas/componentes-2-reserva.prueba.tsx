@@ -3,7 +3,11 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
-import { DiaCalendario, OPACIDAD_BLOQUEADO } from '@/componentes/dia-calendario';
+import {
+  DiaCalendario,
+  OPACIDAD_BLOQUEADO,
+  puntosDeDisponibilidad,
+} from '@/componentes/dia-calendario';
 import { FilaDato } from '@/componentes/fila-dato';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { Perforado } from '@/componentes/perforado';
@@ -141,6 +145,130 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     expect(screen.getByText('1')).toHaveStyle({
       color: modo === 'claro' ? claro.colorTextoPrimario : colores.oscuro.colorFondo,
     });
+  });
+
+  it('D-110: puntosDeDisponibilidad cumple los umbrales 0, 1–2, 3–7 y ≥8', () => {
+    expect(puntosDeDisponibilidad(0)).toBe(0);
+    expect(puntosDeDisponibilidad(1)).toBe(1);
+    expect(puntosDeDisponibilidad(2)).toBe(1);
+    expect(puntosDeDisponibilidad(3)).toBe(2);
+    expect(puntosDeDisponibilidad(7)).toBe(2);
+    expect(puntosDeDisponibilidad(8)).toBe(3);
+    expect(puntosDeDisponibilidad(14)).toBe(3);
+  });
+
+  it.each([
+    { libres: 8, esperados: 3, colorClaro: claro.colorTinta },
+    { libres: 5, esperados: 2, colorClaro: claro.colorTinta },
+    { libres: 2, esperados: 1, colorClaro: claro.colorAcentoTexto },
+    { libres: 1, esperados: 1, colorClaro: claro.colorAcentoTexto },
+  ])(
+    'D-110: variante premium con $libres libres muestra $esperados punto(s)',
+    async ({ libres, esperados, colorClaro }) => {
+      await render(
+        <DiaCalendario
+          variante="premium"
+          diaSemana="MAR"
+          dia="22"
+          etiqueta={`martes 22 de diciembre, ${libres} horas libres`}
+          seleccionado={false}
+          disponible
+          libres={libres}
+          alPresionar={jest.fn()}
+          testID="dia-p"
+        />,
+      );
+
+      for (let i = 0; i < esperados; i++) {
+        expect(estiloPlano(screen.getByTestId(`dia-p-punto-${i}`))).toMatchObject({
+          backgroundColor: colorClaro,
+        });
+      }
+      expect(screen.queryByTestId(`dia-p-punto-${esperados}`)).toBeNull();
+    },
+  );
+
+  it('D-110: variante premium con 1 punto usa colorAcento en oscuro y el color de contenido al seleccionarlo', async () => {
+    await render(
+      <ForzarModo modo="oscuro">
+        <DiaCalendario
+          variante="premium"
+          diaSemana="JUE"
+          dia="24"
+          etiqueta="jueves 24 de diciembre, 1 hora libre"
+          seleccionado={false}
+          disponible
+          libres={1}
+          alPresionar={jest.fn()}
+          testID="dia-oscuro"
+        />
+        <DiaCalendario
+          variante="premium"
+          diaSemana="JUE"
+          dia="24"
+          etiqueta="jueves 24 de diciembre, 1 hora libre seleccionado"
+          seleccionado
+          disponible
+          libres={1}
+          alPresionar={jest.fn()}
+          testID="dia-oscuro-sel"
+        />
+      </ForzarModo>,
+    );
+
+    expect(estiloPlano(screen.getByTestId('dia-oscuro-punto-0'))).toMatchObject({
+      backgroundColor: colores.oscuro.colorAcento,
+    });
+    expect(estiloPlano(screen.getByTestId('dia-oscuro-sel-punto-0'))).toMatchObject({
+      backgroundColor: colores.oscuro.colorFondo,
+    });
+  });
+
+  it('D-110: variante premium muestra Lleno seleccionable con 0 libres y Cerrado deshabilitado', async () => {
+    const alTocarLleno = jest.fn();
+    const alTocarCerrado = jest.fn();
+    await render(
+      <>
+        <DiaCalendario
+          variante="premium"
+          diaSemana="LUN"
+          dia="21"
+          etiqueta="lunes 21 de diciembre, sin horas libres"
+          pista="Sin horarios. Toca para unirte a la lista de espera"
+          seleccionado={false}
+          disponible={false}
+          libres={0}
+          cerrado={false}
+          alPresionar={alTocarLleno}
+          testID="dia-lleno"
+        />
+        <DiaCalendario
+          variante="premium"
+          diaSemana="VIE"
+          dia="25"
+          etiqueta="viernes 25 de diciembre, cerrado"
+          seleccionado={false}
+          disponible={false}
+          libres={0}
+          cerrado
+          alPresionar={alTocarCerrado}
+          testID="dia-cerrado"
+        />
+      </>,
+    );
+
+    const lleno = screen.getByTestId('dia-lleno');
+    const cerrado = screen.getByTestId('dia-cerrado');
+    expect(screen.getByText('Lleno')).toBeTruthy();
+    expect(screen.getByText('Cerrado')).toBeTruthy();
+    expect(lleno.props.accessibilityState).toEqual({ selected: false, disabled: false });
+    expect(cerrado.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    expect(cerrado.props.accessibilityHint).toBeUndefined();
+
+    await fireEvent.press(lleno);
+    await fireEvent.press(cerrado);
+    expect(alTocarLleno).toHaveBeenCalledTimes(1);
+    expect(alTocarCerrado).not.toHaveBeenCalled();
   });
 });
 

@@ -143,7 +143,7 @@ export default function ReservaFechaHora() {
   const barberia = useBarberia(estado.barberiaId);
   const { ocupado: ocupadoParam } = useLocalSearchParams<{ ocupado?: string }>();
   const zonaBarberia = barberia.data?.zonaHoraria;
-  const claveHoraInicial = `${estado.barberoId ?? ''}:${ocupadoParam ?? ''}:${estado.iniciaEn ?? ''}`;
+  const claveHoraInicial = `${estado.barberoId ?? ''}:${estado.iniciaEn ?? ''}`;
   const horaInicial = useMemo<HoraElegida | null>(() => {
     if (ocupadoParam || !estado.iniciaEn || !zonaBarberia) return null;
     const fechaInicio = fechaLocal(new Date(estado.iniciaEn), zonaBarberia);
