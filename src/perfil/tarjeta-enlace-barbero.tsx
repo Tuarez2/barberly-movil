@@ -3,8 +3,9 @@
 // funciona sin conexión; guardar depende del permiso de la galería. Sin EXPO_PUBLIC_URL_BASE_PUBLICA
 // muestra un aviso y no ofrece nada. El permiso de solo escritura se pide al tocar «Guardar QR» y el
 // archivo temporal se borra siempre (guardar-galeria.ts). El nombre del QR y del mensaje es el
-// nombre público que ve el cliente (GET /barberias/:id/barberos/:perfilId, en caché); solo sin
-// conexión y sin caché, o si esa consulta falla, se usa el nombre de la cuenta.
+// nombre público que ve el cliente (GET /barberias/:id/barberos/:perfilId, en la caché de la
+// sesión). Sin él (sin conexión y sin caché, o si la consulta falla) la imagen lleva solo el QR y
+// la marca y el mensaje no nombra a nadie: nunca se usa el nombre de la cuenta.
 import * as Clipboard from 'expo-clipboard';
 import { useRef, useState } from 'react';
 import { Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
@@ -32,13 +33,11 @@ const ANCHO_MAXIMO_QR = 320;
 interface Propiedades {
   barberiaId: string;
   perfilId: string;
-  // Nombre de la cuenta: solo respaldo si no hay nombre público (sin conexión ni caché, o error).
-  nombreCuenta: string;
 }
 
 type Mensaje = { tipo: 'error' | 'informacion'; texto: string } | null;
 
-export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombreCuenta }: Propiedades) {
+export function TarjetaEnlaceBarbero({ barberiaId, perfilId }: Propiedades) {
   const { colores } = useTema();
   const { width } = useWindowDimensions();
   const avisoBreve = useAvisoBreve();
@@ -48,7 +47,7 @@ export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombreCuenta }: Pro
   const [mensaje, setMensaje] = useState<Mensaje>(null);
   const enlace = urlEnlaceBarbero(barberiaId, perfilId);
   const publico = usePerfilBarberoReserva(enlace ? barberiaId : '', enlace ? perfilId : null);
-  const nombre = publico.data?.nombreVisible ?? nombreCuenta;
+  const nombre = publico.data?.nombreVisible ?? null;
   // Con conexión y sin caché se espera el nombre público para no cambiar la imagen al llegar.
   const esperandoNombre = publico.isPending && publico.fetchStatus === 'fetching';
   const anchoQr = Math.min(ANCHO_MAXIMO_QR, Math.max(width - espacios.espacio5 * 4, 160));
@@ -70,7 +69,10 @@ export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombreCuenta }: Pro
     if (!enlace) return;
     setMensaje(null);
     try {
-      await Share.share({ message: t.mensajeCompartir(nombre, enlace), title: t.asuntoCompartir });
+      const message = nombre
+        ? t.mensajeCompartir(nombre, enlace)
+        : t.mensajeCompartirSinNombre(enlace);
+      await Share.share({ message, title: t.asuntoCompartir });
     } catch {
       setMensaje({ tipo: 'error', texto: t.errorCompartir });
     }
@@ -85,7 +87,7 @@ export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombreCuenta }: Pro
       const resultado = await guardarImagenEnGaleria('barlis-qr-barbero', 'image/png', async () => {
         const svg = svgRef.current;
         if (!svg) throw new Error('QR no disponible');
-        return pngDeSvg(svg, proporcionQr(enlace));
+        return pngDeSvg(svg, proporcionQr(enlace, nombre !== null));
       });
       if (resultado === 'sin-permiso') {
         haptica.error();

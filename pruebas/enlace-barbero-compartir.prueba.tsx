@@ -25,8 +25,9 @@ const ORIGEN = 'https://reservas.barlis.test';
 const ENLACE = `${ORIGEN}/b/${BARBERIA}/barbero/${BARBERO}`;
 const PNG_BASE64 = 'UE5HLUJBU0U=';
 const t = textos.enlaceBarbero;
-// El nombre de la cuenta (PERFIL.nombre) difiere del nombre público que ve el cliente.
-const NOMBRE_CUENTA = 'Mateo Ríos';
+// El nombre de la cuenta (el nombre de la sesión) difiere del nombre público que ve el cliente y nunca
+// debe aparecer en el QR ni en el mensaje.
+const NOMBRE_CUENTA = 'Ricardo Salazar Vega';
 const NOMBRE_PUBLICO = 'Mateo';
 const PERFIL_PUBLICO: PerfilBarberoReserva = {
   nombreVisible: NOMBRE_PUBLICO,
@@ -56,9 +57,10 @@ const MEMBRESIA: MembresiaUsuario = {
   puedeEditarHorario: false,
   barberia: { id: BARBERIA, nombre: 'Clásica Norte' },
 };
-const PERFIL: PerfilUsuario = {
+// Función: la fábrica de jest.mock se resuelve antes que las constantes de este archivo.
+const crearPerfil = (): PerfilUsuario => ({
   id: 'u1',
-  nombre: 'Mateo Ríos',
+  nombre: NOMBRE_CUENTA,
   correo: 'mateo@barberly.test',
   telefono: '+593991234567',
   urlFoto: null,
@@ -69,8 +71,8 @@ const PERFIL: PerfilUsuario = {
   pruebasIaRestantes: 2,
   renuevaEn: '2026-11-30T05:00:00.000Z',
   notificacionesNoLeidas: 0,
-  membresias: [],
-};
+  membresias: [MEMBRESIA],
+});
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: jest.fn(), back: jest.fn(), replace: jest.fn() }),
@@ -81,7 +83,7 @@ jest.mock('react-native-safe-area-context', () => ({
 }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
-  useSesion: () => ({ perfil: PERFIL, salir: jest.fn(), activa: mockActiva }),
+  useSesion: () => ({ perfil: crearPerfil(), salir: jest.fn(), activa: mockActiva }),
 }));
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn(), seleccion: jest.fn() },
@@ -124,7 +126,7 @@ function montarTarjeta(conCache = true) {
   const cliente = crearClienteConsultas();
   if (conCache) cliente.setQueryData(clavePerfilBarberoReserva(BARBERIA, BARBERO), PERFIL_PUBLICO);
   return renderConConsultas(
-    <TarjetaEnlaceBarbero barberiaId={BARBERIA} perfilId={BARBERO} nombreCuenta={NOMBRE_CUENTA} />,
+    <TarjetaEnlaceBarbero barberiaId={BARBERIA} perfilId={BARBERO} />,
     cliente,
   );
 }
@@ -136,7 +138,6 @@ beforeEach(() => {
   process.env.EXPO_PUBLIC_URL_BASE_PUBLICA = ORIGEN;
   mockSegmentos = ['(barbero)', 'agenda', 'perfil'];
   mockActiva = MEMBRESIA;
-  PERFIL.membresias = [MEMBRESIA];
   onlineManager.setOnline(true);
   jest.mocked(pngDeSvg).mockResolvedValue(PNG_BASE64);
   jest.mocked(Clipboard.setStringAsync).mockResolvedValue(true);
@@ -177,7 +178,7 @@ describe('T10.117 (D-109): enlace y QR del barbero', () => {
     const oscuros = Array.from(data).filter((modulo) => modulo === 1).length;
     const trazo = /"d":"([^"]+)"/.exec(arbol)?.[1] ?? '';
     expect(trazo.split('M').length - 1).toBe(oscuros);
-    expect(proporcionQr(ENLACE)).toBeGreaterThan(1);
+    expect(proporcionQr(ENLACE, true)).toBeGreaterThan(proporcionQr(ENLACE, false));
   });
 
   it('recorta los nombres largos de la imagen', () => {
@@ -240,7 +241,7 @@ describe('T10.117 (D-109): enlace y QR del barbero', () => {
 
     await waitFor(() => expect(mockMostrarAviso).toHaveBeenCalledWith(t.guardado));
     expect(mockPedirPermiso).toHaveBeenCalledWith(true);
-    expect(pngDeSvg).toHaveBeenCalledWith(expect.anything(), proporcionQr(ENLACE));
+    expect(pngDeSvg).toHaveBeenCalledWith(expect.anything(), proporcionQr(ENLACE, true));
     expect(mockEscritos).toHaveLength(1);
     expect(mockEscritos[0]).toMatchObject({ contenido: PNG_BASE64, encoding: 'base64' });
     const uri = mockEscritos[0]!.uri;
@@ -366,7 +367,7 @@ describe('T10.117 (D-109): nombre público del QR y del mensaje', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('sin conexión ni caché usa el nombre de la cuenta, con todas las acciones', async () => {
+  it('sin conexión ni caché no usa ningún nombre: solo QR y marca, y el mensaje es genérico', async () => {
     onlineManager.setOnline(false);
     const compartir = jest.spyOn(Share, 'share').mockResolvedValue({
       action: 'sharedAction',
@@ -376,24 +377,53 @@ describe('T10.117 (D-109): nombre público del QR y del mensaje', () => {
 
     const arbol = await usar();
     expect(screen.queryByTestId('cargando-enlace-barbero')).toBeNull();
-    expect(arbol).toContain(NOMBRE_CUENTA);
+    expect(arbol).not.toContain(NOMBRE_CUENTA);
+    expect(arbol).not.toContain(NOMBRE_PUBLICO);
+    expect(arbol).toContain('Barlis');
+    expect(screen.getByTestId('qr-enlace-barbero').props.accessibilityLabel).toBe(t.altQrSinNombre);
     expect(mockFetch).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('boton-compartir-enlace'));
     await waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
     expect(compartir.mock.calls[0]?.[0]).toMatchObject({
-      message: t.mensajeCompartir(NOMBRE_CUENTA, ENLACE),
+      message: `Reserva conmigo en Barlis: ${ENLACE}`,
     });
+    expect(JSON.stringify(compartir.mock.calls[0]?.[0])).not.toContain(NOMBRE_CUENTA);
   });
 
-  it('si la consulta del perfil público falla usa el nombre de la cuenta', async () => {
+  it('si la consulta del perfil público falla no usa ningún nombre y deja todas las acciones', async () => {
     mockFetch.mockResolvedValue(
       respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontrado' } }),
     );
+    const compartir = jest.spyOn(Share, 'share').mockResolvedValue({
+      action: 'sharedAction',
+      activityType: undefined,
+    });
     await montarTarjeta(false);
 
     const arbol = await usar();
-    expect(arbol).toContain(NOMBRE_CUENTA);
+    expect(arbol).not.toContain(NOMBRE_CUENTA);
+    expect(arbol).not.toContain(NOMBRE_PUBLICO);
     expect(screen.getByTestId('boton-copiar-enlace')).toBeTruthy();
+    expect(screen.getByTestId('boton-guardar-qr')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-compartir-enlace'));
+    await waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    expect(compartir.mock.calls[0]?.[0]).toMatchObject({
+      message: `Reserva conmigo en Barlis: ${ENLACE}`,
+    });
+  });
+
+  it('sin nombre público el PNG se exporta sin encabezado y con su proporción', async () => {
+    onlineManager.setOnline(false);
+    mockPedirPermiso.mockResolvedValue({ granted: true });
+    mockCrearAsset.mockResolvedValue({ id: 'asset-1' });
+    await montarTarjeta(false);
+    await usar();
+
+    await fireEvent.press(screen.getByTestId('boton-guardar-qr'));
+
+    await waitFor(() => expect(mockMostrarAviso).toHaveBeenCalledWith(t.guardado));
+    expect(pngDeSvg).toHaveBeenCalledWith(expect.anything(), proporcionQr(ENLACE, false));
+    expect(JSON.stringify(screen.toJSON())).not.toContain(NOMBRE_CUENTA);
   });
 
   it('el PNG guardado lleva el nombre público: el SVG exportado es el mismo que se ve', async () => {
