@@ -33,6 +33,8 @@ import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvanecida';
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
+import { DURACION_ENTRADA_INICIO, ESCALONADO_INICIO } from '@/componentes/inicio/constantes-corte';
+import { useInicio } from '@/componentes/inicio/contexto-inicio';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
@@ -86,6 +88,10 @@ export default function Explorar() {
   const margenNav = useMargenNavFlotante();
   const { width: anchoVentana } = useWindowDimensions();
   const enLinea = useEnLinea();
+  const { splashActivo, contenidoListoParaEntrar } = useInicio();
+  const [desdeSplash] = useState(splashActivo);
+  const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
+  const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const filtros = useFiltrosExplorar();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
@@ -297,7 +303,12 @@ export default function Explorar() {
           },
         ]}
       >
-        <Entrada indice={0}>
+        <Entrada
+          indice={0}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           <View style={[estilos.margen, estilos.cabecera]}>
             <View style={estilos.saludo}>
               <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
@@ -319,14 +330,24 @@ export default function Explorar() {
         ) : null}
 
         {esPropietario(perfil) ? (
-          <Entrada indice={1}>
+          <Entrada
+            indice={1}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
             <View style={estilos.margen}>
               <Aviso tipo="informacion" mensaje={textos.avisoPanel} testID="aviso-panel" />
             </View>
           </Entrada>
         ) : null}
 
-        <Entrada indice={1}>
+        <Entrada
+          indice={1}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           <View style={estilos.margen}>
             <View
               style={[
@@ -363,7 +384,12 @@ export default function Explorar() {
         </Entrada>
 
         {proxima ? (
-          <Entrada indice={2}>
+          <Entrada
+            indice={2}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
             <View style={estilos.margen}>
               <TicketProximaCita
                 cita={proxima}
@@ -373,7 +399,12 @@ export default function Explorar() {
           </Entrada>
         ) : null}
 
-        <Entrada indice={3}>
+        <Entrada
+          indice={3}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           {/* T8.30: degradado a la derecha mientras queden chips por ver. */}
           <FilaHorizontalDesvanecida
             accessibilityLabel={t.accesos}
@@ -432,14 +463,24 @@ export default function Explorar() {
           </View>
         ) : null}
 
-        <Entrada indice={4}>
+        <Entrada
+          indice={4}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           <TarjetaAsesor alAbrir={() => router.push('/(cliente)/(pestanas)/asesor')} />
         </Entrada>
 
         <View style={estilos.seccion}>
           {barberias.length > 0 ? (
             <>
-              <Entrada indice={5}>
+              <Entrada
+                indice={5}
+                paso={pasoEntrada}
+                duracion={duracionEntrada}
+                activo={contenidoListoParaEntrar}
+              >
                 <View style={[estilos.margen, estilos.tituloSeccion]}>
                   <Text
                     accessibilityRole="header"

@@ -7,12 +7,13 @@ import { Fraunces_600SemiBold_Italic } from '@expo-google-fonts/fraunces/600Semi
 import { Fraunces_700Bold } from '@expo-google-fonts/fraunces/700Bold';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
-import { Stack } from 'expo-router';
+import { Stack, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
-import { Platform } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { crearClienteConsultas } from '@/api/cliente-consultas';
 import { useMonitorConexion } from '@/api/conexion';
@@ -23,20 +24,29 @@ import {
   obtenerBusterCache,
 } from '@/api/persistencia-cache';
 import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
+import { AnimacionCorte } from '@/componentes/inicio/animacion-corte';
+import { DURACION_SEGURO_SPLASH } from '@/componentes/inicio/constantes-corte';
+import {
+  type DestinoInicio,
+  ProveedorInicio,
+  useInicio,
+} from '@/componentes/inicio/contexto-inicio';
 import {
   useAperturaAvisos,
   useRefrescoBandejaAlVolver,
 } from '@/notificaciones/usar-apertura-avisos';
-import { ProveedorSesion } from '@/sesion/proveedor-sesion';
+import { ProveedorSesion, useSesion } from '@/sesion/proveedor-sesion';
 import { ProveedorTema, useTema } from '@/tema';
 
 SplashScreen.preventAutoHideAsync();
 
 export default function LayoutRaiz() {
   return (
-    <ProveedorTema>
-      <ContenidoLayout />
-    </ProveedorTema>
+    <SafeAreaProvider>
+      <ProveedorTema>
+        <ContenidoLayout />
+      </ProveedorTema>
+    </SafeAreaProvider>
   );
 }
 
@@ -45,6 +55,7 @@ function ContenidoLayout() {
   const reducir = useReducedMotion();
   const [clienteConsultas] = useState(crearClienteConsultas);
   const [persister] = useState(() => crearPersisterCache());
+  const promesaOcultarNativoRef = useRef<Promise<void> | null>(null);
   const [fuentesListas, errorFuentes] = useFonts({
     DMSans_400Regular,
     DMSans_500Medium,
@@ -65,32 +76,125 @@ function ContenidoLayout() {
     [persister],
   );
 
-  const listo = (fuentesListas || errorFuentes !== null) && temaListo;
+  const fuentesCargadas = fuentesListas || errorFuentes !== null;
 
+  const ocultarSplashNativo = useCallback((): Promise<void> => {
+    if (!promesaOcultarNativoRef.current) {
+      promesaOcultarNativoRef.current = Promise.resolve()
+        .then(() => SplashScreen.hideAsync())
+        .then(() => undefined)
+        .catch(() => undefined);
+    }
+    return promesaOcultarNativoRef.current;
+  }, []);
+
+  // Seguro global de 8 s incluso si la lectura del tema se trabara antes de montar el overlay.
   useEffect(() => {
-    if (listo) SplashScreen.hideAsync();
-  }, [listo]);
+    const temporizador = setTimeout(() => {
+      if (!promesaOcultarNativoRef.current) {
+        if (__DEV__) {
+          console.warn('[inicio] Seguro global de 8 s: se oculta el splash nativo.');
+        }
+        void ocultarSplashNativo();
+      }
+    }, DURACION_SEGURO_SPLASH);
+    return () => clearTimeout(temporizador);
+  }, [ocultarSplashNativo]);
 
-  if (!listo) return null;
+  // Solo esperamos la preferencia de tema (~5 ms en almacenamiento local) para que el cuadro 0
+  // coincida con el modo claro/oscuro real; fuentes y sesión cargan en paralelo con la animación.
+  if (!temaListo) return null;
 
   return (
     <PersistQueryClientProvider client={clienteConsultas} persistOptions={opcionesPersistencia}>
       <ProveedorSesion>
-        <ProveedorAvisoBreve>
-          <MonitorConexion />
-          <RefrescoBandeja />
-          {Platform.OS !== 'web' && <AperturaAvisos />}
-          <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              animation: reducir ? 'none' : 'fade_from_bottom',
-              contentStyle: { backgroundColor: colores.colorFondo },
-            }}
-          />
-        </ProveedorAvisoBreve>
+        <ProveedorInicio fuentesListas={fuentesCargadas} temaListo={temaListo}>
+          <ProveedorAvisoBreve>
+            <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+              <ObservadorInicio />
+              <MonitorConexion />
+              <RefrescoBandeja />
+              {Platform.OS !== 'web' && <AperturaAvisos />}
+              <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
+              <Stack
+                screenOptions={{
+                  headerShown: false,
+                  animation: reducir ? 'none' : 'fade_from_bottom',
+                  contentStyle: { backgroundColor: colores.colorFondo },
+                }}
+              />
+              <OverlayCorte alOcultarNativo={ocultarSplashNativo} />
+            </View>
+          </ProveedorAvisoBreve>
+        </ProveedorInicio>
       </ProveedorSesion>
     </PersistQueryClientProvider>
+  );
+}
+
+function ObservadorInicio() {
+  const { estado, perfil, activa, eleccionUsoPendiente, errorPerfil } = useSesion();
+  const { reportarSesionResuelta } = useInicio();
+  const segmentos: string[] = useSegments();
+
+  useEffect(() => {
+    if (estado === 'cargando') return;
+    if (estado === 'sin-sesion') {
+      reportarSesionResuelta('bienvenida');
+      return;
+    }
+    if (estado === 'sin-conexion' || errorPerfil) {
+      reportarSesionResuelta('otro');
+      return;
+    }
+    if (estado === 'con-sesion') {
+      if (!perfil) return;
+      if (!perfil.perfilCompleto || !perfil.terminosVigentes || eleccionUsoPendiente) {
+        reportarSesionResuelta('otro');
+        return;
+      }
+      if (activa === undefined) return;
+      // Si se abrió un enlace profundo en cliente (p. ej. /barberias/[id]), no aterriza como Explorar.
+      const esSubrutaProfunda =
+        segmentos[0] === '(cliente)' && segmentos[1] !== undefined && segmentos[1] !== '(pestanas)';
+      const destino: Exclude<DestinoInicio, 'pendiente'> =
+        activa === null && !esSubrutaProfunda ? 'explorar' : 'otro';
+      reportarSesionResuelta(destino);
+    }
+  }, [
+    activa,
+    eleccionUsoPendiente,
+    errorPerfil,
+    estado,
+    perfil,
+    reportarSesionResuelta,
+    segmentos,
+  ]);
+
+  return null;
+}
+
+function OverlayCorte({ alOcultarNativo }: { alOcultarNativo: () => Promise<void> }) {
+  const {
+    splashActivo,
+    appLista,
+    destino,
+    marcoLogoDestino,
+    iniciarFaseTransicion,
+    finalizarSplash,
+  } = useInicio();
+
+  if (!splashActivo) return null;
+
+  return (
+    <AnimacionCorte
+      appLista={appLista}
+      destino={destino}
+      marcoLogoDestino={marcoLogoDestino}
+      alPintarPrimerCuadro={alOcultarNativo}
+      alIniciarTransicion={iniciarFaseTransicion}
+      alTerminar={finalizarSplash}
+    />
   );
 }
 
@@ -110,3 +214,7 @@ function MonitorConexion() {
   useMonitorConexion();
   return null;
 }
+
+const estilos = StyleSheet.create({
+  raiz: { flex: 1 },
+});

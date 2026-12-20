@@ -5,6 +5,7 @@ import { type Href, Redirect } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { Boton } from '@/componentes/boton';
+import { useInicio } from '@/componentes/inicio/contexto-inicio';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import {
   consumirDestinoPendiente,
@@ -21,6 +22,7 @@ export default function Inicio() {
   const { estado, perfil, activa, eleccionUsoPendiente, errorPerfil, reintentar, salir } =
     useSesion();
   const { colores } = useTema();
+  const { splashActivo } = useInicio();
 
   if (estado === 'sin-sesion') return <Redirect href="/bienvenida" />;
   if (estado === 'con-sesion' && perfil && !perfil.perfilCompleto) {
@@ -42,7 +44,13 @@ export default function Inicio() {
   }
 
   const sinConexion = estado === 'sin-conexion';
-  if (!sinConexion && !errorPerfil) return <PantallaCarga />;
+  if (!sinConexion && !errorPerfil) {
+    // Mientras el splash animado cubre el arranque, evitamos montar PantallaCarga debajo.
+    if (splashActivo) {
+      return <View style={[estilos.espera, { backgroundColor: colores.colorFondo }]} />;
+    }
+    return <PantallaCarga />;
+  }
 
   return (
     <View style={[estilos.contenedor, { backgroundColor: colores.colorFondo }]}>
@@ -65,6 +73,7 @@ export default function Inicio() {
 }
 
 const estilos = StyleSheet.create({
+  espera: { flex: 1 },
   contenedor: {
     flex: 1,
     gap: espacios.espacio4,
