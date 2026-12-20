@@ -1,16 +1,16 @@
 // Componentes de la App 2.0 (T2.15, D-26): estados, accesibilidad y respuesta háptica.
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { ChipHora } from '@/componentes/chip-hora';
-import { EncabezadoPaso } from '@/componentes/encabezado-paso';
+import { EncabezadoPaso, reiniciarAvancePasosParaPruebas } from '@/componentes/encabezado-paso';
 import { NavPestanas } from '@/componentes/nav-pestanas';
 import { PESTANAS_BARBERO, PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { colores, conAlfa, ForzarModo } from '@/tema';
+import { colores, conAlfa, ForzarModo, movimiento } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 let mockReducir = false;
@@ -38,6 +38,7 @@ function estiloPlano(elemento: { props: { style?: unknown } }) {
 
 beforeEach(() => {
   mockReducir = false;
+  reiniciarAvancePasosParaPruebas();
   jest.clearAllMocks();
 });
 
@@ -109,21 +110,67 @@ describe('App 2.0: EncabezadoPaso (65:314)', () => {
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('con reducir movimiento la barra aparece ya en su avance', async () => {
+  it('con reducir movimiento la barra aparece ya en su avance sin animar las rayas', async () => {
     mockReducir = true;
-    await render(<EncabezadoPaso paso={3} total={4} alVolver={jest.fn()} />);
+    await render(<EncabezadoPaso paso={3} total={4} deshabilitado alVolver={jest.fn()} />);
 
     expect(estiloPlano(screen.getByTestId('avance-pasos'))).toMatchObject({ width: '75%' });
+    expect(estiloPlano(screen.getByTestId('rayas-pasos'))).toMatchObject({
+      transform: [{ translateX: 0 }],
+    });
   });
 
-  it('dibuja las rayas cuando conoce el ancho de la barra', async () => {
+  it('usa el avance guardado solo cuando está a un paso del destino y si no arranca en (paso-1)/total', async () => {
+    jest.useFakeTimers();
+    try {
+      const esperaRespaldo = movimiento.duracionBase + 50;
+
+      // Sin valor guardado: paso 2 de 4 arranca en (2-1)/4 = 25%.
+      const vistaPaso2 = await render(<EncabezadoPaso paso={2} total={4} alVolver={jest.fn()} />);
+      expect(estiloPlano(screen.getByTestId('avance-pasos'))).toMatchObject({ width: '25%' });
+      await act(async () => {
+        jest.advanceTimersByTime(esperaRespaldo + movimiento.duracionLenta);
+      });
+      await vistaPaso2.unmount();
+
+      // Al volver un paso atrás (|0.5 - 0.25| = 1/4): arranca en 50% para encogerse.
+      const vistaVolver = await render(<EncabezadoPaso paso={1} total={4} alVolver={jest.fn()} />);
+      expect(estiloPlano(screen.getByTestId('avance-pasos'))).toMatchObject({ width: '50%' });
+      await vistaVolver.unmount();
+
+      // Al montar el mismo paso guardado (|0.5 - 0.5| = 0 ≠ 1/4): arranca en (2-1)/4 = 25%.
+      const vistaMismoPaso = await render(
+        <EncabezadoPaso paso={2} total={4} alVolver={jest.fn()} />,
+      );
+      expect(estiloPlano(screen.getByTestId('avance-pasos'))).toMatchObject({ width: '25%' });
+      await vistaMismoPaso.unmount();
+
+      // Tras terminar una reserva en 4 de 4 (guardado = 1), una nueva reserva en 1 de 4
+      // (|1 - 0.25| = 0.75 ≠ 1/4) arranca en 0%, no en 100%.
+      const vistaFinal = await render(<EncabezadoPaso paso={4} total={4} alVolver={jest.fn()} />);
+      await act(async () => {
+        jest.advanceTimersByTime(esperaRespaldo + movimiento.duracionLenta);
+      });
+      await vistaFinal.unmount();
+
+      const vistaNuevaReserva = await render(
+        <EncabezadoPaso paso={1} total={4} alVolver={jest.fn()} />,
+      );
+      expect(estiloPlano(screen.getByTestId('avance-pasos'))).toMatchObject({ width: '0%' });
+      await vistaNuevaReserva.unmount();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('dibuja las rayas con margen extra cuando conoce el ancho de la barra', async () => {
     await render(<EncabezadoPaso paso={4} total={4} alVolver={jest.fn()} />);
 
     await fireEvent(screen.getByTestId('indicador-pasos'), 'layout', {
       nativeEvent: { layout: { width: 312, height: 10, x: 0, y: 0 } },
     });
-    // (312 + 30) / 16 redondeado hacia arriba.
-    expect(screen.getByTestId('avance-pasos').props.children).toHaveLength(22);
+    // (312 + 2 * (2 * 16 + 30)) / 16 redondeado hacia arriba = 28 rayas para cubrir el giro sin huecos.
+    expect(screen.getByTestId('rayas-pasos').props.children).toHaveLength(28);
   });
 });
 

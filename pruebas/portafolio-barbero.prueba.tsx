@@ -262,6 +262,27 @@ describe('T10.24 (D-74): Perfil barbero y pantalla Mis trabajos', () => {
     });
   });
 
+  it('el botón «+» abre la hoja de agregar trabajo y respeta el estado deshabilitado', async () => {
+    await renderConConsultas(<MisTrabajos />);
+    expect(await screen.findByText('2 de 30')).toBeTruthy();
+
+    const botonMas = screen.getByRole('button', { name: 'Agregar trabajo' });
+    expect(botonMas.props.testID).toBe('boton-agregar-trabajo');
+    expect(screen.getByTestId('icono-mas', { includeHiddenElements: true })).toBeTruthy();
+
+    // Deshabilitado sin conexión: pulsar no abre la hoja.
+    await act(async () => reportarSinConexion());
+    expect(screen.getByTestId('boton-agregar-trabajo')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('boton-agregar-trabajo'));
+    expect(screen.queryByTestId('hoja-agregar-trabajo')).toBeNull();
+
+    // Al volver la conexión se habilita y abre la hoja de agregar trabajo.
+    await act(async () => marcarEnLinea());
+    expect(screen.getByTestId('boton-agregar-trabajo')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('boton-agregar-trabajo'));
+    expect(await screen.findByTestId('hoja-agregar-trabajo')).toBeTruthy();
+  });
+
   it('sin conexion deshabilita Agregar y muestra aviso', async () => {
     reportarSinConexion();
     await renderConConsultas(<MisTrabajos />);

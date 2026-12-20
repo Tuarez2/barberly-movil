@@ -39,6 +39,7 @@ import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
+import { BotonCircular } from '@/componentes/boton-circular';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
@@ -427,7 +428,7 @@ export default function MisTrabajos() {
               </Text>
               <Boton
                 etiqueta={tSeleccion.cancelar}
-                tipo="secundario"
+                tipo="texto"
                 alPresionar={() => setSeleccion(null)}
                 testID="boton-cancelar-seleccion"
               />
@@ -452,7 +453,7 @@ export default function MisTrabajos() {
               </View>
               <Boton
                 etiqueta={tSeleccion.iniciar}
-                tipo="secundario"
+                tipo="texto"
                 deshabilitado={fotos.length === 0}
                 alPresionar={() => setSeleccion(new Set())}
                 testID="boton-seleccionar-trabajos"
@@ -476,9 +477,9 @@ export default function MisTrabajos() {
                     <TituloDestacado tramos={[t.tituloBarbero[0], { texto: t.tituloBarbero[1] }]} />
                   </View>
                   {!enSeleccion ? (
-                    <Boton
-                      etiqueta={t.agregar}
-                      tipo="secundario"
+                    <BotonCircular
+                      icono="mas"
+                      etiqueta={t.agregarTrabajo}
                       deshabilitado={!enLinea || enLimite || !barberiaId || !perfilId}
                       alPresionar={abrirHojaAgregar}
                       testID="boton-agregar-trabajo"
@@ -895,7 +896,7 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: espacios.espacio2,
     justifyContent: 'space-between',
-    paddingHorizontal: espacios.espacio4,
+    paddingHorizontal: espacios.espacio5,
     paddingBottom: espacios.espacio2,
   },
   volver: {

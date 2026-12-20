@@ -1859,6 +1859,7 @@ export const textos = {
     tituloBarbero: ['Mis ', 'trabajos.'] as const,
     contador: (actual: number, maximo: number) => `${actual} de ${maximo}`,
     agregar: 'Agregar',
+    agregarTrabajo: 'Agregar trabajo',
     limiteAlcanzado: 'Llegaste al máximo de 30 fotos. Borra alguna para subir una nueva.',
     cargando: 'Cargando trabajos',
     reintentar: 'Reintentar',
