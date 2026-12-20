@@ -148,10 +148,10 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
                   </View>
                 ))
               )}
-              {!datos.atiende && datos.servicios.length > 0 ? (
+              {!datos.aceptaReservas && datos.servicios.length > 0 ? (
                 <Aviso tipo="informacion" mensaje={t.reservasNoDisponibles} />
               ) : null}
-              {datos.atiende && datos.servicios.length > 0 ? (
+              {datos.aceptaReservas && datos.servicios.length > 0 ? (
                 <Boton
                   etiqueta={t.reservarCon(datos.nombreVisible)}
                   deshabilitado={!enLinea || perfil.isError}

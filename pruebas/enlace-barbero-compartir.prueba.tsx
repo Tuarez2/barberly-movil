@@ -33,7 +33,7 @@ const PERFIL_PUBLICO: PerfilBarberoReserva = {
   nombreVisible: NOMBRE_PUBLICO,
   urlFoto: null,
   barberia: { id: BARBERIA, nombre: 'Clásica Norte' },
-  atiende: true,
+  aceptaReservas: true,
   servicios: [],
 };
 const mockFetch = jest.fn<Promise<Response>, [string]>();
