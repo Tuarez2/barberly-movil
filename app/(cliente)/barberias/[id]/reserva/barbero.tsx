@@ -80,7 +80,12 @@ function SeleccionarBarbero() {
   // "Reservar de nuevo": el barbero de la cita anterior ya no está o no ofrece el servicio.
   const aviso = useAvisoReserva();
   const { estado, servicios, barberos, servicio, ofrecen } = useSeleccionReserva(true);
-  const [elegido, setElegido] = useState<string | null>(estado.barberoId);
+  const claveInicial = `${estado.cambiar ?? ''}:${estado.barberoId ?? ''}`;
+  const inicialBarbero =
+    estado.cambiar === 'barbero' && estado.barberoId === null ? CUALQUIERA : estado.barberoId;
+  const [seleccion, setSeleccion] = useState<{ clave: string; valor: string | null } | null>(null);
+  const elegido = seleccion?.clave === claveInicial ? seleccion.valor : inicialBarbero;
+  const setElegido = (valor: string | null) => setSeleccion({ clave: claveInicial, valor });
   const barberoElegido = ofrecen.find((barbero) => barbero.id === elegido);
   const cualquiera = elegido === CUALQUIERA && ofrecen.length > 0;
   const hayEleccion = cualquiera || barberoElegido !== undefined;
@@ -94,8 +99,15 @@ function SeleccionarBarbero() {
 
   const continuar = () => {
     if (!hayEleccion) return;
-    // Sin barberoId = Cualquiera disponible.
-    router.push(rutaPaso('fecha-hora', { ...estado, barberoId: barberoElegido?.id ?? null }));
+    // Sin barberoId = Cualquiera disponible. Si viene de «Cambiar barbero» (D-110), conserva fecha
+    // e iniciaEn para que el paso 3 mantenga la hora solo si sigue libre para el barbero elegido.
+    router.push(
+      rutaPaso('fecha-hora', {
+        ...estado,
+        barberoId: barberoElegido?.id ?? null,
+        cambiar: null,
+      }),
+    );
   };
 
   const listo = servicio !== undefined && ofrecen.length > 0;

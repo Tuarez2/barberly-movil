@@ -1,19 +1,18 @@
-// Reserva 4 Resumen (App 2.0, nodo 70:410; RES-05, RES-06, RES-12, T3.8 y T3.10). La app arma el
-// resumen con lo ya consultado (sin endpoint propio): barbería, servicio, barbero o Cualquiera
-// disponible, fecha y hora en la zona de la barbería, duración y precio, en un ticket, más notas
-// opcionales. Confirmar hace POST /citas con una claveIdempotencia creada al entrar y reutilizada en
-// cada intento (D2): un doble toque o un reintento tras un corte de red no crean dos citas.
-// HORARIO_OCUPADO vuelve al paso 3 con su aviso (variante 69:432); los demás rechazos ofrecen elegir
-// otra hora. La foto de referencia opcional (T4.11, RES-14) se elige aquí y se sube con PUT
-// /citas/:id/foto-referencia apenas se crea la cita; si esa subida falla, la cita sigue válida y Cita
-// lista lo avisa para reintentar (CU-07 A6).
+// Reserva 4 Resumen Premium (App 2.0, nodo 70:410; RES-05, RES-06, RES-12, RES-14, D-110).
+// Arma el ticket con los datos consultados (sin endpoint propio): barbería, fecha larga, hora
+// grande con «hasta HH:mm», Perforado con muescas laterales, filas Servicio y Te atiende con
+// enlaces «Cambiar» (sin duplicar pantallas vía dismissTo; sin «Cambiar» barbero con barberoFijo
+// de D-109) y Total. Debajo, avisos sin tarjeta sobre el fondo (cancelación y pago) y bloque
+// «Para tu barbero» con notas (96 dp, contador 0/200) y foto de referencia discontinua (D-72,
+// CU-07 A6). Notas, foto pendiente y clave de idempotencia (D2) viven en borrador-reserva.ts para
+// sobrevivir a «Cambiar» y renovarse solo cuando cambian servicio, barbero u hora.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { z } from 'zod';
 
@@ -29,6 +28,7 @@ import {
   type EntradaCrearCita,
   type ServicioBarberia,
 } from '@/api/contrato';
+import { resumenCalificacion } from '@/api/resenas';
 import {
   descartarFotoPruebateloReserva,
   fotoPruebateloReserva,
@@ -40,38 +40,56 @@ import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
-import { FilaDato } from '@/componentes/fila-dato';
 import {
   descartarFoto,
+  elegirFotoReferencia,
   FotoReferenciaCita,
-  useFotoPendiente,
 } from '@/componentes/foto-referencia-cita';
 import { Icono } from '@/componentes/icono';
 import { Perforado } from '@/componentes/perforado';
-import { progresoPaso, rutaPaso, useEstadoReserva } from '@/reserva/estado-reserva';
+import {
+  firmaReserva,
+  guardarFotoBorrador,
+  guardarNotasBorrador,
+  limpiarBorradorReserva,
+  obtenerClaveIdempotenciaBorrador,
+  obtenerNotasBorrador,
+  soltarFotoBorrador,
+  useFotoBorrador,
+} from '@/reserva/borrador-reserva';
+import {
+  type PasoReserva,
+  progresoPaso,
+  rutaPaso,
+  useEstadoReserva,
+} from '@/reserva/estado-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
+import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import {
   fechaLocal,
   horaLocal,
   limiteCancelacion,
-  mayuscula,
   partesFecha,
   sumarDias,
 } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
-import { generarUuid } from '@/utilidades/uuid';
 
 const t = textos.reserva.resumen;
+const tFechaHora = textos.reserva.fechaHora;
 const tBarbero = textos.reserva.barbero;
 const tDetalle = textos.detalleBarberia;
 const TITULO = [t.titulo[0], { texto: t.titulo[1] }] as const;
-const TAMANO_PORTADA = 48;
-const TAMANO_RELOJ = 14;
+const TAMANO_LOGO_BARBERIA = 40;
+const TAMANO_AVATAR_BARBERO = 36;
+const TAMANO_ICONO_AVISO = 16;
+const TAMANO_ESTRELLA = 13;
+const OPACIDAD_LATON_SUAVE = 0.14;
+const OPACIDAD_BORDE_LATON = 0.25;
+const HIT_SLOP_CAMBIAR = { top: 10, bottom: 10, left: 10, right: 10 };
 const MS_POR_MINUTO = 60_000;
 
 const esquemaNotas = esquemaCrearCita.pick({ notas: true });
@@ -104,7 +122,7 @@ function salidaDe(error: unknown, conBarbero: boolean): Salida {
 }
 
 // Sin respuesta clara (sin conexión o falla del servidor) la cita pudo crearse: el reintento debe
-// mandar lo mismo con la misma clave, así que las notas ya no se editan.
+// mandar lo mismo con la misma clave, así que las notas y «Cambiar» ya no se editan.
 function esIncierto(error: unknown): boolean {
   return !(error instanceof ErrorApi) || error.codigo === 'SIN_CONEXION' || error.http >= 500;
 }
@@ -189,44 +207,128 @@ interface PropiedadesConfirmar {
 
 function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirmar) {
   const router = useRouter();
+  const navegacion = useNavigation();
   const clienteConsultas = useQueryClient();
-  const { colores } = useTema();
+  const { modo, colores } = useTema();
+  const reducir = useReducedMotion();
   const enLinea = useEnLinea();
   const estado = useEstadoReserva();
-  // Una clave por visita al resumen (D2): elegir otra hora abre otro resumen con otra clave.
-  const [claveIdempotencia] = useState(generarUuid);
+
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
+  const eligiendoFoto = useRef(false);
   const [notasBloqueadas, setNotasBloqueadas] = useState(false);
   const [preparandoFoto, setPreparandoFoto] = useState(false);
+  const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const mutacion = useCrearCita();
   const subirFoto = useSubirFotoReferencia();
-  const foto = useFotoPendiente();
+  const fotoBorrador = useFotoBorrador(estado.barberiaId);
   const fotoPruebatelo = useFotoPruebateloReserva(estado.consultaEstiloId);
+
   const { control, handleSubmit, setError } = useForm<EntradaNotas, unknown, SalidaNotas>({
     resolver: zodResolver(esquemaNotas),
-    defaultValues: { notas: '' },
+    defaultValues: { notas: obtenerNotasBorrador(estado.barberiaId) },
   });
   const notas = useWatch({ control, name: 'notas' }) ?? '';
 
-  const uriFoto = foto.foto?.uri ?? fotoPruebatelo?.dataUri ?? null;
+  const uriFoto = fotoBorrador?.uri ?? fotoPruebatelo?.dataUri ?? null;
+  const ocupado = mutacion.isPending || preparandoFoto || subirFoto.isPending;
+  const edicionBloqueada = ocupado || notasBloqueadas || mutacion.isSuccess;
 
   const elegirFoto = async () => {
-    const eligioNueva = await foto.elegir();
-    if (eligioNueva) descartarFotoPruebateloReserva();
+    if (eligiendoFoto.current || edicionBloqueada) return;
+    eligiendoFoto.current = true;
+    setErrorFoto(null);
+    try {
+      const nueva = await elegirFotoReferencia();
+      if (nueva) {
+        guardarFotoBorrador(estado.barberiaId, nueva);
+        descartarFotoPruebateloReserva();
+      }
+    } catch {
+      haptica.error();
+      setErrorFoto(textos.fotoReferencia.noSePudoPreparar);
+    } finally {
+      eligiendoFoto.current = false;
+    }
   };
 
   const quitarFoto = () => {
-    foto.quitar();
+    setErrorFoto(null);
+    guardarFotoBorrador(estado.barberiaId, null);
     descartarFotoPruebateloReserva();
   };
 
-  const rutaFechaHora = rutaPaso('fecha-hora', { ...estado, iniciaEn: null });
-  const elegirOtraHora = () => router.dismissTo(rutaFechaHora);
+  const zona = barberia.zonaHoraria;
+  const fechaActual = fechaLocal(new Date(iniciaEn), zona);
+  const rutaFechaHoraSinHora = rutaPaso('fecha-hora', {
+    ...estado,
+    iniciaEn: null,
+  });
+  const elegirOtraHora = () => router.dismissTo(rutaFechaHoraSinHora);
+
+  // D-110: si el paso destino ya está en la pila de reserva, volvemos con dismissTo sin duplicar;
+  // si se saltó al entrar (servicio desde detalle o «Quiero este corte»), vaciamos la pila de la
+  // reserva y reemplazamos su base para que Atrás salga al detalle de la barbería sin volver atrás
+  // a Fecha y hora ni dejar pantallas repetidas.
+  const volverAlPaso = (paso: PasoReserva, destino: ReturnType<typeof rutaPaso>) => {
+    const rutas = navegacion.getState?.()?.routes;
+    if (!rutas || rutas.some((ruta) => ruta.name === paso)) {
+      router.dismissTo(destino);
+      return;
+    }
+    if (rutas.length > 1) router.dismissAll();
+    router.replace(destino);
+  };
+  const cambiarHora = () => {
+    if (edicionBloqueada) return;
+    volverAlPaso(
+      'fecha-hora',
+      rutaPaso('fecha-hora', {
+        ...estado,
+        fecha: fechaActual,
+        iniciaEn,
+      }),
+    );
+  };
+  const cambiarServicio = () => {
+    if (edicionBloqueada) return;
+    volverAlPaso(
+      'servicio',
+      rutaPaso('servicio', {
+        ...estado,
+        fecha: fechaActual,
+        iniciaEn: null,
+        cambiar: 'servicio',
+      }),
+    );
+  };
+  const cambiarBarbero = () => {
+    if (edicionBloqueada || estado.barberoFijo) return;
+    volverAlPaso(
+      'barbero',
+      rutaPaso('barbero', {
+        ...estado,
+        fecha: fechaActual,
+        iniciaEn,
+        cambiar: 'barbero',
+      }),
+    );
+  };
 
   const enviar = (datos: SalidaNotas) => {
     if (enviando.current) return;
     enviando.current = true;
+    // D2 y D-110: misma clave mientras servicio, barbero y hora no cambien; clave nueva si
+    // cualquiera cambió al volver de «Cambiar».
+    const claveIdempotencia = obtenerClaveIdempotenciaBorrador(
+      estado.barberiaId,
+      firmaReserva({
+        servicioId: servicio.id,
+        barberoId: barbero?.id ?? null,
+        iniciaEn,
+      }),
+    );
     const entrada: EntradaCrearCita = {
       barberiaId: estado.barberiaId,
       servicioId: servicio.id,
@@ -241,8 +343,9 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       onSuccess: async (cita) => {
         // La cita ya existe: la foto (elegida o preseleccionada de Pruébatelo, D-72) se sube ahora
         // y, si falla, Cita lista lo avisa (CU-07 A6). Los temporales siempre se borran en finally.
-        const elegida = foto.soltar();
+        const elegida = soltarFotoBorrador(estado.barberiaId);
         const simulacion = elegida ? null : fotoPruebateloReserva(estado.consultaEstiloId);
+        limpiarBorradorReserva();
         descartarFotoPruebateloReserva();
         let fotoParaSubir = elegida;
         let falloFoto = false;
@@ -285,8 +388,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         if (error instanceof ErrorApi && error.codigo === 'HORARIO_OCUPADO') {
           // Variante 69:432: el paso 3 muestra el aviso y recarga la disponibilidad.
           router.dismissTo({
-            ...rutaFechaHora,
-            params: { ...rutaFechaHora.params, ocupado: '1' },
+            ...rutaFechaHoraSinHora,
+            params: { ...rutaFechaHoraSinHora.params, ocupado: '1' },
           });
           return;
         }
@@ -331,11 +434,13 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     },
     explorar: {
       etiqueta: textos.reserva.exito.volverExplorar,
-      alPresionar: () => router.dismissTo('/explorar'),
+      alPresionar: () => {
+        limpiarBorradorReserva();
+        router.dismissTo('/explorar');
+      },
     },
   } as const;
 
-  const zona = barberia.zonaHoraria;
   const mensajesReglas = mensajesReglasBarberia(barberia);
   const limite = limiteCancelacion(iniciaEn, barberia.reglas.minutosMinCancelacion, zona);
   const hoyLocal = fechaLocal(new Date(), zona);
@@ -352,8 +457,30 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const termina = new Date(
     Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
   ).toISOString();
-  const fecha = partesFecha(fechaLocal(new Date(iniciaEn), zona)).completa;
+  const horaInicioTexto = horaLocal(iniciaEn, zona);
+  const horaFinTexto = horaLocal(termina, zona);
+  const fechaLarga = partesFecha(fechaActual).completa.replace(/,/g, '');
+  const precioTexto = tDetalle.precio(servicio.precio);
+  const duracionTexto = tDetalle.duracion(servicio.duracionMinutos);
   const progreso = progresoPaso(4, estado.sinPasoServicio, estado.barberoFijo);
+  const colorLaton = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
+  const calificacionBarbero = barbero
+    ? resumenCalificacion(barbero.calificacionPromedio, barbero.totalResenas)
+    : null;
+  const fechaLargaAccesible = fechaLarga.charAt(0).toUpperCase() + fechaLarga.slice(1);
+  const etiquetaBarberia = t.etiquetaBarberia(barberia.nombre, barberia.direccion);
+  const etiquetaFechaHora = t.etiquetaFechaHora(fechaLargaAccesible, horaInicioTexto, horaFinTexto);
+  const etiquetaServicio = t.etiquetaServicio(servicio.nombre, servicio.duracionMinutos);
+  const etiquetaTeAtiende = barbero
+    ? t.etiquetaTeAtiende(
+        barbero.nombreVisible,
+        calificacionBarbero && !calificacionBarbero.esNueva
+          ? calificacionBarbero.promedioCorto
+          : null,
+        barbero.totalResenas,
+      )
+    : t.etiquetaTeAtiendeCualquiera;
+  const etiquetaTotal = t.etiquetaTotal(servicio.precio);
 
   return (
     <PantallaPaso
@@ -361,31 +488,19 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       totalPasos={progreso.totalPasos}
       titulo={TITULO}
       testID="reserva-resumen"
-      ocupado={mutacion.isPending || preparandoFoto || subirFoto.isPending}
+      ocupado={ocupado}
       pie={
         <BarraInferior
-          nota={
-            !enLinea ? (
-              <NotaSinConexion />
-            ) : (
-              <View style={estilos.politica} testID="nota-cancelacion">
-                <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
-                <Text
-                  style={[
-                    tipografia.ayuda,
-                    estilos.textoPolitica,
-                    { color: colores.colorTextoSecundario },
-                  ]}
-                >
-                  {textoCancelacion}
-                </Text>
-              </View>
-            )
-          }
+          etiqueta={t.total}
+          estiloEtiqueta="bloque"
+          valor={precioTexto}
+          varianteValor="total"
+          accionExpandida
+          nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton
             etiqueta={t.confirmar}
-            cargando={mutacion.isPending || preparandoFoto || subirFoto.isPending}
+            cargando={ocupado}
             deshabilitado={!enLinea || salida !== null}
             alPresionar={() => void handleSubmit(enviar)()}
             testID="boton-confirmar"
@@ -400,66 +515,270 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         ]}
         testID="ticket-resumen"
       >
-        <CabeceraTicket
-          barberia={barberia}
-          detalle={t.servicioCon(servicio.nombre, barbero?.nombreVisible ?? tBarbero.cualquiera)}
-        />
-        <Perforado />
-        <View style={estilos.seccionTicket}>
-          <FilaDato etiqueta={t.fecha} valor={mayuscula(fecha)} />
-          <FilaDato
-            etiqueta={t.hora}
-            valor={t.rangoHora(horaLocal(iniciaEn, zona), horaLocal(termina, zona))}
-          />
-          <FilaDato etiqueta={t.duracion} valor={tDetalle.duracion(servicio.duracionMinutos)} />
+        <View style={estilos.parteSuperior}>
+          <View accessible accessibilityLabel={etiquetaBarberia} style={estilos.cabeceraBarberia}>
+            {barberia.urlPortada ? (
+              <Image
+                accessible={false}
+                source={{ uri: urlArchivo(barberia.urlPortada) }}
+                cachePolicy="disk"
+                contentFit="cover"
+                transition={reducir ? 0 : movimiento.duracionBase}
+                style={[estilos.logoBarberia, { backgroundColor: colores.colorFondo }]}
+                testID="portada-ticket-resumen"
+              />
+            ) : (
+              <View
+                style={[
+                  estilos.logoBarberia,
+                  estilos.inicialCaja,
+                  {
+                    backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_LATON_SUAVE),
+                    borderColor: conAlfa(colorLaton, OPACIDAD_BORDE_LATON),
+                  },
+                ]}
+                testID="inicial-barberia-resumen"
+              >
+                <Text style={[tipografia.inicial, { color: colores.colorAcentoTexto }]}>
+                  {barberia.nombre.trim().charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+            <View style={estilos.textosBarberia}>
+              <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
+                {barberia.nombre}
+              </Text>
+              {barberia.direccion ? (
+                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                  {barberia.direccion}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+
+          <View style={estilos.filaFechaHora}>
+            <View accessible accessibilityLabel={etiquetaFechaHora} style={estilos.bloqueFechaHora}>
+              <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
+                {fechaLarga}
+              </Text>
+              <View style={estilos.horaYFin}>
+                <Text style={[tipografia.horaResumen, { color: colores.colorTinta }]}>
+                  {horaInicioTexto}
+                </Text>
+                <Text
+                  style={[
+                    tipografia.cuerpoMedio,
+                    estilos.hastaHora,
+                    { color: colores.colorTextoSecundario },
+                  ]}
+                >
+                  {t.hastaHora(horaFinTexto)}
+                </Text>
+              </View>
+            </View>
+            <EnlaceCambiar
+              etiquetaAccesible={t.etiquetaCambiarHora}
+              deshabilitado={edicionBloqueada}
+              alPresionar={cambiarHora}
+              testID="boton-cambiar-hora"
+            />
+          </View>
         </View>
-        <Perforado />
-        <View style={estilos.seccionTicket}>
-          <FilaDato etiqueta={t.precio} valor={tDetalle.precio(servicio.precio)} destacado />
+
+        <Perforado conMuescas />
+
+        <View style={estilos.filasTicket}>
+          <View style={estilos.filaDetalle}>
+            <View accessible accessibilityLabel={etiquetaServicio} style={estilos.filaTexto}>
+              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                {t.servicio}
+              </Text>
+              <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                {tFechaHora.servicioDuracion(servicio.nombre, duracionTexto)}
+              </Text>
+            </View>
+            <EnlaceCambiar
+              etiquetaAccesible={t.etiquetaCambiarServicio}
+              deshabilitado={edicionBloqueada}
+              alPresionar={cambiarServicio}
+              testID="boton-cambiar-servicio"
+            />
+          </View>
+
+          <View style={[estilos.divisor, { backgroundColor: colores.colorBorde }]} />
+
+          <View style={estilos.filaDetalle}>
+            <View
+              accessible
+              accessibilityLabel={etiquetaTeAtiende}
+              style={estilos.barberoConAvatar}
+            >
+              {barbero?.urlFoto ? (
+                <Image
+                  accessible={false}
+                  source={{ uri: urlArchivo(barbero.urlFoto) }}
+                  cachePolicy="disk"
+                  contentFit="cover"
+                  transition={reducir ? 0 : movimiento.duracionBase}
+                  style={[estilos.avatarBarbero, { backgroundColor: colores.colorFondo }]}
+                  testID="avatar-barbero-resumen-foto"
+                />
+              ) : (
+                <View
+                  style={[
+                    estilos.avatarBarbero,
+                    estilos.inicialCaja,
+                    {
+                      backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_LATON_SUAVE),
+                      borderColor: conAlfa(colorLaton, OPACIDAD_BORDE_LATON),
+                    },
+                  ]}
+                  testID="avatar-barbero-resumen-inicial"
+                >
+                  {barbero ? (
+                    <Text style={[tipografia.cuerpoFuerte, { color: colores.colorAcentoTexto }]}>
+                      {barbero.nombreVisible.trim().charAt(0).toUpperCase()}
+                    </Text>
+                  ) : (
+                    <Icono nombre="usuarios" color={colores.colorAcentoTexto} tamano={18} />
+                  )}
+                </View>
+              )}
+              <View style={estilos.filaTexto}>
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.teAtiende}
+                </Text>
+                {barbero ? (
+                  <View style={estilos.lineaBarbero}>
+                    <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                      {barbero.nombreVisible}
+                    </Text>
+                    {calificacionBarbero && !calificacionBarbero.esNueva ? (
+                      <View style={estilos.calificacion}>
+                        <Icono
+                          nombre="estrella"
+                          color={colores.colorAcentoTexto}
+                          relleno={colores.colorAcentoTexto}
+                          tamano={TAMANO_ESTRELLA}
+                        />
+                        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                          {calificacionBarbero.texto.replace(/^★\s*/, '')}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </View>
+                ) : (
+                  <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+                    {t.teAsignamosUno}
+                  </Text>
+                )}
+              </View>
+            </View>
+            {estado.barberoFijo ? null : (
+              <EnlaceCambiar
+                etiquetaAccesible={t.etiquetaCambiarBarbero}
+                deshabilitado={edicionBloqueada}
+                alPresionar={cambiarBarbero}
+                testID="boton-cambiar-barbero"
+              />
+            )}
+          </View>
+
+          <View style={[estilos.divisor, { backgroundColor: colores.colorBorde }]} />
+
+          <View accessible accessibilityLabel={etiquetaTotal} style={estilos.filaTotal}>
+            <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>{t.total}</Text>
+            <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>
+              {precioTexto}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      <View style={estilos.avisos}>
+        <View style={estilos.filaAviso} testID="nota-cancelacion">
+          <Icono nombre="calendario" color={colores.colorAcentoTexto} tamano={TAMANO_ICONO_AVISO} />
           <Text
-            style={[tipografia.ayuda, estilos.lineaPago, { color: colores.colorTextoSecundario }]}
-            testID="linea-pago-reserva"
+            style={[
+              tipografia.detalle,
+              estilos.textoAviso,
+              { color: colores.colorTextoSecundario },
+            ]}
+          >
+            {textoCancelacion}
+          </Text>
+        </View>
+        <View style={estilos.filaAviso} testID="linea-pago-reserva">
+          <Icono nombre="tarjeta" color={colores.colorAcentoTexto} tamano={TAMANO_ICONO_AVISO} />
+          <Text
+            style={[
+              tipografia.detalle,
+              estilos.textoAviso,
+              { color: colores.colorTextoSecundario },
+            ]}
           >
             {textoPago}
           </Text>
         </View>
       </View>
 
-      <View style={estilos.notas}>
-        <Controller
-          control={control}
-          name="notas"
-          render={({ field, fieldState }) => (
-            <CampoTexto
-              etiqueta={t.notas}
-              placeholder={t.pistaNotas}
-              maxLength={MAXIMO_NOTAS_CITA}
-              editable={!notasBloqueadas}
-              returnKeyType="done"
-              value={field.value ?? ''}
-              onChangeText={field.onChange}
-              onBlur={field.onBlur}
-              error={fieldState.error?.message}
-              testID="campo-notas"
-            />
-          )}
-        />
-        <Text
-          accessibilityLabel={t.etiquetaContador(notas.length, MAXIMO_NOTAS_CITA)}
-          style={[tipografia.ayuda, estilos.contador, { color: colores.colorTextoSecundario }]}
-        >
-          {t.contador(notas.length, MAXIMO_NOTAS_CITA)}
-        </Text>
-      </View>
+      <View style={estilos.paraTuBarbero}>
+        <View style={estilos.cabeceraParaBarbero}>
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+          >
+            {t.paraTuBarbero}
+          </Text>
+          <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+            {barbero ? t.paraTuBarberoAyuda(barbero.nombreVisible) : t.paraTuBarberoAyudaCualquiera}
+          </Text>
+        </View>
 
-      <FotoReferenciaCita
-        uri={uriFoto}
-        alElegir={() => void elegirFoto()}
-        alQuitar={quitarFoto}
-        ocupada={preparandoFoto || subirFoto.isPending ? 'subiendo' : null}
-        deshabilitada={mutacion.isPending || mutacion.isSuccess}
-        error={foto.error}
-      />
+        <View style={estilos.notas}>
+          <Controller
+            control={control}
+            name="notas"
+            render={({ field, fieldState }) => (
+              <CampoTexto
+                etiqueta={t.notasEtiqueta}
+                placeholder={t.pistaNotasEjemplo}
+                areaTexto
+                submitBehavior="blurAndSubmit"
+                returnKeyType="done"
+                maxLength={MAXIMO_NOTAS_CITA}
+                editable={!notasBloqueadas}
+                value={field.value ?? ''}
+                onChangeText={(texto) => {
+                  // La API rechaza saltos de línea en notas (RN / contrato): limpia texto pegado.
+                  const limpio = texto.replace(/[\r\n]+/g, ' ');
+                  field.onChange(limpio);
+                  guardarNotasBorrador(estado.barberiaId, limpio);
+                }}
+                onBlur={field.onBlur}
+                error={fieldState.error?.message}
+                testID="campo-notas"
+              />
+            )}
+          />
+          <Text
+            accessibilityLabel={t.etiquetaContador(notas.length, MAXIMO_NOTAS_CITA)}
+            style={[tipografia.ayuda, estilos.contador, { color: colores.colorTextoSecundario }]}
+          >
+            {t.contador(notas.length, MAXIMO_NOTAS_CITA)}
+          </Text>
+        </View>
+
+        <FotoReferenciaCita
+          variante="resumen"
+          uri={uriFoto}
+          alElegir={() => void elegirFoto()}
+          alQuitar={quitarFoto}
+          ocupada={preparandoFoto || subirFoto.isPending ? 'subiendo' : null}
+          deshabilitada={edicionBloqueada}
+          error={errorFoto}
+        />
+      </View>
 
       {mostrarAviso ? (
         <Aviso mensaje={mensajeDeError(error, mensajesReglas)} testID="aviso-resumen" />
@@ -476,52 +795,155 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   );
 }
 
-// Portada chica, nombre de la barbería y el servicio con el barbero (Figma 70:445).
-function CabeceraTicket({ barberia, detalle }: { barberia: DetalleBarberia; detalle: string }) {
+interface PropiedadesEnlaceCambiar {
+  etiquetaAccesible: string;
+  deshabilitado: boolean;
+  alPresionar: () => void;
+  testID: string;
+}
+
+// Regla de contraste §2: sobre tarjetas el enlace va en tinta subrayada, con área táctil ≥ 48 dp.
+function EnlaceCambiar({
+  etiquetaAccesible,
+  deshabilitado,
+  alPresionar,
+  testID,
+}: PropiedadesEnlaceCambiar) {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
   return (
-    <View
-      accessible
-      accessibilityLabel={`${barberia.nombre}, ${detalle}`}
-      style={estilos.cabeceraTicket}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={etiquetaAccesible}
+      accessibilityState={{ disabled: deshabilitado }}
+      disabled={deshabilitado}
+      hitSlop={HIT_SLOP_CAMBIAR}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      style={[estilos.enlaceCambiar, deshabilitado && estilos.deshabilitado]}
+      testID={testID}
     >
-      {barberia.urlPortada ? (
-        <Image
-          accessible={false}
-          source={{ uri: urlArchivo(barberia.urlPortada) }}
-          cachePolicy="disk"
-          contentFit="cover"
-          transition={reducir ? 0 : movimiento.duracionBase}
-          style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
-        />
-      ) : null}
-      <View style={estilos.textosCabecera}>
-        <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>{barberia.nombre}</Text>
-        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>{detalle}</Text>
+      <View
+        style={[estilos.subrayado, { borderBottomColor: colores.colorTinta }]}
+        testID={`${testID}-subrayado`}
+      >
+        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+          {t.cambiar}
+        </Text>
       </View>
-    </View>
+    </Pressable>
   );
 }
 
 const estilos = StyleSheet.create({
-  ticket: { borderRadius: radios.radioTicket, borderWidth: 1, overflow: 'hidden' },
-  cabeceraTicket: {
+  ticket: {
+    borderRadius: radios.radioTicket,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  parteSuperior: {
+    gap: espacios.espacio4,
+    paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio4,
+    paddingBottom: espacios.espacio3,
+  },
+  cabeceraBarberia: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacioOpcion,
   },
-  portada: { borderRadius: radios.radioBoton, height: TAMANO_PORTADA, width: TAMANO_PORTADA },
-  textosCabecera: { flex: 1 },
-  seccionTicket: {
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacioCompacto,
+  logoBarberia: {
+    borderRadius: radios.radioBoton,
+    height: TAMANO_LOGO_BARBERIA,
+    width: TAMANO_LOGO_BARBERIA,
   },
+  inicialCaja: {
+    alignItems: 'center',
+    borderWidth: 1,
+    justifyContent: 'center',
+  },
+  textosBarberia: { flex: 1, gap: espacios.espacio1 },
+  filaFechaHora: {
+    alignItems: 'flex-end',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'space-between',
+  },
+  bloqueFechaHora: { flex: 1, gap: espacios.espacio1 },
+  horaYFin: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+  },
+  hastaHora: { fontVariant: ['tabular-nums'] },
+  filasTicket: {
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingBottom: espacios.espacio4,
+    paddingTop: espacios.espacio2,
+  },
+  filaDetalle: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    justifyContent: 'space-between',
+  },
+  filaTexto: { flex: 1, gap: espacios.espacio1 },
+  barberoConAvatar: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+  },
+  avatarBarbero: {
+    borderRadius: radios.radioTotal,
+    height: TAMANO_AVATAR_BARBERO,
+    width: TAMANO_AVATAR_BARBERO,
+  },
+  lineaBarbero: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+  },
+  calificacion: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio1,
+  },
+  divisor: { height: 1 },
+  filaTotal: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingTop: espacios.espacio1,
+  },
+  enlaceCambiar: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: espacios.espacio6,
+    paddingHorizontal: espacios.espacio1,
+  },
+  subrayado: { borderBottomWidth: 1, paddingBottom: 1 },
+  deshabilitado: { opacity: 0.45 },
+  avisos: {
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio1,
+  },
+  filaAviso: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+  },
+  textoAviso: { flex: 1 },
+  paraTuBarbero: { gap: espacios.espacio3 },
+  cabeceraParaBarbero: { gap: espacios.espacio1 },
   notas: { gap: espacios.espacioIcono },
-  contador: { fontVariant: ['tabular-nums'] },
-  politica: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
-  textoPolitica: { flexShrink: 1 },
-  lineaPago: { paddingBottom: espacios.espacio1 },
+  contador: {
+    fontVariant: ['tabular-nums'],
+    textAlign: 'right',
+  },
 });

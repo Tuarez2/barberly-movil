@@ -4,7 +4,12 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
-import { useBarberia, usePerfilBarberoReserva, useServiciosBarberia } from '@/api/barberias';
+import {
+  useBarberia,
+  useBarberosBarberia,
+  usePerfilBarberoReserva,
+  useServiciosBarberia,
+} from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -35,6 +40,12 @@ export default function ReservaServicio() {
   // "Reservar de nuevo": el servicio de la cita anterior ya no está activo.
   const aviso = useAvisoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
+  const barberos = useBarberosBarberia(
+    estado.barberiaId,
+    undefined,
+    undefined,
+    estado.cambiar === 'servicio' && !estado.barberoFijo && Boolean(estado.barberoId),
+  );
   const perfil = usePerfilBarberoReserva(
     estado.barberiaId,
     estado.barberoFijo ? estado.barberoId : null,
@@ -42,7 +53,10 @@ export default function ReservaServicio() {
   const enLinea = useEnLinea();
   // Solo para el subtítulo: viene en caché desde el detalle; si falta, el paso sigue igual.
   const barberia = useBarberia(estado.barberiaId);
-  const [elegidoId, setElegidoId] = useState(estado.servicioId);
+  const [seleccion, setSeleccion] = useState<{ clave: string; id: string | null } | null>(null);
+  const claveInicial = `${estado.cambiar ?? ''}:${estado.servicioId ?? ''}`;
+  const elegidoId = seleccion?.clave === claveInicial ? seleccion.id : estado.servicioId;
+  const setElegidoId = (id: string | null) => setSeleccion({ clave: claveInicial, id });
   const opciones = estado.barberoFijo
     ? servicios.data?.filter((servicio) =>
         perfil.data?.servicios.some(({ id }) => id === servicio.id),
@@ -54,9 +68,11 @@ export default function ReservaServicio() {
     !estado.barberoFijo ||
     (perfilAceptaReservas && enLinea && !perfil.isError && !servicios.isError);
 
-  // T8.59: si llega con servicio elegido (sin aviso de servicio no disponible), salta el paso 1
+  // T8.59: si llega con servicio elegido (sin aviso ni «Cambiar» desde Resumen), salta el paso 1
   // reemplazando la ruta para que "Atrás" vuelva al detalle de la barbería.
-  const debeSaltarPaso = Boolean(!estado.barberoFijo && estado.servicioId && !aviso);
+  const debeSaltarPaso = Boolean(
+    !estado.barberoFijo && estado.servicioId && !aviso && estado.cambiar !== 'servicio',
+  );
   useEffect(() => {
     if (!debeSaltarPaso || !estado.servicioId) return;
     router.replace(
@@ -86,6 +102,29 @@ export default function ReservaServicio() {
 
   const continuar = () => {
     if (!elegido || !disponible) return;
+    const consultaEstiloId = elegido.id === estado.servicioId ? estado.consultaEstiloId : null;
+    if (estado.cambiar === 'servicio') {
+      // D-110: conserva barbero (si sigue ofreciendo el nuevo servicio o era Cualquiera) y fecha;
+      // como cambia la duración, la hora se vuelve a elegir en el paso 3.
+      const barberoConservadoValido =
+        estado.barberoFijo ||
+        estado.barberoId === null ||
+        Boolean(
+          barberos.data?.find((b) => b.id === estado.barberoId)?.servicios.includes(elegido.id),
+        );
+      router.push(
+        rutaPaso(barberoConservadoValido ? 'fecha-hora' : 'barbero', {
+          barberiaId: estado.barberiaId,
+          servicioId: elegido.id,
+          barberoId: barberoConservadoValido ? estado.barberoId : null,
+          barberoFijo: estado.barberoFijo,
+          fecha: estado.fecha,
+          iniciaEn: null,
+          consultaEstiloId,
+        }),
+      );
+      return;
+    }
     router.push(
       rutaPaso(estado.barberoFijo ? 'fecha-hora' : 'barbero', {
         barberiaId: estado.barberiaId,
@@ -93,7 +132,7 @@ export default function ReservaServicio() {
         barberoId: estado.barberoFijo ? estado.barberoId : null,
         barberoFijo: estado.barberoFijo,
         // La consulta del asesor (RES-13) sigue solo si se mantiene el servicio recomendado.
-        consultaEstiloId: elegido.id === estado.servicioId ? estado.consultaEstiloId : null,
+        consultaEstiloId,
       }),
     );
   };

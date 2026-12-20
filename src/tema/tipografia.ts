@@ -53,6 +53,14 @@ export const tipografia = {
     lineHeight: 83,
     fontVariant: ['tabular-nums'],
   },
+  // Hora principal del ticket en Resumen Premium (D-110).
+  horaResumen: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 56,
+    lineHeight: 60,
+    letterSpacing: -1.1,
+    fontVariant: ['tabular-nums'],
+  },
   nombrePortada: {
     fontFamily: fuentes.fraunces600,
     fontSize: 38,
@@ -85,6 +93,22 @@ export const tipografia = {
     lineHeight: 26,
     letterSpacing: -0.2,
   },
+  // «Hoy, 16:30» en Lo más pronto y fecha/hora de la barra inferior (Reserva Premium, D-110).
+  valorCita: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 20,
+    lineHeight: 26,
+    letterSpacing: -0.2,
+    fontVariant: ['tabular-nums'],
+  },
+  // Total en la barra inferior del Resumen (Reserva Premium, D-110).
+  totalBarra: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 24,
+    lineHeight: 30,
+    letterSpacing: -0.24,
+    fontVariant: ['tabular-nums'],
+  },
   // Estados vacíos y totales de la barra inferior (con números tabulares).
   tituloEstado: {
     fontFamily: fuentes.fraunces600,
@@ -94,6 +118,13 @@ export const tipografia = {
     fontVariant: ['tabular-nums'],
   },
   tituloTarjeta: { fontFamily: fuentes.fraunces600, fontSize: 18, lineHeight: 24 },
+  // Precio en Fraunces 600 18 con cifras tabulares (tarjeta «tu reserva», D-110).
+  precioTarjeta: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 18,
+    lineHeight: 24,
+    fontVariant: ['tabular-nums'],
+  },
   textoChicoFuerte: { fontFamily: fuentes.dmSans600, fontSize: 14, lineHeight: 20 },
   cuerpoMedio: { fontFamily: fuentes.dmSans400, fontSize: 15, lineHeight: 20 },
   textoChicoMedio: { fontFamily: fuentes.dmSans500, fontSize: 14, lineHeight: 20 },

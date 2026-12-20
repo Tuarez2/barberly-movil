@@ -12,8 +12,14 @@ export interface EstadoReserva {
   servicioId: string | null;
   // null = Cualquiera disponible (RES-02): POST /citas sin barberoId (CU-07 A3).
   barberoId: string | null;
-  // Inicio elegido en el paso 3 (T3.8), ISO 8601 UTC; solo lo usa el resumen.
+  // Inicio elegido en el paso 3 (T3.8), ISO 8601 UTC; solo lo usa el resumen (o preselección al
+  // volver con «Cambiar» hora/barbero, D-110).
   iniciaEn?: string | null;
+  // Fecha local AAAA-MM-DD conservada al volver desde el Resumen con «Cambiar» (D-110) o desde el
+  // aviso HORARIO_LIBERADO (NOT-04).
+  fecha?: string | null;
+  // Flujo de edición iniciado desde los enlaces «Cambiar» del Resumen (D-110).
+  cambiar?: 'servicio' | 'barbero' | null;
   // Consulta del asesor que llevó a esta reserva (RES-13, IA-05). Solo vale con su servicio: si se
   // cambia el servicio se descarta. El resumen la envía en POST /citas (T5.8, D-37).
   consultaEstiloId?: string | null;
@@ -75,6 +81,8 @@ export function useEstadoReserva(): EstadoReserva {
     servicioId?: string;
     barberoId?: string;
     iniciaEn?: string;
+    fecha?: string;
+    cambiar?: string;
     consultaEstiloId?: string;
     estilo?: string;
     reprogramarCitaId?: string;
@@ -83,12 +91,15 @@ export function useEstadoReserva(): EstadoReserva {
     desdeResena?: string;
   }>();
   const estiloCrudo = unico(parametros.estilo);
+  const cambiarCrudo = unico(parametros.cambiar);
   const barberoFijo = unico(parametros.barberoFijo) === '1';
   return {
     barberiaId: unico(parametros.id) ?? '',
     servicioId: unico(parametros.servicioId),
     barberoId: unico(parametros.barberoId),
     iniciaEn: unico(parametros.iniciaEn),
+    fecha: unico(parametros.fecha),
+    cambiar: cambiarCrudo === 'servicio' || cambiarCrudo === 'barbero' ? cambiarCrudo : null,
     consultaEstiloId: unico(parametros.consultaEstiloId),
     estilo: estiloCrudo && esCodigoEstiloCorte(estiloCrudo) ? estiloCrudo : null,
     reprogramarCitaId: barberoFijo ? null : unico(parametros.reprogramarCitaId),
@@ -106,6 +117,8 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
     servicioId?: string;
     barberoId?: string;
     iniciaEn?: string;
+    fecha?: string;
+    cambiar?: 'servicio' | 'barbero';
     consultaEstiloId?: string;
     estilo?: CodigoEstiloCorte;
     reprogramarCitaId?: string;
@@ -123,6 +136,9 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
   }
   if (estado.barberoId) params.barberoId = estado.barberoId;
   if (estado.iniciaEn) params.iniciaEn = estado.iniciaEn;
+  if (estado.fecha && paso !== 'resumen') params.fecha = estado.fecha;
+  if (estado.cambiar && (paso === 'servicio' || paso === 'barbero'))
+    params.cambiar = estado.cambiar;
   if (estado.reprogramarCitaId) params.reprogramarCitaId = estado.reprogramarCitaId;
   if (estado.barberoFijo) params.barberoFijo = '1';
   else if (estado.sinPasoServicio && paso !== 'servicio') params.sinPasoServicio = '1';

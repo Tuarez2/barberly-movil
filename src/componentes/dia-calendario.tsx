@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -6,8 +6,11 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { textos } from '@/textos';
 import { coloresDeSeleccion, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+export type VarianteDiaCalendario = 'compacto' | 'premium';
 
 interface PropiedadesDiaCalendario {
   diaSemana: string;
@@ -17,6 +20,11 @@ interface PropiedadesDiaCalendario {
   seleccionado: boolean;
   // Un día sin horario libre se muestra apagado pero se puede tocar para la lista de espera (NOT-04).
   disponible: boolean;
+  // Variante premium (D-110): 64×88 con puntos según `libres`, «Lleno» o «Cerrado». Sin ella se
+  // comporta igual que hoy (pantallas del barbero).
+  variante?: VarianteDiaCalendario;
+  libres?: number;
+  cerrado?: boolean;
   alPresionar: () => void;
   testID?: string;
 }
@@ -24,11 +32,27 @@ interface PropiedadesDiaCalendario {
 // Medidas del día en la tira semanal (App 2.0, Figma 57:148); el esqueleto usa las mismas.
 export const ANCHO_DIA = 47;
 export const ALTO_DIA = 72;
+// Medidas de la tira en Reserva Premium (D-110).
+export const ANCHO_DIA_PREMIUM = 64;
+export const ALTO_DIA_PREMIUM = 88;
 export const OPACIDAD_BLOQUEADO = 0.55;
+const OPACIDAD_LLENO = 0.6;
+const OPACIDAD_CERRADO = 0.4;
+const TAMANO_PUNTO = 5;
+const UMBRAL_MUCHOS = 8;
+const UMBRAL_MEDIOS = 3;
 
-// Día de la tira semanal (Reserva y Bloquear, T8.58): día de la semana y número en Fraunces, sin
-// puntos de color (la disponibilidad se comunica atenuando los días sin cupo). D-26: baja a 0,97
-// con resorte firme y da un toque; con "reducir movimiento" no escala.
+// Umbrales de puntos en Reserva Premium (D-110): 3 si ≥ 8, 2 si 3–7, 1 si 1–2, 0 sin puntos.
+export function puntosDeDisponibilidad(libres: number): 0 | 1 | 2 | 3 {
+  if (libres >= UMBRAL_MUCHOS) return 3;
+  if (libres >= UMBRAL_MEDIOS) return 2;
+  if (libres >= 1) return 1;
+  return 0;
+}
+
+// Día de la tira semanal (Reserva y Bloquear, T8.58; variante Premium en D-110): día de la semana y
+// número en Fraunces. D-26: baja a 0,97 con resorte firme y da un toque; con "reducir movimiento"
+// no escala.
 export function DiaCalendario({
   diaSemana,
   dia,
@@ -36,6 +60,9 @@ export function DiaCalendario({
   pista,
   seleccionado,
   disponible,
+  variante = 'compacto',
+  libres,
+  cerrado = false,
   alPresionar,
   testID,
 }: PropiedadesDiaCalendario) {
@@ -45,41 +72,111 @@ export function DiaCalendario({
   const escala = useSharedValue(1);
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
 
+  const esPremium = variante === 'premium';
+  const deshabilitado = esPremium && cerrado;
+  const libresReales = libres ?? (disponible ? UMBRAL_MUCHOS : 0);
+  const puntos = esPremium && !cerrado ? puntosDeDisponibilidad(libresReales) : 0;
+  const esLleno = esPremium && !cerrado && libresReales === 0;
+
   const animarA = (valor: number) => {
-    if (!reducir) escala.set(withSpring(valor, movimiento.resorteFirme));
+    if (!reducir && !deshabilitado) escala.set(withSpring(valor, movimiento.resorteFirme));
   };
 
   const colorSemana = seleccionado ? seleccion.texto : colores.colorTextoSecundario;
   const colorNumero = seleccionado
     ? seleccion.texto
-    : disponible
-      ? colores.colorTinta
-      : colores.colorBorde;
+    : esPremium
+      ? cerrado || esLleno
+        ? colores.colorTextoSecundario
+        : colores.colorTinta
+      : disponible
+        ? colores.colorTinta
+        : colores.colorBorde;
+
+  const colorPunto = seleccionado
+    ? seleccion.texto
+    : puntos === 1
+      ? modo === 'claro'
+        ? colores.colorAcentoTexto
+        : colores.colorAcento
+      : colores.colorTinta;
+
+  const estiloOpacidad = esPremium
+    ? cerrado
+      ? estilos.cerrado
+      : esLleno && !seleccionado
+        ? estilos.lleno
+        : undefined
+    : !disponible && !seleccionado
+      ? estilos.bloqueado
+      : undefined;
 
   return (
     <Animated.View style={estiloAnimado}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
-        accessibilityHint={pista}
-        accessibilityState={{ selected: seleccionado }}
+        accessibilityHint={deshabilitado ? undefined : pista}
+        accessibilityState={{
+          selected: deshabilitado ? false : seleccionado,
+          ...(esPremium ? { disabled: deshabilitado } : {}),
+        }}
+        disabled={esPremium ? deshabilitado : undefined}
         testID={testID}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
         onPressOut={() => animarA(1)}
         onPress={() => {
+          if (deshabilitado) return;
           haptica.toque();
           alPresionar();
         }}
         style={[
-          estilos.dia,
-          seleccionado
+          esPremium ? estilos.diaPremium : estilos.dia,
+          seleccionado && !deshabilitado
             ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
             : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-          !disponible && !seleccionado && estilos.bloqueado,
+          estiloOpacidad,
         ]}
       >
-        <Text style={[tipografia.ayuda, { color: colorSemana }]}>{diaSemana}</Text>
+        <Text
+          numberOfLines={1}
+          style={[esPremium ? tipografia.bloqueFecha : tipografia.ayuda, { color: colorSemana }]}
+        >
+          {diaSemana}
+        </Text>
         <Text style={[tipografia.numeroDia, { color: colorNumero }]}>{dia}</Text>
+        {esPremium ? (
+          <View style={estilos.indicador}>
+            {cerrado ? (
+              <Text
+                numberOfLines={1}
+                style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+              >
+                {textos.reserva.fechaHora.cerrado}
+              </Text>
+            ) : esLleno ? (
+              <Text
+                numberOfLines={1}
+                style={[
+                  tipografia.ayuda,
+                  { color: seleccionado ? seleccion.texto : colores.colorTextoSecundario },
+                ]}
+              >
+                {textos.reserva.fechaHora.lleno}
+              </Text>
+            ) : (
+              <View style={estilos.filaPuntos} testID={testID ? `${testID}-puntos` : undefined}>
+                {Array.from({ length: puntos }, (_, indice) => (
+                  <View
+                    key={indice}
+                    style={[estilos.punto, { backgroundColor: colorPunto }]}
+                    testID={testID ? `${testID}-punto-${indice}` : undefined}
+                  />
+                ))}
+              </View>
+            )}
+          </View>
+        ) : null}
       </Pressable>
     </Animated.View>
   );
@@ -95,5 +192,34 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: ANCHO_DIA,
   },
+  diaPremium: {
+    alignItems: 'center',
+    borderRadius: radios.radioTarjeta,
+    borderWidth: 1,
+    gap: espacios.espacio1,
+    justifyContent: 'center',
+    minHeight: ALTO_DIA_PREMIUM,
+    paddingHorizontal: espacios.espacio1,
+    paddingVertical: espacios.espacio2,
+    width: ANCHO_DIA_PREMIUM,
+  },
+  indicador: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: tipografia.ayuda.lineHeight,
+  },
+  filaPuntos: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio1,
+    justifyContent: 'center',
+  },
+  punto: {
+    borderRadius: radios.radioTotal,
+    height: TAMANO_PUNTO,
+    width: TAMANO_PUNTO,
+  },
   bloqueado: { opacity: OPACIDAD_BLOQUEADO },
+  lleno: { opacity: OPACIDAD_LLENO },
+  cerrado: { opacity: OPACIDAD_CERRADO },
 });

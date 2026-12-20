@@ -1,38 +1,52 @@
-// Reserva 3 Fecha y hora (App 2.0, nodos 57:109 y 69:432; T3.8, T3.10 y T4.13, D-26, D-52).
-// Calendario de los próximos días con GET /disponibilidad/dias (los días sin horario se ven
-// apagados pero se pueden tocar para unirse a la lista de espera, NOT-04) y, al elegir uno, sus
-// horarios libres con GET /disponibilidad (RES-04), en la zona horaria de la barbería y en bloques
-// de mañana, tarde y noche. Sin barberoId = Cualquiera disponible (RES-02). Acepta `fecha`
-// opcional (AAAA-MM-DD, desde el aviso HORARIO_LIBERADO) para preseleccionar ese día si es válido
-// y no ha pasado. Se elige una hora y "Continuar" abre el resumen con `iniciaEn` (ISO UTC).
-// Servicio y barbero se validan con useSeleccionReserva. Si el resumen vuelve por HORARIO_OCUPADO,
-// muestra el aviso de la variante 69:432.
-// Lista de espera (T8.27, D-52, D-73): "Ya estás en la lista de espera" sale de GET /lista-espera/mias
-// con la misma clave que el POST; sin conexión el botón queda deshabilitado.
+// Reserva 3 Fecha y hora Premium (App 2.0, nodos 57:109 y 69:432; E4D.AB, D-110, D-26, D-52).
+// Calendario de los próximos días con GET /disponibilidad/dias (libres, cerrado, primerInicio),
+// tarjeta «tu reserva», sugerencia «Lo más pronto», tira horizontal con puntos de disponibilidad,
+// «Lleno» seleccionable para lista de espera (NOT-04) y «Cerrado» deshabilitado. Al elegir un día
+// se cargan sus horarios libres con GET /disponibilidad (RES-04) en la zona horaria de la barbería,
+// agrupados en Mañana, Tarde y Noche en rejilla de 4 columnas (3 si «09:30» no cabe con la fuente
+// del sistema). Conserva el encabezado y barra de progreso actuales, la preselección por `fecha`
+// (HORARIO_LIBERADO), HORARIO_OCUPADO, el modo sin conexión y el modo reprogramar (D-71).
 import type { UseQueryResult } from '@tanstack/react-query';
+import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { type ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 
 import { useBarberia } from '@/api/barberias';
-import { ErrorApi } from '@/api/cliente';
+import { useCita } from '@/api/citas';
+import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
-import type { BarberoBarberia, DetalleBarberia, HorarioDisponible } from '@/api/contrato';
+import type {
+  BarberoBarberia,
+  DetalleBarberia,
+  DiaDisponible,
+  HorarioDisponible,
+  ServicioBarberia,
+} from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
 import { coincideInscripcion, useCrearListaEspera, useMiListaEspera } from '@/api/lista-espera';
 import { resumenCalificacion } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
-import { Boton } from '@/componentes/boton';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
+import { Boton } from '@/componentes/boton';
 import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
-import { ALTO_DIA, ANCHO_DIA, DiaCalendario } from '@/componentes/dia-calendario';
+import { ALTO_DIA_PREMIUM, ANCHO_DIA_PREMIUM, DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
-import { EstadoVacio } from '@/componentes/estado-vacio';
 import { HojaInferior } from '@/componentes/hoja-inferior';
-import { Icono } from '@/componentes/icono';
+import { Icono, type NombreIcono } from '@/componentes/icono';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
@@ -54,9 +68,17 @@ import {
 } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { useSesion } from '@/sesion/proveedor-sesion';
+import {
+  coloresDeSeleccion,
+  conAlfa,
+  espacios,
+  movimiento,
+  radios,
+  tipografia,
+  useTema,
+} from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
 import {
   esFechaLocalValida,
   fechaLocal,
@@ -80,12 +102,36 @@ const CODIGOS_SELECCION = new Set([
 ]);
 // Cascada de entrada solo para los primeros días: los demás quedan fuera de la pantalla.
 const MAXIMO_ESCALONADO = 7;
-const DIAS_ESQUELETO = 6;
+const DIAS_ESQUELETO = 5;
+const TAMANO_AVATAR = 44;
+const TAMANO_PUNTO_LEYENDA = 6;
+const TAMANO_BOTON_TRAMO = 48;
+const ALTO_BOTON_PRONTO = 38;
+const HIT_SLOP_PRONTO = { top: 6, bottom: 6, left: 6, right: 6 };
+const PASO_DIA = ANCHO_DIA_PREMIUM + espacios.espacio2;
+const OPACIDAD_BORDE_PRONTO = 0.45;
+const OPACIDAD_FONDO_PRONTO = 0.08;
+const OPACIDAD_AVATAR_LATON = 0.14;
+const OPACIDAD_BORDE_AVATAR = 0.25;
+const ANCHO_BASE_TEXTO_HORA = 52;
+const COLUMNAS_IDEALES = 4;
+const COLUMNAS_RESPALDO = 3;
 
-// Hora elegida: su inicio (ISO UTC) y cómo se muestra en el botón.
+// Hora elegida: su inicio (ISO UTC), texto visible de la barra y etiqueta accesible de Continuar.
 interface HoraElegida {
   iniciaEn: string;
   texto: string;
+  etiquetaAccesible: string;
+}
+
+// 4 columnas si «09:30» entra completo con el ancho útil y la escala de fuente; si no, 3 columnas.
+function calcularColumnasHoras(anchoVentana: number, escalaFuente: number): number {
+  const anchoUtil = Math.max(0, anchoVentana - espacios.espacio5 * 2);
+  const anchoMinChip =
+    Math.ceil(ANCHO_BASE_TEXTO_HORA * Math.max(1, escalaFuente)) + espacios.espacio4 + 2;
+  const anchoNecesario4 =
+    COLUMNAS_IDEALES * anchoMinChip + (COLUMNAS_IDEALES - 1) * espacios.espacio2;
+  return anchoUtil >= anchoNecesario4 ? COLUMNAS_IDEALES : COLUMNAS_RESPALDO;
 }
 
 export default function ReservaFechaHora() {
@@ -95,9 +141,38 @@ export default function ReservaFechaHora() {
     useSeleccionReserva();
   const aviso = useAvisoReserva();
   const barberia = useBarberia(estado.barberiaId);
-  const [hora, setHora] = useState<HoraElegida | null>(null);
+  const { ocupado: ocupadoParam } = useLocalSearchParams<{ ocupado?: string }>();
+  const zonaBarberia = barberia.data?.zonaHoraria;
+  const claveHoraInicial = `${estado.barberoId ?? ''}:${estado.iniciaEn ?? ''}`;
+  const horaInicial = useMemo<HoraElegida | null>(() => {
+    if (ocupadoParam || !estado.iniciaEn || !zonaBarberia) return null;
+    const fechaInicio = fechaLocal(new Date(estado.iniciaEn), zonaBarberia);
+    if (!esFechaLocalValida(fechaInicio)) return null;
+    const partesInicio = partesFecha(fechaInicio);
+    const textoHora = horaLocal(estado.iniciaEn, zonaBarberia);
+    return {
+      iniciaEn: estado.iniciaEn,
+      texto: t.tuCitaValor(
+        partesInicio.diaSemana,
+        partesInicio.dia,
+        partesInicio.mesCorto,
+        textoHora,
+      ),
+      etiquetaAccesible: t.etiquetaContinuarCon(partesInicio.diaLargoNumero, textoHora),
+    };
+  }, [estado.iniciaEn, ocupadoParam, zonaBarberia]);
+  const [seleccionHora, setSeleccionHora] = useState<{
+    clave: string;
+    valor: HoraElegida | null;
+  } | null>(null);
+  const hora = seleccionHora?.clave === claveHoraInicial ? seleccionHora.valor : horaInicial;
+  const setHora = useCallback(
+    (valor: HoraElegida | null) => setSeleccionHora({ clave: claveHoraInicial, valor }),
+    [claveHoraInicial],
+  );
   const [hojaBarbero, setHojaBarbero] = useState(false);
   const esReprogramar = Boolean(estado.reprogramarCitaId);
+  const consultaCitaReprogramada = useCita(estado.reprogramarCitaId ?? '');
   const { barberiaId, servicioId } = estado;
   const volverConCualquiera =
     !esReprogramar && !estado.barberoFijo && estado.desdeResena && problema === 'barbero';
@@ -114,16 +189,19 @@ export default function ReservaFechaHora() {
   const barberoReprogramar =
     esReprogramar && !barbero && ofrecen.length === 1 ? ofrecen[0] : barbero;
   const barberoActivo = esReprogramar ? barberoReprogramar : barbero;
+  const citaReprogramada = consultaCitaReprogramada.data;
+  const horaActualMismoBarbero =
+    esReprogramar && citaReprogramada && barberoActivo?.id === citaReprogramada.barbero.id
+      ? citaReprogramada.iniciaEn
+      : null;
+  const horaEfectiva =
+    hora &&
+    horaActualMismoBarbero &&
+    Date.parse(hora.iniciaEn) === Date.parse(horaActualMismoBarbero)
+      ? null
+      : hora;
   const problemaEfectivo =
     esReprogramar && problema === 'barbero' && ofrecen.length > 0 ? null : problema;
-  const subtitulo =
-    servicio && problemaEfectivo === null
-      ? t.subtitulo(
-          servicio.nombre,
-          barberoActivo?.nombreVisible ?? tBarbero.cualquiera,
-          textos.detalleBarberia.duracion(servicio.duracionMinutos),
-        )
-      : undefined;
   const listo =
     barberia.data !== undefined &&
     servicio !== undefined &&
@@ -148,29 +226,49 @@ export default function ReservaFechaHora() {
           ? [tReprogramar.tituloFechaHora[0], { texto: tReprogramar.tituloFechaHora[1] }]
           : [t.titulo[0], { texto: t.titulo[1] }]
       }
-      subtitulo={subtitulo ? { icono: 'tijera', texto: subtitulo } : undefined}
-      hayEleccion={esReprogramar ? hora !== null : Boolean(estado.servicioId || hora !== null)}
+      hayEleccion={
+        esReprogramar ? horaEfectiva !== null : Boolean(estado.servicioId || horaEfectiva !== null)
+      }
       testID="reserva-fecha-hora"
       pie={
         listo ? (
-          <BarraInferior>
+          <BarraInferior
+            etiqueta={t.tuCita}
+            estiloEtiqueta="bloque"
+            valor={horaEfectiva ? horaEfectiva.texto : t.eligeHora}
+            varianteValor="marca"
+            valorAtenuado={!horaEfectiva}
+          >
             <Boton
-              etiqueta={hora ? t.continuarCon(hora.texto) : t.eligeHora}
-              deshabilitado={!hora}
+              etiqueta={t.continuar}
+              etiquetaAccesible={
+                horaEfectiva ? horaEfectiva.etiquetaAccesible : t.etiquetaContinuarSinHora
+              }
+              iconoDerecho={
+                <Icono nombre="flechaDerecha" color={colores.colorSobrePrimario} tamano={18} />
+              }
+              deshabilitado={!horaEfectiva}
               alPresionar={() => {
-                if (!hora) return;
+                if (!horaEfectiva) return;
                 if (esReprogramar && estado.reprogramarCitaId) {
                   router.push({
                     pathname: '/(cliente)/citas/[id]/reprogramar',
                     params: {
                       id: estado.reprogramarCitaId,
                       barberoId: barberoActivo?.id ?? estado.barberoId ?? '',
-                      iniciaEn: hora.iniciaEn,
+                      iniciaEn: horaEfectiva.iniciaEn,
                     },
                   });
                   return;
                 }
-                router.push(rutaPaso('resumen', { ...estado, iniciaEn: hora.iniciaEn }));
+                router.push(
+                  rutaPaso('resumen', {
+                    ...estado,
+                    fecha: null,
+                    cambiar: null,
+                    iniciaEn: horaEfectiva.iniciaEn,
+                  }),
+                );
               }}
               testID="boton-continuar"
             />
@@ -213,6 +311,11 @@ export default function ReservaFechaHora() {
                   testID="aviso-barbero-no-disponible"
                 />
               ) : null}
+              <TarjetaTuReserva
+                barberia={barberia.data}
+                servicio={servicio}
+                barbero={barberoActivo ?? null}
+              />
               {esReprogramar && ofrecen.length > 1 ? (
                 <View
                   style={[
@@ -255,8 +358,11 @@ export default function ReservaFechaHora() {
                   barberia={barberia.data}
                   servicioId={servicio.id}
                   barberoId={barberoActivo?.id ?? null}
+                  barberoNombre={barberoActivo?.nombreVisible ?? null}
                   reprogramarCitaId={estado.reprogramarCitaId ?? null}
-                  hora={hora}
+                  horaActualCita={citaReprogramada?.iniciaEn ?? null}
+                  horaActualMismoBarbero={horaActualMismoBarbero}
+                  hora={horaEfectiva}
                   alElegirHora={setHora}
                   alCambiarBarbero={
                     esReprogramar && ofrecen.length > 1 ? () => setHojaBarbero(true) : undefined
@@ -299,31 +405,189 @@ export default function ReservaFechaHora() {
   );
 }
 
+interface PropiedadesTarjetaTuReserva {
+  barberia: DetalleBarberia;
+  servicio: ServicioBarberia;
+  barbero: BarberoBarberia | null;
+}
+
+function TarjetaTuReserva({ barberia, servicio, barbero }: PropiedadesTarjetaTuReserva) {
+  const { modo, colores } = useTema();
+  const reducir = useReducedMotion();
+  const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
+  const precio = textos.detalleBarberia.precio(servicio.precio);
+  const colorLaton = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
+
+  return (
+    <View
+      style={[
+        estilos.tarjetaReserva,
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+      ]}
+      testID="tarjeta-tu-reserva"
+    >
+      {barbero?.urlFoto ? (
+        <Image
+          accessible={false}
+          source={{ uri: urlArchivo(barbero.urlFoto) }}
+          cachePolicy="disk"
+          contentFit="cover"
+          transition={reducir ? 0 : movimiento.duracionBase}
+          style={[estilos.avatar, { backgroundColor: colores.colorFondo }]}
+          testID="avatar-tu-reserva-foto"
+        />
+      ) : (
+        <View
+          style={[
+            estilos.avatar,
+            estilos.avatarInicial,
+            {
+              backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_AVATAR_LATON),
+              borderColor: conAlfa(colorLaton, OPACIDAD_BORDE_AVATAR),
+            },
+          ]}
+          testID="avatar-tu-reserva-inicial"
+        >
+          {barbero ? (
+            <Text style={[tipografia.inicial, { color: colores.colorAcentoTexto }]}>
+              {barbero.nombreVisible.trim().charAt(0).toUpperCase()}
+            </Text>
+          ) : (
+            <Icono nombre="usuarios" color={colores.colorAcentoTexto} tamano={20} />
+          )}
+        </View>
+      )}
+      <View style={estilos.reservaDatos}>
+        <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+          {t.servicioDuracion(servicio.nombre, duracion)}
+        </Text>
+        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+          {barbero
+            ? t.conBarberoEn(barbero.nombreVisible, barberia.nombre)
+            : t.conQuienDisponibleEn(barberia.nombre)}
+        </Text>
+      </View>
+      <Text style={[tipografia.precioTarjeta, { color: colores.colorTinta }]}>{precio}</Text>
+    </View>
+  );
+}
+
+interface PropiedadesLoMasPronto {
+  dia: DiaDisponible & { primerInicio: string };
+  hoy: string;
+  zona: string;
+  elegida: boolean;
+  alElegir: () => void;
+}
+
+function textoDiaPronto(fecha: string, hoy: string): { visible: string; accesible: string } {
+  if (fecha === hoy) return { visible: t.hoy, accesible: t.hoy.toLowerCase() };
+  if (fecha === sumarDias(hoy, 1)) return { visible: t.manana, accesible: t.manana.toLowerCase() };
+  const partes = partesFecha(fecha);
+  return { visible: `${partes.diaSemana} ${partes.dia}`, accesible: partes.diaLargoNumero };
+}
+
+function TarjetaLoMasPronto({ dia, hoy, zona, elegida, alElegir }: PropiedadesLoMasPronto) {
+  const { modo, colores } = useTema();
+  const seleccion = coloresDeSeleccion(modo, colores);
+  const horaPronto = horaLocal(dia.primerInicio, zona);
+  const diaTexto = textoDiaPronto(dia.fecha, hoy);
+  const colorBorde = conAlfa(
+    modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento,
+    OPACIDAD_BORDE_PRONTO,
+  );
+
+  return (
+    <View
+      style={[
+        estilos.tarjetaPronto,
+        {
+          backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_FONDO_PRONTO),
+          borderColor: colorBorde,
+        },
+      ]}
+      testID="lo-mas-pronto"
+    >
+      <Icono nombre="flash" color={colores.colorAcentoTexto} tamano={20} />
+      <View style={estilos.prontoTexto}>
+        <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
+          {t.loMasPronto}
+        </Text>
+        <Text style={[tipografia.valorCita, { color: colores.colorTinta }]}>
+          {t.cuandoRapido(diaTexto.visible, horaPronto)}
+        </Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t.etiquetaElegirPronto(diaTexto.accesible, horaPronto)}
+        accessibilityState={{ selected: elegida }}
+        hitSlop={HIT_SLOP_PRONTO}
+        onPress={() => {
+          haptica.toque();
+          alElegir();
+        }}
+        style={[
+          estilos.botonPronto,
+          elegida
+            ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
+            : { borderColor: colores.colorTinta },
+        ]}
+        testID="boton-elegir-pronto"
+      >
+        <Text
+          style={[
+            tipografia.textoChicoFuerte,
+            { color: elegida ? seleccion.texto : colores.colorTinta },
+          ]}
+        >
+          {elegida ? t.elegida : t.elegir}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
+
 interface PropiedadesElegir {
   barberia: DetalleBarberia;
   servicioId: string;
   // null = Cualquiera disponible: la consulta va sin barberoId.
   barberoId: string | null;
+  barberoNombre: string | null;
   reprogramarCitaId: string | null;
+  horaActualCita: string | null;
+  horaActualMismoBarbero: string | null;
   hora: HoraElegida | null;
   alElegirHora: (hora: HoraElegida | null) => void;
   alCambiarBarbero?: () => void;
+}
+
+function etiquetaDeDia(dia: DiaDisponible, fechaConMes: string): string {
+  if (dia.cerrado) return t.etiquetaDiaCerrado(fechaConMes);
+  if (dia.libres === 0) return t.etiquetaDiaLleno(fechaConMes);
+  return t.etiquetaDiaLibres(fechaConMes, dia.libres);
 }
 
 function ElegirFechaHora({
   barberia,
   servicioId,
   barberoId,
+  barberoNombre,
   reprogramarCitaId,
+  horaActualCita,
+  horaActualMismoBarbero,
   hora,
   alElegirHora,
   alCambiarBarbero,
 }: PropiedadesElegir) {
-  const { colores } = useTema();
+  const { modo, colores } = useTema();
+  const { width, fontScale } = useWindowDimensions();
+  const columnasHoras = calcularColumnasHoras(width, fontScale);
+  const reducir = useReducedMotion();
   const router = useRouter();
   const estado = useEstadoReserva();
   const zona = barberia.zonaHoraria;
   const mensajesReglas = mensajesReglasBarberia(barberia);
+  const carruselRef = useRef<ComponentRef<typeof ScrollView>>(null);
   // Variante "horario ocupado" (69:432): el resumen vuelve con ocupado=1 tras HORARIO_OCUPADO y la
   // disponibilidad ya se invalidó (useCrearCita), así que se recarga sola. Elegir otra cosa lo quita.
   // El parámetro opcional `fecha` (desde el aviso HORARIO_LIBERADO, NOT-04) preselecciona ese día
@@ -368,33 +632,50 @@ function ElegirFechaHora({
   const [seleccion, setSeleccion] = useState<{ inicial: string | null; fecha: string } | null>(
     null,
   );
+  const [mesDesplazado, setMesDesplazado] = useState<string | null>(null);
   const candidata = seleccion?.inicial === fechaInicial ? seleccion.fecha : fechaInicial;
-  const elegida =
-    candidata && candidata >= tramo.desde && candidata <= tramo.hasta ? candidata : null;
+  const elegidaValida =
+    candidata &&
+    candidata >= tramo.desde &&
+    candidata <= tramo.hasta &&
+    !(dias.data?.find((d) => d.fecha === candidata)?.cerrado ?? false)
+      ? candidata
+      : null;
   // Mientras no elija, se muestra el primer día con horario libre del tramo actual. Con varios tramos
   // se mantiene visible el calendario aunque un tramo esté lleno para permitir avanzar o retroceder.
   const fecha =
-    elegida ??
-    dias.data?.find((dia) => dia.disponible)?.fecha ??
-    (tramo.totalTramos > 1 ? (dias.data?.[0]?.fecha ?? null) : null);
+    elegidaValida ??
+    dias.data?.find((dia) => !dia.cerrado && dia.libres > 0)?.fecha ??
+    (tramo.totalTramos > 1
+      ? (dias.data?.find((dia) => !dia.cerrado)?.fecha ?? dias.data?.[0]?.fecha ?? null)
+      : null);
   const horarios = useDisponibilidad(estado.barberiaId, fecha ? { ...base, fecha } : null);
 
   const irATramo = (nuevoIndice: number) => {
     limpiarOcupado();
     alElegirHora(null);
     setSeleccion(null);
+    setMesDesplazado(null);
     setTramoElegido({ inicial: fechaInicial, indice: nuevoIndice });
   };
 
   // Una hora elegida que ya no vale se suelta: volvió del resumen ocupada (69:432) o la
-  // disponibilidad recargada ya no la trae.
+  // disponibilidad recargada de ESA misma fecha ya no la trae.
   useEffect(() => {
     if (ocupado) alElegirHora(null);
   }, [ocupado, alElegirHora]);
+  const fechaHorarios = horarios.data?.fecha;
   const libres = horarios.data?.horarios;
   useEffect(() => {
-    if (hora && libres && !libres.some((h) => h.iniciaEn === hora.iniciaEn)) alElegirHora(null);
-  }, [hora, libres, alElegirHora]);
+    if (
+      hora &&
+      fechaHorarios === fecha &&
+      libres &&
+      !libres.some((h) => h.iniciaEn === hora.iniciaEn)
+    ) {
+      alElegirHora(null);
+    }
+  }, [fecha, fechaHorarios, hora, libres, alElegirHora]);
 
   if (dias.data === undefined) {
     if (dias.isError) {
@@ -410,7 +691,7 @@ function ElegirFechaHora({
     return (
       <>
         {aviso}
-        <EsqueletoDias />
+        <EsqueletoDias columnas={columnasHoras} />
       </>
     );
   }
@@ -441,81 +722,163 @@ function ElegirFechaHora({
     );
   }
 
+  // «Lo más pronto»: primer día del rango con libres > 0 y su primerInicio. En modo reprogramar se
+  // oculta si coincide con la hora actual de la cita que se está reprogramando.
+  const candidatoPronto = dias.data.find(
+    (dia): dia is DiaDisponible & { primerInicio: string } =>
+      !dia.cerrado && dia.libres > 0 && dia.primerInicio !== null,
+  );
+  const coincideConCitaActual =
+    Boolean(reprogramarCitaId) &&
+    horaActualCita !== null &&
+    candidatoPronto !== undefined &&
+    Date.parse(candidatoPronto.primerInicio) === Date.parse(horaActualCita);
+  const masPronto = coincideConCitaActual ? null : (candidatoPronto ?? null);
+  const esMasProntoElegida =
+    masPronto !== null && fecha === masPronto.fecha && hora?.iniciaEn === masPronto.primerInicio;
+
+  const elegirLoMasPronto = () => {
+    if (!masPronto) return;
+    limpiarOcupado();
+    const partesPronto = partesFecha(masPronto.fecha);
+    const textoHora = horaLocal(masPronto.primerInicio, zona);
+    setSeleccion({ inicial: fechaInicial, fecha: masPronto.fecha });
+    setMesDesplazado(partesPronto.mes);
+    alElegirHora({
+      iniciaEn: masPronto.primerInicio,
+      texto: t.tuCitaValor(
+        partesPronto.diaSemana,
+        partesPronto.dia,
+        partesPronto.mesCorto,
+        textoHora,
+      ),
+      etiquetaAccesible: t.etiquetaContinuarCon(partesPronto.diaLargoNumero, textoHora),
+    });
+    const indicePronto = dias.data.findIndex((d) => d.fecha === masPronto.fecha);
+    if (indicePronto >= 0) {
+      carruselRef.current?.scrollTo({ x: indicePronto * PASO_DIA, animated: !reducir });
+    }
+  };
+
+  const alDesplazarCalendario = (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const indiceVisible = Math.max(
+      0,
+      Math.min(dias.data.length - 1, Math.floor(evento.nativeEvent.contentOffset.x / PASO_DIA)),
+    );
+    const diaVisible = dias.data[indiceVisible];
+    if (diaVisible) setMesDesplazado(partesFecha(diaVisible.fecha).mes);
+  };
+
   const partes = partesFecha(fecha);
+  const mesCabecera = mesDesplazado ?? partes.mes;
+  const colorPuntoPocos = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
+
   return (
     <View style={estilos.seccion}>
       {aviso}
+      {masPronto ? (
+        <Entrada indice={0}>
+          <TarjetaLoMasPronto
+            dia={masPronto}
+            hoy={hoy}
+            zona={zona}
+            elegida={esMasProntoElegida}
+            alElegir={elegirLoMasPronto}
+          />
+        </Entrada>
+      ) : null}
+
       <View style={estilos.seccionChica}>
         <View style={estilos.cabeceraCalendario}>
           <Text
             accessibilityRole="header"
-            style={[tipografia.enlace, { color: colores.colorTinta }]}
+            style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}
           >
-            {partes.mesAnio}
+            {mesCabecera}
           </Text>
-          {tramo.totalTramos > 1 ? (
-            <View style={estilos.navegacionTramo}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.diasAnteriores}
-                accessibilityState={{ disabled: !tramo.hayAnterior }}
-                disabled={!tramo.hayAnterior}
-                onPress={() => irATramo(tramo.tramo - 1)}
-                testID="boton-dias-anteriores"
-                style={[
-                  estilos.botonTramo,
-                  {
-                    borderColor: colores.colorBorde,
-                    backgroundColor: colores.colorSuperficie,
-                    opacity: tramo.hayAnterior ? 1 : 0.4,
-                  },
-                ]}
-              >
-                <Icono nombre="atras" color={colores.colorTinta} tamano={18} />
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.masDias}
-                accessibilityState={{ disabled: !tramo.haySiguiente }}
-                disabled={!tramo.haySiguiente}
-                onPress={() => irATramo(tramo.tramo + 1)}
-                testID="boton-mas-dias"
-                style={[
-                  estilos.botonTramo,
-                  {
-                    borderColor: colores.colorBorde,
-                    backgroundColor: colores.colorSuperficie,
-                    opacity: tramo.haySiguiente ? 1 : 0.4,
-                  },
-                ]}
-              >
-                <Icono nombre="siguiente" color={colores.colorTinta} tamano={18} />
-              </Pressable>
+          <View style={estilos.cabeceraDerecha}>
+            <View style={estilos.notaZona}>
+              <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={14} />
+              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                {t.horasBarberia}
+              </Text>
             </View>
-          ) : null}
+            {tramo.totalTramos > 1 ? (
+              <View style={estilos.navegacionTramo}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.diasAnteriores}
+                  accessibilityState={{ disabled: !tramo.hayAnterior }}
+                  disabled={!tramo.hayAnterior}
+                  onPress={() => irATramo(tramo.tramo - 1)}
+                  testID="boton-dias-anteriores"
+                  style={[
+                    estilos.botonTramo,
+                    {
+                      borderColor: colores.colorBorde,
+                      backgroundColor: colores.colorSuperficie,
+                      opacity: tramo.hayAnterior ? 1 : 0.4,
+                    },
+                  ]}
+                >
+                  <Icono nombre="atras" color={colores.colorTinta} tamano={18} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.masDias}
+                  accessibilityState={{ disabled: !tramo.haySiguiente }}
+                  disabled={!tramo.haySiguiente}
+                  onPress={() => irATramo(tramo.tramo + 1)}
+                  testID="boton-mas-dias"
+                  style={[
+                    estilos.botonTramo,
+                    {
+                      borderColor: colores.colorBorde,
+                      backgroundColor: colores.colorSuperficie,
+                      opacity: tramo.haySiguiente ? 1 : 0.4,
+                    },
+                  ]}
+                >
+                  <Icono nombre="siguiente" color={colores.colorTinta} tamano={18} />
+                </Pressable>
+              </View>
+            ) : null}
+          </View>
         </View>
+
         <ScrollView
+          ref={carruselRef}
           horizontal
           showsHorizontalScrollIndicator={false}
+          onScroll={alDesplazarCalendario}
+          scrollEventThrottle={100}
           accessibilityLabel={t.calendario}
           testID="calendario"
           contentContainerStyle={estilos.calendario}
         >
           {dias.data.map((dia, indice) => {
             const partesDia = partesFecha(dia.fecha);
+            const diaCorto = dia.fecha === hoy ? t.diaHoyCorto : partesDia.diaSemana;
+            const fechaConMes = partesDia.completa.replace(/,/g, '');
             return (
               <Entrada key={dia.fecha} indice={Math.min(indice, MAXIMO_ESCALONADO)}>
                 <DiaCalendario
-                  diaSemana={partesDia.diaSemana}
+                  variante="premium"
+                  diaSemana={diaCorto}
                   dia={partesDia.dia}
-                  etiqueta={t.etiquetaDia(partesDia.completa, dia.disponible)}
-                  pista={dia.disponible ? t.pistaDia : t.pistaDiaSinHorarios}
+                  libres={dia.libres}
+                  cerrado={dia.cerrado}
+                  etiqueta={etiquetaDeDia(dia, fechaConMes)}
+                  pista={
+                    dia.cerrado ? undefined : dia.libres > 0 ? t.pistaDia : t.pistaDiaSinHorarios
+                  }
                   disponible={dia.disponible}
                   seleccionado={dia.fecha === fecha}
                   alPresionar={() => {
                     limpiarOcupado();
                     alElegirHora(null);
                     setSeleccion({ inicial: fechaInicial, fecha: dia.fecha });
+                    setMesDesplazado(partesDia.mes);
                   }}
                   testID={`dia-${dia.fecha}`}
                 />
@@ -523,7 +886,23 @@ function ElegirFechaHora({
             );
           })}
         </ScrollView>
+
+        <View style={estilos.leyenda} testID="leyenda-dias">
+          <View style={estilos.itemLeyenda}>
+            <View style={[estilos.puntoLeyenda, { backgroundColor: colores.colorTinta }]} />
+            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+              {t.leyendaPremium.muchos}
+            </Text>
+          </View>
+          <View style={estilos.itemLeyenda}>
+            <View style={[estilos.puntoLeyenda, { backgroundColor: colorPuntoPocos }]} />
+            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+              {t.leyendaPremium.pocos}
+            </Text>
+          </View>
+        </View>
       </View>
+
       {/* La clave por fecha hace que los horarios de otro día entren de nuevo (D-26). */}
       <Horarios
         key={fecha}
@@ -531,15 +910,23 @@ function ElegirFechaHora({
         servicioId={servicioId}
         fecha={fecha}
         fechaTexto={partes.completa}
+        diaLargoNumero={partes.diaLargoNumero}
+        barberoNombre={barberoNombre}
+        columnas={columnasHoras}
         consulta={horarios}
         zona={zona}
         barberoId={barberoId}
         ocultarListaEspera={Boolean(reprogramarCitaId) || barberia.listaEsperaDisponible === false}
         mensajesReglas={mensajesReglas}
         elegida={hora?.iniciaEn ?? null}
+        horaActualBloqueada={horaActualMismoBarbero}
         alElegir={(iniciaEn, textoHora) => {
           limpiarOcupado();
-          alElegirHora({ iniciaEn, texto: t.diaHora(partes.diaSemana, partes.dia, textoHora) });
+          alElegirHora({
+            iniciaEn,
+            texto: t.tuCitaValor(partes.diaSemana, partes.dia, partes.mesCorto, textoHora),
+            etiquetaAccesible: t.etiquetaContinuarCon(partes.diaLargoNumero, textoHora),
+          });
         }}
       />
     </View>
@@ -547,6 +934,12 @@ function ElegirFechaHora({
 }
 
 type Bloque = keyof typeof t.bloques;
+
+const ICONO_BLOQUE: Record<Bloque, NombreIcono> = {
+  manana: 'amanecer',
+  tarde: 'sol',
+  noche: 'luna',
+};
 
 // Bloques por la hora local de la barbería.
 function bloqueDe(hora: string): Bloque {
@@ -576,23 +969,25 @@ interface PropiedadesHorarios {
   servicioId: string;
   fecha: string;
   fechaTexto: string;
+  diaLargoNumero: string;
+  barberoNombre: string | null;
+  columnas: number;
   consulta: ReturnType<typeof useDisponibilidad>;
   zona: string;
   barberoId: string | null;
   ocultarListaEspera?: boolean;
   mensajesReglas: Record<string, string>;
   elegida: string | null;
+  horaActualBloqueada: string | null;
   alElegir: (iniciaEn: string, hora: string) => void;
 }
 
-const COLUMNAS_HORAS = 3;
-
-// Filas de tres horas (Figma 57:173); la última se completa con huecos para no estirar sus chips.
-function enFilas<T>(elementos: T[]): (T | null)[][] {
+// Filas de N horas (4 por defecto, 3 si «09:30» no cabe completo); la última completa huecos.
+function enFilas<T>(elementos: T[], columnas: number): (T | null)[][] {
   const filas: (T | null)[][] = [];
-  for (let i = 0; i < elementos.length; i += COLUMNAS_HORAS) {
-    const fila: (T | null)[] = elementos.slice(i, i + COLUMNAS_HORAS);
-    while (fila.length < COLUMNAS_HORAS) fila.push(null);
+  for (let i = 0; i < elementos.length; i += columnas) {
+    const fila: (T | null)[] = elementos.slice(i, i + columnas);
+    while (fila.length < columnas) fila.push(null);
     filas.push(fila);
   }
   return filas;
@@ -606,7 +1001,7 @@ interface PropiedadesListaEsperaDia {
   mensajesReglas: Record<string, string>;
 }
 
-// Botón "Avísame si se libera un horario" de un día sin horarios (NOT-04, D-52). Ya inscrito si
+// Botón "Avísame si se libera un horario" de un día lleno (NOT-04, D-52, D-110). Ya inscrito si
 // GET /lista-espera/mias (solo con sesión) trae la misma clave que enviaría el POST: barbero exacto,
 // o ninguno con "Cualquiera disponible". Repetir el POST responde 200 con la misma inscripción.
 function ListaEsperaDia({
@@ -616,6 +1011,7 @@ function ListaEsperaDia({
   fecha,
   mensajesReglas,
 }: PropiedadesListaEsperaDia) {
+  const { colores } = useTema();
   const { estado } = useSesion();
   const enLinea = useEnLinea();
   const misInscripciones = useMiListaEspera({ habilitada: estado === 'con-sesion' });
@@ -648,27 +1044,56 @@ function ListaEsperaDia({
       ? { FECHA_DEMASIADO_LEJANA: mensajesReglas.FECHA_DEMASIADO_LEJANA }
       : {}),
   };
+
   return (
-    <>
+    <View style={estilos.bloqueListaEspera}>
       {enListaEspera ? (
-        <Aviso tipo="informacion" mensaje={t.confirmacionListaEspera} testID="aviso-lista-espera" />
-      ) : null}
-      {crearEspera.isError && !enListaEspera ? (
-        <Aviso
-          mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
-          testID="error-lista-espera"
-        />
-      ) : null}
-      <Boton
-        etiqueta={enListaEspera ? t.yaEnListaEspera : t.avisameSiSeLibera}
-        tipo="secundario"
-        deshabilitado={enListaEspera || !enLinea}
-        cargando={crearEspera.isPending}
-        alPresionar={apuntarse}
-        testID="boton-lista-espera"
-      />
-      <NotaSinConexion />
-    </>
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t.yaEnListaEspera}
+            accessibilityState={{ disabled: true }}
+            disabled
+            style={[
+              estilos.estadoEnLista,
+              {
+                borderColor: colores.colorExito,
+                backgroundColor: conAlfa(colores.colorExito, OPACIDAD_FONDO_PRONTO),
+              },
+            ]}
+            testID="boton-lista-espera"
+          >
+            <Icono nombre="check" color={colores.colorExito} tamano={18} />
+            <Text style={[tipografia.cuerpoFuerte, { color: colores.colorExito }]}>
+              {t.yaEnListaEspera}
+            </Text>
+          </Pressable>
+          <Aviso
+            tipo="informacion"
+            mensaje={t.confirmacionListaEspera}
+            testID="aviso-lista-espera"
+          />
+        </>
+      ) : (
+        <>
+          {crearEspera.isError ? (
+            <Aviso
+              mensaje={mensajeDeError(crearEspera.error, erroresEspera)}
+              testID="error-lista-espera"
+            />
+          ) : null}
+          <Boton
+            etiqueta={t.avisameSiSeLibera}
+            tipo="secundario"
+            deshabilitado={!enLinea}
+            cargando={crearEspera.isPending}
+            alPresionar={apuntarse}
+            testID="boton-lista-espera"
+          />
+          <NotaSinConexion />
+        </>
+      )}
+    </View>
   );
 }
 
@@ -677,12 +1102,16 @@ function Horarios({
   servicioId,
   fecha,
   fechaTexto,
+  diaLargoNumero,
+  barberoNombre,
+  columnas,
   consulta,
   zona,
   barberoId,
   ocultarListaEspera = false,
   mensajesReglas,
   elegida,
+  horaActualBloqueada,
   alElegir,
 }: PropiedadesHorarios) {
   const { colores } = useTema();
@@ -697,12 +1126,33 @@ function Horarios({
         testID="error-horarios"
       />
     ) : (
-      <EsqueletoHorarios />
+      <EsqueletoHorarios columnas={columnas} />
     );
   } else if (consulta.data.horarios.length === 0) {
     contenido = (
-      <View style={estilos.seccionChica}>
-        <EstadoVacio icono="calendario" mensaje={t.sinHorarios} testID="sin-horarios" />
+      <View
+        style={[
+          estilos.tarjetaDiaLleno,
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ]}
+        testID="sin-horarios"
+      >
+        <Text
+          style={[tipografia.tituloEstado, estilos.textoCentrado, { color: colores.colorTinta }]}
+        >
+          {t.diaLlenoTitulo}
+        </Text>
+        <Text
+          style={[
+            tipografia.cuerpoMedio,
+            estilos.textoCentrado,
+            { color: colores.colorTextoSecundario },
+          ]}
+        >
+          {barberoNombre
+            ? t.diaLlenoDetalle(barberoNombre, diaLargoNumero)
+            : t.diaLlenoDetalleCualquiera(diaLargoNumero)}
+        </Text>
         {ocultarListaEspera ? null : (
           <ListaEsperaDia
             barberiaId={barberiaId}
@@ -721,12 +1171,17 @@ function Horarios({
         {agrupar(consulta.data.horarios, zona).map(({ bloque, horas }) => (
           <View key={bloque} style={estilos.bloque} testID={`bloque-${bloque}`}>
             <View style={estilos.cabeceraBloque}>
-              <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
-                {t.bloques[bloque]}
+              <View style={estilos.tituloBloque}>
+                <Icono nombre={ICONO_BLOQUE[bloque]} color={colores.colorAcentoTexto} tamano={15} />
+                <Text style={[tipografia.bloque, { color: colores.colorTinta }]}>
+                  {t.bloques[bloque]}
+                </Text>
+              </View>
+              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                {t.libresBloque(horas.length)}
               </Text>
-              <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
             </View>
-            {enFilas(horas).map((fila) => (
+            {enFilas(horas, columnas).map((fila) => (
               <View key={fila[0]?.iniciaEn} style={estilos.filaHoras}>
                 {fila.map((celda, columna) =>
                   celda ? (
@@ -737,7 +1192,14 @@ function Horarios({
                     >
                       <ChipHora
                         hora={celda.hora}
-                        estado={celda.iniciaEn === elegida ? 'seleccionada' : 'libre'}
+                        estado={
+                          horaActualBloqueada !== null &&
+                          Date.parse(celda.iniciaEn) === Date.parse(horaActualBloqueada)
+                            ? 'actual'
+                            : celda.iniciaEn === elegida
+                              ? 'seleccionada'
+                              : 'libre'
+                        }
                         alPresionar={() => alElegir(celda.iniciaEn, celda.hora)}
                         testID={`hora-${celda.iniciaEn}`}
                       />
@@ -750,7 +1212,6 @@ function Horarios({
             ))}
           </View>
         ))}
-        <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>{t.zona}</Text>
       </>
     );
   }
@@ -803,7 +1264,7 @@ function ErrorDisponibilidad({ consulta, barberoId, mensajesPropios, testID }: P
   );
 }
 
-function EsqueletoDias() {
+function EsqueletoDias({ columnas }: { columnas: number }) {
   return (
     <View
       accessible
@@ -812,18 +1273,24 @@ function EsqueletoDias() {
       testID="esqueleto-dias"
       style={estilos.seccion}
     >
-      <Esqueleto ancho="40%" alto={tipografia.enlace.lineHeight} />
+      <Esqueleto alto={72} radio={radios.radioOpcion} />
+      <Esqueleto ancho="40%" alto={tipografia.bloque.lineHeight} />
       <View style={estilos.calendario}>
         {Array.from({ length: DIAS_ESQUELETO }, (_, indice) => (
-          <Esqueleto key={indice} ancho={ANCHO_DIA} alto={ALTO_DIA} />
+          <Esqueleto
+            key={indice}
+            ancho={ANCHO_DIA_PREMIUM}
+            alto={ALTO_DIA_PREMIUM}
+            radio={radios.radioTarjeta}
+          />
         ))}
       </View>
-      <EsqueletoHorarios />
+      <EsqueletoHorarios columnas={columnas} />
     </View>
   );
 }
 
-function EsqueletoHorarios() {
+function EsqueletoHorarios({ columnas }: { columnas: number }) {
   return (
     <View
       accessible
@@ -834,7 +1301,7 @@ function EsqueletoHorarios() {
     >
       {[0, 1].map((fila) => (
         <View key={fila} style={estilos.filaHoras}>
-          {Array.from({ length: COLUMNAS_HORAS }, (_, columna) => (
+          {Array.from({ length: columnas }, (_, columna) => (
             <View key={columna} style={estilos.celda}>
               <Esqueleto alto={ALTO_CHIP_HORA} radio={radios.radioHora} />
             </View>
@@ -845,17 +1312,64 @@ function EsqueletoHorarios() {
   );
 }
 
-const TAMANO_PUNTO = 6;
-const TAMANO_BOTON_TRAMO = 44;
-
 const estilos = StyleSheet.create({
   seccion: { gap: espacios.espacio4 },
   seccionChica: { gap: espacios.espacio3 },
+  tarjetaReserva: {
+    alignItems: 'center',
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacioOpcion,
+  },
+  avatar: {
+    borderRadius: radios.radioTotal,
+    height: TAMANO_AVATAR,
+    width: TAMANO_AVATAR,
+  },
+  avatarInicial: {
+    alignItems: 'center',
+    borderWidth: 1,
+    justifyContent: 'center',
+  },
+  reservaDatos: { flex: 1, gap: espacios.espacio1 },
+  tarjetaPronto: {
+    alignItems: 'center',
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacioOpcion,
+  },
+  prontoTexto: { flex: 1, gap: espacios.espacio1 },
+  botonPronto: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: ALTO_BOTON_PRONTO,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacio2,
+  },
   cabeceraCalendario: {
     alignItems: 'center',
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
     gap: espacios.espacio2,
+    justifyContent: 'space-between',
+  },
+  cabeceraDerecha: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+  },
+  notaZona: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio1,
   },
   navegacionTramo: { flexDirection: 'row', gap: espacios.espacioIcono },
   botonTramo: {
@@ -866,15 +1380,58 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_BOTON_TRAMO,
   },
-  calendario: { flexDirection: 'row', gap: espacios.espacioIcono },
+  calendario: { flexDirection: 'row', gap: espacios.espacio2 },
+  leyenda: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio4,
+  },
+  itemLeyenda: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+  },
+  puntoLeyenda: {
+    borderRadius: radios.radioTotal,
+    height: TAMANO_PUNTO_LEYENDA,
+    width: TAMANO_PUNTO_LEYENDA,
+  },
   bloque: { gap: espacios.espacioCompacto },
-  cabeceraBloque: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
-  linea: { flex: 1, height: 1 },
-  filaHoras: { flexDirection: 'row', gap: espacios.espacio2 },
+  cabeceraBloque: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: espacios.espacio2,
+  },
+  tituloBloque: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacioIcono,
+  },
+  filaHoras: { alignItems: 'stretch', flexDirection: 'row', gap: espacios.espacio2 },
   celda: { flex: 1 },
-  leyenda: { flexDirection: 'row', gap: espacios.espacio4 },
-  punto: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
-  circulo: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
+  tarjetaDiaLleno: {
+    alignItems: 'center',
+    borderRadius: radios.radioOpcion,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    gap: espacios.espacio3,
+    padding: espacios.espacio5,
+  },
+  textoCentrado: { textAlign: 'center' },
+  bloqueListaEspera: { alignSelf: 'stretch', gap: espacios.espacio3 },
+  estadoEnLista: {
+    alignItems: 'center',
+    borderRadius: radios.radioBoton,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+    justifyContent: 'center',
+    minHeight: espacios.espacio7,
+    paddingHorizontal: espacios.espacio4,
+    paddingVertical: espacios.espacioCompacto,
+  },
   selectorBarbero: {
     alignItems: 'center',
     borderRadius: radios.radioOpcion,

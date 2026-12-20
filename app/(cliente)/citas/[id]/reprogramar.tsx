@@ -2,7 +2,7 @@
 // Muestra la fecha/hora y barbero anteriores frente a los nuevos, conserva servicio/duración/precio
 // (y anticipo), advierte si la hora nueva ya cae dentro del plazo de cancelación, y al confirmar
 // hace PATCH /citas/:id/reprogramar con vibración y aviso breve.
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -63,6 +63,7 @@ export default function PantallaReprogramarCita() {
   const iniciaEn = unico(parametros.iniciaEn);
 
   const router = useRouter();
+  const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const avisoBreve = useAvisoBreve();
@@ -76,7 +77,27 @@ export default function PantallaReprogramarCita() {
   const [ahoraMs] = useState(() => Date.now());
   const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
 
-  const volverAlDetalle = () => router.replace(`/citas/${encodeURIComponent(citaId)}`);
+  // T10.123: vuelve al Detalle o a Fecha y hora que ya están en la pila con dismissTo (sin
+  // duplicar pantallas ni dejar Fecha y hora debajo del Detalle); solo usa replace en enlace directo.
+  const volverAlDetalle = () => {
+    const rutas = navegacion.getState?.()?.routes;
+    const hayDetalleEnPila = Boolean(
+      rutas?.some(
+        (ruta) =>
+          ruta.name === 'citas/[id]/index' &&
+          (ruta.params as { id?: string } | undefined)?.id === citaId,
+      ),
+    );
+    const destino = {
+      pathname: '/(cliente)/citas/[id]' as const,
+      params: { id: citaId },
+    };
+    if (hayDetalleEnPila) {
+      router.dismissTo(destino);
+    } else {
+      router.replace(destino);
+    }
+  };
   const volver = () => (router.canGoBack() ? router.back() : volverAlDetalle());
 
   const irAElegirOtraHora = (conOcupado = false) => {
@@ -90,10 +111,25 @@ export default function PantallaReprogramarCita() {
       barberoId: barberoParam || cita.barbero.id,
       reprogramarCitaId: cita.id,
     });
-    router.replace({
+    const objetivo = {
       pathname: destino.pathname,
       params: conOcupado ? { ...destino.params, ocupado: '1' } : destino.params,
-    });
+    };
+    const rutas = navegacion.getState?.()?.routes;
+    const hayFechaHoraEnPila = Boolean(
+      rutas?.some(
+        (ruta) =>
+          ruta.name === 'barberias/[id]/reserva' &&
+          (ruta.state as { routes?: { name?: string }[] } | undefined)?.routes?.some(
+            (interna) => interna.name === 'fecha-hora',
+          ),
+      ),
+    );
+    if (hayFechaHoraEnPila) {
+      router.dismissTo(objetivo);
+    } else {
+      router.replace(objetivo);
+    }
   };
 
   if (consultaCita.isPending || !cita) {

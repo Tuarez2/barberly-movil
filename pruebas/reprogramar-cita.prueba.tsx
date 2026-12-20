@@ -4,7 +4,7 @@
 // (incluyendo aviso cuando la hora nueva cae dentro del plazo de cancelación) → aviso breve y vibración.
 import { notifyManager } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { renderRouter } from 'expo-router/testing-library';
+import { renderRouter, testRouter } from 'expo-router/testing-library';
 import { AccessibilityInfo, Linking } from 'react-native';
 
 import type { CitaConFoto, DetalleBarberia, PerfilUsuario } from '@/api/contrato';
@@ -15,6 +15,7 @@ jest.setTimeout(30_000);
 
 const BARBERIA_ID = '11111111-1111-4111-8111-111111111111';
 const SERVICIO_ID = '22222222-2222-4222-8222-222222222222';
+const SERVICIO_DOS_ID = '66666666-6666-4666-8666-666666666666';
 const CARLOS_ID = '33333333-3333-4333-8333-333333333333';
 const LUIS_ID = '44444444-4444-4444-8444-444444444444';
 const CITA_ID = '55555555-5555-4555-8555-555555555555';
@@ -225,9 +226,11 @@ afterEach(() => {
 function configurarApi({
   citaInicial = crearCitaActual(),
   alReprogramar,
+  primerInicioHoy = HORA_NUEVA_NO_CANCELABLE,
 }: {
   citaInicial?: CitaConFoto;
   alReprogramar?: (cuerpo: { iniciaEn: string; barberoId?: string }) => Response;
+  primerInicioHoy?: string;
 } = {}) {
   let citaActual = citaInicial;
   const urlsDisponibilidad: string[] = [];
@@ -252,9 +255,47 @@ function configurarApi({
       });
     }
     if (ruta === '/api/v1/citas/mias') {
-      return respuesta(200, { datos: [], meta: { pagina: 1, limite: 20, total: 0 } });
+      return respuesta(200, {
+        datos: [
+          {
+            id: citaActual.id,
+            estado: citaActual.estado,
+            iniciaEn: citaActual.iniciaEn,
+            terminaEn: citaActual.terminaEn,
+            duracionReserva: citaActual.duracionReserva,
+            precioReserva: citaActual.precioReserva,
+            anticipoVenceEn: citaActual.anticipoVenceEn,
+            barberia: {
+              id: citaActual.barberia.id,
+              nombre: citaActual.barberia.nombre,
+              telefono: citaActual.barberia.telefono,
+              urlPortada: citaActual.barberia.urlPortada,
+              zonaHoraria: citaActual.barberia.zonaHoraria,
+            },
+            servicio: citaActual.servicio,
+            barbero: citaActual.barbero,
+            puedeCancelar: citaActual.puedeCancelar,
+            tieneResena: citaActual.tieneResena,
+            puedeResenar: citaActual.puedeResenar,
+          },
+        ],
+        meta: { pagina: 1, limite: 20, total: 1 },
+      });
     }
     if (ruta === `/api/v1/citas/${CITA_ID}` && metodo === 'GET') {
+      return respuesta(200, { datos: citaActual });
+    }
+    if (ruta === `/api/v1/citas/${CITA_ID}/servicio` && metodo === 'PATCH') {
+      const cuerpo = JSON.parse(String(init?.body ?? '{}')) as { servicioId: string };
+      if (cuerpo.servicioId === SERVICIO_DOS_ID) {
+        citaActual = {
+          ...citaActual,
+          servicio: { id: SERVICIO_DOS_ID, nombre: 'Corte y barba' },
+          duracionReserva: 60,
+          precioReserva: '20.00',
+          terminaEn: '2026-12-02T16:00:00.000Z',
+        };
+      }
       return respuesta(200, { datos: citaActual });
     }
     if (ruta === `/api/v1/citas/${CITA_ID}/reprogramar` && metodo === 'PATCH') {
@@ -293,8 +334,15 @@ function configurarApi({
             precio: '10.00',
             duracionMinutos: 30,
           },
+          {
+            id: SERVICIO_DOS_ID,
+            nombre: 'Corte y barba',
+            descripcion: null,
+            precio: '20.00',
+            duracionMinutos: 60,
+          },
         ],
-        meta: { total: 1 },
+        meta: { total: 2 },
       });
     }
     if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos`) {
@@ -304,7 +352,7 @@ function configurarApi({
             id: CARLOS_ID,
             nombreVisible: 'Carlos',
             urlFoto: null,
-            servicios: [SERVICIO_ID],
+            servicios: [SERVICIO_ID, SERVICIO_DOS_ID],
             calificacionPromedio: '4.90',
             totalResenas: 10,
           },
@@ -312,7 +360,7 @@ function configurarApi({
             id: LUIS_ID,
             nombreVisible: 'Luis',
             urlFoto: null,
-            servicios: [SERVICIO_ID],
+            servicios: [SERVICIO_ID, SERVICIO_DOS_ID],
             calificacionPromedio: '4.70',
             totalResenas: 5,
           },
@@ -324,8 +372,20 @@ function configurarApi({
       urlsDisponibilidad.push(url);
       return respuesta(200, {
         datos: [
-          { fecha: HOY, disponible: true },
-          { fecha: MANANA, disponible: true },
+          {
+            fecha: HOY,
+            disponible: true,
+            libres: 1,
+            cerrado: false,
+            primerInicio: primerInicioHoy,
+          },
+          {
+            fecha: MANANA,
+            disponible: true,
+            libres: 2,
+            cerrado: false,
+            primerInicio: HORA_ORIGINAL,
+          },
         ],
       });
     }
@@ -335,7 +395,7 @@ function configurarApi({
       const horarios =
         fecha === HOY
           ? [{ iniciaEn: HORA_NUEVA_NO_CANCELABLE }]
-          : [{ iniciaEn: HORA_NUEVA_LEJANA }];
+          : [{ iniciaEn: HORA_ORIGINAL }, { iniciaEn: HORA_NUEVA_LEJANA }];
       return respuesta(200, { datos: { fecha, horarios } });
     }
     return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontrado' } });
@@ -455,6 +515,184 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
 
     await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
     expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
+  });
+
+  it('D-110: en reprogramar oculta «Lo más pronto» si coincide con la hora actual de la cita y la muestra si difiere', async () => {
+    // 1. primerInicio igual a HORA_ORIGINAL de la cita actual → no se muestra «Lo más pronto».
+    configurarApi({ primerInicioHoy: HORA_ORIGINAL });
+    const primero = await montarApp(`/citas/${CITA_ID}`);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await screen.findByTestId('selector-barbero-reprogramar');
+    await screen.findByTestId(`dia-${HOY}`);
+    expect(screen.queryByTestId('lo-mas-pronto')).toBeNull();
+    await primero.unmount();
+
+    // 2. primerInicio distinto de HORA_ORIGINAL → se muestra «Lo más pronto».
+    configurarApi({ primerInicioHoy: HORA_NUEVA_NO_CANCELABLE });
+    await montarApp(`/citas/${CITA_ID}`);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await screen.findByTestId('selector-barbero-reprogramar');
+    expect(await screen.findByTestId('lo-mas-pronto')).toBeTruthy();
+  });
+
+  it('T10.123 (a): Mis citas → Detalle → Cambiar hora → confirmar vuelve al Detalle con aviso «Cita reprogramada» y Atrás va a Mis citas', async () => {
+    configurarApi();
+    const router = await montarApp('/citas');
+
+    // Mis citas → Detalle de cita.
+    await fireEvent.press(await screen.findByTestId(`ver-cita-${CITA_ID}`));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    // Cambiar de barbero a Luis, elegir 14:00 y confirmar.
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-barbero'));
+    await fireEvent.press(await screen.findByTestId(`opcion-barbero-${LUIS_ID}`));
+    await fireEvent.press(await screen.findByTestId(`dia-${MANANA}`));
+    await fireEvent.press(await screen.findByTestId(`hora-${HORA_NUEVA_LEJANA}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}/reprogramar`));
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+
+    // El Detalle muestra los datos nuevos y el aviso breve «Cita reprogramada».
+    expect(await screen.findByText(/Luis/)).toBeTruthy();
+    expect(await screen.findByTestId('aviso-breve')).toHaveTextContent('Cita reprogramada');
+
+    // Atrás vuelve a Mis citas (/citas), NO a Fecha y hora.
+    await testRouter.back();
+    expect(router.getPathname()).toBe('/citas');
+  });
+
+  it('T10.123 (b): HORARIO_OCUPADO al confirmar vuelve a la única Fecha y hora en la pila con aviso-ocupado', async () => {
+    configurarApi({
+      alReprogramar: () =>
+        respuesta(409, {
+          error: { codigo: 'HORARIO_OCUPADO', mensaje: 'El horario ya no está disponible' },
+        }),
+    });
+    const router = await montarApp('/citas');
+
+    await fireEvent.press(await screen.findByTestId(`ver-cita-${CITA_ID}`));
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await fireEvent.press(await screen.findByTestId(`dia-${MANANA}`));
+    await fireEvent.press(await screen.findByTestId(`hora-${HORA_NUEVA_LEJANA}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}/reprogramar`));
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
+
+    // Solo hay UNA Fecha y hora en la pila: Atrás vuelve directo al Detalle y luego a Mis citas.
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+    await testRouter.back();
+    expect(router.getPathname()).toBe('/citas');
+  });
+
+  it('T10.123 (c): botón Volver a la cita vuelve al Detalle existente sin duplicarlo', async () => {
+    configurarApi({
+      alReprogramar: () =>
+        respuesta(409, {
+          error: {
+            codigo: 'CANCELACION_TARDIA',
+            mensaje: 'x',
+            detalles: { telefono: '0991234567' },
+          },
+        }),
+    });
+    const router = await montarApp('/citas');
+
+    await fireEvent.press(await screen.findByTestId(`ver-cita-${CITA_ID}`));
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await fireEvent.press(await screen.findByTestId(`dia-${MANANA}`));
+    await fireEvent.press(await screen.findByTestId(`hora-${HORA_NUEVA_LEJANA}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
+
+    await fireEvent.press(await screen.findByTestId('boton-volver-cita'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+
+    // Atrás vuelve directo a Mis citas (no hay segundo Detalle ni Fecha y hora debajo).
+    await testRouter.back();
+    expect(router.getPathname()).toBe('/citas');
+  });
+
+  it('T10.123 (d): chip Actual deshabilitado con el mismo barbero y elegible al cambiar de barbero', async () => {
+    configurarApi();
+    const router = await montarApp(`/citas/${CITA_ID}`);
+
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await fireEvent.press(await screen.findByTestId(`dia-${MANANA}`));
+
+    // Con Carlos (mismo barbero de la cita), 10:00 (HORA_ORIGINAL) es «Actual» y no se puede elegir.
+    const chipActual = await screen.findByRole('button', { name: '10:00, tu hora actual' });
+    expect(within(chipActual).getByText('Actual')).toBeTruthy();
+    expect(chipActual.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    await fireEvent.press(chipActual);
+    expect(screen.getByTestId('boton-continuar').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+
+    // Con Luis (otro barbero), esa misma hora 10:00 sí se puede elegir y habilita Continuar.
+    await fireEvent.press(screen.getByTestId('boton-cambiar-barbero'));
+    await fireEvent.press(await screen.findByTestId(`opcion-barbero-${LUIS_ID}`));
+    const chipLibre = await screen.findByTestId(`hora-${HORA_ORIGINAL}`);
+    await waitFor(() =>
+      expect(chipLibre.props.accessibilityState).toEqual({ selected: false, disabled: false }),
+    );
+    expect(within(chipLibre).queryByText('Actual')).toBeNull();
+    await fireEvent.press(chipLibre);
+    expect(screen.getByTestId('boton-continuar').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+
+    // Atrás desde la confirmación vuelve a Fecha y hora, y la X cierra directo al Detalle.
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}/reprogramar`));
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    await fireEvent.press(screen.getByTestId('boton-cerrar-reserva'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-salir'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('T10.123 (e): Cambiar servicio actualiza servicio, precio y duración en el Detalle y lo marca Actual al reabrir', async () => {
+    configurarApi();
+    await montarApp(`/citas/${CITA_ID}`);
+
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_DOS_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
+
+    // El Detalle refleja el nuevo servicio, precio y duración.
+    expect(await screen.findByText(/Corte y barba/)).toBeTruthy();
+    expect(screen.getByText(/\$20\.00/)).toBeTruthy();
+    expect(screen.getByText(/60 min/)).toBeTruthy();
+
+    // Al abrir otra vez Cambiar cita → Cambiar servicio, el nuevo servicio aparece marcado como «Actual».
+    await fireEvent.press(screen.getByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    const opcionNueva = await screen.findByTestId(`opcion-servicio-${SERVICIO_DOS_ID}`);
+    expect(within(opcionNueva).getByText('Actual')).toBeTruthy();
+    expect(opcionNueva.props.accessibilityState).toMatchObject({ disabled: true });
   });
 
   it.each([
