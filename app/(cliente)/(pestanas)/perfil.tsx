@@ -115,7 +115,7 @@ function GrupoPerfil({
 }
 
 export default function Perfil() {
-  const { perfil, salir } = useSesion();
+  const { perfil, salir, activa } = useSesion();
   const router = useRouter();
   const segmentos: string[] = useSegments();
   const esBarbero = segmentos[0] === '(barbero)';
@@ -251,8 +251,18 @@ export default function Perfil() {
           <GrupoPerfil titulo={t.secciones.barberias}>
             {esBarbero ? (
               <>
+                {/* D-109: el enlace y QR del barbero, de su membresía activa. */}
+                {activa?.barberoId ? (
+                  <FilaOpcion
+                    primera
+                    icono="qr"
+                    etiqueta={textos.enlaceBarbero.titulo}
+                    alPresionar={() => router.push('/(barbero)/agenda/perfil/enlace')}
+                    testID="boton-abrir-mi-enlace"
+                  />
+                ) : null}
                 <FilaOpcion
-                  primera
+                  primera={!activa?.barberoId}
                   icono="imagen"
                   etiqueta={textos.portafolio.perfilFila}
                   alPresionar={() => router.push('/(barbero)/agenda/perfil/trabajos')}

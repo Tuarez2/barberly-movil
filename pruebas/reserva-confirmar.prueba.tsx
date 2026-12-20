@@ -14,6 +14,8 @@ import type {
 import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
+import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
+import { clavePerfilBarberoReserva } from '@/api/barberias';
 import { claveCita } from '@/api/citas';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
@@ -551,6 +553,56 @@ describe('T3.8: revisión de seguridad del resumen', () => {
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
       params: { id: ID, servicioId: CORTE.id },
     });
+  });
+
+  it('D-109: confirma con el barbero del perfil y conserva su id al volver a Servicio', async () => {
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      barberoFijo: '1',
+      iniciaEn: INICIA_EN,
+    };
+    const cliente = crearClienteConsultas();
+    const perfilAnterior = {
+      nombreVisible: 'Luis',
+      urlFoto: null,
+      barberia: { id: ID, nombre: 'La Navaja' },
+      aceptaReservas: true,
+      servicios: [{ id: CORTE.id, nombre: CORTE.nombre }],
+    };
+    const clavePerfil = clavePerfilBarberoReserva(ID, LUIS.id);
+    cliente.setQueryData(clavePerfil, perfilAnterior);
+    api(async () => errorApi(409, 'SERVICIO_NO_OFRECIDO'));
+    const { unmount } = await renderConConsultas(<ReservaResumen />, cliente);
+
+    const confirmar = await screen.findByTestId('boton-confirmar');
+    expect(screen.getByRole('progressbar', { name: 'Paso 3 de 3' })).toBeTruthy();
+    await fireEvent.press(confirmar);
+    await fireEvent.press(await screen.findByTestId('boton-salida-servicio'));
+
+    expect(envios()).toEqual([
+      expect.objectContaining({ servicioId: CORTE.id, barberoId: LUIS.id }),
+    ]);
+    expect(screen.queryByTestId('boton-salida-barbero')).toBeNull();
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: ID, barberoId: LUIS.id, barberoFijo: '1' },
+    });
+    expect(cliente.getQueryData(clavePerfil)).toBeUndefined();
+
+    await unmount();
+    mockParametros = { id: ID, barberoId: LUIS.id, barberoFijo: '1' };
+    const apiNormal = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation((url, opciones) => {
+      if (new URL(url).pathname === `/api/v1/barberias/${ID}/barberos/${LUIS.id}`) {
+        return Promise.resolve(respuesta(200, { datos: { ...perfilAnterior, servicios: [] } }));
+      }
+      return apiNormal(url, opciones);
+    });
+    await renderConConsultas(<ReservaServicio />, cliente);
+    expect(await screen.findByTestId('sin-servicios')).toBeTruthy();
+    expect(screen.queryByRole('radio', { name: /^Corte/ })).toBeNull();
   });
 
   it('IA-05, D-37: NO_ENCONTRADO con consultaEstiloId la descarta al elegir otro barbero', async () => {

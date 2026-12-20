@@ -1,4 +1,17 @@
 export const textos = {
+  perfilBarberoReserva: {
+    servicios: 'Servicios',
+    trabajos: 'Trabajos',
+    sinTrabajos: 'Aún no tiene trabajos para mostrar.',
+    sinServicios: 'Por ahora no tiene servicios disponibles para reservar.',
+    reservasNoDisponibles: 'Este perfil no acepta reservas por ahora.',
+    reservarCon: (nombre: string) => `Reservar con ${nombre}`,
+    servicioNoOfrecido:
+      'Este servicio ya no está disponible con el barbero elegido. Elige otro servicio.',
+    sinDias: 'Este barbero no tiene horarios libres en los próximos días para este servicio.',
+    yaNoAtiende: 'Este barbero ya no atiende aquí',
+    viendoFoto: (estilo: string) => `Ver trabajo de ${estilo}`,
+  },
   anticipo: {
     titulo: (monto: string) => `Anticipo de $${monto}`,
     resumenPago: (monto: string, saldo: string) =>
@@ -1508,6 +1521,29 @@ export const textos = {
       ACCESO_DENEGADO: 'No tienes permiso para editar tu horario. Pídeselo al propietario.',
       NO_ENCONTRADO: 'No encontramos tu perfil de barbero en esta barbería.',
     },
+  },
+  // «Mi enlace para reservar» en el Perfil del barbero (E4D.AA, T10.117, D-109).
+  enlaceBarbero: {
+    titulo: 'Mi enlace para reservar',
+    descripcion: 'Comparte este enlace o código QR para que tus clientes reserven directo contigo.',
+    altQr: (nombre: string) => `Código QR para reservar con ${nombre}`,
+    altQrSinNombre: 'Código QR para reservar conmigo',
+    sinPerfil: 'Tu perfil de barbero todavía no está disponible en esta barbería.',
+    copiar: 'Copiar enlace',
+    copiado: 'Enlace copiado.',
+    errorCopiar: 'No pudimos copiar el enlace. Inténtalo de nuevo.',
+    compartir: 'Compartir',
+    mensajeCompartir: (nombre: string, enlace: string) =>
+      `Reserva con ${nombre} en Barlis: ${enlace}`,
+    mensajeCompartirSinNombre: (enlace: string) => `Reserva conmigo en Barlis: ${enlace}`,
+    asuntoCompartir: 'Mi enlace para reservar en Barlis',
+    errorCompartir: 'No pudimos abrir la hoja para compartir. Inténtalo de nuevo.',
+    guardar: 'Guardar QR',
+    guardado: 'QR guardado en tu galería.',
+    sinPermiso: 'Sin permiso para guardar en tu galería. Puedes activarlo en ajustes.',
+    errorGuardar: 'No pudimos guardar el QR. Inténtalo de nuevo.',
+    sinConfiguracion:
+      'Este enlace aún no está disponible porque falta configurar la dirección pública de Barlis. Avisa al equipo de Barlis.',
   },
   perfil: {
     titulo: 'Mi perfil',
