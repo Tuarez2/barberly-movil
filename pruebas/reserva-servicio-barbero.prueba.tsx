@@ -2,12 +2,13 @@
 // reserva-fecha-hora.prueba.tsx (T3.8).
 // Se simula fetch para usar las consultas reales de servicios y barberos de la barbería.
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, screen, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import type { Href } from 'expo-router';
 import { Dimensions, StyleSheet } from 'react-native';
 
 import type { BarberoBarberia, ServicioBarberia } from '@/api/contrato';
-import { claveBarberos } from '@/api/barberias';
+import { claveBarberos, clavePerfilBarberoReserva } from '@/api/barberias';
+import { rutaPaso } from '@/reserva/estado-reserva';
 import { colores, ForzarModo, tipografia } from '@/tema';
 
 import ReservaBarbero from '../app/(cliente)/barberias/[id]/reserva/barbero';
@@ -205,6 +206,48 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     });
   });
 
+  it('D-109: una reserva normal tras otra desde el perfil no arrastra al barbero fijado', async () => {
+    api();
+    const cliente = crearClienteConsultas();
+    // Quedan en la caché los datos de la reserva anterior hecha desde el perfil de Mario.
+    cliente.setQueryData(clavePerfilBarberoReserva(ID, MARIO.id), {
+      nombreVisible: MARIO.nombreVisible,
+      urlFoto: null,
+      barberia: { id: ID, nombre: 'Clásica Norte' },
+      atiende: true,
+      servicios: [{ id: CORTE.id, nombre: CORTE.nombre }],
+    });
+    // Los parámetros salen del mismo armado de ruta que usa el botón Reservar del detalle.
+    mockParametros = rutaPaso('servicio', {
+      barberiaId: ID,
+      servicioId: null,
+      barberoId: null,
+    }).params as Record<string, string>;
+    await renderConConsultas(<ReservaServicio />, cliente);
+
+    expect(await screen.findByText('Corte')).toBeTruthy();
+    expect(screen.getByText('Barba')).toBeTruthy();
+    expect(screen.getByText('Cejas')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Paso 1 de 4' })).toBeTruthy();
+    expect(
+      fetchSimulado.mock.calls.some(([url]) => new URL(url).pathname.includes('/barberos/')),
+    ).toBe(false);
+
+    await fireEvent.press(screen.getByRole('radio', { name: 'Barba, $10.50, 20 min' }));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: BARBA.id },
+    });
+
+    // El paso Barbero se muestra: no redirige a Servicio y lista a los barberos.
+    mockParametros = { id: ID, servicioId: BARBA.id };
+    mockReemplazar.mockClear();
+    await renderConConsultas(<ReservaBarbero />, cliente);
+    expect(await screen.findByText('Luis')).toBeTruthy();
+    expect(mockReemplazar).not.toHaveBeenCalled();
+  });
+
   it('D-109: sin conexión desde un perfil avisa y no deja continuar', async () => {
     mockParametros = { id: ID, barberoId: MARIO.id, barberoFijo: '1' };
     api();
@@ -217,7 +260,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
       expect(screen.queryByTestId('boton-continuar')).toBeNull();
       expect(mockEmpujar).not.toHaveBeenCalled();
     } finally {
-      onlineManager.setOnline(true);
+      await act(async () => onlineManager.setOnline(true));
     }
   });
 
