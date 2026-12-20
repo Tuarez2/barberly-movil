@@ -89,7 +89,9 @@ describe('T3.8: fechas del calendario de la reserva', () => {
     expect(partesFecha('2026-12-05')).toEqual({
       diaSemana: 'Sáb',
       dia: '5',
+      diaLargoNumero: 'sábado 5',
       completa: 'sábado, 5 de diciembre',
+      mes: 'Diciembre',
       mesAnio: 'Diciembre de 2026',
       // T3.10: el ticket de Cita lista ("Sáb 5 dic · 10:30").
       mesCorto: 'dic',

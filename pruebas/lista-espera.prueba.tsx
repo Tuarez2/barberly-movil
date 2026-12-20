@@ -299,9 +299,9 @@ describe('T4.13: lista de espera en Fecha y hora (NOT-04, D-52)', () => {
     expect(await screen.findByText('09:00')).toBeTruthy();
     expect(screen.queryByTestId('boton-lista-espera')).toBeNull();
 
-    // Toca un día lleno (2026-12-03): muestra "No hay horarios este día" y el botón.
+    // Toca un día lleno (2026-12-03): muestra "Este día está lleno" y el botón.
     await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
-    expect(await screen.findByText(tFechaHora.sinHorarios)).toBeTruthy();
+    expect(await screen.findByText(tFechaHora.diaLlenoTitulo)).toBeTruthy();
     const boton = screen.getByRole('button', { name: tFechaHora.avisameSiSeLibera });
     expect(boton.props.accessibilityState).toMatchObject({ disabled: false });
 
@@ -465,7 +465,7 @@ describe('T4.13: parámetro fecha y apertura en frío desde push HORARIO_LIBERAD
 
     // 15:00Z = 10:00 en Guayaquil, solo presente el 5 de diciembre.
     expect(await screen.findByText('10:00')).toBeTruthy();
-    expect(screen.getByTestId('dia-2026-12-05').props.accessibilityState).toEqual({
+    expect(screen.getByTestId('dia-2026-12-05').props.accessibilityState).toMatchObject({
       selected: true,
     });
     expect(
@@ -491,7 +491,7 @@ describe('T4.13: parámetro fecha y apertura en frío desde push HORARIO_LIBERAD
       await renderConConsultas(<ReservaFechaHora />);
 
       expect(await screen.findByText('09:00')).toBeTruthy();
-      expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toEqual({
+      expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toMatchObject({
         selected: true,
       });
     },

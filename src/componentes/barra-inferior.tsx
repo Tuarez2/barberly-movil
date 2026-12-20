@@ -4,12 +4,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { espacios, tipografia, useTema } from '@/tema';
 
+export type VarianteValorBarra = 'normal' | 'marca' | 'total';
+export type EstiloEtiquetaBarra = 'ayuda' | 'bloque';
+
 interface PropiedadesBarraInferior {
   // Dato a la izquierda del botón ("Desde $8,00", "Tu barbero Andrés"); sin él, el botón ocupa
   // todo el ancho.
   etiqueta?: string;
+  estiloEtiqueta?: EstiloEtiquetaBarra;
   lineasEtiqueta?: number;
   valor?: string;
+  varianteValor?: VarianteValorBarra;
+  valorAtenuado?: boolean;
   // Texto corto encima del botón (política de cancelación del resumen).
   nota?: ReactNode;
   compacta?: boolean;
@@ -19,12 +25,21 @@ interface PropiedadesBarraInferior {
 
 const ALTO_BARRA = 96;
 
+const ESTILO_VALOR = {
+  normal: tipografia.tituloEstado,
+  marca: tipografia.valorCita,
+  total: tipografia.totalBarra,
+} as const;
+
 // Barra fija de abajo de la App 2.0 (Figma 56:184, 69:335 y 70:479): superficie con borde arriba,
 // el dato que se está eligiendo y la acción principal.
 export function BarraInferior({
   etiqueta,
+  estiloEtiqueta = 'ayuda',
   lineasEtiqueta,
   valor,
+  varianteValor = 'normal',
+  valorAtenuado = false,
   nota,
   compacta = false,
   children,
@@ -32,6 +47,9 @@ export function BarraInferior({
 }: PropiedadesBarraInferior) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const tipografiaEtiqueta = estiloEtiqueta === 'bloque' ? tipografia.bloque : tipografia.ayuda;
+  const tipografiaValor = ESTILO_VALOR[varianteValor];
+  const colorValor = valorAtenuado ? colores.colorTextoSecundario : colores.colorTinta;
 
   return (
     <View
@@ -56,22 +74,21 @@ export function BarraInferior({
           <View
             accessible
             accessibilityLabel={
-              lineasEtiqueta ? [etiqueta, valor].filter(Boolean).join(', ') : undefined
+              lineasEtiqueta || estiloEtiqueta === 'bloque'
+                ? [etiqueta, valor].filter(Boolean).join(', ')
+                : undefined
             }
             style={estilos.dato}
           >
             {etiqueta ? (
               <Text
                 numberOfLines={lineasEtiqueta}
-                style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                style={[tipografiaEtiqueta, { color: colores.colorTextoSecundario }]}
               >
                 {etiqueta}
               </Text>
             ) : null}
-            <Text
-              numberOfLines={2}
-              style={[tipografia.tituloEstado, { color: colores.colorTinta }]}
-            >
+            <Text numberOfLines={2} style={[tipografiaValor, { color: colorValor }]}>
               {valor}
             </Text>
           </View>

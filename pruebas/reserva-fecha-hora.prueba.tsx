@@ -224,26 +224,29 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await responder();
     const hoy = await screen.findByTestId(`dia-${HOY}`);
     expect(screen.getByRole('progressbar', { name: 'Paso 3 de 4' })).toBeTruthy();
-    expect(screen.getByText('Corte · con Cualquiera disponible · 30 min')).toBeTruthy();
-    expect(screen.getByText('Diciembre de 2026')).toBeTruthy();
+    expect(screen.getByTestId('tarjeta-tu-reserva')).toBeTruthy();
+    expect(screen.getByText('Corte · 30 min')).toBeTruthy();
+    expect(screen.getByText('con quien esté disponible · La Navaja')).toBeTruthy();
+    expect(screen.getByText('Diciembre')).toBeTruthy();
 
     const [dias] = llamadas('/disponibilidad/dias');
     expect(dias?.pathname).toBe(`/api/v1/barberias/${ID}/disponibilidad/dias`);
     // RES-02: Cualquiera disponible no envía barberoId.
     expect(consulta(dias)).toEqual({ servicioId: CORTE.id, desde: HOY, hasta: ULTIMO });
 
-    expect(hoy.props.accessibilityState).toEqual({ selected: false });
+    expect(hoy.props.accessibilityState).toMatchObject({ selected: false, disabled: false });
     expect(hoy.props.accessibilityHint).toBe('Sin horarios. Toca para unirte a la lista de espera');
-    expect(screen.getByLabelText('martes, 1 de diciembre, sin horarios libres')).toBeTruthy();
-    expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toEqual({
+    expect(screen.getByLabelText('martes 1 de diciembre, sin horas libres')).toBeTruthy();
+    expect(screen.getByTestId('dia-2026-12-02').props.accessibilityState).toMatchObject({
       selected: true,
+      disabled: false,
     });
     expect(screen.queryByTestId('boton-lista-espera')).toBeNull();
 
     // Un día sin horarios se puede elegir y ofrece unirse a la lista de espera.
     await fireEvent.press(hoy);
     expect(await screen.findByTestId('sin-horarios')).toBeTruthy();
-    expect(screen.getByText('No hay horarios este día')).toBeTruthy();
+    expect(screen.getByText('Este día está lleno')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Avísame si se libera un horario' })).toBeTruthy();
     expect(llamadas('/disponibilidad').some((url) => url.searchParams.get('fecha') === HOY)).toBe(
       true,
@@ -274,7 +277,8 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(await screen.findByText('09:00')).toBeTruthy();
-    expect(screen.getByText('Corte · con Luis · 30 min')).toBeTruthy();
+    expect(screen.getByText('Corte · 30 min')).toBeTruthy();
+    expect(screen.getByText('con Luis · La Navaja')).toBeTruthy();
     expect(consulta(llamadas('/disponibilidad/dias')[0])).toEqual({
       servicioId: CORTE.id,
       barberoId: LUIS.id,
@@ -346,7 +350,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
 
     expect(await screen.findByTestId('sin-horarios')).toBeTruthy();
-    expect(screen.getByText('No hay horarios este día')).toBeTruthy();
+    expect(screen.getByText('Este día está lleno')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Avísame si se libera un horario' })).toBeTruthy();
     expect(screen.queryByText('09:00')).toBeNull();
     expect(screen.getByTestId('dia-2026-12-03').props.accessibilityState).toMatchObject({
@@ -422,14 +426,24 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     api();
     await renderConConsultas(<ReservaFechaHora />);
 
-    expect(await screen.findByRole('button', { name: 'Elige una hora' })).toBeTruthy();
+    expect(await screen.findByText('Elige una hora')).toBeTruthy();
+    const botonSinHora = screen.getByRole('button', {
+      name: 'Continuar, elige una hora primero',
+    });
+    expect(botonSinHora).toBe(screen.getByTestId('boton-continuar'));
+    expect(botonSinHora.props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.press(await screen.findByText('13:00'));
     expect(screen.getByRole('button', { name: '13:00' }).props.accessibilityState).toMatchObject({
       selected: true,
     });
+    expect(screen.getByText('Mié 2 dic · 13:00')).toBeTruthy();
     expect(mockEmpujar).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Continuar · Mié 2, 13:00' }));
+    const botonConHora = screen.getByRole('button', {
+      name: 'Continuar con miércoles 2 a las 13:00',
+    });
+    expect(botonConHora).toBe(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(botonConHora);
 
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
     expect(mockEmpujar).toHaveBeenCalledWith({

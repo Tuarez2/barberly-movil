@@ -539,7 +539,8 @@ describe('T10.87: reservar desde una reseña (BUS-10, RES-02, RN-23)', () => {
     await fireEvent.press(screen.getByRole('button', { name: 'Reservar este corte' }));
 
     expect(await screen.findByTestId('reserva-fecha-hora')).toBeTruthy();
-    expect(screen.getByText('Corte clásico · con Carlos · 30 min')).toBeTruthy();
+    expect(screen.getByText('Corte clásico · 30 min')).toBeTruthy();
+    expect(screen.getByText('con Carlos · Barbería Centro')).toBeTruthy();
     await waitFor(() =>
       expect(consultasDisponibilidad()).toEqual([
         expect.objectContaining({ servicioId: SERVICIO_ID, barberoId: BARBERO_ID }),
@@ -561,7 +562,8 @@ describe('T10.87: reservar desde una reseña (BUS-10, RES-02, RN-23)', () => {
       await fireEvent.press(screen.getByRole('button', { name: 'Reservar este corte' }));
 
       expect(await screen.findByTestId('aviso-barbero-no-disponible')).toBeTruthy();
-      expect(screen.getByText('Corte clásico · con Cualquiera disponible · 30 min')).toBeTruthy();
+      expect(screen.getByText('Corte clásico · 30 min')).toBeTruthy();
+      expect(screen.getByText('con quien esté disponible · Barbería Centro')).toBeTruthy();
       await waitFor(() =>
         expect(consultasDisponibilidad()).toEqual([
           { servicioId: SERVICIO_ID, desde: '2026-12-04', hasta: '2027-01-03' },

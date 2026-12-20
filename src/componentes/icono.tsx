@@ -2,6 +2,7 @@
 // siempre de un token del tema.
 import {
   ArrowLeftRight,
+  ArrowRight,
   Bell,
   Calendar,
   Camera,
@@ -43,6 +44,7 @@ import {
   Star,
   Store,
   Sun,
+  Sunrise,
   SwitchCamera,
   Trash2,
   TriangleAlert,
@@ -58,6 +60,7 @@ const ICONOS = {
   ...iconosRedesSociales,
   abajo: ChevronDown,
   alerta: TriangleAlert,
+  amanecer: Sunrise,
   arriba: ChevronUp,
   atras: ChevronLeft,
   ayuda: CircleHelp,
@@ -82,6 +85,7 @@ const ICONOS = {
   filtro: ListFilter,
   flash: Zap,
   flashApagado: ZapOff,
+  flechaDerecha: ArrowRight,
   girarCamara: SwitchCamera,
   imagen: ImageIcon,
   intercambio: ArrowLeftRight,

@@ -150,7 +150,17 @@ function api(crear: () => Promise<Response> = async () => respuesta(201, { datos
     if (ruta.endsWith('/servicios')) return respuesta(200, { datos: [CORTE] });
     if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS] });
     if (ruta.endsWith('/disponibilidad/dias')) {
-      return respuesta(200, { datos: [{ fecha: '2026-12-02', disponible: true }] });
+      return respuesta(200, {
+        datos: [
+          {
+            fecha: '2026-12-02',
+            disponible: true,
+            libres: 1,
+            cerrado: false,
+            primerInicio: INICIA_EN,
+          },
+        ],
+      });
     }
     if (ruta.endsWith('/disponibilidad')) {
       const fecha = searchParams.get('fecha') ?? '';
@@ -420,7 +430,12 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     const pantalla = await renderConConsultas(<ReservaFechaHora />, cliente);
 
     await fireEvent.press(await screen.findByTestId(`hora-${INICIA_EN}`));
-    expect(screen.getByRole('button', { name: 'Continuar · Mié 2, 13:00' })).toBeTruthy();
+    expect(screen.getByText('Mié 2 dic · 13:00')).toBeTruthy();
+    const botonConHora = screen.getByRole('button', {
+      name: 'Continuar con miércoles 2 a las 13:00',
+    });
+    expect(botonConHora).toBe(screen.getByTestId('boton-continuar'));
+    expect(botonConHora.props.accessibilityState).toMatchObject({ disabled: false });
 
     mockParametros = { id: ID, servicioId: CORTE.id, ocupado: '1' };
     await pantalla.rerender(
@@ -430,11 +445,12 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     );
 
     expect(await screen.findByTestId('aviso-ocupado')).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Elige una hora' }).props.accessibilityState,
-    ).toMatchObject({
-      disabled: true,
+    expect(screen.getByText('Elige una hora')).toBeTruthy();
+    const botonSinHora = screen.getByRole('button', {
+      name: 'Continuar, elige una hora primero',
     });
+    expect(botonSinHora).toBe(screen.getByTestId('boton-continuar'));
+    expect(botonSinHora.props.accessibilityState).toMatchObject({ disabled: true });
   });
 
   it('69:432: fecha-hora con ocupado muestra el aviso y lo quita al elegir otro día u hora', async () => {

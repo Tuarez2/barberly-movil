@@ -124,12 +124,18 @@ export function diferenciaDias(desde: string, hasta: string): number {
 
 const formatosFecha = {
   diaSemana: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', weekday: 'short' }),
+  diaLargoNumero: new Intl.DateTimeFormat(IDIOMA, {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+  }),
   completa: new Intl.DateTimeFormat(IDIOMA, {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
   }),
+  mes: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'long' }),
   mesAnio: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'long', year: 'numeric' }),
   mesCorto: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', month: 'short' }),
 };
@@ -143,8 +149,12 @@ export interface PartesFecha {
   diaSemana: string;
   // "1"
   dia: string;
+  // "martes 1" (sin coma, para etiquetas accesibles y mensajes cortos)
+  diaLargoNumero: string;
   // "martes, 1 de diciembre"
   completa: string;
+  // "Diciembre"
+  mes: string;
   // "Diciembre de 2026"
   mesAnio: string;
   // "dic": sin el punto de la abreviatura.
@@ -181,7 +191,9 @@ export function partesFecha(fecha: string): PartesFecha {
   return {
     diaSemana: mayuscula(formatosFecha.diaSemana.format(instante).replace(/\.$/, '')),
     dia: String(instante.getUTCDate()),
+    diaLargoNumero: formatosFecha.diaLargoNumero.format(instante).replace(/,/g, ''),
     completa: formatosFecha.completa.format(instante),
+    mes: mayuscula(formatosFecha.mes.format(instante)),
     mesAnio: mayuscula(formatosFecha.mesAnio.format(instante)),
     mesCorto: formatosFecha.mesCorto.format(instante).replace(/\.$/, ''),
   };

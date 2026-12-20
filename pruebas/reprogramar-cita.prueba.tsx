@@ -324,8 +324,20 @@ function configurarApi({
       urlsDisponibilidad.push(url);
       return respuesta(200, {
         datos: [
-          { fecha: HOY, disponible: true },
-          { fecha: MANANA, disponible: true },
+          {
+            fecha: HOY,
+            disponible: true,
+            libres: 1,
+            cerrado: false,
+            primerInicio: HORA_NUEVA_NO_CANCELABLE,
+          },
+          {
+            fecha: MANANA,
+            disponible: true,
+            libres: 1,
+            cerrado: false,
+            primerInicio: HORA_NUEVA_LEJANA,
+          },
         ],
       });
     }

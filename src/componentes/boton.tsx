@@ -25,6 +25,7 @@ interface PropiedadesBoton {
   etiquetaAccesible?: string;
   unaLinea?: boolean;
   iconoIzquierdo?: ReactNode;
+  iconoDerecho?: ReactNode;
   alPresionar: () => void;
   testID?: string;
 }
@@ -44,6 +45,7 @@ export function Boton({
   etiquetaAccesible,
   unaLinea = false,
   iconoIzquierdo,
+  iconoDerecho,
   alPresionar,
   testID,
 }: PropiedadesBoton) {
@@ -127,6 +129,7 @@ export function Boton({
           >
             {etiqueta}
           </Text>
+          {iconoDerecho}
         </Animated.View>
       </PresionableAnimado>
     </Animated.View>
