@@ -250,11 +250,7 @@ export default function Perfil() {
         {/* D-109: el enlace y QR del barbero, de su membresía activa. */}
         {esBarbero && activa?.barberoId ? (
           <Entrada indice={2}>
-            <TarjetaEnlaceBarbero
-              barberiaId={activa.barberia.id}
-              perfilId={activa.barberoId}
-              nombreCuenta={perfil.nombre}
-            />
+            <TarjetaEnlaceBarbero barberiaId={activa.barberia.id} perfilId={activa.barberoId} />
           </Entrada>
         ) : null}
 

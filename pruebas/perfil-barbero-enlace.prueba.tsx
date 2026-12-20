@@ -6,6 +6,8 @@ import PerfilBarbero from '../app/(cliente)/barberias/[id]/barberos/[perfilId]/i
 import { ErrorApi, pedir } from '@/api/cliente';
 import type { FotoPortafolio, PerfilBarberoReserva } from '@/api/contrato';
 
+import { textos } from '@/textos';
+
 import { renderConConsultas } from './utilidades';
 
 const BARBERIA = 'a1111111-1111-4111-8111-111111111111';
@@ -67,7 +69,9 @@ describe('T10.115 (D-109): perfil desde el enlace', () => {
     onlineManager.setOnline(true);
   });
 
-  afterEach(() => onlineManager.setOnline(true));
+  afterEach(async () => {
+    await act(async () => onlineManager.setOnline(true));
+  });
 
   function responderPerfil(datos: PerfilBarberoReserva) {
     api.mockImplementation(async (ruta) => {
@@ -107,7 +111,29 @@ describe('T10.115 (D-109): perfil desde el enlace', () => {
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
     expect(await screen.findByRole('button', { name: /^Ver trabajo de / })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reservar con Mateo' })).toBeNull();
+    // Activo y sin servicios no es «ya no atiende»: no se redirige ni se muestra ese aviso.
+    expect(screen.queryByText('Este barbero ya no atiende aquí')).toBeNull();
     expect(mockRedirigir).not.toHaveBeenCalled();
+  });
+
+  it('en la vista previa de una barbería sin publicar (atiende: false) muestra el perfil sin Reservar y sin el aviso de baja', async () => {
+    responderPerfil({ ...PERFIL, atiende: false });
+    await renderConConsultas(<PerfilBarbero />);
+
+    expect(await screen.findByText('Este perfil no acepta reservas por ahora.')).toBeTruthy();
+    expect(screen.getByText('Mateo')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reservar con Mateo' })).toBeNull();
+    expect(screen.queryByText('Este barbero ya no atiende aquí')).toBeNull();
+    expect(mockRedirigir).not.toHaveBeenCalled();
+  });
+
+  it('un error que no es NO_ENCONTRADO no se toma por un barbero que ya no atiende', async () => {
+    api.mockRejectedValue(new ErrorApi('ERROR_INTERNO', 500, 'Algo salió mal'));
+    await renderConConsultas(<PerfilBarbero />);
+
+    expect(await screen.findByText(textos.sinConexion.reintentar)).toBeTruthy();
+    expect(mockRedirigir).not.toHaveBeenCalled();
+    expect(screen.queryByText('Este barbero ya no atiende aquí')).toBeNull();
   });
 
   it('T10.116: Reservar con Mateo abre Servicio con su perfil elegido aunque el enlace use mayúsculas', async () => {
