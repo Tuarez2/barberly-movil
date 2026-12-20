@@ -105,7 +105,14 @@ function generarDias(desde: string, hasta: string, disponibles: string[]): DiaDi
   const resultado: DiaDisponible[] = [];
   let actual = desde;
   while (actual <= hasta) {
-    resultado.push({ fecha: actual, disponible: disponibles.includes(actual) });
+    const disponible = disponibles.includes(actual);
+    resultado.push({
+      fecha: actual,
+      disponible,
+      libres: disponible ? 4 : 0,
+      cerrado: false,
+      primerInicio: disponible ? `${actual}T14:00:00.000Z` : null,
+    });
     actual = sumarDias(actual, 1);
   }
   return resultado;

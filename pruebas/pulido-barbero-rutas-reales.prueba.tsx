@@ -449,9 +449,15 @@ beforeEach(() => {
   };
   bloqueosServidor = [BLOQUEO_PROPIO];
   diasDisponiblesServidor = [
-    { fecha: '2026-11-30', disponible: false },
-    { fecha: '2026-12-01', disponible: true },
-    { fecha: '2026-12-02', disponible: false },
+    { fecha: '2026-11-30', disponible: false, libres: 0, cerrado: true, primerInicio: null },
+    {
+      fecha: '2026-12-01',
+      disponible: true,
+      libres: 4,
+      cerrado: false,
+      primerInicio: '2026-12-01T14:00:00.000Z',
+    },
+    { fecha: '2026-12-02', disponible: false, libres: 0, cerrado: false, primerInicio: null },
   ];
   ultimoPostBloqueo = null;
   ultimoPostCita = null;

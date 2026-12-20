@@ -232,7 +232,14 @@ const CITA_PERSONAL = {
 
 const DIAS_DISPONIBLES: DiaDisponible[] = Array.from({ length: 31 }, (_, indice) => {
   const fecha = `2026-12-${String(indice + 1).padStart(2, '0')}`;
-  return { fecha, disponible: fecha === '2026-12-02' || fecha === '2026-12-05' };
+  const disponible = fecha === '2026-12-02' || fecha === '2026-12-05';
+  return {
+    fecha,
+    disponible,
+    libres: disponible ? 4 : 0,
+    cerrado: false,
+    primerInicio: disponible ? `${fecha}T14:00:00.000Z` : null,
+  };
 });
 
 function respuesta(status: number, cuerpo?: unknown) {
