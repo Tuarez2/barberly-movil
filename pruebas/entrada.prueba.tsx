@@ -50,6 +50,17 @@ describe('Entrada (shared values sin layout animation)', () => {
     expect(withDelay).not.toHaveBeenCalled();
   });
 
+  it('acepta duracion y paso personalizados sin cambiar el comportamiento por defecto', async () => {
+    await render(
+      <Entrada indice={2} paso={80} duracion={400}>
+        <Text>Desde splash</Text>
+      </Entrada>,
+    );
+
+    expect(withTiming).toHaveBeenCalledWith(1, { duration: 400 });
+    expect(withDelay).toHaveBeenCalledWith(160, expect.anything());
+  });
+
   it('con reducir movimiento muestra el estado final sin animar', async () => {
     mockReducir = true;
     const vista = await render(

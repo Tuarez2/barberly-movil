@@ -1,5 +1,6 @@
 // Bienvenida (54:18, T10.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
 import { useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -8,6 +9,8 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { IconoGoogle } from '@/componentes/icono-google';
+import { DURACION_ENTRADA_INICIO, ESCALONADO_INICIO } from '@/componentes/inicio/constantes-corte';
+import { useInicio } from '@/componentes/inicio/contexto-inicio';
 import { LogoBarberly } from '@/componentes/logo-barberly';
 import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
@@ -25,6 +28,37 @@ export default function Bienvenida() {
   const { width: ancho } = useWindowDimensions();
   const google = useAcceso(entrarConGoogle);
   const cancelado = esCodigo(google.error, CODIGOS_ACCESO.googleCancelado);
+  const {
+    splashActivo,
+    fuentesListas,
+    contenidoListoParaEntrar,
+    ocultarLogoDestino,
+    registrarMarcoLogo,
+  } = useInicio();
+  const [desdeSplash] = useState(splashActivo);
+  const [logoLayoutListo, setLogoLayoutListo] = useState(false);
+  const logoRef = useRef<ComponentRef<typeof View>>(null);
+
+  // Mide la posición real de <LogoBarberly /> en ventana solo cuando las fuentes ya cargaron,
+  // para que el wordmark animado aterrice al píxel sobre el logo sin saltos.
+  const medirLogo = useCallback(() => {
+    if (!fuentesListas || !splashActivo) return;
+    logoRef.current?.measureInWindow?.((x, y, width, height) => {
+      if (width > 0 && height > 0) {
+        registrarMarcoLogo({ x, y, ancho: width, alto: height });
+      }
+    });
+  }, [fuentesListas, registrarMarcoLogo, splashActivo]);
+
+  useEffect(() => {
+    if (!fuentesListas || !splashActivo || !logoLayoutListo) return;
+    const id = requestAnimationFrame(medirLogo);
+    return () => cancelAnimationFrame(id);
+  }, [fuentesListas, logoLayoutListo, medirLogo, splashActivo]);
+
+  const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
+  const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
+  const indiceBase = desdeSplash ? 0 : 1;
 
   return (
     <ScrollView
@@ -65,10 +99,29 @@ export default function Bienvenida() {
           ]}
           testID="bloque-bienvenida"
         >
-          <Entrada indice={0}>
-            <LogoBarberly />
-          </Entrada>
-          <Entrada indice={1}>
+          <View
+            ref={logoRef}
+            collapsable={false}
+            onLayout={() => {
+              setLogoLayoutListo(true);
+              medirLogo();
+            }}
+            style={[estilos.marcoLogo, ocultarLogoDestino && estilos.logoOculto]}
+          >
+            {desdeSplash ? (
+              <LogoBarberly />
+            ) : (
+              <Entrada indice={0}>
+                <LogoBarberly />
+              </Entrada>
+            )}
+          </View>
+          <Entrada
+            indice={indiceBase}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
             <Text
               accessibilityRole="header"
               style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
@@ -76,7 +129,12 @@ export default function Bienvenida() {
               {textos.bienvenida.lema}
             </Text>
           </Entrada>
-          <Entrada indice={2}>
+          <Entrada
+            indice={indiceBase + 1}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
             <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
               {textos.bienvenida.descripcion}
             </Text>
@@ -102,14 +160,24 @@ export default function Bienvenida() {
             testID="aviso-google"
           />
         ) : null}
-        <Entrada indice={3}>
+        <Entrada
+          indice={indiceBase + 2}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           <Boton
             etiqueta={textos.bienvenida.crearCuenta}
             alPresionar={() => router.push('/registro')}
             testID="boton-crear-cuenta"
           />
         </Entrada>
-        <Entrada indice={4}>
+        <Entrada
+          indice={indiceBase + 3}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           <Boton
             etiqueta={textos.bienvenida.google}
             tipo="secundario"
@@ -119,7 +187,12 @@ export default function Bienvenida() {
             testID="boton-google"
           />
         </Entrada>
-        <Entrada indice={5}>
+        <Entrada
+          indice={indiceBase + 4}
+          paso={pasoEntrada}
+          duracion={duracionEntrada}
+          activo={contenidoListoParaEntrar}
+        >
           <Boton
             etiqueta={textos.bienvenida.iniciarSesion}
             tipo="texto"
@@ -145,6 +218,8 @@ const estilos = StyleSheet.create({
   // Un píxel de solape para que no asome una línea de la foto entre la franja y el bloque.
   fundido: { height: ALTO_FUNDIDO, marginBottom: -1 },
   contenido: { gap: espacios.espacio2 },
+  marcoLogo: { alignSelf: 'flex-start' },
+  logoOculto: { opacity: 0 },
   acciones: {
     gap: espacios.espacio3,
     paddingTop: espacios.espacio5,

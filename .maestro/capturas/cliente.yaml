@@ -26,6 +26,8 @@ appId: app.barlis
     visible:
       id: 'boton-ir-iniciar-sesion'
     timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
 - tapOn:
     id: 'boton-ir-iniciar-sesion'
 
