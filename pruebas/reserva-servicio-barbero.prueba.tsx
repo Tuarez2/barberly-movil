@@ -182,7 +182,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
               nombreVisible: MARIO.nombreVisible,
               urlFoto: null,
               barberia: { id: ID, nombre: 'Clásica Norte' },
-              atiende: true,
+              aceptaReservas: true,
               servicios: [{ id: CORTE.id, nombre: CORTE.nombre }],
             },
           }),
@@ -214,7 +214,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
       nombreVisible: MARIO.nombreVisible,
       urlFoto: null,
       barberia: { id: ID, nombre: 'Clásica Norte' },
-      atiende: true,
+      aceptaReservas: true,
       servicios: [{ id: CORTE.id, nombre: CORTE.nombre }],
     });
     // Los parámetros salen del mismo armado de ruta que usa el botón Reservar del detalle.

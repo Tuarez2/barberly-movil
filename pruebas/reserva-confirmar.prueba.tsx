@@ -568,7 +568,7 @@ describe('T3.8: revisión de seguridad del resumen', () => {
       nombreVisible: 'Luis',
       urlFoto: null,
       barberia: { id: ID, nombre: 'La Navaja' },
-      atiende: true,
+      aceptaReservas: true,
       servicios: [{ id: CORTE.id, nombre: CORTE.nombre }],
     };
     const clavePerfil = clavePerfilBarberoReserva(ID, LUIS.id);

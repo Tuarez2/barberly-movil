@@ -17,7 +17,7 @@ const PERFIL: PerfilBarberoReserva = {
   nombreVisible: 'Mateo',
   urlFoto: null,
   barberia: { id: BARBERIA, nombre: 'Clásica Norte' },
-  atiende: true,
+  aceptaReservas: true,
   servicios: [{ id: '33333333-3333-4333-8333-333333333333', nombre: 'Corte' }],
 };
 const FOTO: FotoPortafolio = {
@@ -116,8 +116,8 @@ describe('T10.115 (D-109): perfil desde el enlace', () => {
     expect(mockRedirigir).not.toHaveBeenCalled();
   });
 
-  it('en la vista previa de una barbería sin publicar (atiende: false) muestra el perfil sin Reservar y sin el aviso de baja', async () => {
-    responderPerfil({ ...PERFIL, atiende: false });
+  it('en la vista previa de una barbería sin publicar (aceptaReservas: false) muestra el perfil sin Reservar y sin el aviso de baja', async () => {
+    responderPerfil({ ...PERFIL, aceptaReservas: false });
     await renderConConsultas(<PerfilBarbero />);
 
     expect(await screen.findByText('Este perfil no acepta reservas por ahora.')).toBeTruthy();
