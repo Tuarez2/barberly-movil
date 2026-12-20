@@ -1,7 +1,7 @@
 // T3.8 parte B: resumen y confirmación (RES-05, RES-06, RES-12, D2) y reserva exitosa (RES-06, D-26).
 // Se simula fetch para usar las consultas y la mutación reales; solo Date es falso (hoy fijo).
 import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import type {
   BarberoBarberia,
@@ -18,6 +18,7 @@ import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
 import { clavePerfilBarberoReserva } from '@/api/barberias';
 import { claveCita } from '@/api/citas';
 import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
+import { colores, ForzarModo } from '@/tema';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 import { withSpring, withTiming } from 'react-native-reanimated';
@@ -789,6 +790,30 @@ describe('T3.8: revisión de seguridad del resumen', () => {
     expect(screen.getByTestId('boton-cambiar-servicio')).toBeTruthy();
     expect(screen.queryByTestId('boton-cambiar-barbero')).toBeNull();
   });
+
+  it.each(['claro', 'oscuro'] as const)(
+    'T10.124: los tres Cambiar llevan el mismo subrayado en colorTinta en modo %s',
+    async (modo) => {
+      api();
+      await renderConConsultas(
+        <ForzarModo modo={modo}>
+          <ReservaResumen />
+        </ForzarModo>,
+      );
+      await screen.findByTestId('ticket-resumen');
+
+      for (const id of ['boton-cambiar-hora', 'boton-cambiar-servicio', 'boton-cambiar-barbero']) {
+        const subrayado = screen.getByTestId(`${id}-subrayado`);
+        expect(subrayado).toHaveStyle({
+          borderBottomWidth: 1,
+          borderBottomColor: colores[modo].colorTinta,
+        });
+        expect(within(screen.getByTestId(id)).getByText('Cambiar')).toHaveStyle({
+          color: colores[modo].colorTinta,
+        });
+      }
+    },
+  );
 });
 
 describe('T3.8 y T3.10: Cita lista', () => {

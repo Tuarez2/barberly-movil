@@ -10,14 +10,19 @@ import {
   puntosDeDisponibilidad,
 } from '@/componentes/dia-calendario';
 import { FilaDato } from '@/componentes/fila-dato';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { Perforado } from '@/componentes/perforado';
+import { MarcoPantallaPaso } from '@/reserva/pantalla-paso';
 import { colores, conAlfa, ForzarModo, useTema } from '@/tema';
 import { fuentes } from '@/tema/tipografia';
 import { haptica } from '@/utilidades/haptica';
 
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 32, bottom: 16, left: 0, right: 0 }),
 }));
 
 const claro = colores.claro;
@@ -288,6 +293,39 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     expect(alPresionar).not.toHaveBeenCalled();
     expect(haptica.toque).not.toHaveBeenCalled();
   });
+
+  it.each(['claro', 'oscuro'] as const)(
+    'T10.124: FondoBarraEstado y MarcoPantallaPaso cubren el inset superior con colorFondo en modo %s',
+    async (modo) => {
+      const primero = await render(
+        <ForzarModo modo={modo}>
+          <FondoBarraEstado />
+        </ForzarModo>,
+      );
+      expect(estiloPlano(screen.getByTestId('fondo-barra-estado'))).toMatchObject({
+        height: 32,
+        backgroundColor: colores[modo].colorFondo,
+      });
+      await primero.unmount();
+
+      await render(
+        <ForzarModo modo={modo}>
+          <MarcoPantallaPaso
+            paso={3}
+            titulo={['Elige ', { texto: 'hora.' }]}
+            alVolver={jest.fn()}
+            testID="paso-prueba"
+          >
+            <Text>Contenido</Text>
+          </MarcoPantallaPaso>
+        </ForzarModo>,
+      );
+      expect(estiloPlano(screen.getByTestId('fondo-barra-estado'))).toMatchObject({
+        height: 32,
+        backgroundColor: colores[modo].colorFondo,
+      });
+    },
+  );
 });
 
 describe('App 2.0: ticket del resumen (70:444)', () => {
