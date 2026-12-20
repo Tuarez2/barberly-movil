@@ -7,7 +7,8 @@ import * as Clipboard from 'expo-clipboard';
 import QRCode from 'qrcode';
 import { Share } from 'react-native';
 
-import type { MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
+import { clavePerfilBarberoReserva } from '@/api/barberias';
+import type { MembresiaUsuario, PerfilBarberoReserva, PerfilUsuario } from '@/api/contrato';
 import { origenPublico, urlEnlaceBarbero } from '@/perfil/enlace-barbero';
 import { pngDeSvg } from '@/perfil/png-svg';
 import { nombreParaImagen, proporcionQr } from '@/perfil/qr-barbero';
@@ -16,7 +17,7 @@ import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
-import { renderConConsultas } from './utilidades';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const BARBERIA = '11111111-1111-4111-8111-111111111111';
 const BARBERO = '22222222-2222-4222-8222-222222222222';
@@ -24,6 +25,21 @@ const ORIGEN = 'https://reservas.barlis.test';
 const ENLACE = `${ORIGEN}/b/${BARBERIA}/barbero/${BARBERO}`;
 const PNG_BASE64 = 'UE5HLUJBU0U=';
 const t = textos.enlaceBarbero;
+// El nombre de la cuenta (PERFIL.nombre) difiere del nombre público que ve el cliente.
+const NOMBRE_CUENTA = 'Mateo Ríos';
+const NOMBRE_PUBLICO = 'Mateo';
+const PERFIL_PUBLICO: PerfilBarberoReserva = {
+  nombreVisible: NOMBRE_PUBLICO,
+  urlFoto: null,
+  barberia: { id: BARBERIA, nombre: 'Clásica Norte' },
+  atiende: true,
+  servicios: [],
+};
+const mockFetch = jest.fn<Promise<Response>, [string]>();
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
 
 const mockEscritos: { uri: string; contenido: string; encoding?: string }[] = [];
 const mockBorrados: string[] = [];
@@ -103,9 +119,13 @@ jest.mock('expo-file-system', () => ({
   },
 }));
 
-function montarTarjeta() {
+// Por defecto el nombre público ya está en la caché (lo dejó la consulta del perfil).
+function montarTarjeta(conCache = true) {
+  const cliente = crearClienteConsultas();
+  if (conCache) cliente.setQueryData(clavePerfilBarberoReserva(BARBERIA, BARBERO), PERFIL_PUBLICO);
   return renderConConsultas(
-    <TarjetaEnlaceBarbero barberiaId={BARBERIA} perfilId={BARBERO} nombre="Mateo Ríos" />,
+    <TarjetaEnlaceBarbero barberiaId={BARBERIA} perfilId={BARBERO} nombreCuenta={NOMBRE_CUENTA} />,
+    cliente,
   );
 }
 
@@ -120,6 +140,9 @@ beforeEach(() => {
   onlineManager.setOnline(true);
   jest.mocked(pngDeSvg).mockResolvedValue(PNG_BASE64);
   jest.mocked(Clipboard.setStringAsync).mockResolvedValue(true);
+  mockFetch.mockReset();
+  mockFetch.mockResolvedValue(respuesta(200, { datos: PERFIL_PUBLICO }));
+  globalThis.fetch = mockFetch as unknown as typeof fetch;
 });
 
 afterEach(() => {
@@ -146,7 +169,8 @@ describe('T10.117 (D-109): enlace y QR del barbero', () => {
     const qr = screen.getByTestId('qr-enlace-barbero');
     expect(qr).toBeTruthy();
     const arbol = JSON.stringify(screen.toJSON());
-    expect(arbol).toContain('Mateo Ríos');
+    expect(arbol).toContain(NOMBRE_PUBLICO);
+    expect(arbol).not.toContain(NOMBRE_CUENTA);
     expect(arbol).toContain('Barlis');
     // Un cuadrado por cada módulo oscuro de la matriz real de qrcode@1.5.4 para ese enlace.
     const { data } = QRCode.create(ENLACE, { errorCorrectionLevel: 'M' }).modules;
@@ -193,7 +217,7 @@ describe('T10.117 (D-109): enlace y QR del barbero', () => {
 
     await waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
     expect(compartir.mock.calls[0]?.[0]).toMatchObject({
-      message: t.mensajeCompartir('Mateo Ríos', ENLACE),
+      message: t.mensajeCompartir(NOMBRE_PUBLICO, ENLACE),
     });
     expect(screen.queryByTestId('aviso-enlace-barbero')).toBeNull();
   });
@@ -296,6 +320,102 @@ describe('T10.117 (D-109): enlace y QR del barbero', () => {
   });
 });
 
+describe('T10.117 (D-109): nombre público del QR y del mensaje', () => {
+  const usar = async () => {
+    await waitFor(() => expect(screen.getByTestId('qr-enlace-barbero')).toBeTruthy());
+    return JSON.stringify(screen.toJSON());
+  };
+
+  it('usa el nombre público en caché con conexión y no deja ver el de la cuenta', async () => {
+    const compartir = jest.spyOn(Share, 'share').mockResolvedValue({
+      action: 'sharedAction',
+      activityType: undefined,
+    });
+    await montarTarjeta();
+
+    const arbol = await usar();
+    expect(arbol).toContain(NOMBRE_PUBLICO);
+    expect(arbol).not.toContain(NOMBRE_CUENTA);
+    await fireEvent.press(screen.getByTestId('boton-compartir-enlace'));
+    await waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    expect(compartir.mock.calls[0]?.[0]).toMatchObject({
+      message: t.mensajeCompartir(NOMBRE_PUBLICO, ENLACE),
+    });
+  });
+
+  it('sin caché y con conexión espera a GET /barberias/:id/barberos/:perfilId y usa su nombre', async () => {
+    await montarTarjeta(false);
+
+    expect(screen.getByTestId('cargando-enlace-barbero')).toBeTruthy();
+    expect(screen.queryByTestId('qr-enlace-barbero')).toBeNull();
+    const arbol = await usar();
+    expect(arbol).toContain(NOMBRE_PUBLICO);
+    expect(arbol).not.toContain(NOMBRE_CUENTA);
+    expect(new URL(mockFetch.mock.calls[0]![0]).pathname).toBe(
+      `/api/v1/barberias/${BARBERIA}/barberos/${BARBERO}`,
+    );
+  });
+
+  it('sin conexión y con caché usa el nombre público de la caché', async () => {
+    onlineManager.setOnline(false);
+    await montarTarjeta();
+
+    const arbol = await usar();
+    expect(arbol).toContain(NOMBRE_PUBLICO);
+    expect(arbol).not.toContain(NOMBRE_CUENTA);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('sin conexión ni caché usa el nombre de la cuenta, con todas las acciones', async () => {
+    onlineManager.setOnline(false);
+    const compartir = jest.spyOn(Share, 'share').mockResolvedValue({
+      action: 'sharedAction',
+      activityType: undefined,
+    });
+    await montarTarjeta(false);
+
+    const arbol = await usar();
+    expect(screen.queryByTestId('cargando-enlace-barbero')).toBeNull();
+    expect(arbol).toContain(NOMBRE_CUENTA);
+    expect(mockFetch).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('boton-compartir-enlace'));
+    await waitFor(() => expect(compartir).toHaveBeenCalledTimes(1));
+    expect(compartir.mock.calls[0]?.[0]).toMatchObject({
+      message: t.mensajeCompartir(NOMBRE_CUENTA, ENLACE),
+    });
+  });
+
+  it('si la consulta del perfil público falla usa el nombre de la cuenta', async () => {
+    mockFetch.mockResolvedValue(
+      respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No encontrado' } }),
+    );
+    await montarTarjeta(false);
+
+    const arbol = await usar();
+    expect(arbol).toContain(NOMBRE_CUENTA);
+    expect(screen.getByTestId('boton-copiar-enlace')).toBeTruthy();
+  });
+
+  it('el PNG guardado lleva el nombre público: el SVG exportado es el mismo que se ve', async () => {
+    mockPedirPermiso.mockResolvedValue({ granted: true });
+    mockCrearAsset.mockResolvedValue({ id: 'asset-1' });
+    await montarTarjeta();
+    await usar();
+
+    await fireEvent.press(screen.getByTestId('boton-guardar-qr'));
+
+    await waitFor(() => expect(mockMostrarAviso).toHaveBeenCalledWith(t.guardado));
+    expect(JSON.stringify(screen.toJSON())).toContain(NOMBRE_PUBLICO);
+  });
+});
+
+// Monta el Perfil y espera a que terminen sus consultas para no dejar actualizaciones sueltas.
+async function montarPerfil() {
+  const cliente = crearClienteConsultas();
+  await renderConConsultas(<Perfil />, cliente);
+  await waitFor(() => expect(cliente.isFetching()).toBe(0));
+}
+
 describe('T10.117 (D-109): la tarjeta en el Perfil', () => {
   it('el barbero la ve con el enlace de su membresía activa', async () => {
     const otra: MembresiaUsuario = {
@@ -305,9 +425,9 @@ describe('T10.117 (D-109): la tarjeta en el Perfil', () => {
       barberia: { id: '44444444-4444-4444-8444-444444444444', nombre: 'Otra' },
     };
     mockActiva = otra;
-    await renderConConsultas(<Perfil />);
+    await montarPerfil();
 
-    await fireEvent.press(screen.getByTestId('boton-copiar-enlace'));
+    await fireEvent.press(await screen.findByTestId('boton-copiar-enlace'));
     await waitFor(() =>
       expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
         `${ORIGEN}/b/${otra.barberia.id}/barbero/${otra.barberoId}`,
@@ -318,13 +438,13 @@ describe('T10.117 (D-109): la tarjeta en el Perfil', () => {
   it('el cliente y quien no tiene membresía de barbero no la ven', async () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     mockActiva = null;
-    await renderConConsultas(<Perfil />);
+    await montarPerfil();
     expect(screen.queryByTestId('tarjeta-enlace-barbero')).toBeNull();
   });
 
   it('un barbero sin perfil de barbero aún no la ve', async () => {
     mockActiva = { ...MEMBRESIA, barberoId: null };
-    await renderConConsultas(<Perfil />);
+    await montarPerfil();
     expect(screen.queryByTestId('tarjeta-enlace-barbero')).toBeNull();
   });
 });

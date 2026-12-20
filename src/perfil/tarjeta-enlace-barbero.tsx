@@ -2,16 +2,20 @@
 // copiar el enlace, compartirlo con la hoja nativa y guardar el QR en la galería. Todo es local:
 // funciona sin conexión; guardar depende del permiso de la galería. Sin EXPO_PUBLIC_URL_BASE_PUBLICA
 // muestra un aviso y no ofrece nada. El permiso de solo escritura se pide al tocar «Guardar QR» y el
-// archivo temporal se borra siempre (guardar-galeria.ts).
+// archivo temporal se borra siempre (guardar-galeria.ts). El nombre del QR y del mensaje es el
+// nombre público que ve el cliente (GET /barberias/:id/barberos/:perfilId, en caché); solo sin
+// conexión y sin caché, o si esa consulta falla, se usa el nombre de la cuenta.
 import * as Clipboard from 'expo-clipboard';
 import { useRef, useState } from 'react';
 import { Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type Svg from 'react-native-svg';
 
+import { usePerfilBarberoReserva } from '@/api/barberias';
 import { guardarImagenEnGaleria } from '@/asesor/guardar-galeria';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
+import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { textos } from '@/textos';
@@ -28,12 +32,13 @@ const ANCHO_MAXIMO_QR = 320;
 interface Propiedades {
   barberiaId: string;
   perfilId: string;
-  nombre: string;
+  // Nombre de la cuenta: solo respaldo si no hay nombre público (sin conexión ni caché, o error).
+  nombreCuenta: string;
 }
 
 type Mensaje = { tipo: 'error' | 'informacion'; texto: string } | null;
 
-export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombre }: Propiedades) {
+export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombreCuenta }: Propiedades) {
   const { colores } = useTema();
   const { width } = useWindowDimensions();
   const avisoBreve = useAvisoBreve();
@@ -42,6 +47,10 @@ export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombre }: Propiedad
   const [guardando, setGuardando] = useState(false);
   const [mensaje, setMensaje] = useState<Mensaje>(null);
   const enlace = urlEnlaceBarbero(barberiaId, perfilId);
+  const publico = usePerfilBarberoReserva(enlace ? barberiaId : '', enlace ? perfilId : null);
+  const nombre = publico.data?.nombreVisible ?? nombreCuenta;
+  // Con conexión y sin caché se espera el nombre público para no cambiar la imagen al llegar.
+  const esperandoNombre = publico.isPending && publico.fetchStatus === 'fetching';
   const anchoQr = Math.min(ANCHO_MAXIMO_QR, Math.max(width - espacios.espacio5 * 4, 160));
 
   const copiar = async () => {
@@ -103,7 +112,11 @@ export function TarjetaEnlaceBarbero({ barberiaId, perfilId, nombre }: Propiedad
         >
           {t.titulo}
         </Text>
-        {enlace ? (
+        {enlace && esperandoNombre ? (
+          <View testID="cargando-enlace-barbero">
+            <Esqueleto alto={anchoQr} />
+          </View>
+        ) : enlace ? (
           <>
             <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
               {t.descripcion}

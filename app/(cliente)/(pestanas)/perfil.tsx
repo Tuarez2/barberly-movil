@@ -253,7 +253,7 @@ export default function Perfil() {
             <TarjetaEnlaceBarbero
               barberiaId={activa.barberia.id}
               perfilId={activa.barberoId}
-              nombre={perfil.nombre}
+              nombreCuenta={perfil.nombre}
             />
           </Entrada>
         ) : null}
