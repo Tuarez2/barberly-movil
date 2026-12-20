@@ -41,7 +41,7 @@ export function useSeleccionReserva(priorizarMiniaturas = false): SeleccionReser
 
   let problema: ProblemaSeleccion = null;
   if (cargado && !servicio) problema = 'servicio';
-  else if (cargado && estado.barberoId && !barbero) problema = 'barbero';
+  else if (cargado && (estado.barberoId || estado.barberoFijo) && !barbero) problema = 'barbero';
 
   return { estado, servicios, barberos, servicio, ofrecen, barbero, problema };
 }

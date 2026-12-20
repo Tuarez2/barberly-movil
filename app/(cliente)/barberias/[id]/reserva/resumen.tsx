@@ -8,6 +8,7 @@
 // /citas/:id/foto-referencia apenas se crea la cita; si esa subida falla, la cita sigue válida y Cita
 // lista lo avisa para reintentar (CU-07 A6).
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -16,7 +17,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { z } from 'zod';
 
-import { useBarberia } from '@/api/barberias';
+import { reiniciarOfertaDeBarbero, useBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, useCrearCita, useSubirFotoReferencia } from '@/api/citas';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
@@ -138,7 +139,7 @@ export default function ReservaResumen() {
     );
   }
 
-  const progreso = progresoPaso(4, estado.sinPasoServicio);
+  const progreso = progresoPaso(4, estado.sinPasoServicio, estado.barberoFijo);
 
   return (
     <PantallaPaso
@@ -162,7 +163,11 @@ export default function ReservaResumen() {
             return (
               <VolverAElegir
                 paso="barbero"
-                texto={tBarbero.barberoNoDisponible}
+                texto={
+                  estado.barberoFijo
+                    ? textos.perfilBarberoReserva.servicioNoOfrecido
+                    : tBarbero.barberoNoDisponible
+                }
                 testID="barbero-no-disponible"
               />
             );
@@ -184,6 +189,7 @@ interface PropiedadesConfirmar {
 
 function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirmar) {
   const router = useRouter();
+  const clienteConsultas = useQueryClient();
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const estado = useEstadoReserva();
@@ -293,7 +299,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const error = mutacion.error;
   const codigo = error instanceof ErrorApi ? error.codigo : null;
   // Rechazos de negocio: repetir no sirve; se ofrece la salida que corresponde.
-  const salida = mutacion.isError ? salidaDe(error, !!barbero) : null;
+  const salidaNormal = mutacion.isError ? salidaDe(error, !!barbero) : null;
+  const salida = estado.barberoFijo && salidaNormal === 'barbero' ? 'servicio' : salidaNormal;
   const enNotas = !!erroresPorCampo(error).notas;
   const mostrarAviso = mutacion.isError && codigo !== 'HORARIO_OCUPADO' && !enNotas;
   // IA-05, D-37: NO_ENCONTRADO puede venir de un consultaEstiloId que ya no vale; la salida la
@@ -303,14 +310,19 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     'otra-hora': { etiqueta: t.otraHora, alPresionar: elegirOtraHora },
     servicio: {
       etiqueta: tBarbero.otroServicio,
-      alPresionar: () =>
+      alPresionar: () => {
+        if (estado.barberoFijo && estado.barberoId) {
+          void reiniciarOfertaDeBarbero(clienteConsultas, estado.barberiaId, estado.barberoId);
+        }
         router.dismissTo(
           rutaPaso('servicio', {
             barberiaId: estado.barberiaId,
             servicioId: null,
-            barberoId: null,
+            barberoId: estado.barberoFijo ? estado.barberoId : null,
+            barberoFijo: estado.barberoFijo,
           }),
-        ),
+        );
+      },
     },
     barbero: {
       etiqueta: tBarbero.otroBarbero,
@@ -341,7 +353,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
   ).toISOString();
   const fecha = partesFecha(fechaLocal(new Date(iniciaEn), zona)).completa;
-  const progreso = progresoPaso(4, estado.sinPasoServicio);
+  const progreso = progresoPaso(4, estado.sinPasoServicio, estado.barberoFijo);
 
   return (
     <PantallaPaso

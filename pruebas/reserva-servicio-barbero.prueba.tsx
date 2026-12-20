@@ -1,8 +1,9 @@
 // T3.7 y T3.10 (App 2.0): reserva pasos 1 y 2 (RES-01, RES-02, RN-23, BUS-10, D-26). El paso 3 se prueba en
 // reserva-fecha-hora.prueba.tsx (T3.8).
 // Se simula fetch para usar las consultas reales de servicios y barberos de la barbería.
-import { QueryClientProvider } from '@tanstack/react-query';
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, screen, within } from '@testing-library/react-native';
+import type { Href } from 'expo-router';
 import { Dimensions, StyleSheet } from 'react-native';
 
 import type { BarberoBarberia, ServicioBarberia } from '@/api/contrato';
@@ -25,6 +26,10 @@ let mockTienePadre = true;
 let mockIndicePadre = 1;
 
 jest.mock('expo-router', () => ({
+  Redirect: ({ href }: { href: Href }) => {
+    mockReemplazar(href);
+    return null;
+  },
   useLocalSearchParams: () => mockParametros,
   useNavigation: () => ({
     getParent: () =>
@@ -162,6 +167,69 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
       params: { id: ID, servicioId: CORTE.id, consultaEstiloId: 'c1', sinPasoServicio: '1' },
     });
+  });
+
+  it('D-109: desde un perfil ofrece solo sus servicios y salta a Fecha y hora', async () => {
+    mockParametros = { id: ID, barberoId: MARIO.id, barberoFijo: '1' };
+    api();
+    const apiNormal = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation((url, opciones) => {
+      if (new URL(url).pathname === `/api/v1/barberias/${ID}/barberos/${MARIO.id}`) {
+        return Promise.resolve(
+          respuesta(200, {
+            datos: {
+              nombreVisible: MARIO.nombreVisible,
+              urlFoto: null,
+              barberia: { id: ID, nombre: 'Clásica Norte' },
+              atiende: true,
+              servicios: [{ id: CORTE.id, nombre: CORTE.nombre }],
+            },
+          }),
+        );
+      }
+      return apiNormal(url, opciones);
+    });
+    await renderConConsultas(<ReservaServicio />);
+
+    await fireEvent.press(
+      await screen.findByRole('radio', { name: 'Corte, Corte a tijera y máquina, $25.00, 30 min' }),
+    );
+    expect(screen.queryByText('Barba')).toBeNull();
+    expect(screen.queryByText('Cejas')).toBeNull();
+    expect(screen.getByRole('progressbar', { name: 'Paso 1 de 3' })).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      params: { id: ID, servicioId: CORTE.id, barberoId: MARIO.id, barberoFijo: '1' },
+    });
+  });
+
+  it('D-109: sin conexión desde un perfil avisa y no deja continuar', async () => {
+    mockParametros = { id: ID, barberoId: MARIO.id, barberoFijo: '1' };
+    api();
+    onlineManager.setOnline(false);
+    try {
+      await renderConConsultas(<ReservaServicio />);
+
+      expect(await screen.findByText(/Sin conexión/)).toBeTruthy();
+      expect(screen.queryByRole('radio')).toBeNull();
+      expect(screen.queryByTestId('boton-continuar')).toBeNull();
+      expect(mockEmpujar).not.toHaveBeenCalled();
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it('D-109: una ruta directa al selector regresa a Servicio si el barbero está fijado', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: MARIO.id, barberoFijo: '1' };
+    await renderConConsultas(<ReservaBarbero />);
+
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: ID, barberoId: MARIO.id, barberoFijo: '1' },
+    });
+    expect(fetchSimulado).not.toHaveBeenCalled();
   });
 
   it('RES-13: al elegir otro servicio cuando volvió por aviso, la consulta del asesor se descarta', async () => {

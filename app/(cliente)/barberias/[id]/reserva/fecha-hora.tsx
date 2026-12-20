@@ -99,7 +99,8 @@ export default function ReservaFechaHora() {
   const [hojaBarbero, setHojaBarbero] = useState(false);
   const esReprogramar = Boolean(estado.reprogramarCitaId);
   const { barberiaId, servicioId } = estado;
-  const volverConCualquiera = !esReprogramar && estado.desdeResena && problema === 'barbero';
+  const volverConCualquiera =
+    !esReprogramar && !estado.barberoFijo && estado.desdeResena && problema === 'barbero';
   useEffect(() => {
     if (!volverConCualquiera) return;
     router.replace(
@@ -127,7 +128,7 @@ export default function ReservaFechaHora() {
     barberia.data !== undefined &&
     servicio !== undefined &&
     problemaEfectivo === null &&
-    (!esReprogramar || barberoActivo !== undefined);
+    (!(esReprogramar || estado.barberoFijo) || barberoActivo !== undefined);
 
   const elegirBarberoReprogramar = (nuevo: BarberoBarberia) => {
     setHojaBarbero(false);
@@ -136,7 +137,7 @@ export default function ReservaFechaHora() {
     router.setParams({ barberoId: nuevo.id, ocupado: undefined });
   };
 
-  const progreso = progresoPaso(3, estado.sinPasoServicio);
+  const progreso = progresoPaso(3, estado.sinPasoServicio, estado.barberoFijo);
 
   return (
     <PantallaPaso
@@ -193,7 +194,11 @@ export default function ReservaFechaHora() {
             return (
               <VolverAElegir
                 paso="barbero"
-                texto={tBarbero.barberoNoDisponible}
+                texto={
+                  estado.barberoFijo
+                    ? textos.perfilBarberoReserva.servicioNoOfrecido
+                    : tBarbero.barberoNoDisponible
+                }
                 testID="barbero-no-disponible"
               />
             );
@@ -426,7 +431,11 @@ function ElegirFechaHora({
             ) : null}
           </View>
         ) : (
-          <VolverAElegir paso="barbero" texto={t.sinDias} testID="sin-dias" />
+          <VolverAElegir
+            paso="barbero"
+            texto={estado.barberoFijo ? textos.perfilBarberoReserva.sinDias : t.sinDias}
+            testID="sin-dias"
+          />
         )}
       </>
     );
@@ -762,11 +771,16 @@ interface PropiedadesError {
 
 function ErrorDisponibilidad({ consulta, barberoId, mensajesPropios, testID }: PropiedadesError) {
   const error = consulta.error;
+  const { barberoFijo } = useEstadoReserva();
   if (error instanceof ErrorApi && CODIGOS_SELECCION.has(error.codigo)) {
     return barberoId ? (
       <VolverAElegir
         paso="barbero"
-        texto={tBarbero.barberoNoDisponible}
+        texto={
+          barberoFijo
+            ? textos.perfilBarberoReserva.servicioNoOfrecido
+            : tBarbero.barberoNoDisponible
+        }
         testID="barbero-no-disponible"
       />
     ) : (

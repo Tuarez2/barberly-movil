@@ -1,5 +1,12 @@
 // Listado y detalle publicos de barberias (BUS-01 a BUS-08, D-07, D-32). Exigen sesion (Pub, §10.2).
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  skipToken,
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import { pedir } from './cliente';
 import type {
@@ -99,6 +106,25 @@ export function claveServicios(id: string) {
   return [...claveBarberia(id), 'servicios'] as const;
 }
 
+export function clavePerfilBarberoReserva(barberiaId: string, perfilId: string | null) {
+  return ['perfil-barbero-reserva', barberiaId, perfilId] as const;
+}
+
+export function reiniciarOfertaDeBarbero(
+  cliente: QueryClient,
+  barberiaId: string,
+  perfilId: string,
+) {
+  return Promise.all([
+    cliente.resetQueries({ queryKey: claveServicios(barberiaId), exact: true }),
+    cliente.resetQueries({ queryKey: claveBarberos(barberiaId) }),
+    cliente.resetQueries({
+      queryKey: clavePerfilBarberoReserva(barberiaId, perfilId),
+      exact: true,
+    }),
+  ]);
+}
+
 // La lista general conserva la clave persistible de D-73. Las muestras filtradas quedan en memoria.
 export function claveBarberos(id: string, estilo?: CodigoEstiloCorte, servicioId?: string) {
   return estilo || servicioId
@@ -111,16 +137,19 @@ export async function obtenerBarberia(id: string): Promise<DetalleBarberia> {
   return datos;
 }
 
-export function usePerfilBarberoReserva(barberiaId: string, perfilId: string) {
+export function usePerfilBarberoReserva(barberiaId: string, perfilId: string | null) {
   return useQuery({
-    queryKey: ['perfil-barbero-reserva', barberiaId, perfilId],
-    queryFn: async ({ signal }) => {
-      const { datos } = await pedir<PerfilBarberoReserva>(
-        `${rutaBarberia(barberiaId)}/barberos/${encodeURIComponent(perfilId)}`,
-        { autenticado: true, senal: signal },
-      );
-      return datos;
-    },
+    queryKey: clavePerfilBarberoReserva(barberiaId, perfilId),
+    queryFn:
+      perfilId === null
+        ? skipToken
+        : async ({ signal }) => {
+            const { datos } = await pedir<PerfilBarberoReserva>(
+              `${rutaBarberia(barberiaId)}/barberos/${encodeURIComponent(perfilId)}`,
+              { autenticado: true, senal: signal },
+            );
+            return datos;
+          },
   });
 }
 

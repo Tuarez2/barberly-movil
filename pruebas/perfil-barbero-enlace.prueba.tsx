@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import type { Href } from 'expo-router';
 
 import PerfilBarbero from '../app/(cliente)/barberias/[id]/barberos/[perfilId]/index';
@@ -8,8 +8,8 @@ import type { FotoPortafolio, PerfilBarberoReserva } from '@/api/contrato';
 
 import { renderConConsultas } from './utilidades';
 
-const BARBERIA = '11111111-1111-4111-8111-111111111111';
-const BARBERO = '22222222-2222-4222-8222-222222222222';
+const BARBERIA = 'a1111111-1111-4111-8111-111111111111';
+const BARBERO = 'a2222222-2222-4222-8222-222222222222';
 const RUTA = `/barberias/${BARBERIA}/barberos/${BARBERO}`;
 const PERFIL: PerfilBarberoReserva = {
   nombreVisible: 'Mateo',
@@ -28,11 +28,18 @@ const FOTO: FotoPortafolio = {
   url: 'https://imagenes.example/trabajo.jpg',
 };
 let mockPerfilId = BARBERO;
+let mockBarberiaId = BARBERIA;
 const mockRedirigir = jest.fn<void, [Href]>();
+const mockAbrir = jest.fn<void, [Href]>();
 
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: BARBERIA, perfilId: mockPerfilId }),
-  useRouter: () => ({ back: jest.fn(), canGoBack: () => true, replace: jest.fn() }),
+  useLocalSearchParams: () => ({ id: mockBarberiaId, perfilId: mockPerfilId }),
+  useRouter: () => ({
+    back: jest.fn(),
+    canGoBack: () => true,
+    replace: jest.fn(),
+    push: mockAbrir,
+  }),
   Redirect: ({ href }: { href: Href }) => {
     mockRedirigir(href);
     return null;
@@ -53,7 +60,9 @@ const api = pedir as jest.Mock<Promise<unknown>, [string]>;
 describe('T10.115 (D-109): perfil desde el enlace', () => {
   beforeEach(() => {
     mockPerfilId = BARBERO;
+    mockBarberiaId = BARBERIA;
     mockRedirigir.mockClear();
+    mockAbrir.mockClear();
     api.mockReset();
     onlineManager.setOnline(true);
   });
@@ -99,6 +108,30 @@ describe('T10.115 (D-109): perfil desde el enlace', () => {
     expect(await screen.findByRole('button', { name: /^Ver trabajo de / })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Reservar con Mateo' })).toBeNull();
     expect(mockRedirigir).not.toHaveBeenCalled();
+  });
+
+  it('T10.116: Reservar con Mateo abre Servicio con su perfil elegido aunque el enlace use mayúsculas', async () => {
+    mockBarberiaId = BARBERIA.toUpperCase();
+    mockPerfilId = BARBERO.toUpperCase();
+    responderPerfil(PERFIL);
+    await renderConConsultas(<PerfilBarbero />);
+
+    await fireEvent.press(await screen.findByRole('button', { name: 'Reservar con Mateo' }));
+    expect(mockAbrir).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: BARBERIA, barberoId: BARBERO, barberoFijo: '1' },
+    });
+  });
+
+  it('T10.116: sin conexión Reservar con Mateo queda deshabilitado y no abre la reserva', async () => {
+    responderPerfil(PERFIL);
+    await renderConConsultas(<PerfilBarbero />);
+    const boton = await screen.findByRole('button', { name: 'Reservar con Mateo' });
+    await act(async () => onlineManager.setOnline(false));
+
+    await fireEvent.press(boton);
+    expect(mockAbrir).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Reservar con Mateo' })).toBeDisabled();
   });
 
   it('si el perfil no es visible abre el detalle con el aviso y no consulta el portafolio', async () => {

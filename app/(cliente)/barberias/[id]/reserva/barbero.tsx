@@ -2,7 +2,7 @@
 // elegido (RN-23) y "Cualquiera disponible" (RES-02), que reserva sin barberoId (CU-07 A3). Se
 // elige uno y Continuar abre el paso 3.
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   FlatList,
@@ -33,7 +33,12 @@ import {
   OpcionTarjeta,
   RELLENO_OPCION_BARBERO,
 } from '@/componentes/opcion-tarjeta';
-import { progresoPaso, rutaPaso, useAvisoReserva } from '@/reserva/estado-reserva';
+import {
+  progresoPaso,
+  rutaPaso,
+  useAvisoReserva,
+  useEstadoReserva,
+} from '@/reserva/estado-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
@@ -51,6 +56,16 @@ const COLUMNAS_PORTAFOLIO = 3;
 const SEPARACION_MINIATURAS = espacios.espacioIcono;
 
 export default function ReservaBarbero() {
+  const estado = useEstadoReserva();
+  if (estado.barberoFijo) {
+    return (
+      <Redirect href={rutaPaso('servicio', { ...estado, servicioId: null, iniciaEn: null })} />
+    );
+  }
+  return <SeleccionarBarbero />;
+}
+
+function SeleccionarBarbero() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const margenes = useSafeAreaInsets();

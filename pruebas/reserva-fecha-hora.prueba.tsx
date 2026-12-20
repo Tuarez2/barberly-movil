@@ -16,6 +16,8 @@ import { pausarRespuestas, renderConConsultas } from './utilidades';
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
+const mockDescartarHasta = jest.fn();
+const mockVolver = jest.fn();
 let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
@@ -23,8 +25,9 @@ jest.mock('expo-router', () => ({
   useNavigation: () => ({ getParent: () => undefined }),
   useRouter: () => ({
     push: mockEmpujar,
-    back: jest.fn(),
+    back: mockVolver,
     replace: mockReemplazar,
+    dismissTo: mockDescartarHasta,
     canGoBack: () => true,
   }),
 }));
@@ -289,6 +292,43 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     expect(within(screen.getByTestId('bloque-noche')).getByText('19:00')).toBeTruthy();
     // 23:30Z son las 00:30 del día siguiente en Madrid: cae en la mañana.
     expect(within(screen.getByTestId('bloque-manana')).getByText('00:30')).toBeTruthy();
+  });
+
+  it('D-109: Fecha y hora es paso 2 de 3 y conserva el barbero en disponibilidad y resumen', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, barberoFijo: '1' };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    await fireEvent.press(await screen.findByText('09:00'));
+    expect(screen.getByRole('progressbar', { name: 'Paso 2 de 3' })).toBeTruthy();
+    expect(consulta(llamadas('/disponibilidad/dias')[0])).toMatchObject({ barberoId: LUIS.id });
+    expect(consulta(llamadas('/disponibilidad')[0])).toMatchObject({ barberoId: LUIS.id });
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/resumen',
+      params: { ...mockParametros, iniciaEn: '2026-12-02T14:00:00.000Z' },
+    });
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(mockVolver).toHaveBeenCalledTimes(1);
+  });
+
+  it('D-109: sin horarios vuelve a Servicio con el mismo barbero', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, barberoFijo: '1' };
+    api({ dias: diasDiciembre([]) });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(
+      await screen.findByText(
+        'Este barbero no tiene horarios libres en los próximos días para este servicio.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Elegir otro barbero' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otro servicio' }));
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/servicio',
+      params: { id: ID, barberoId: LUIS.id, barberoFijo: '1' },
+    });
   });
 
   it('RES-03: elegir otro día pide sus horarios con esa fecha; sin horarios muestra el vacío', async () => {
