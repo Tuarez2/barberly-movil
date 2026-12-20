@@ -16,6 +16,7 @@ import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { type TramoTitulo, TituloDestacado } from '@/componentes/titulo-destacado';
@@ -70,13 +71,14 @@ export function MarcoPantallaPaso({
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <ScrollView
         testID={testID}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio5,
+            paddingTop: espacios.espacio5,
             paddingBottom: (pie ? 0 : margenes.bottom) + espacios.espacio5,
           },
         ]}

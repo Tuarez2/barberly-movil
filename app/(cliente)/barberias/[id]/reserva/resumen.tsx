@@ -824,9 +824,14 @@ function EnlaceCambiar({
       style={[estilos.enlaceCambiar, deshabilitado && estilos.deshabilitado]}
       testID={testID}
     >
-      <Text style={[tipografia.textoChicoFuerte, estilos.subrayado, { color: colores.colorTinta }]}>
-        {t.cambiar}
-      </Text>
+      <View
+        style={[estilos.subrayado, { borderBottomColor: colores.colorTinta }]}
+        testID={`${testID}-subrayado`}
+      >
+        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+          {t.cambiar}
+        </Text>
+      </View>
     </Pressable>
   );
 }
@@ -917,11 +922,12 @@ const estilos = StyleSheet.create({
     paddingTop: espacios.espacio1,
   },
   enlaceCambiar: {
+    alignItems: 'center',
     justifyContent: 'center',
     minHeight: espacios.espacio6,
     paddingHorizontal: espacios.espacio1,
   },
-  subrayado: { textDecorationLine: 'underline' },
+  subrayado: { borderBottomWidth: 1, paddingBottom: 1 },
   deshabilitado: { opacity: 0.45 },
   avisos: {
     gap: espacios.espacio2,
