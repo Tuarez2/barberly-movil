@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Text, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
+import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
 import {
   DiaCalendario,
   OPACIDAD_BLOQUEADO,
@@ -269,6 +270,23 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     await fireEvent.press(cerrado);
     expect(alTocarLleno).toHaveBeenCalledTimes(1);
     expect(alTocarCerrado).not.toHaveBeenCalled();
+  });
+
+  it('T10.123: ChipHora estado actual se deshabilita, anuncia tu hora actual y estira con la fila', async () => {
+    const alPresionar = jest.fn();
+    await render(
+      <ChipHora hora="09:30" estado="actual" alPresionar={alPresionar} testID="chip-actual" />,
+    );
+
+    const chip = screen.getByRole('button', { name: '09:30, tu hora actual' });
+    expect(screen.getByText('09:30')).toBeTruthy();
+    expect(screen.getByText('Actual')).toBeTruthy();
+    expect(chip.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    expect(estiloPlano(chip)).toMatchObject({ flex: 1, minHeight: ALTO_CHIP_HORA });
+
+    await fireEvent.press(chip);
+    expect(alPresionar).not.toHaveBeenCalled();
+    expect(haptica.toque).not.toHaveBeenCalled();
   });
 });
 
