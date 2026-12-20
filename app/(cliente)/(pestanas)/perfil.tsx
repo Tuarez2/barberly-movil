@@ -23,6 +23,7 @@ import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
+import { TarjetaEnlaceBarbero } from '@/perfil/tarjeta-enlace-barbero';
 import { ofreceCambio } from '@/sesion/barberia-activa';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -115,7 +116,7 @@ function GrupoPerfil({
 }
 
 export default function Perfil() {
-  const { perfil, salir } = useSesion();
+  const { perfil, salir, activa } = useSesion();
   const router = useRouter();
   const segmentos: string[] = useSegments();
   const esBarbero = segmentos[0] === '(barbero)';
@@ -244,6 +245,17 @@ export default function Perfil() {
             mensaje={tHoja.retirado}
             testID="aviso-consentimiento-retirado"
           />
+        ) : null}
+
+        {/* D-109: el enlace y QR del barbero, de su membresía activa. */}
+        {esBarbero && activa?.barberoId ? (
+          <Entrada indice={2}>
+            <TarjetaEnlaceBarbero
+              barberiaId={activa.barberia.id}
+              perfilId={activa.barberoId}
+              nombreCuenta={perfil.nombre}
+            />
+          </Entrada>
         ) : null}
 
         {/* BARBERÍAS */}
