@@ -259,4 +259,18 @@ describe('T10.104: Servicio y Fecha y hora del barbero', () => {
     );
     expect(pedidosDias).toHaveLength(1);
   });
+
+  it('D-112: Registrar cita del barbero NO envía considerarMisCitas a disponibilidad', async () => {
+    await montar();
+    await continuarCon(CORTE);
+    await screen.findByTestId(`hora-${PRIMERA}`);
+
+    const urls = fetchSimulado.mock.calls
+      .map(([url]) => new URL(url))
+      .filter((u) => u.pathname.includes('/disponibilidad'));
+    expect(urls.length).toBeGreaterThanOrEqual(2);
+    for (const url of urls) {
+      expect(url.searchParams.has('considerarMisCitas')).toBe(false);
+    }
+  });
 });

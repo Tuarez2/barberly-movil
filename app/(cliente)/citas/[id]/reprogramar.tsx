@@ -2,7 +2,12 @@
 // Muestra la fecha/hora y barbero anteriores frente a los nuevos, conserva servicio/duración/precio
 // (y anticipo), advierte si la hora nueva ya cae dentro del plazo de cancelación, y al confirmar
 // hace PATCH /citas/:id/reprogramar con vibración y aviso breve.
-import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import {
+  useLocalSearchParams,
+  useNavigation,
+  useRootNavigationState,
+  useRouter,
+} from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +20,7 @@ import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
+import { BotonCircular } from '@/componentes/boton-circular';
 import { ContactoBarberia, tieneContactoBarberia } from '@/componentes/contacto-barberia';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
@@ -33,6 +39,7 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.detalleCita.reprogramar;
 const tDetalle = textos.detalleCita;
 const MS_POR_MINUTO = 60_000;
+const TAMANO_ATRAS = 40;
 
 function unico(valor: string | string[] | undefined): string {
   return (Array.isArray(valor) ? valor[0] : valor) ?? '';
@@ -51,6 +58,19 @@ function formatearCuando(iso: string, zona: string): string {
 function telefonoDe(error: ErrorApi): string | null {
   const detalles = error.detalles as { telefono?: unknown } | undefined;
   return typeof detalles?.telefono === 'string' && detalles.telefono ? detalles.telefono : null;
+}
+
+function tieneFechaHoraEnEstado(
+  estado: { routes?: readonly { name?: string; state?: unknown }[] } | undefined,
+): boolean {
+  if (!estado?.routes) return false;
+  return estado.routes.some(
+    (ruta) =>
+      ruta.name === 'fecha-hora' ||
+      tieneFechaHoraEnEstado(
+        ruta.state as { routes?: readonly { name?: string; state?: unknown }[] } | undefined,
+      ),
+  );
 }
 
 export default function PantallaReprogramarCita() {
@@ -101,7 +121,25 @@ export default function PantallaReprogramarCita() {
   };
   const volver = () => (router.canGoBack() ? router.back() : volverAlDetalle());
 
-  const irAElegirOtraHora = (conOcupado = false) => {
+  const estadoRaiz = useRootNavigationState();
+  const hayFechaHoraEnPila = tieneFechaHoraEnEstado(estadoRaiz);
+  // T10.133: cuando se llega directo desde «Cambiar barbero» sin Fecha y hora en la pila, se
+  // oculta el indicador de pasos («Paso 1 de 1») y queda solo el botón de atrás.
+  const encabezado = hayFechaHoraEnPila ? (
+    <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+  ) : (
+    <View style={estilos.atrasSolo}>
+      <BotonCircular
+        icono="atras"
+        etiqueta={textos.volver}
+        tamano={TAMANO_ATRAS}
+        alPresionar={volver}
+        testID="boton-volver"
+      />
+    </View>
+  );
+
+  const irAElegirOtraHora = (motivo?: 'ocupado' | 'cruce') => {
     if (!cita) {
       volver();
       return;
@@ -114,19 +152,14 @@ export default function PantallaReprogramarCita() {
     });
     const objetivo = {
       pathname: destino.pathname,
-      params: conOcupado ? { ...destino.params, ocupado: '1' } : destino.params,
+      params:
+        motivo === 'ocupado'
+          ? { ...destino.params, ocupado: '1' }
+          : motivo === 'cruce'
+            ? { ...destino.params, cruce: '1' }
+            : destino.params,
     };
-    const rutas = navegacion.getState?.()?.routes;
-    const hayFechaHoraEnPila = Boolean(
-      rutas?.some(
-        (ruta) =>
-          ruta.name === 'barberias/[id]/reserva' &&
-          (ruta.state as { routes?: { name?: string }[] } | undefined)?.routes?.some(
-            (interna) => interna.name === 'fecha-hora',
-          ),
-      ),
-    );
-    if (hayFechaHoraEnPila) {
+    if (tieneFechaHoraEnEstado(navegacion.getState?.())) {
       router.dismissTo(objetivo);
     } else {
       router.replace(objetivo);
@@ -143,7 +176,7 @@ export default function PantallaReprogramarCita() {
         testID="pantalla-reprogramar"
       >
         <View style={estilos.contenido}>
-          <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+          {encabezado}
           {consultaCita.isError ? (
             <View style={estilos.bloqueEstado} testID="error-cargar-reprogramar">
               <Aviso mensaje={mensajeDeError(consultaCita.error, MENSAJES_CITA)} />
@@ -180,7 +213,7 @@ export default function PantallaReprogramarCita() {
         testID="pantalla-reprogramar"
       >
         <View style={estilos.contenido}>
-          <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+          {encabezado}
           <Aviso mensaje={t.sinHora} />
           <Boton etiqueta={t.otraHora} tipo="secundario" alPresionar={() => irAElegirOtraHora()} />
         </View>
@@ -191,6 +224,7 @@ export default function PantallaReprogramarCita() {
   const zona = cita.barberia.zonaHoraria ?? consultaBarberia.data?.zonaHoraria ?? ZONA_CITAS;
   const barberoDestinoId = barberoParam || cita.barbero.id;
   const cambioBarbero = barberoDestinoId !== cita.barbero.id;
+  const cambioHora = Date.parse(iniciaEn) !== Date.parse(cita.iniciaEn);
   const barberoDestino = consultaBarberos.data?.find((b) => b.id === barberoDestinoId);
   const nombreBarberoNuevo = barberoDestino?.nombreVisible ?? cita.barbero.nombreVisible;
 
@@ -228,7 +262,11 @@ export default function PantallaReprogramarCita() {
           haptica.error();
           if (!(error instanceof ErrorApi)) return;
           if (error.codigo === 'HORARIO_OCUPADO') {
-            irAElegirOtraHora(true);
+            irAElegirOtraHora('ocupado');
+            return;
+          }
+          if (error.codigo === 'CRUCE_DEL_CLIENTE') {
+            irAElegirOtraHora('cruce');
             return;
           }
           if (error.codigo === 'CANCELACION_TARDIA') {
@@ -250,6 +288,7 @@ export default function PantallaReprogramarCita() {
   const requiereOtraHora =
     errorActual instanceof ErrorApi &&
     errorActual.codigo !== 'HORARIO_OCUPADO' &&
+    errorActual.codigo !== 'CRUCE_DEL_CLIENTE' &&
     !esFueraDePlazo &&
     !esTransicionONoEncontrada &&
     (CODIGOS_RECHAZO.has(errorActual.codigo) || errorActual.codigo === 'DATOS_INVALIDOS');
@@ -266,7 +305,7 @@ export default function PantallaReprogramarCita() {
           { paddingTop: espacios.espacio5, paddingBottom: espacios.espacio5 },
         ]}
       >
-        <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+        {encabezado}
         <Entrada indice={0}>
           <TituloDestacado tramos={[t.tituloConfirmar[0], { texto: t.tituloConfirmar[1] }]} />
         </Entrada>
@@ -285,13 +324,19 @@ export default function PantallaReprogramarCita() {
               <Text
                 style={[
                   tipografia.cuerpo,
-                  estilos.tachado,
+                  cambioHora && estilos.tachado,
                   { color: colores.colorTextoSecundario },
                 ]}
               >
                 {antesCuando}
               </Text>
-              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+              <Text
+                style={[
+                  tipografia.detalle,
+                  cambioBarbero && estilos.tachado,
+                  { color: colores.colorTextoSecundario },
+                ]}
+              >
                 {cita.barbero.nombreVisible}
               </Text>
             </View>
@@ -391,6 +436,7 @@ const TAMANO_FLECHA = 28;
 
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
+  atrasSolo: { alignSelf: 'flex-start' },
   contenido: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   bloqueEstado: { gap: espacios.espacio4, paddingTop: espacios.espacio2 },
   tarjeta: {

@@ -63,6 +63,7 @@ import {
   rutaPaso,
   useEstadoReserva,
 } from '@/reserva/estado-reserva';
+import { type NavegadorConReset, resetearPilaAtomica } from '@/reserva/navegacion-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
@@ -267,18 +268,22 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   });
   const elegirOtraHora = () => router.dismissTo(rutaFechaHoraSinHora);
 
-  // D-110: si el paso destino ya está en la pila de reserva, volvemos con dismissTo sin duplicar;
-  // si se saltó al entrar (servicio desde detalle o «Quiero este corte»), vaciamos la pila de la
-  // reserva y reemplazamos su base para que Atrás salga al detalle de la barbería sin volver atrás
-  // a Fecha y hora ni dejar pantallas repetidas.
+  // D-110, T10.131: si el paso destino ya está en la pila de reserva, volvemos con dismissTo sin
+  // duplicar; si se saltó al entrar (servicio desde detalle o «Quiero este corte»), reseteamos la
+  // pila de la reserva en una sola acción atómica para que Atrás salga al detalle de la barbería
+  // sin carreras entre dismissAll y replace.
   const volverAlPaso = (paso: PasoReserva, destino: ReturnType<typeof rutaPaso>) => {
     const rutas = navegacion.getState?.()?.routes;
     if (!rutas || rutas.some((ruta) => ruta.name === paso)) {
       router.dismissTo(destino);
       return;
     }
-    if (rutas.length > 1) router.dismissAll();
-    router.replace(destino);
+    const reseteado = resetearPilaAtomica(
+      navegacion as unknown as NavegadorConReset,
+      [{ name: paso, params: destino.params }],
+      0,
+    );
+    if (!reseteado) router.replace(destino);
   };
   const cambiarHora = () => {
     if (edicionBloqueada) return;
@@ -298,7 +303,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       rutaPaso('servicio', {
         ...estado,
         fecha: fechaActual,
-        iniciaEn: null,
+        iniciaEn,
         cambiar: 'servicio',
       }),
     );
@@ -393,6 +398,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           });
           return;
         }
+        if (error instanceof ErrorApi && error.codigo === 'CRUCE_DEL_CLIENTE') {
+          // D-112: vuelve al paso 3 con el aviso y conserva notas y foto en el borrador.
+          router.dismissTo({
+            ...rutaFechaHoraSinHora,
+            params: { ...rutaFechaHoraSinHora.params, cruce: '1' },
+          });
+          return;
+        }
         const mensajeNotas = erroresPorCampo(error).notas;
         if (mensajeNotas) setError('notas', { message: mensajeNotas });
       },
@@ -405,7 +418,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const salidaNormal = mutacion.isError ? salidaDe(error, !!barbero) : null;
   const salida = estado.barberoFijo && salidaNormal === 'barbero' ? 'servicio' : salidaNormal;
   const enNotas = !!erroresPorCampo(error).notas;
-  const mostrarAviso = mutacion.isError && codigo !== 'HORARIO_OCUPADO' && !enNotas;
+  const mostrarAviso =
+    mutacion.isError && codigo !== 'HORARIO_OCUPADO' && codigo !== 'CRUCE_DEL_CLIENTE' && !enNotas;
   // IA-05, D-37: NO_ENCONTRADO puede venir de un consultaEstiloId que ya no vale; la salida la
   // descarta para que el siguiente intento vaya sin ella y el error no se repita.
   const estadoSalida = codigo === 'NO_ENCONTRADO' ? { ...estado, consultaEstiloId: null } : estado;

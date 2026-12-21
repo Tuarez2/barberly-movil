@@ -9,6 +9,7 @@
 import { notifyManager } from '@tanstack/react-query';
 import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
+import { within } from '@testing-library/react-native';
 import {
   act,
   fireEvent,
@@ -31,7 +32,11 @@ import type {
   Resena,
   ServicioBarberia,
 } from '@/api/contrato';
-import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
+import {
+  guardarFotoBorrador,
+  limpiarBorradorReserva,
+  obtenerFotoBorrador,
+} from '@/reserva/borrador-reserva';
 
 jest.setTimeout(30_000);
 
@@ -162,6 +167,7 @@ const DETALLE_BARBERIA: DetalleBarberia = {
   },
 };
 
+const SERVICIO_DOS_ID = '99999999-9999-4999-8999-999999999999';
 const SERVICIO: ServicioBarberia = {
   id: SERVICIO_ID,
   nombre: 'Corte clásico',
@@ -169,12 +175,19 @@ const SERVICIO: ServicioBarberia = {
   precio: '12.00',
   duracionMinutos: 30,
 };
+const SERVICIO_DOS: ServicioBarberia = {
+  id: SERVICIO_DOS_ID,
+  nombre: 'Corte y barba',
+  descripcion: null,
+  precio: '20.00',
+  duracionMinutos: 60,
+};
 
 const BARBERO: BarberoBarberia = {
   id: BARBERO_ID,
   nombreVisible: 'Luis',
   urlFoto: null,
-  servicios: [SERVICIO_ID],
+  servicios: [SERVICIO_ID, SERVICIO_DOS_ID],
   calificacionPromedio: '0.00',
   totalResenas: 0,
   totalTrabajos: 0,
@@ -185,7 +198,7 @@ const BARBERO_DOS: BarberoBarberia = {
   id: BARBERO_DOS_ID,
   nombreVisible: 'Mario',
   urlFoto: null,
-  servicios: [SERVICIO_ID],
+  servicios: [SERVICIO_ID, SERVICIO_DOS_ID],
   calificacionPromedio: '4.70',
   totalResenas: 6,
   totalTrabajos: 0,
@@ -292,6 +305,12 @@ const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit?]>();
 function configurarApi(
   detalle: CitaConFoto = CITA_DETALLE,
   alCrearCita?: (cuerpo: Record<string, unknown>) => Response,
+  alPedirHorarios?: (
+    fecha: string,
+    barberoId: string | null,
+    servicioId: string | null,
+  ) => { iniciaEn: string; cruzaConTuCita?: boolean }[] | Response,
+  serviciosLista: ServicioBarberia[] = [SERVICIO],
 ) {
   fetchSimulado.mockImplementation(async (url, init) => {
     const { pathname: ruta, searchParams } = new URL(url);
@@ -323,7 +342,7 @@ function configurarApi(
       return respuesta(200, { datos: DETALLE_BARBERIA });
     }
     if (ruta === `/api/v1/barberias/${BARBERIA_ID}/servicios`) {
-      return respuesta(200, { datos: [SERVICIO] });
+      return respuesta(200, { datos: serviciosLista });
     }
     if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos`) {
       return respuesta(200, { datos: [BARBERO, BARBERO_DOS] });
@@ -349,6 +368,12 @@ function configurarApi(
     if (ruta === `/api/v1/barberias/${BARBERIA_ID}/disponibilidad`) {
       const fecha = searchParams.get('fecha') ?? '2026-12-05';
       const barberoId = searchParams.get('barberoId');
+      const servicioId = searchParams.get('servicioId');
+      if (alPedirHorarios) {
+        const resultado = alPedirHorarios(fecha, barberoId, servicioId);
+        if (!Array.isArray(resultado)) return resultado;
+        return respuesta(200, { datos: { fecha, horarios: resultado } });
+      }
       const horarios =
         fecha !== '2026-12-05'
           ? []
@@ -807,21 +832,25 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`),
     );
 
-    // Continuar desde Servicio vuelve a Fecha y hora → Resumen conservando la nota y sin duplicar.
+    // T10.132: como la hora sigue libre, Continuar vuelve directo al Resumen conservando la nota
+    // y rearmando la pila en orden (Servicio → Barbero → Fecha y hora con hora → Resumen).
     await fireEvent.press(await screen.findByTestId('boton-continuar'));
-    await waitFor(() =>
-      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
-    );
-    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
-    await fireEvent.press(screen.getByTestId('boton-continuar'));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
     );
     expect((await screen.findByTestId('campo-notas')).props.value).toBe('Solo puntas');
 
-    // Atrás recorre Resumen → Fecha y hora → Servicio → detalle de la barbería (sin Barbero ni duplicados).
+    // Atrás recorre Resumen → Fecha y hora (con hora preseleccionada) → Barbero → Servicio → detalle.
     await testRouter.back();
     expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`);
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Continuar con sábado 5 a las 10:00' }).props
+          .accessibilityState,
+      ).toMatchObject({ disabled: false }),
+    );
+    await testRouter.back();
+    expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/barbero`);
     await testRouter.back();
     expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`);
     await testRouter.back();
@@ -920,8 +949,10 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
     );
 
-    // Al cargar los horarios de Mario, la hora 10:00 ya no está libre y se suelta automáticamente.
+    // Al cargar los horarios de Mario, la hora 10:00 ya no está libre, se muestra el aviso y se suelta.
     await screen.findByTestId('hora-2026-12-05T21:00:00.000Z');
+    expect(await screen.findByTestId('aviso-hora-no-disponible')).toBeTruthy();
+    expect(screen.getByText('Esa hora ya no está libre con Mario. Elige otra.')).toBeTruthy();
     await waitFor(() => expect(screen.getByText('Elige una hora')).toBeTruthy());
     const botonContinuar = screen.getByRole('button', {
       name: 'Continuar, elige una hora primero',
@@ -1053,5 +1084,465 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     );
     expect(enviados).toHaveLength(1);
     expect(enviados[0]).toMatchObject({ servicioId: SERVICIO_ID, barberoId: BARBERO_ID });
+  });
+
+  it('D-112: Cambiar barbero hacia uno cuya hora preseleccionada cruza con tu cita la suelta y muestra Tu cita', async () => {
+    configurarApi(CITA_DETALLE, undefined, (fecha, barberoId) => {
+      if (fecha !== '2026-12-05') return [];
+      if (barberoId === BARBERO_DOS_ID) {
+        return [
+          { iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: true },
+          { iniciaEn: '2026-12-05T21:00:00.000Z', cruzaConTuCita: false },
+        ];
+      }
+      return [
+        { iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: false },
+        { iniciaEn: '2026-12-05T21:00:00.000Z', cruzaConTuCita: false },
+      ];
+    });
+
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    // Cambia a Mario, donde 10:00 (15:00 UTC) viene marcada con cruzaConTuCita: true.
+    await fireEvent.press(screen.getByTestId('boton-cambiar-barbero'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_DOS_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+
+    const chipCruce = await screen.findByRole('button', {
+      name: '10:00, ya tienes una cita a esa hora',
+    });
+    expect(await screen.findByTestId('aviso-hora-no-disponible')).toBeTruthy();
+    expect(screen.getByText('Esa hora ya no está libre con Mario. Elige otra.')).toBeTruthy();
+    expect(within(chipCruce).getByText('Tu cita')).toBeTruthy();
+    expect(chipCruce.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    await waitFor(() => expect(screen.getByText('Elige una hora')).toBeTruthy());
+    expect(
+      screen.getByRole('button', { name: 'Continuar, elige una hora primero' }).props
+        .accessibilityState,
+    ).toMatchObject({ disabled: true });
+  });
+
+  it('D-112: CRUCE_DEL_CLIENTE vuelve con dismissTo a la misma Fecha y hora con aviso y conserva notas', async () => {
+    let intentos = 0;
+    const enviados: Record<string, unknown>[] = [];
+    configurarApi(CITA_DETALLE, (cuerpo) => {
+      intentos += 1;
+      enviados.push(cuerpo);
+      if (intentos === 1) {
+        return respuesta(409, {
+          error: { codigo: 'CRUCE_DEL_CLIENTE', mensaje: 'Ya tienes una cita a esa hora' },
+        });
+      }
+      return respuesta(201, {
+        datos: {
+          ...CITA_DETALLE,
+          iniciaEn: String(cuerpo.iniciaEn),
+          notas: (cuerpo.notas as string | undefined) ?? null,
+        },
+      });
+    });
+
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('fila-cualquiera'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Con navaja atrás');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    expect(await screen.findByTestId('aviso-cruce-cliente')).toBeTruthy();
+    expect(screen.getAllByTestId('reserva-fecha-hora')).toHaveLength(1);
+    expect(
+      screen.getByRole('button', { name: 'Continuar, elige una hora primero' }).props
+        .accessibilityState,
+    ).toMatchObject({ disabled: true });
+
+    // Elige otra hora con UN toque, vuelve al Resumen conservando la nota y confirma.
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T21:00:00.000Z'));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Continuar con sábado 5 a las 16:00' }).props
+          .accessibilityState,
+      ).toMatchObject({ disabled: false }),
+    );
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+    expect((await screen.findByTestId('campo-notas')).props.value).toBe('Con navaja atrás');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/exito`),
+    );
+    expect(enviados).toHaveLength(2);
+    expect(enviados[1]).toMatchObject({
+      iniciaEn: '2026-12-05T21:00:00.000Z',
+      notas: 'Con navaja atrás',
+    });
+  });
+
+  it('T10.131: «Ver mi cita» en Cita lista permanece en el detalle tras varios segundos y Atrás vuelve a Explorar sin remontarlo', async () => {
+    configurarApi(CITA_DETALLE);
+    const router = await montarApp('/explorar');
+
+    // Deja estado propio en Explorar (búsqueda) para comprobar que no se remonta al volver.
+    await fireEvent.changeText(await screen.findByTestId('campo-buscar'), 'Centro');
+    await fireEvent.press(await screen.findByText(BARBERIA_LISTADA.nombre));
+    await waitFor(() => expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+
+    await fireEvent.press(await screen.findByTestId('boton-reservar'));
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('fila-cualquiera'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/exito`),
+    );
+
+    // Toca «Ver mi cita»: debe pasar al detalle de la cita en una sola transición atómica.
+    await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+    expect(await screen.findByTestId('detalle-cita')).toBeTruthy();
+
+    // Avanza varios segundos (5 s en pasos de 1 s) comprobando que NO vuelve solo a Explorar.
+    jest.useFakeTimers({
+      now: AHORA,
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate', 'clearImmediate'],
+    });
+    for (let segundo = 0; segundo < 5; segundo += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+    }
+    jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+
+    // Atrás desde el detalle vuelve directo a Explorar (no a Cita lista ni al Resumen) y conserva el texto.
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(router.getPathname()).toBe('/explorar'));
+    expect(screen.getByTestId('campo-buscar').props.value).toBe('Centro');
+  });
+
+  it('T10.131: «Ver mi cita» sin (pestanas) previo en el stack usa respaldo, permanece en el detalle y Atrás va a Explorar', async () => {
+    configurarApi(CITA_DETALLE);
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/exito?citaId=${CITA_ID}`);
+
+    await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+    expect(await screen.findByTestId('detalle-cita')).toBeTruthy();
+
+    jest.useFakeTimers({
+      now: AHORA,
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate', 'clearImmediate'],
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+    jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(router.getPathname()).toBe('/explorar'));
+  });
+
+  it('T10.132 (1): Cambiar servicio con hora conservada va directo al Resumen, renueva D2, conserva notas y foto y Atrás va a Fecha y hora', async () => {
+    const enviados: Record<string, unknown>[] = [];
+    configurarApi(
+      CITA_DETALLE,
+      (cuerpo) => {
+        enviados.push(cuerpo);
+        if (enviados.length === 1) {
+          return respuesta(409, {
+            error: { codigo: 'FUERA_DE_HORARIO', mensaje: 'Reintenta' },
+          });
+        }
+        return respuesta(201, { datos: CITA_DETALLE });
+      },
+      (fecha) =>
+        fecha === '2026-12-05'
+          ? [
+              { iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: false },
+              { iniciaEn: '2026-12-05T21:00:00.000Z', cruzaConTuCita: false },
+            ]
+          : [],
+      [SERVICIO, SERVICIO_DOS],
+    );
+
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    // Escribe nota, adjunta foto y dispara un intento para capturar la clave D2 del servicio 1.
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Fade limpio');
+    guardarFotoBorrador(BARBERIA_ID, { uri: 'file:///tmp/ref-servicio.jpg', temporales: [] });
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+    await screen.findByTestId('aviso-resumen');
+
+    // Cambia a SERVICIO_DOS (60 min) cuya hora 10:00 sigue libre y sin cruce.
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/servicio`),
+    );
+    await fireEvent.press(await screen.findByText(SERVICIO_DOS.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    // Vuelve directo al Resumen con el servicio nuevo, la misma hora, notas y foto conservadas.
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+    expect(await screen.findByLabelText('Servicio: Corte y barba, 60 minutos')).toBeTruthy();
+    expect(screen.getByLabelText('Sábado 5 de diciembre, de 10:00 a 11:00')).toBeTruthy();
+    expect(screen.getByTestId('campo-notas').props.value).toBe('Fade limpio');
+    expect(obtenerFotoBorrador(BARBERIA_ID)?.uri).toBe('file:///tmp/ref-servicio.jpg');
+
+    // Atrás desde el Resumen vuelve a Fecha y hora con la hora 10:00 preseleccionada (pila en orden).
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Continuar con sábado 5 a las 10:00' }).props
+          .accessibilityState,
+      ).toMatchObject({ disabled: false }),
+    );
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    // Al confirmar con el servicio nuevo, la clave D2 es distinta a la del servicio anterior.
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/exito`),
+    );
+    expect(enviados).toHaveLength(2);
+    expect(enviados[1]).toMatchObject({
+      servicioId: SERVICIO_DOS_ID,
+      iniciaEn: '2026-12-05T15:00:00.000Z',
+      notas: 'Fade limpio',
+    });
+    expect(enviados[1]?.claveIdempotencia).not.toBe(enviados[0]?.claveIdempotencia);
+  });
+
+  it('T10.132 (2): Cambiar servicio cuando la hora ya no está libre o cruza con otra cita abre Fecha y hora con aviso', async () => {
+    configurarApi(
+      CITA_DETALLE,
+      undefined,
+      (fecha, _barberoId, servicioId) => {
+        if (fecha !== '2026-12-05') return [];
+        if (servicioId === SERVICIO_DOS_ID) {
+          // Con 60 min la hora 10:00 ahora cruza con otra cita del cliente.
+          return [
+            { iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: true },
+            { iniciaEn: '2026-12-05T21:00:00.000Z', cruzaConTuCita: false },
+          ];
+        }
+        return [
+          { iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: false },
+          { iniciaEn: '2026-12-05T21:00:00.000Z', cruzaConTuCita: false },
+        ];
+      },
+      [SERVICIO, SERVICIO_DOS],
+    );
+
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    await fireEvent.press(await screen.findByText(SERVICIO_DOS.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    expect(await screen.findByTestId('aviso-hora-no-disponible')).toBeTruthy();
+    expect(
+      screen.getByText('Esa hora ya no está libre para este servicio. Elige otra.'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('dia-2026-12-05').props.accessibilityState).toMatchObject({
+      selected: true,
+    });
+    expect(
+      screen.getByRole('button', { name: 'Continuar, elige una hora primero' }).props
+        .accessibilityState,
+    ).toMatchObject({ disabled: true });
+  });
+
+  it('T10.132 (3): Cambiar barbero con hora conservada va directo al Resumen, renueva D2, conserva notas y foto y Atrás va a Fecha y hora', async () => {
+    const enviados: Record<string, unknown>[] = [];
+    configurarApi(
+      CITA_DETALLE,
+      (cuerpo) => {
+        enviados.push(cuerpo);
+        if (enviados.length === 1) {
+          return respuesta(409, {
+            error: { codigo: 'FUERA_DE_HORARIO', mensaje: 'Reintenta' },
+          });
+        }
+        return respuesta(201, { datos: CITA_DETALLE });
+      },
+      (fecha) =>
+        fecha === '2026-12-05'
+          ? [
+              { iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: false },
+              { iniciaEn: '2026-12-05T21:00:00.000Z', cruzaConTuCita: false },
+            ]
+          : [],
+    );
+
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Tijera arriba');
+    guardarFotoBorrador(BARBERIA_ID, { uri: 'file:///tmp/ref-barbero.jpg', temporales: [] });
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+    await screen.findByTestId('aviso-resumen');
+
+    // Cambia a Mario, que sí tiene libre 10:00 sin cruce.
+    await fireEvent.press(screen.getByTestId('boton-cambiar-barbero'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/barbero`),
+    );
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_DOS_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    // Vuelve directo al Resumen con Mario y la misma hora, conservando notas y foto.
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+    expect(
+      await screen.findByLabelText('Te atiende: Mario, 4,7 estrellas, 6 reseñas'),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Sábado 5 de diciembre, de 10:00 a 10:30')).toBeTruthy();
+    expect(screen.getByTestId('campo-notas').props.value).toBe('Tijera arriba');
+    expect(obtenerFotoBorrador(BARBERIA_ID)?.uri).toBe('file:///tmp/ref-barbero.jpg');
+
+    // Atrás desde el Resumen vuelve a Fecha y hora con 10:00 preseleccionada, luego Barbero → Servicio.
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Continuar con sábado 5 a las 10:00' }).props
+          .accessibilityState,
+      ).toMatchObject({ disabled: false }),
+    );
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/exito`),
+    );
+    expect(enviados).toHaveLength(2);
+    expect(enviados[1]).toMatchObject({
+      barberoId: BARBERO_DOS_ID,
+      iniciaEn: '2026-12-05T15:00:00.000Z',
+      notas: 'Tijera arriba',
+    });
+    expect(enviados[1]?.claveIdempotencia).not.toBe(enviados[0]?.claveIdempotencia);
+  });
+
+  it('T10.132 (error de servidor): si falla la comprobación al cambiar barbero abre Fecha y hora con la hora preseleccionada y sin aviso', async () => {
+    let falloUnaVez = false;
+    configurarApi(CITA_DETALLE, undefined, (fecha, barberoId) => {
+      if (fecha !== '2026-12-05') return [];
+      if (barberoId === BARBERO_DOS_ID && !falloUnaVez) {
+        falloUnaVez = true;
+        return respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'Error temporal' } });
+      }
+      return [{ iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: false }];
+    });
+
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/servicio`);
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/resumen`),
+    );
+
+    await fireEvent.press(screen.getByTestId('boton-cambiar-barbero'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_DOS_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+
+    // No muestra aviso de hora no disponible y llega a Fecha y hora con 10:00 preseleccionada.
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Continuar con sábado 5 a las 10:00' }).props
+          .accessibilityState,
+      ).toMatchObject({ disabled: false }),
+    );
   });
 });

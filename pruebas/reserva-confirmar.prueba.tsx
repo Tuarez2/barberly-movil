@@ -16,8 +16,18 @@ import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
 import { clavePerfilBarberoReserva } from '@/api/barberias';
-import { claveCita } from '@/api/citas';
-import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
+import {
+  claveCita,
+  useCambiarServicioCita,
+  useCancelarCita,
+  useReprogramarCita,
+} from '@/api/citas';
+import {
+  guardarFotoBorrador,
+  limpiarBorradorReserva,
+  obtenerFotoBorrador,
+  obtenerNotasBorrador,
+} from '@/reserva/borrador-reserva';
 import { colores, ForzarModo } from '@/tema';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
@@ -496,24 +506,184 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     });
   });
 
-  it('CRUCE_DEL_CLIENTE muestra su mensaje y ofrece elegir otra hora', async () => {
+  it('D-112: CRUCE_DEL_CLIENTE vuelve a fecha-hora con aviso, recarga la disponibilidad y conserva notas y foto', async () => {
     api(async () => errorApi(409, 'CRUCE_DEL_CLIENTE'));
-    await renderConConsultas(<ReservaResumen />);
+    guardarFotoBorrador(ID, { uri: 'file:///tmp/referencia-cruce.jpg', temporales: [] });
+    // El paso 3 sigue montado debajo del resumen, como en la pila real.
+    await renderConConsultas(
+      <>
+        <ReservaFechaHora />
+        <ReservaResumen />
+      </>,
+    );
+    await screen.findByTestId(`hora-${INICIA_EN}`);
+    await fireEvent.changeText(await screen.findByTestId('campo-notas'), 'Fade bajo con línea');
+    const antes = pedidosHorarios();
 
-    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
 
+    await waitFor(() =>
+      expect(mockDescartarHasta).toHaveBeenCalledWith({
+        pathname: RUTA_FECHA_HORA,
+        params: { id: ID, servicioId: CORTE.id, cruce: '1' },
+      }),
+    );
+    await waitFor(() => expect(pedidosHorarios()).toBeGreaterThan(antes));
+    expect(screen.queryByTestId('aviso-resumen')).toBeNull();
+    expect(obtenerNotasBorrador(ID)).toBe('Fade bajo con línea');
+    expect(obtenerFotoBorrador(ID)?.uri).toBe('file:///tmp/referencia-cruce.jpg');
+  });
+
+  it('D-112: fecha-hora con cruce=1 suelta la hora, muestra el aviso y limpia cruce con un toque', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, cruce: '1', iniciaEn: INICIA_EN };
+    api();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByTestId('aviso-cruce-cliente')).toBeTruthy();
+    expect(screen.getByText('Ya tienes otra cita en ese horario. Elige otra hora.')).toBeTruthy();
     expect(
-      await screen.findByText('Ya tienes una cita a esa hora. Elige otro horario.'),
-    ).toBeTruthy();
-    expect(screen.getByTestId('boton-confirmar').props.accessibilityState).toMatchObject({
-      disabled: true,
+      screen.getByRole('button', { name: 'Continuar, elige una hora primero' }).props
+        .accessibilityState,
+    ).toMatchObject({ disabled: true });
+
+    await fireEvent.press(await screen.findByText('13:00'));
+    expect(mockCambiarParametros).toHaveBeenCalledWith({ cruce: undefined });
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/resumen',
+      params: { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN },
     });
-    await fireEvent.press(screen.getByTestId('boton-salida-otra-hora'));
-    expect(mockDescartarHasta).toHaveBeenCalledWith({
-      pathname: RUTA_FECHA_HORA,
-      params: { id: ID, servicioId: CORTE.id },
+  });
+
+  it('D-112, RN-08: reservar en la barbería A invalida la disponibilidad en caché de la barbería B', async () => {
+    const ID_B = '8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+    const DETALLE_B: DetalleBarberia = { ...DETALLE, id: ID_B, nombre: 'Barbería Norte' };
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const { pathname: ruta, searchParams } = new URL(url);
+      if (ruta === '/api/v1/citas' && opciones?.method === 'POST') {
+        return respuesta(201, { datos: CITA });
+      }
+      if (ruta.endsWith('/servicios')) return respuesta(200, { datos: [CORTE] });
+      if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS] });
+      if (ruta.endsWith('/disponibilidad/dias')) {
+        return respuesta(200, {
+          datos: [
+            {
+              fecha: '2026-12-02',
+              disponible: true,
+              libres: 1,
+              cerrado: false,
+              primerInicio: INICIA_EN,
+            },
+          ],
+        });
+      }
+      if (ruta.endsWith('/disponibilidad')) {
+        const fecha = searchParams.get('fecha') ?? '';
+        return respuesta(200, { datos: { fecha, horarios: [{ iniciaEn: INICIA_EN }] } });
+      }
+      if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: DETALLE });
+      if (ruta === `/api/v1/barberias/${ID_B}`) return respuesta(200, { datos: DETALLE_B });
+      return errorApi(404, 'NO_ENCONTRADO');
     });
-    expect(mockReemplazar).not.toHaveBeenCalled();
+
+    const contarPedidosB = (sufijo: string) =>
+      fetchSimulado.mock.calls.filter(([url]) => {
+        const ruta = new URL(url).pathname;
+        return ruta === `/api/v1/barberias/${ID_B}${sufijo}`;
+      }).length;
+
+    const cliente = crearClienteConsultas();
+    // 1. El cliente abre Fecha y hora de la barbería B: queda en caché con staleTime alto.
+    cliente.setDefaultOptions({ queries: { retry: false, gcTime: Infinity, staleTime: 60_000 } });
+    mockParametros = { id: ID_B, servicioId: CORTE.id };
+    const vistaB1 = await renderConConsultas(<ReservaFechaHora />, cliente);
+    await screen.findByTestId(`hora-${INICIA_EN}`);
+    expect(contarPedidosB('/disponibilidad/dias')).toBe(1);
+    expect(contarPedidosB('/disponibilidad')).toBe(1);
+    await vistaB1.unmount();
+
+    // 2. Reserva una cita en la barbería A.
+    mockParametros = { id: ID, servicioId: CORTE.id, iniciaEn: INICIA_EN };
+    const vistaA = await renderConConsultas(<ReservaResumen />, cliente);
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledTimes(1));
+    await vistaA.unmount();
+
+    // 3. Al abrir otra vez Fecha y hora de la barbería B, debe volver a pedir días y horarios.
+    mockParametros = { id: ID_B, servicioId: CORTE.id };
+    await renderConConsultas(<ReservaFechaHora />, cliente);
+    await waitFor(() => expect(contarPedidosB('/disponibilidad/dias')).toBe(2));
+    await waitFor(() => expect(contarPedidosB('/disponibilidad')).toBe(2));
+  });
+
+  it('D-112, RN-08: cancelar, reprogramar y cambiar servicio invalidan la disponibilidad de otras barberías', async () => {
+    const ID_B = '8c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const { pathname: ruta } = new URL(url);
+      if (ruta === `/api/v1/citas/${CITA_ID}/cancelar` && opciones?.method === 'PATCH') {
+        return respuesta(200, { datos: { ...CITA, estado: 'CANCELADA' } });
+      }
+      if (ruta === `/api/v1/citas/${CITA_ID}/reprogramar` && opciones?.method === 'PATCH') {
+        return respuesta(200, { datos: CITA });
+      }
+      if (ruta === `/api/v1/citas/${CITA_ID}/servicio` && opciones?.method === 'PATCH') {
+        return respuesta(200, { datos: CITA });
+      }
+      return errorApi(404, 'NO_ENCONTRADO');
+    });
+
+    const cliente = crearClienteConsultas();
+    const claveDiasB = ['barberias', ID_B, 'disponibilidad', 'dias', { servicioId: CORTE.id }];
+    const claveHorasB = ['barberias', ID_B, 'disponibilidad', 'horarios', { servicioId: CORTE.id }];
+
+    let mutCancelar!: ReturnType<typeof useCancelarCita>;
+    let mutReprogramar!: ReturnType<typeof useReprogramarCita>;
+    let mutCambiarServicio!: ReturnType<typeof useCambiarServicioCita>;
+    function Probador() {
+      mutCancelar = useCancelarCita();
+      mutReprogramar = useReprogramarCita();
+      mutCambiarServicio = useCambiarServicioCita();
+      return null;
+    }
+
+    await renderConConsultas(<Probador />, cliente);
+
+    const sembrarB = () => {
+      cliente.setQueryData(claveDiasB, []);
+      cliente.setQueryData(claveHorasB, { fecha: '2026-12-02', horarios: [] });
+      expect(cliente.getQueryState(claveDiasB)?.isInvalidated).toBe(false);
+      expect(cliente.getQueryState(claveHorasB)?.isInvalidated).toBe(false);
+    };
+
+    sembrarB();
+    await act(async () => {
+      await mutCancelar.mutateAsync({ id: CITA_ID });
+    });
+    expect(cliente.getQueryState(claveDiasB)?.isInvalidated).toBe(true);
+    expect(cliente.getQueryState(claveHorasB)?.isInvalidated).toBe(true);
+
+    sembrarB();
+    await act(async () => {
+      await mutReprogramar.mutateAsync({
+        id: CITA_ID,
+        barberiaId: ID,
+        entrada: { iniciaEn: INICIA_EN },
+      });
+    });
+    expect(cliente.getQueryState(claveDiasB)?.isInvalidated).toBe(true);
+    expect(cliente.getQueryState(claveHorasB)?.isInvalidated).toBe(true);
+
+    sembrarB();
+    await act(async () => {
+      await mutCambiarServicio.mutateAsync({
+        id: CITA_ID,
+        barberiaId: ID,
+        entrada: { servicioId: CORTE.id },
+      });
+    });
+    expect(cliente.getQueryState(claveDiasB)?.isInvalidated).toBe(true);
+    expect(cliente.getQueryState(claveHorasB)?.isInvalidated).toBe(true);
   });
 
   it('LIMITE_DE_CITAS muestra su mensaje en español', async () => {
@@ -732,6 +902,7 @@ describe('T3.8: revisión de seguridad del resumen', () => {
       params: {
         id: ID,
         servicioId: CORTE.id,
+        iniciaEn: INICIA_EN,
         fecha: '2026-12-02',
         cambiar: 'servicio',
       },
@@ -745,7 +916,7 @@ describe('T3.8: revisión de seguridad del resumen', () => {
   });
 
   it('D-110, D2: conserva la clave con los mismos datos y la renueva al cambiar el barbero', async () => {
-    api(async () => errorApi(409, 'CRUCE_DEL_CLIENTE'));
+    api(async () => errorApi(409, 'FUERA_DE_HORARIO'));
 
     const cliente = crearClienteConsultas();
     // 1. Primer intento con Cualquiera disponible.

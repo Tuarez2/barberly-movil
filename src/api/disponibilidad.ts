@@ -1,8 +1,8 @@
 // Disponibilidad de una barbería (RES-03, RES-04, T3.8): días del calendario con horario libre y
 // horarios libres de una fecha. Sin barberoId = Cualquiera disponible (RES-02). Exigen sesión (Pub).
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery } from '@tanstack/react-query';
 
-import { claveBarberia } from './barberias';
+import { CLAVE_BARBERIAS, claveBarberia } from './barberias';
 import { pedir } from './cliente';
 import type {
   ConsultaDiasDisponibles,
@@ -11,10 +11,10 @@ import type {
   Disponibilidad,
 } from './contrato';
 
-function parametros(consulta: Record<string, string | undefined>): string {
+function parametros(consulta: Record<string, string | boolean | undefined>): string {
   return Object.entries(consulta)
-    .filter((par): par is [string, string] => par[1] !== undefined)
-    .map(([clave, valor]) => `${clave}=${encodeURIComponent(valor)}`)
+    .filter((par): par is [string, string | boolean] => par[1] !== undefined)
+    .map(([clave, valor]) => `${clave}=${encodeURIComponent(String(valor))}`)
     .join('&');
 }
 
@@ -48,6 +48,15 @@ function claveDisponibilidad(barberiaId: string) {
   return [...claveBarberia(barberiaId), 'disponibilidad'] as const;
 }
 
+// Invalida días y horarios disponibles de TODAS las barberías (RN-08, D-112): una cita del cliente
+// en una barbería cambia los cruces propios al reservar o reprogramar en cualquier otra.
+export function invalidarDisponibilidadTodasBarberias(clienteConsultas: QueryClient) {
+  return clienteConsultas.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[0] === CLAVE_BARBERIAS[0] && queryKey[2] === 'disponibilidad',
+  });
+}
+
 // null: aún falta lo necesario para consultar (servicio validado, zona de la barbería o fecha).
 export function useDiasDisponibles(barberiaId: string, consulta: ConsultaDiasDisponibles | null) {
   return useQuery({
@@ -63,4 +72,30 @@ export function useDisponibilidad(barberiaId: string, consulta: ConsultaDisponib
     queryFn: () => obtenerDisponibilidad(barberiaId, consulta as ConsultaDisponibilidad),
     enabled: consulta !== null,
   });
+}
+
+export type ResultadoValidacionHora = 'libre' | 'no-disponible' | 'error';
+
+// Valida si una hora previamente elegida sigue libre y sin cruce propio (D-112, T10.132).
+// Comparte la misma clave que useDisponibilidad para que Fecha y hora aproveche los datos sin
+// volver a consultar. Si falla la red o el servidor, devuelve 'error' para no mostrar un aviso
+// falso de hora ocupada.
+export async function validarHoraDisponible(
+  clienteConsultas: QueryClient,
+  barberiaId: string,
+  consulta: ConsultaDisponibilidad,
+  iniciaEn: string,
+): Promise<ResultadoValidacionHora> {
+  try {
+    const respuesta = await clienteConsultas.fetchQuery({
+      queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
+      queryFn: () => obtenerDisponibilidad(barberiaId, consulta),
+    });
+    const sigueLibre = respuesta.horarios.some(
+      (horario) => horario.iniciaEn === iniciaEn && !horario.cruzaConTuCita,
+    );
+    return sigueLibre ? 'libre' : 'no-disponible';
+  } catch {
+    return 'error';
+  }
 }
