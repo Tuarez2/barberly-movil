@@ -32,6 +32,7 @@ interface PropiedadesOpcionTarjeta {
   cabecera?: ReactNode;
   estiloVisual?: 'base' | 'catalogo' | 'cualquiera' | 'barbero';
   seleccionada: boolean;
+  deshabilitada?: boolean;
   alPresionar: () => void;
   testID?: string;
 }
@@ -60,6 +61,7 @@ export function OpcionTarjeta({
   cabecera,
   estiloVisual = 'base',
   seleccionada,
+  deshabilitada = false,
   alPresionar,
   testID,
 }: PropiedadesOpcionTarjeta) {
@@ -83,7 +85,7 @@ export function OpcionTarjeta({
   const estiloPunto = useAnimatedStyle(() => ({ transform: [{ scale: punto.get() }] }));
 
   const animarA = (valorEscala: number) => {
-    if (!reducir) escala.set(withSpring(valorEscala, movimiento.resorteFirme));
+    if (!reducir && !deshabilitada) escala.set(withSpring(valorEscala, movimiento.resorteFirme));
   };
 
   const etiqueta = [titulo, meta, detalle, valor, subvalor].filter(Boolean).join(', ');
@@ -93,11 +95,17 @@ export function OpcionTarjeta({
       <Pressable
         accessibilityRole="radio"
         accessibilityLabel={etiqueta}
-        accessibilityState={{ checked: seleccionada, selected: seleccionada }}
+        accessibilityState={{
+          checked: seleccionada,
+          selected: seleccionada,
+          ...(deshabilitada ? { disabled: true } : {}),
+        }}
+        disabled={deshabilitada}
         testID={testID}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
         onPressOut={() => animarA(1)}
         onPress={() => {
+          if (deshabilitada) return;
           haptica.toque();
           alPresionar();
         }}

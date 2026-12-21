@@ -35,7 +35,6 @@ import type {
 } from '@/api/contrato';
 import { useDiasDisponibles, useDisponibilidad } from '@/api/disponibilidad';
 import { coincideInscripcion, useCrearListaEspera, useMiListaEspera } from '@/api/lista-espera';
-import { resumenCalificacion } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -47,7 +46,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
+import { ListaOpcionesBarbero } from '@/componentes/lista-opciones-barbero';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
   progresoPaso,
@@ -397,20 +396,11 @@ export default function ReservaFechaHora() {
                   ]}
                   estilo={tipografia.tituloHoja}
                 />
-                <View style={estilos.listaBarberos}>
-                  {ofrecen.map((opcion) => (
-                    <OpcionTarjeta
-                      key={opcion.id}
-                      titulo={opcion.nombreVisible}
-                      detalle={
-                        resumenCalificacion(opcion.calificacionPromedio, opcion.totalResenas).texto
-                      }
-                      seleccionada={opcion.id === barberoActivo?.id}
-                      alPresionar={() => elegirBarberoReprogramar(opcion)}
-                      testID={`opcion-barbero-${opcion.id}`}
-                    />
-                  ))}
-                </View>
+                <ListaOpcionesBarbero
+                  barberos={ofrecen}
+                  seleccionadoId={barberoActivo?.id ?? null}
+                  alElegir={elegirBarberoReprogramar}
+                />
               </HojaInferior>
             </>
           );
@@ -1506,5 +1496,4 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacio3,
   },
   selectorBarberoTexto: { flex: 1, gap: espacios.espacio1 },
-  listaBarberos: { gap: espacios.espacio2 },
 });
