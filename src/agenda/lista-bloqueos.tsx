@@ -1,6 +1,7 @@
 // Lista compartida de próximos bloqueos del barbero (Bloquear horario y Mi disponibilidad;
-// AGE-08, D-41, D-26). Permite quitar los bloqueos propios con confirmación en HojaInferior
-// (mismo patrón que borrar reseña), háptica de éxito y aviso breve.
+// AGE-08, D-41, D-26, D-113). Comparte el aspecto de bloqueo de AgendaLista (candado y fondo
+// `colorBorde`). «Pendiente de aprobación» va en su propia línea con reloj y en `colorTinta`
+// para mantener contraste en modo claro sobre ese fondo.
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -11,6 +12,7 @@ import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
+import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -21,6 +23,8 @@ import { descripcionBloqueo, useBloqueos, useBorrarBloqueo } from './bloqueos';
 const t = textos.disponibilidad;
 const ALTO_ESQUELETO = 64;
 const ESQUELETOS = [0, 1];
+const TAMANO_CANDADO = 18;
+const TAMANO_RELOJ = 13;
 
 interface BloqueoSeleccionado {
   bloqueo: Bloqueo;
@@ -70,7 +74,7 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
           testID="esqueleto-bloqueos"
         >
           {ESQUELETOS.map((indice) => (
-            <Esqueleto key={indice} alto={ALTO_ESQUELETO} radio={radios.radioTarjeta} />
+            <Esqueleto key={indice} alto={ALTO_ESQUELETO} radio={radios.radioHora} />
           ))}
         </View>
       );
@@ -111,25 +115,32 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
           return (
             <Entrada key={bloqueo.id} indice={Math.min(indice + 2, 6)}>
               <View
-                style={[estilos.bloqueo, { borderColor: colores.colorBorde }]}
+                style={[estilos.bloqueo, { backgroundColor: colores.colorBorde }]}
                 testID={`bloqueo-${bloqueo.id}`}
               >
+                <View style={estilos.iconoCandado}>
+                  <Icono
+                    nombre="candado"
+                    color={colores.colorTextoSecundario}
+                    tamano={TAMANO_CANDADO}
+                  />
+                </View>
                 <View style={estilos.textoBloqueo}>
-                  <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
+                  <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
                     {cuando}
                   </Text>
                   {detalle ? (
-                    <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                    <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
                       {detalle}
                     </Text>
                   ) : null}
                   {bloqueo.estado === 'PENDIENTE' ? (
-                    <Text
-                      style={[tipografia.detalleFuerte, { color: colores.colorAcentoTexto }]}
-                      testID={`pendiente-${bloqueo.id}`}
-                    >
-                      {t.pendiente}
-                    </Text>
+                    <View style={estilos.filaPendiente} testID={`pendiente-${bloqueo.id}`}>
+                      <Icono nombre="reloj" color={colores.colorTinta} tamano={TAMANO_RELOJ} />
+                      <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+                        {t.pendiente}
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
                 {propio ? (
@@ -187,18 +198,26 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
 
 const estilos = StyleSheet.create({
   raiz: { gap: espacios.espacio3 },
-  lista: { gap: espacios.espacio3 },
+  lista: { gap: espacios.espacio2 },
   bloqueo: {
     alignItems: 'center',
-    borderRadius: radios.radioTarjeta,
-    borderStyle: 'dashed',
-    borderWidth: 1,
+    borderRadius: radios.radioHora,
     flexDirection: 'row',
     gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
+    minHeight: 64,
+    paddingHorizontal: espacios.espacioOpcion,
     paddingVertical: espacios.espacio3,
   },
+  iconoCandado: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   textoBloqueo: { flex: 1, gap: 2 },
+  filaPendiente: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio1,
+    marginTop: 2,
+  },
   quitar: { justifyContent: 'center', minHeight: 44 },
-  hojaContenido: { gap: espacios.espacio4 },
 });

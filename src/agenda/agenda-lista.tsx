@@ -15,6 +15,7 @@ import {
 } from '@/agenda/agenda';
 import { puedeCerrarCita, type AccionCita } from '@/agenda/acciones-cita';
 import { DeslizarCita } from '@/agenda/deslizar-cita';
+import { ContenidoFilaCita, estilosFilaCita } from '@/agenda/fila-cita-visual';
 import { type Fila, construirFilas } from '@/agenda/filas-agenda';
 import type { Bloqueo, CitaAgenda, JornadaAgenda } from '@/api/contrato';
 import { Entrada } from '@/componentes/entrada';
@@ -26,16 +27,10 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.agenda;
 const tl = textos.agenda.lista;
 
-// Alto mínimo igual para todas las citas, dure lo que dure (≥ 64 dp, tocable). Con la fuente grande
-// la fila crece; nunca se fija una altura.
-const ALTO_MINIMO_FILA = 64;
-const ANCHO_HORA = 68;
 const GROSOR_BARRA = 4;
 const PUNTO_AHORA = 12;
 const GROSOR_AHORA = 2;
 const ANCHO_PILDORA_AHORA = 56;
-// La columna de la hora tiene ancho fijo: su texto no crece más que esto con la fuente del sistema.
-const ESCALA_MAXIMA_HORA = 1.2;
 // Las primeras filas entran en cascada; el resto aparece junto con la última, sin demora larga.
 const FILAS_EN_CASCADA = 8;
 
@@ -354,7 +349,7 @@ function FilaCita({
         alPresionar?.(cita);
       }}
       style={({ pressed }) => [
-        estilos.fila,
+        estilosFilaCita.fila,
         {
           backgroundColor: pressed ? colores.colorBorde : colores.colorSuperficie,
           borderColor: colores.colorBorde,
@@ -363,31 +358,20 @@ function FilaCita({
       ]}
       testID={destacada ? `cita-destacada-${cita.id}` : `cita-${cita.id}`}
     >
-      <View style={estilos.columnaHora}>
-        <Text
-          maxFontSizeMultiplier={ESCALA_MAXIMA_HORA}
-          style={[tipografia.hora, { color: colorPrincipal }]}
-          testID={`hora-cita-${cita.id}`}
-        >
-          {hora}
-        </Text>
-        <Text
-          maxFontSizeMultiplier={ESCALA_MAXIMA_HORA}
-          style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-          testID={`duracion-cita-${cita.id}`}
-        >
-          {tl.duracionCorta(minutos)}
-        </Text>
-      </View>
-      <View style={estilos.datos}>
-        <View style={estilos.filaNombre}>
-          <Text
-            numberOfLines={1}
-            style={[tipografia.textoChicoFuerte, estilos.nombre, { color: colorNombre }]}
-          >
-            {nombre}
-          </Text>
-          {estado || sinCerrar || palabraDestacada ? (
+      <ContenidoFilaCita
+        hora={hora}
+        duracionTexto={tl.duracionCorta(minutos)}
+        nombre={nombre}
+        servicio={cita.servicio.nombre}
+        marca={marca}
+        colorHora={colorPrincipal}
+        colorNombre={colorNombre}
+        testIDHora={`hora-cita-${cita.id}`}
+        testIDDuracion={`duracion-cita-${cita.id}`}
+        testIDServicio={`servicio-cita-${cita.id}`}
+        testIDMarca={`marca-cita-${cita.id}`}
+        metaDerecha={
+          estado || sinCerrar || palabraDestacada ? (
             <Text style={[tipografia.ayudaFuerte, estilos.palabras]}>
               {sinCerrar ? (
                 <Text style={{ color: colores.colorAviso }} testID={`sin-cerrar-${cita.id}`}>
@@ -414,24 +398,9 @@ function FilaCita({
                 </Text>
               ) : null}
             </Text>
-          ) : null}
-        </View>
-        <Text
-          numberOfLines={1}
-          style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-          testID={`servicio-cita-${cita.id}`}
-        >
-          {cita.servicio.nombre}
-          {marca ? (
-            <Text
-              style={marca === 'AUSENCIAS' ? { color: colores.colorAviso } : undefined}
-              testID={`marca-cita-${cita.id}`}
-            >
-              {` · ${tl.marca[marca]}`}
-            </Text>
-          ) : null}
-        </Text>
-      </View>
+          ) : null
+        }
+      />
     </Pressable>
   );
 
@@ -505,13 +474,13 @@ function FilaBloqueo({ fila }: { fila: Extract<Fila, { tipo: 'bloqueo' }> }) {
     <View
       accessible
       accessibilityLabel={t.etiquetaBloqueo(desde, hasta, texto)}
-      style={[estilos.fila, estilos.bloqueo, { backgroundColor: colores.colorBorde }]}
+      style={[estilosFilaCita.fila, estilos.bloqueo, { backgroundColor: colores.colorBorde }]}
       testID={`bloqueo-${fila.bloqueo.id}`}
     >
-      <View style={estilos.columnaHora}>
+      <View style={estilosFilaCita.columnaHora}>
         <Icono nombre="candado" color={colores.colorTextoSecundario} tamano={20} />
       </View>
-      <View style={estilos.datos}>
+      <View style={estilosFilaCita.datos}>
         <Text style={[tipografia.textoChicoFuerte, { color }]}>
           {tl.rangoBloqueo(desde, hasta)}
         </Text>
@@ -560,30 +529,6 @@ function FilaTexto({ fila }: { fila: Extract<Fila, { tipo: 'abre' | 'cierra' }> 
 
 const estilos = StyleSheet.create({
   lista: { gap: espacios.espacio2 },
-  fila: {
-    alignItems: 'stretch',
-    borderRadius: radios.radioHora,
-    borderWidth: 1,
-    flexDirection: 'row',
-    minHeight: ALTO_MINIMO_FILA,
-    overflow: 'hidden',
-  },
-  columnaHora: {
-    alignItems: 'flex-start',
-    justifyContent: 'center',
-    paddingLeft: espacios.espacioOpcion,
-    paddingVertical: espacios.espacio2,
-    width: ANCHO_HORA,
-  },
-  datos: {
-    flex: 1,
-    gap: 1,
-    justifyContent: 'center',
-    paddingRight: espacios.espacio3,
-    paddingVertical: espacios.espacio2,
-  },
-  filaNombre: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
-  nombre: { flexShrink: 1 },
   palabras: { flexShrink: 0 },
   bloqueo: { borderWidth: 0 },
   encabezadoPasado: {
