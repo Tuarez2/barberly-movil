@@ -6,15 +6,8 @@
 // - El error de enlace en el comentario se muestra junto al campo sin borrar lo escrito.
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCita } from '@/api/citas';
@@ -28,11 +21,12 @@ import {
 } from '@/api/contrato';
 import { useCrearResena, useEditarResena, useEliminarResena } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
-import { BarraInferior } from '@/componentes/barra-inferior';
+import { ALTO_BARRA_INFERIOR, BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -308,17 +302,16 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="pantalla-resenar"
     >
-      <ScrollView
+      <FondoBarraEstado />
+      <KeyboardAwareScrollView
+        bottomOffset={ALTO_BARRA_INFERIOR + espacios.espacio4}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio4 },
-        ]}
+        contentContainerStyle={[estilos.contenido, { paddingTop: espacios.espacio4 }]}
       >
         {cabecera}
 
@@ -442,29 +435,31 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
             </View>
           )}
         </Entrada>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
-      <BarraInferior>
-        <View style={estilos.acciones}>
-          {!esSoloLectura ? (
-            <Boton
-              etiqueta={resena ? t.guardarCambios : t.publicar}
-              cargando={guardando}
-              alPresionar={alEnviar}
-              testID="boton-guardar-resena"
-            />
-          ) : null}
-          {resena ? (
-            <Boton
-              etiqueta={t.borrarResena}
-              tipo="peligro"
-              cargando={eliminar.isPending}
-              alPresionar={() => setHojaBorrarAbierta(true)}
-              testID="boton-borrar-resena"
-            />
-          ) : null}
-        </View>
-      </BarraInferior>
+      <KeyboardStickyView offset={{ closed: 0, opened: margenes.bottom }}>
+        <BarraInferior>
+          <View style={estilos.acciones}>
+            {!esSoloLectura ? (
+              <Boton
+                etiqueta={resena ? t.guardarCambios : t.publicar}
+                cargando={guardando}
+                alPresionar={alEnviar}
+                testID="boton-guardar-resena"
+              />
+            ) : null}
+            {resena ? (
+              <Boton
+                etiqueta={t.borrarResena}
+                tipo="peligro"
+                cargando={eliminar.isPending}
+                alPresionar={() => setHojaBorrarAbierta(true)}
+                testID="boton-borrar-resena"
+              />
+            ) : null}
+          </View>
+        </BarraInferior>
+      </KeyboardStickyView>
 
       <HojaConfirmar
         visible={hojaBorrarAbierta}
@@ -483,7 +478,7 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
           cancelar: 'boton-cancelar-borrado',
         }}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

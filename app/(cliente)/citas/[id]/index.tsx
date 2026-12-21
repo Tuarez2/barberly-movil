@@ -450,6 +450,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         visible={hojaAbierta}
         alCerrar={cerrarHoja}
         etiquetaCerrar={t.hoja.mantener}
+        desplazable
         testID="hoja-cancelar"
       >
         <View style={estilos.cabeceraHoja}>

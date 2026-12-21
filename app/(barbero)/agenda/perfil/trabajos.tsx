@@ -8,12 +8,12 @@ import {
   FlatList,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
@@ -681,7 +681,9 @@ export default function MisTrabajos() {
         etiquetaCerrar={tBorrar.cancelar}
         testID={fotoEnEdicion ? 'hoja-editar-trabajo' : 'hoja-agregar-trabajo'}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={espacios.espacio6}
+          keyboardDismissMode="on-drag"
           showsVerticalScrollIndicator={false}
           style={{ maxHeight: altoVentana * 0.82 }}
           keyboardShouldPersistTaps="handled"
@@ -852,7 +854,7 @@ export default function MisTrabajos() {
               testID="boton-publicar-trabajo"
             />
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </HojaInferior>
 
       {/* Hoja de confirmación de borrado */}

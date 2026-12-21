@@ -1,6 +1,6 @@
 import { Redirect, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import {
   RUTAS_REGISTRAR_CITA,
@@ -88,132 +88,127 @@ export default function RegistrarCitaCliente() {
   };
 
   return (
-    <KeyboardAvoidingView
-      style={estilos.pantalla}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <MarcoPantallaPaso
-        paso={3}
-        titulo={[t.pasos.cliente]}
-        alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora)}
-        alCerrar={cancelarRegistro}
-        etiquetaCerrar={t.pasos.cancelarRegistro}
-        testID="registrar-cita-cliente"
-        pie={
-          <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>
-            <Boton
-              etiqueta={textos.reserva.continuar}
-              deshabilitado={!enLinea}
-              alPresionar={continuar}
-              testID="boton-continuar"
-            />
-          </BarraInferior>
-        }
-      >
-        <CampoTexto
-          etiqueta={t.telefono}
-          placeholder={t.placeholderTelefono}
-          ayuda={t.ayudaTelefono}
-          keyboardType="phone-pad"
-          maxLength={16}
-          value={cliente.telefono}
-          onChangeText={cambiarTelefono}
-          error={
-            errores.telefono ??
-            (cliente.telefono.trim() && !telefono ? t.telefonoInvalido : undefined)
-          }
-          testID="campo-telefono"
-        />
-        {telefono && busqueda.isPending ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-            testID="buscando-cliente"
-          >
-            {t.buscando}
-          </Text>
-        ) : null}
-        {busqueda.isError ? (
-          <EstadoError
-            mensaje={mensajeDeError(busqueda.error)}
-            cargando={busqueda.isFetching}
-            alReintentar={() => void reintentarConRed(() => busqueda.refetch())}
-            testID="error-cliente"
-          />
-        ) : null}
-        {cliente.vinculado ? (
-          <View style={estilos.fila}>
-            <Text
-              style={[tipografia.cuerpoFuerte, estilos.nombre, { color: colores.colorTinta }]}
-              testID="cliente-vinculado"
-            >
-              {t.clienteElegido(cliente.vinculado.nombre)}
-            </Text>
-            <Boton
-              etiqueta={t.quitarCliente}
-              tipo="texto"
-              alPresionar={() =>
-                setBorrador((anterior) => ({
-                  ...anterior,
-                  cliente: { ...anterior.cliente, vinculado: null },
-                }))
-              }
-              testID="boton-quitar-cliente"
-            />
-          </View>
-        ) : busqueda.data ? (
+    <MarcoPantallaPaso
+      paso={3}
+      titulo={[t.pasos.cliente]}
+      alVolver={() => router.dismissTo(RUTAS_REGISTRAR_CITA.fechaHora)}
+      alCerrar={cancelarRegistro}
+      etiquetaCerrar={t.pasos.cancelarRegistro}
+      pieSobreTeclado
+      testID="registrar-cita-cliente"
+      pie={
+        <BarraInferior nota={!enLinea ? <NotaSinConexion /> : undefined}>
           <Boton
-            etiqueta={t.usarCliente(busqueda.data.nombre)}
-            tipo="secundario"
-            alPresionar={() => {
-              const encontrado = busqueda.data;
-              if (!encontrado) return;
-              setBorrador((anterior) => ({
-                ...anterior,
-                cliente: { ...anterior.cliente, vinculado: encontrado },
-              }));
-              limpiarError('telefono');
-            }}
-            testID="chip-usar-cliente"
+            etiqueta={textos.reserva.continuar}
+            deshabilitado={!enLinea}
+            alPresionar={continuar}
+            testID="boton-continuar"
           />
-        ) : telefono && busqueda.isSuccess && busqueda.data === null ? (
-          <CampoTexto
-            etiqueta={t.nombre}
-            placeholder={t.placeholderNombre}
-            autoCapitalize="words"
-            maxLength={NOMBRE_MAXIMO}
-            value={cliente.nombre}
-            onChangeText={(nombre) => {
-              setBorrador((anterior) => ({
-                ...anterior,
-                cliente: { ...anterior.cliente, nombre: filtrarNombre(nombre) },
-              }));
-              limpiarError('nombre');
-            }}
-            error={errores.nombre}
-            testID="campo-nombre"
-          />
-        ) : null}
-
-        <CampoTexto
-          etiqueta={t.notas}
-          placeholder={t.placeholderNotas}
-          maxLength={MAXIMO_NOTAS_CITA}
-          value={notas}
-          onChangeText={(valor) => {
-            setBorrador((anterior) => ({ ...anterior, notas: valor }));
-            limpiarError('notas');
-          }}
-          error={errores.notas}
-          testID="campo-notas"
+        </BarraInferior>
+      }
+    >
+      <CampoTexto
+        etiqueta={t.telefono}
+        placeholder={t.placeholderTelefono}
+        ayuda={t.ayudaTelefono}
+        keyboardType="phone-pad"
+        maxLength={16}
+        value={cliente.telefono}
+        onChangeText={cambiarTelefono}
+        error={
+          errores.telefono ??
+          (cliente.telefono.trim() && !telefono ? t.telefonoInvalido : undefined)
+        }
+        testID="campo-telefono"
+      />
+      {telefono && busqueda.isPending ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+          testID="buscando-cliente"
+        >
+          {t.buscando}
+        </Text>
+      ) : null}
+      {busqueda.isError ? (
+        <EstadoError
+          mensaje={mensajeDeError(busqueda.error)}
+          cargando={busqueda.isFetching}
+          alReintentar={() => void reintentarConRed(() => busqueda.refetch())}
+          testID="error-cliente"
         />
-      </MarcoPantallaPaso>
-    </KeyboardAvoidingView>
+      ) : null}
+      {cliente.vinculado ? (
+        <View style={estilos.fila}>
+          <Text
+            style={[tipografia.cuerpoFuerte, estilos.nombre, { color: colores.colorTinta }]}
+            testID="cliente-vinculado"
+          >
+            {t.clienteElegido(cliente.vinculado.nombre)}
+          </Text>
+          <Boton
+            etiqueta={t.quitarCliente}
+            tipo="texto"
+            alPresionar={() =>
+              setBorrador((anterior) => ({
+                ...anterior,
+                cliente: { ...anterior.cliente, vinculado: null },
+              }))
+            }
+            testID="boton-quitar-cliente"
+          />
+        </View>
+      ) : busqueda.data ? (
+        <Boton
+          etiqueta={t.usarCliente(busqueda.data.nombre)}
+          tipo="secundario"
+          alPresionar={() => {
+            const encontrado = busqueda.data;
+            if (!encontrado) return;
+            setBorrador((anterior) => ({
+              ...anterior,
+              cliente: { ...anterior.cliente, vinculado: encontrado },
+            }));
+            limpiarError('telefono');
+          }}
+          testID="chip-usar-cliente"
+        />
+      ) : telefono && busqueda.isSuccess && busqueda.data === null ? (
+        <CampoTexto
+          etiqueta={t.nombre}
+          placeholder={t.placeholderNombre}
+          autoCapitalize="words"
+          maxLength={NOMBRE_MAXIMO}
+          value={cliente.nombre}
+          onChangeText={(nombre) => {
+            setBorrador((anterior) => ({
+              ...anterior,
+              cliente: { ...anterior.cliente, nombre: filtrarNombre(nombre) },
+            }));
+            limpiarError('nombre');
+          }}
+          error={errores.nombre}
+          testID="campo-nombre"
+        />
+      ) : null}
+
+      <CampoTexto
+        etiqueta={t.notas}
+        placeholder={t.placeholderNotas}
+        maxLength={MAXIMO_NOTAS_CITA}
+        value={notas}
+        onChangeText={(valor) => {
+          setBorrador((anterior) => ({ ...anterior, notas: valor }));
+          limpiarError('notas');
+        }}
+        error={errores.notas}
+        testID="campo-notas"
+      />
+    </MarcoPantallaPaso>
   );
 }
 
 const estilos = StyleSheet.create({
-  pantalla: { flex: 1 },
   fila: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
   nombre: { flexShrink: 1 },
 });

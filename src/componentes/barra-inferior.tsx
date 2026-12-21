@@ -25,7 +25,7 @@ interface PropiedadesBarraInferior {
   testID?: string;
 }
 
-const ALTO_BARRA = 96;
+export const ALTO_BARRA_INFERIOR = 96;
 
 const ESTILO_VALOR = {
   normal: tipografia.tituloEstado,
@@ -116,7 +116,7 @@ const estilos = StyleSheet.create({
   barra: {
     borderTopWidth: 1,
     gap: espacios.espacioCompacto,
-    minHeight: ALTO_BARRA,
+    minHeight: ALTO_BARRA_INFERIOR,
     paddingLeft: espacios.espacio5,
     paddingRight: espacios.espacio4,
     paddingTop: espacios.espacio3,

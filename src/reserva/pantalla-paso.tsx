@@ -4,12 +4,14 @@
 import { type UseQueryResult, useQueryClient } from '@tanstack/react-query';
 import { useNavigation, useRouter } from 'expo-router';
 import { Children, isValidElement, type ReactNode, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { reiniciarOfertaDeBarbero } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
+import { ALTO_BARRA_INFERIOR } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
@@ -49,6 +51,9 @@ interface PropiedadesMarcoPantallaPaso extends Omit<PropiedadesPantallaPaso, 'ha
   alCerrar?: () => void;
   etiquetaCerrar?: string;
   hoja?: ReactNode;
+  // D-111: mantiene el pie sobre el teclado en formularios cortos donde la acción primaria es
+  // el único paso siguiente (ej. datos del cliente al registrar una cita).
+  pieSobreTeclado?: boolean;
 }
 
 // Presentación compartida entre la reserva y el registro de citas (D-107).
@@ -58,6 +63,7 @@ export function MarcoPantallaPaso({
   titulo,
   subtitulo,
   pie,
+  pieSobreTeclado = false,
   ocupado = false,
   alVolver,
   alCerrar,
@@ -72,8 +78,12 @@ export function MarcoPantallaPaso({
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
       <FondoBarraEstado />
-      <ScrollView
+      <KeyboardAwareScrollView
         testID={testID}
+        bottomOffset={
+          pieSobreTeclado && pie ? ALTO_BARRA_INFERIOR + espacios.espacio4 : espacios.espacio6
+        }
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           estilos.contenido,
@@ -111,8 +121,17 @@ export function MarcoPantallaPaso({
           </View>
         </Entrada>
         {children}
-      </ScrollView>
-      {pie}
+      </KeyboardAwareScrollView>
+      {pie && pieSobreTeclado ? (
+        <KeyboardStickyView
+          offset={{ closed: 0, opened: margenes.bottom }}
+          testID="pie-sobre-teclado"
+        >
+          {pie}
+        </KeyboardStickyView>
+      ) : (
+        pie
+      )}
       {hoja}
     </View>
   );
