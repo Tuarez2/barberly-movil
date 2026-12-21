@@ -1,14 +1,14 @@
 import { type ReactNode, useEffect, useState } from 'react';
 import {
-  KeyboardAvoidingView,
   type LayoutChangeEvent,
   Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -27,6 +27,8 @@ interface PropiedadesHojaInferior {
   alCerrar: () => void;
   // Lo que lee el lector de pantalla en el velo ("Mantener cita", "Cerrar").
   etiquetaCerrar: string;
+  // Permite desplazar el contenido cuando la hoja tiene campos y el teclado reduce el alto útil.
+  desplazable?: boolean;
   children: ReactNode;
   testID?: string;
 }
@@ -43,6 +45,7 @@ export function HojaInferior({
   visible,
   alCerrar,
   etiquetaCerrar,
+  desplazable = false,
   children,
   testID = 'hoja-inferior',
 }: PropiedadesHojaInferior) {
@@ -96,10 +99,9 @@ export function HojaInferior({
       onRequestClose={alCerrar}
       testID={testID}
     >
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={estilos.raiz}
-      >
+      {/* D-111: KeyboardAvoidingView de react-native-keyboard-controller recibe eventos del Modal
+          vía ModalAttachedWatcher del KeyboardProvider raíz tanto en iOS como en Android. */}
+      <KeyboardAvoidingView behavior="padding" style={estilos.raiz}>
         <Animated.View
           pointerEvents="none"
           style={[
@@ -139,7 +141,19 @@ export function HojaInferior({
             style={[estilos.asa, { backgroundColor: colores.colorBorde }]}
             testID={`${testID}-asa`}
           />
-          {children}
+          {desplazable ? (
+            <ScrollView
+              bounces={false}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={estilos.contenidoDesplazable}
+              testID={`${testID}-desplazable`}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            children
+          )}
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
@@ -153,9 +167,11 @@ const estilos = StyleSheet.create({
     borderTopLeftRadius: radios.radioHoja,
     borderTopRightRadius: radios.radioHoja,
     gap: espacios.espacioOpcion,
+    maxHeight: '92%',
     paddingHorizontal: espacios.espacio5,
     paddingTop: espacios.espacio3,
   },
+  contenidoDesplazable: { gap: espacios.espacioOpcion },
   asa: {
     alignSelf: 'center',
     borderRadius: ASA.radio,
