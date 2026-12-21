@@ -1,5 +1,11 @@
-# Flujo Maestro: recorrido de pantallas de barbero con usuario de semilla (E4B.R, T8.75, D-25).
+# Flujo Maestro: recorrido de pantallas de barbero con usuario de semilla (E4B.R, T8.75, D-25, D-113, T10.140).
 # Requisitos: build de desarrollo (app.barlis) instalada en dispositivo Android por USB y Metro corriendo.
+#
+# Usuario recomendado de la semilla demo (`semilla-demo-datos.ts`):
+#   - Para capturar los tres modos de Bloquear (Por horas, Día completo y Varios días) y Editar mi día,
+#     usa un barbero con `puedeEditarHorario: true` (p. ej. `barbero1@barberly.test`, Mateo Z.).
+#   - Si se ejecuta con un barbero sin permiso (p. ej. `barbero2@barberly.test`, Kevin C., o `barbero@barberly.test`),
+#     los pasos que dependen de `puedeEditarHorario` se omiten automáticamente sin fallar.
 #
 # Variables de entorno requeridas (pasar con -e de Maestro, nunca leer .env):
 #   - AUDITORIA_URL_METRO
@@ -77,6 +83,10 @@ appId: app.barlis
 
 - tapOn:
     id: 'pestana-semana'
+- extendedWaitUntil:
+    visible:
+      id: 'agenda-semana'
+    timeout: 10000
 - takeScreenshot: 'barbero-02-semana'
 
 # D-104 (T10.93): el «+» ahora es la pestaña «Agenda» y abre la hoja de acciones.
@@ -103,7 +113,29 @@ appId: app.barlis
       id: 'hoja-acciones-agenda'
     timeout: 5000
 - tapOn: 'Bloquear horario'
+- extendedWaitUntil:
+    visible:
+      id: 'pestanas-modo'
+    timeout: 10000
 - takeScreenshot: 'barbero-05-bloquear'
+# D-113 (T10.140): Día completo y Varios días solo cuando el barbero tiene puedeEditarHorario.
+- runFlow:
+    when:
+      notVisible:
+        id: 'nota-permiso-dia-completo'
+    commands:
+      - tapOn:
+          id: 'pestana-dia'
+      - waitForAnimationToEnd:
+          timeout: 3000
+      - takeScreenshot: 'barbero-05b-bloquear-dia-completo'
+      - tapOn:
+          id: 'pestana-varios'
+      - extendedWaitUntil:
+          visible:
+            id: 'seccion-varios-dias'
+          timeout: 5000
+      - takeScreenshot: 'barbero-05c-bloquear-varios-dias'
 - back
 
 - tapOn:
@@ -119,5 +151,22 @@ appId: app.barlis
       visible: 'Mi disponibilidad'
     commands:
       - tapOn: 'Mi disponibilidad'
+      - extendedWaitUntil:
+          visible:
+            id: 'lista-horario-semanal'
+          timeout: 10000
       - takeScreenshot: 'barbero-06-disponibilidad'
+      # D-113 (T10.140): Editar mi día solo si el barbero tiene permiso para editar su horario.
+      - runFlow:
+          when:
+            visible: 'Tienes permiso para editar tu horario semanal.'
+          commands:
+            - tapOn:
+                id: 'dia-horario-lunes'
+            - extendedWaitUntil:
+                visible:
+                  id: 'pantalla-editar-dia'
+                timeout: 5000
+            - takeScreenshot: 'barbero-06b-editar-dia'
+            - back
       - back
