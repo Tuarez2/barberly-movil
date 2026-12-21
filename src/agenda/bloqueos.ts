@@ -7,10 +7,24 @@ import { z } from 'zod';
 
 import { claveBarberia } from '@/api/barberias';
 import { ErrorApi, pedir } from '@/api/cliente';
-import type { Bloqueo, CitaAgenda, CrearBloqueo, JornadaAgenda } from '@/api/contrato';
+import type {
+  Bloqueo,
+  CitaAgenda,
+  CrearBloqueo,
+  DiaAgenda,
+  HorarioAtencion,
+  JornadaAgenda,
+} from '@/api/contrato';
 import { fechaLocal, horaLocal, partesFecha, rangoLocal, sumarDias } from '@/utilidades/fechas';
 
 import { esActiva, horaDeMinutos, minutosDeHora, minutosEnDia } from './agenda';
+import {
+  bloqueoQueCubreDia,
+  type EjeFranja,
+  jornadaHabitualDia,
+  marcasHoraEje,
+  type TramoFranja,
+} from './franja-dia';
 
 // GET /bloqueos admite hasta 50 por página (como las demás listas).
 export const LIMITE_BLOQUEOS = 50;
@@ -109,6 +123,16 @@ export function enBloque(hora: string): boolean {
   return Number(hora.slice(3, 5)) % BLOQUE_MINUTOS === 0;
 }
 
+// Próximo cuarto de hora local en `fecha`: devuelve minutos desde 00:00 si cae en `fecha`, 0 si
+// `fecha` está en el futuro respecto a `ahora`, o null si ya no queda ningún cuarto de hora en `fecha`.
+export function proximoCuartoEnDia(ahora: Date, fecha: string, zona: string): number | null {
+  const proximoMs = Math.ceil(ahora.getTime() / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+  const fechaProximo = fechaLocal(new Date(proximoMs), zona);
+  if (fechaProximo > fecha) return null;
+  if (fechaProximo < fecha) return 0;
+  return minutosDeHora(horaLocal(new Date(proximoMs).toISOString(), zona));
+}
+
 // Horas de inicio de bloqueo dentro de la jornada (cada 15 min): incluye apertura, excluye cierre.
 export function horasDesdeJornada(jornada: JornadaAgenda): string[] {
   const inicio = Math.ceil(minutosDeHora(jornada.inicio) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
@@ -118,6 +142,22 @@ export function horasDesdeJornada(jornada: JornadaAgenda): string[] {
     horas.push(horaDeMinutos(minuto));
   }
   return horas;
+}
+
+// Horas de inicio disponibles para un día: para hoy filtra las que ya pasaron (desde el próximo
+// cuarto de hora en `zona`), evitando HORARIO_PASADO en el selector de «Desde» (D-113).
+export function horasDesdeDisponibles(
+  jornada: JornadaAgenda,
+  fecha: string,
+  hoy: string,
+  ahora: Date,
+  zona: string,
+): string[] {
+  const disponibles = horasDesdeJornada(jornada);
+  if (fecha !== hoy) return disponibles;
+  const minProximo = proximoCuartoEnDia(ahora, hoy, zona);
+  if (minProximo === null) return [];
+  return disponibles.filter((hora) => minutosDeHora(hora) >= minProximo);
 }
 
 // Horas de fin de bloqueo dentro de la jornada (cada 15 min): excluye apertura e incluye el cierre
@@ -130,6 +170,209 @@ export function horasHastaJornada(jornada: JornadaAgenda): string[] {
     horas.push(horaDeMinutos(minuto));
   }
   return horas;
+}
+
+// Calcula el tramo «Lo que queda de hoy» (D-113): arranca en el mayor de (apertura de la jornada,
+// próximo cuarto de hora desde `ahora`, y el primer cuarto de hora al terminar cualquier cita activa
+// ya en curso —pues el personal no puede cancelar citas iniciadas—) y llega hasta el cierre de la
+// jornada. Devuelve null si no hay jornada o si no queda ningún bloque disponible.
+export function tramoLoQueQuedaDeHoy({
+  jornada,
+  citas,
+  hoy,
+  ahora,
+  zona,
+}: {
+  jornada: JornadaAgenda | null;
+  citas: readonly CitaAgenda[];
+  hoy: string;
+  ahora: Date;
+  zona: string;
+}): { desde: string; hasta: string } | null {
+  if (!jornada) return null;
+  const minInicioJornada =
+    Math.ceil(minutosDeHora(jornada.inicio) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
+  const minFinJornada = Math.floor(minutosDeHora(jornada.fin) / BLOQUE_MINUTOS) * BLOQUE_MINUTOS;
+  if (minFinJornada <= minInicioJornada) return null;
+
+  const minProximo = proximoCuartoEnDia(ahora, hoy, zona);
+  if (minProximo === null) return null;
+
+  const inicioJornadaMs = Date.parse(instanteLocal(hoy, horaDeMinutos(minInicioJornada), zona));
+  const finJornadaMs = Date.parse(
+    minFinJornada >= 1440
+      ? instanteLocal(sumarDias(hoy, 1), '00:00', zona)
+      : instanteLocal(hoy, horaDeMinutos(minFinJornada), zona),
+  );
+  const ahoraMs = ahora.getTime();
+  const proximoMs = Math.ceil(ahoraMs / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+
+  let inicioMs = Math.max(inicioJornadaMs, proximoMs);
+  for (const cita of citas) {
+    if (!esActiva(cita)) continue;
+    const citaInicioMs = Date.parse(cita.iniciaEn);
+    const citaFinMs = Date.parse(cita.terminaEn);
+    if (citaInicioMs <= ahoraMs && citaFinMs > ahoraMs) {
+      const finRedondeadoMs = Math.ceil(citaFinMs / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+      inicioMs = Math.max(inicioMs, finRedondeadoMs);
+    }
+  }
+
+  if (inicioMs >= finJornadaMs) return null;
+  const desde = horaLocal(new Date(inicioMs).toISOString(), zona);
+  const hasta = minFinJornada >= 1440 ? '24:00' : horaDeMinutos(minFinJornada);
+  return { desde, hasta };
+}
+
+// Citas activas del día que todavía terminan después de `ahora` (para la nota de la tira de días).
+export function citasActivasFuturasDia(citas: readonly CitaAgenda[], ahora: Date): CitaAgenda[] {
+  const ahoraMs = ahora.getTime();
+  return citas.filter((cita) => esActiva(cita) && Date.parse(cita.terminaEn) > ahoraMs);
+}
+
+// Citas activas que se cruzan con el rango exacto [iniciaEn, terminaEn), igual que la API (RN-04):
+// inicio < finRango y fin > inicioRango.
+export function citasQueCruzanRango(
+  citas: readonly CitaAgenda[],
+  iniciaEn: string,
+  terminaEn: string,
+): CitaAgenda[] {
+  const inicioMs = Date.parse(iniciaEn);
+  const finMs = Date.parse(terminaEn);
+  if (!Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs <= inicioMs) return [];
+  return citas.filter((cita) => {
+    if (!esActiva(cita)) return false;
+    const citaInicioMs = Date.parse(cita.iniciaEn);
+    const citaFinMs = Date.parse(cita.terminaEn);
+    return citaInicioMs < finMs && citaFinMs > inicioMs;
+  });
+}
+
+export interface CitaVecina {
+  cita: CitaAgenda;
+  hora: string;
+}
+
+// Citas activas inmediatamente anterior (termina ≤ desde) y posterior (empieza ≥ hasta) al rango.
+export function citasVecinasRango({
+  citas,
+  fecha,
+  desde,
+  hasta,
+  zona,
+}: {
+  citas: readonly CitaAgenda[];
+  fecha: string;
+  desde: string;
+  hasta: string;
+  zona: string;
+}): { antes: CitaVecina | null; despues: CitaVecina | null } {
+  const activas = citas
+    .filter(esActiva)
+    .map((cita) => ({
+      cita,
+      inicio: minutosEnDia(cita.iniciaEn, fecha, zona),
+      fin: minutosEnDia(cita.terminaEn, fecha, zona),
+    }))
+    .filter((item) => item.fin > item.inicio);
+
+  let antes: { cita: CitaAgenda; fin: number } | null = null;
+  if (esHoraValida(desde)) {
+    const minDesde = minutosDeHora(desde);
+    for (const item of activas) {
+      if (item.fin <= minDesde && (!antes || item.fin > antes.fin)) {
+        antes = { cita: item.cita, fin: item.fin };
+      }
+    }
+  }
+
+  let despues: { cita: CitaAgenda; inicio: number } | null = null;
+  if (esHoraValida(hasta)) {
+    const minHasta = minutosDeHora(hasta);
+    for (const item of activas) {
+      if (item.inicio >= minHasta && (!despues || item.inicio < despues.inicio)) {
+        despues = { cita: item.cita, inicio: item.inicio };
+      }
+    }
+  }
+
+  return {
+    antes: antes ? { cita: antes.cita, hora: horaLocal(antes.cita.terminaEn, zona) } : null,
+    despues: despues ? { cita: despues.cita, hora: horaLocal(despues.cita.iniciaEn, zona) } : null,
+  };
+}
+
+export type EstadoDiaTira = 'cargando' | 'disponible' | 'cerrado' | 'bloqueado';
+
+export interface ResumenDiaTira {
+  estado: EstadoDiaTira;
+  cerrado: boolean;
+  citasFuturas: number;
+}
+
+// Estado de un día en la tira de Bloquear horario: mientras carga no afirma «Libre»; sin jornada,
+// distingue «Bloqueado» de «Cerrado» reutilizando `jornadaHabitualDia` y `bloqueoQueCubreDia`.
+export function estadoDiaTiraBloqueo({
+  dia,
+  ahora,
+  zona,
+  horarios,
+  barberoId,
+}: {
+  dia: DiaAgenda | undefined;
+  ahora: Date;
+  zona: string;
+  horarios: readonly HorarioAtencion[] | undefined;
+  barberoId: string | null;
+}): ResumenDiaTira {
+  if (!dia) return { estado: 'cargando', cerrado: false, citasFuturas: 0 };
+  if (dia.jornada === null) {
+    const habitual = jornadaHabitualDia(dia.fecha, horarios, barberoId);
+    const bloqueado = bloqueoQueCubreDia(dia, zona, habitual) !== null;
+    return { estado: bloqueado ? 'bloqueado' : 'cerrado', cerrado: true, citasFuturas: 0 };
+  }
+  return {
+    estado: 'disponible',
+    cerrado: false,
+    citasFuturas: citasActivasFuturasDia(dia.citas, ahora).length,
+  };
+}
+
+// Eje horizontal para FranjaDia en Bloquear: cubre la jornada y cualquier cita activa fuera de ella.
+export function calcularEjeDiaBloqueo(
+  jornada: JornadaAgenda,
+  citas: readonly CitaAgenda[],
+  fecha: string,
+  zona: string,
+): EjeFranja {
+  let inicio = minutosDeHora(jornada.inicio);
+  let fin = minutosDeHora(jornada.fin);
+  for (const tramo of tramosCitasActivas(citas, fecha, zona)) {
+    inicio = Math.min(inicio, tramo.inicio);
+    fin = Math.max(fin, tramo.fin);
+  }
+  return { inicio, fin };
+}
+
+// Marcas de hora bajo FranjaDia en Bloquear: incluye apertura, saltos cada 3 h a ≥ 60 min de ambos
+// extremos y el cierre, para que nunca queden dos etiquetas amontonadas (p. ej. 09:30 y 10:00).
+export function marcasHoraBloqueo(eje: EjeFranja): number[] {
+  if (eje.fin <= eje.inicio) return [];
+  const intermedias = marcasHoraEje(eje).filter(
+    (minuto) => minuto - eje.inicio >= 60 && eje.fin - minuto >= 60,
+  );
+  return [eje.inicio, ...intermedias, eje.fin];
+}
+
+// Orden de dibujo en FranjaDia de Bloquear: noDisponible debajo, bloqueoNuevo encima y citas arriba
+// de ambos para que nunca queden tapadas por el tramo rojo del bloqueo.
+export function ordenarTramosBloqueo(
+  tramosBase: readonly TramoFranja[],
+  bloqueoNuevo: TramoFranja | null,
+): TramoFranja[] {
+  const noDisponibles = tramosBase.filter((tramo) => tramo.tipo === 'noDisponible');
+  const citasYResto = tramosBase.filter((tramo) => tramo.tipo !== 'noDisponible');
+  return [...noDisponibles, ...(bloqueoNuevo ? [bloqueoNuevo] : []), ...citasYResto];
 }
 
 export const MINUTOS_BLOQUE = ['00', '15', '30', '45'] as const;
@@ -231,19 +474,9 @@ export function rangoInicialBloqueo({
   const disponiblesDesde = horasDesdeJornada(jornada);
   if (disponiblesDesde.length === 0) return { desde: '', hasta: '', jornadaTerminada: false };
 
-  let candidatos = disponiblesDesde;
-  if (fecha === hoy) {
-    const proximoMs = Math.ceil(ahora.getTime() / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
-    const fechaProximo = fechaLocal(new Date(proximoMs), zona);
-    if (fechaProximo > hoy) {
-      return { desde: '', hasta: '', jornadaTerminada: true };
-    }
-    const minProximo =
-      fechaProximo < hoy ? 0 : minutosDeHora(horaLocal(new Date(proximoMs).toISOString(), zona));
-    candidatos = disponiblesDesde.filter((hora) => minutosDeHora(hora) >= minProximo);
-    if (candidatos.length === 0) {
-      return { desde: '', hasta: '', jornadaTerminada: true };
-    }
+  const candidatos = horasDesdeDisponibles(jornada, fecha, hoy, ahora, zona);
+  if (fecha === hoy && candidatos.length === 0) {
+    return { desde: '', hasta: '', jornadaTerminada: true };
   }
 
   const desde = candidatos.find((hora) => !horaDesdeOcupadaPorCitas(hora, citas, fecha, zona));
@@ -335,18 +568,92 @@ export interface FormularioBloqueo {
   motivo: string;
 }
 
+export interface ContextoBloqueoHoy {
+  hoy: string;
+  ahora: Date;
+  jornada: JornadaAgenda | null;
+  citas: readonly CitaAgenda[];
+}
+
+export interface RangoBloqueoResuelto {
+  iniciaEn: string;
+  terminaEn: string;
+  desde: string | null;
+  hasta: string | null;
+}
+
+// Calcula el rango UTC exacto [iniciaEn, terminaEn) que se enviará a POST /bloqueos.
+// Para «Día completo» en hoy, calcula «Lo que queda de hoy» (respetando citas en curso) en el
+// instante `ahora`; devuelve null si ya no queda jornada disponible hoy o el rango es inválido.
+export function rangoBloqueoAEnviar(
+  formulario: FormularioBloqueo,
+  zona: string,
+  contextoHoy?: ContextoBloqueoHoy,
+): RangoBloqueoResuelto | null {
+  if (formulario.modo === 'dia') {
+    if (contextoHoy && formulario.fecha === contextoHoy.hoy) {
+      const restante = tramoLoQueQuedaDeHoy({
+        jornada: contextoHoy.jornada,
+        citas: contextoHoy.citas,
+        hoy: contextoHoy.hoy,
+        ahora: contextoHoy.ahora,
+        zona,
+      });
+      if (!restante) return null;
+      return {
+        iniciaEn: instanteLocal(formulario.fecha, restante.desde, zona),
+        terminaEn:
+          restante.hasta === '24:00'
+            ? instanteLocal(sumarDias(formulario.fecha, 1), '00:00', zona)
+            : instanteLocal(formulario.fecha, restante.hasta, zona),
+        desde: restante.desde,
+        hasta: restante.hasta,
+      };
+    }
+    return {
+      iniciaEn: instanteLocal(formulario.fecha, '00:00', zona),
+      terminaEn: instanteLocal(sumarDias(formulario.fecha, 1), '00:00', zona),
+      desde: null,
+      hasta: null,
+    };
+  }
+  if (
+    !esHoraValida(formulario.desde) ||
+    !esHoraValida(formulario.hasta) ||
+    formulario.hasta <= formulario.desde
+  ) {
+    return null;
+  }
+  return {
+    iniciaEn: instanteLocal(formulario.fecha, formulario.desde, zona),
+    terminaEn:
+      formulario.hasta === '24:00'
+        ? instanteLocal(sumarDias(formulario.fecha, 1), '00:00', zona)
+        : instanteLocal(formulario.fecha, formulario.hasta, zona),
+    desde: formulario.desde,
+    hasta: formulario.hasta,
+  };
+}
+
 // Cuerpo del POST: el barbero omite `barberoId` (la API toma el suyo). Motivo vacío: se omite.
-export function cuerpoBloqueo(formulario: FormularioBloqueo, zona: string): CrearBloqueo {
+export function cuerpoBloqueo(
+  formulario: FormularioBloqueo,
+  zona: string,
+  rangoResuelto?: Pick<RangoBloqueoResuelto, 'iniciaEn' | 'terminaEn'>,
+): CrearBloqueo {
   const motivo = formulario.motivo.trim();
-  const [iniciaEn, terminaEn] =
-    formulario.modo === 'dia'
+  const [iniciaEn, terminaEn] = rangoResuelto
+    ? [rangoResuelto.iniciaEn, rangoResuelto.terminaEn]
+    : formulario.modo === 'dia'
       ? [
           instanteLocal(formulario.fecha, '00:00', zona),
           instanteLocal(sumarDias(formulario.fecha, 1), '00:00', zona),
         ]
       : [
           instanteLocal(formulario.fecha, formulario.desde, zona),
-          instanteLocal(formulario.fecha, formulario.hasta, zona),
+          formulario.hasta === '24:00'
+            ? instanteLocal(sumarDias(formulario.fecha, 1), '00:00', zona)
+            : instanteLocal(formulario.fecha, formulario.hasta, zona),
         ];
   return { iniciaEn, terminaEn, ...(motivo ? { motivo } : {}) };
 }

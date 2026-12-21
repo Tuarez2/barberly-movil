@@ -61,6 +61,14 @@ export const tipografia = {
     letterSpacing: -1.1,
     fontVariant: ['tabular-nums'],
   },
+  // Horas grandes en ParHoras (Bloquear y Editar mi día, D-113).
+  horaRango: {
+    fontFamily: fuentes.fraunces600,
+    fontSize: 40,
+    lineHeight: 46,
+    letterSpacing: -0.8,
+    fontVariant: ['tabular-nums'],
+  },
   nombrePortada: {
     fontFamily: fuentes.fraunces600,
     fontSize: 38,

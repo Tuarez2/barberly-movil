@@ -75,6 +75,28 @@ describe('Segmentado (E4B.P, T8.58)', () => {
     await fireEvent.press(screen.getByTestId('pestana-dia'));
     expect(alElegir).toHaveBeenCalledWith('dia');
   });
+
+  it('D-113: una opción deshabilitada no dispara alElegir y anuncia disabled', async () => {
+    const alElegir = jest.fn();
+    await renderConConsultas(
+      <Segmentado
+        opciones={[
+          { clave: 'rango', etiqueta: 'Por horas' },
+          { clave: 'dia', etiqueta: 'Día completo', deshabilitada: true },
+        ]}
+        activa="rango"
+        alElegir={alElegir}
+        testID="segmentado-deshabilitado"
+      />,
+    );
+
+    expect(screen.getByTestId('pestana-dia').props.accessibilityState).toEqual({
+      selected: false,
+      disabled: true,
+    });
+    await fireEvent.press(screen.getByTestId('pestana-dia'));
+    expect(alElegir).not.toHaveBeenCalled();
+  });
 });
 
 describe('BotonFavorita flotante (E4B.P, T8.58)', () => {

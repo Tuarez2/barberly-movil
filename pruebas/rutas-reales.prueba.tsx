@@ -6,7 +6,7 @@
 // - Perfil muestra la barra de pestañas y las pantallas internas se abren encima sin barra.
 // - Cambiar de pestaña conserva el estado de Explorar (búsqueda y filtros).
 // - Botón atrás en pestañas vuelve a la pestaña inicial (Explorar / Hoy) y desde ella sale.
-import { notifyManager } from '@tanstack/react-query';
+import { notifyManager, type QueryClient } from '@tanstack/react-query';
 import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
 import { within } from '@testing-library/react-native';
@@ -82,17 +82,22 @@ jest.mock('@/api/cliente', () => ({
   ...jest.requireActual('@/api/cliente'),
   renovarSesion: jest.fn(async () => true),
 }));
+const mockClientesConsultas: QueryClient[] = [];
+
 jest.mock('@/api/cliente-consultas', () => {
-  const { QueryClient } =
+  const { QueryClient: ConstructorCliente } =
     jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
   return {
-    crearClienteConsultas: () =>
-      new QueryClient({
+    crearClienteConsultas: () => {
+      const cliente = new ConstructorCliente({
         defaultOptions: {
           queries: { retry: false, gcTime: Infinity },
           mutations: { retry: false, gcTime: Infinity },
         },
-      }),
+      });
+      mockClientesConsultas.push(cliente);
+      return cliente;
+    },
   };
 });
 
@@ -492,6 +497,9 @@ beforeEach(() => {
 afterEach(() => {
   desmontarActual?.();
   desmontarActual = null;
+  for (const cliente of mockClientesConsultas.splice(0)) {
+    cliente.clear();
+  }
   jest.useRealTimers();
 });
 

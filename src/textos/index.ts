@@ -1452,9 +1452,17 @@ export const textos = {
   bloqueos: {
     // "Bloquea un *horario.*" (78:1200)
     titulo: ['Bloquea un ', 'horario.'] as const,
-    modos: { rango: 'Rango de horas', dia: 'Día completo' },
+    modos: { rango: 'Por horas', dia: 'Día completo' },
+    permisoDiaCompleto: 'Para bloquear días completos, pídele permiso al propietario.',
     fecha: 'Fecha',
     etiquetaFecha: (fecha: string) => `Bloquear el ${fecha}`,
+    diaTira: {
+      libre: 'Libre',
+      cerrado: 'Cerrado',
+      bloqueado: 'Bloqueado',
+      citas: (total: number) => (total === 1 ? '1 cita' : `${total} citas`),
+      etiqueta: (fecha: string, estado: string) => `${fecha}, ${estado}`,
+    },
     desde: 'Desde',
     hasta: 'Hasta',
     sinHora: '--:--',
@@ -1488,13 +1496,39 @@ export const textos = {
           : `Jornada ${inicio} a ${fin}, ${citas}`,
       rangoBloqueo: (desde: string, hasta: string) => `${desde} a ${hasta}`,
       leyendaCitas: 'Citas',
-      leyendaBloqueo: 'Bloqueo',
+      leyendaNoDisponible: 'Pausa o bloqueo',
+      leyendaBloqueo: 'Este bloqueo',
     },
+    antes: 'Antes',
+    despues: 'Después',
+    sinCitasAntes: 'Sin citas antes',
+    sinCitasDespues: 'Sin citas después',
+    citaHasta: (nombre: string, hora: string) => `${nombre}, hasta ${hora}`,
+    citaA: (nombre: string, hora: string) => `${nombre}, ${hora}`,
+    loQueQuedaDeHoy: 'Lo que queda de hoy',
+    subtituloLoQueQueda: (desde: string, hasta: string) =>
+      `El día ya empezó: se bloquea de ${desde} a ${hasta}.`,
+    subtituloHoyAntesDeAbrir: (desde: string, hasta: string) =>
+      `Se bloquea de ${desde} a ${hasta}.`,
+    subtituloDiaCompleto: (inicio: string, fin: string) => `Jornada de ${inicio} a ${fin}.`,
+    citasPendientesHoy: (total: number) =>
+      total === 1
+        ? 'Te queda 1 cita. Resuélvela antes de bloquear.'
+        : `Te quedan ${total} citas. Resuélvelas antes de bloquear.`,
+    citasPendientesDia: (total: number) =>
+      total === 1
+        ? 'Tienes 1 cita este día. Resuélvela antes de bloquear.'
+        : `Tienes ${total} citas este día. Resuélvelas antes de bloquear.`,
+    verCitas: 'Ver citas',
+    bloquearCorto: 'Bloquear',
+    solicitarCorto: 'Solicitar',
+    rangoBarra: (desde: string, hasta: string) => `${desde} – ${hasta}`,
     proximosBloqueos: 'Próximos bloqueos',
     motivo: 'Motivo (opcional)',
     placeholderMotivo: 'Por ejemplo: cita médica',
     placeholderMotivoDia: 'Por ejemplo: vacaciones',
     nota: 'Los clientes no podrán reservar en ese horario.',
+    notaDia: 'Los clientes no podrán reservar ese día.',
     notaPendiente:
       'Quedará pendiente de aprobación del propietario. El horario se aparta mientras tanto.',
     cierreConCitas:

@@ -21,11 +21,13 @@ interface PropiedadesDiaCalendario {
   // Un día sin horario libre se muestra apagado pero se puede tocar para la lista de espera (NOT-04).
   disponible: boolean;
   // Variante premium (D-110): 64×88 con puntos según `libres`, «Lleno», «Tu cita» (D-112) o «Cerrado».
-  // Sin ella se comporta igual que hoy (pantallas del barbero).
+  // Si se pasa `nota` (Bloquear horario, D-113), reemplaza los puntos por ese texto («N citas»,
+  // «1 cita», «Libre», «Cerrado», «Bloqueado», o cadena vacía mientras carga para reservar espacio).
   variante?: VarianteDiaCalendario;
   libres?: number;
   cerrado?: boolean;
   soloCruzaConTusCitas?: boolean;
+  nota?: string | null;
   alPresionar: () => void;
   testID?: string;
 }
@@ -65,6 +67,7 @@ export function DiaCalendario({
   libres,
   cerrado = false,
   soloCruzaConTusCitas = false,
+  nota,
   alPresionar,
   testID,
 }: PropiedadesDiaCalendario) {
@@ -75,25 +78,28 @@ export function DiaCalendario({
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
 
   const esPremium = variante === 'premium';
+  const usaNota = nota !== undefined;
   const deshabilitado = esPremium && cerrado;
   const libresReales = libres ?? (disponible ? UMBRAL_MUCHOS : 0);
-  const puntos = esPremium && !cerrado ? puntosDeDisponibilidad(libresReales) : 0;
-  const esLleno = esPremium && !cerrado && libresReales === 0;
+  const puntos = esPremium && !usaNota && !cerrado ? puntosDeDisponibilidad(libresReales) : 0;
+  const esLleno = esPremium && !usaNota && !cerrado && libresReales === 0;
 
   const animarA = (valor: number) => {
     if (!reducir && !deshabilitado) escala.set(withSpring(valor, movimiento.resorteFirme));
   };
 
-  const colorSemana = seleccionado ? seleccion.texto : colores.colorTextoSecundario;
-  const colorNumero = seleccionado
-    ? seleccion.texto
-    : esPremium
-      ? cerrado || esLleno
-        ? colores.colorTextoSecundario
-        : colores.colorTinta
-      : disponible
-        ? colores.colorTinta
-        : colores.colorBorde;
+  const colorSemana =
+    seleccionado && !deshabilitado ? seleccion.texto : colores.colorTextoSecundario;
+  const colorNumero =
+    seleccionado && !deshabilitado
+      ? seleccion.texto
+      : esPremium
+        ? cerrado || esLleno
+          ? colores.colorTextoSecundario
+          : colores.colorTinta
+        : disponible
+          ? colores.colorTinta
+          : colores.colorBorde;
 
   const colorPunto = seleccionado
     ? seleccion.texto
@@ -102,6 +108,8 @@ export function DiaCalendario({
         ? colores.colorAcentoTexto
         : colores.colorAcento
       : colores.colorTinta;
+
+  const colorNota = seleccionado && !deshabilitado ? seleccion.texto : colores.colorTextoSecundario;
 
   const estiloOpacidad = esPremium
     ? cerrado
@@ -134,6 +142,7 @@ export function DiaCalendario({
         }}
         style={[
           esPremium ? estilos.diaPremium : estilos.dia,
+          esPremium && usaNota && estilos.diaPremiumConNota,
           seleccionado && !deshabilitado
             ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
             : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
@@ -149,7 +158,20 @@ export function DiaCalendario({
         <Text style={[tipografia.numeroDia, { color: colorNumero }]}>{dia}</Text>
         {esPremium ? (
           <View style={estilos.indicador}>
-            {cerrado ? (
+            {usaNota ? (
+              nota ? (
+                <Text
+                  adjustsFontSizeToFit
+                  maxFontSizeMultiplier={1.1}
+                  minimumFontScale={0.9}
+                  numberOfLines={1}
+                  style={[estilos.notaPremium, { color: colorNota }]}
+                  testID={testID ? `${testID}-nota` : undefined}
+                >
+                  {nota}
+                </Text>
+              ) : null
+            ) : cerrado ? (
               <Text
                 numberOfLines={1}
                 style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
@@ -207,10 +229,19 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacio2,
     width: ANCHO_DIA_PREMIUM,
   },
+  // Con nota textual («Bloqueado», «10 citas») reduce el relleno lateral para caber en 64 px a 1,3×.
+  diaPremiumConNota: { paddingHorizontal: 2 },
   indicador: {
     alignItems: 'center',
     justifyContent: 'center',
     minHeight: tipografia.ayuda.lineHeight,
+    width: '100%',
+  },
+  notaPremium: {
+    ...tipografia.ayuda,
+    fontSize: 11,
+    lineHeight: 14,
+    textAlign: 'center',
   },
   filaPuntos: {
     alignItems: 'center',
