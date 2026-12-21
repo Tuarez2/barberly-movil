@@ -9,6 +9,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
@@ -92,6 +93,7 @@ export default function BarberiasFavoritas() {
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <FlatList
         testID="lista-favoritas"
         data={barberias}
@@ -143,7 +145,7 @@ export default function BarberiasFavoritas() {
         contentContainerStyle={[
           estilos.lista,
           {
-            paddingTop: margenes.top + espacios.espacio4,
+            paddingTop: espacios.espacio4,
             paddingBottom: margenes.bottom + espacios.espacio6,
           },
         ]}

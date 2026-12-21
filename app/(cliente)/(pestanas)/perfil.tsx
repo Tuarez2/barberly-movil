@@ -6,7 +6,6 @@ import Constants from 'expo-constants';
 import { type Href, useRouter, useSegments } from 'expo-router';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useCambiarConsentimientoIa } from '@/api/asesor';
 import { useMisInvitaciones } from '@/api/invitaciones';
@@ -14,6 +13,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { FilaOpcion } from '@/componentes/fila-opcion';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
@@ -121,7 +121,6 @@ export default function Perfil() {
   const esBarbero = segmentos[0] === '(barbero)';
   const rutas = RUTAS[esBarbero ? '(barbero)' : '(cliente)'];
   const { colores } = useTema();
-  const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const cierre = useMutation({ mutationFn: salir });
@@ -156,6 +155,7 @@ export default function Perfil() {
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <SubirAlInicio referencia={scrollRef} />
       <ScrollView
         ref={scrollRef}
@@ -164,7 +164,7 @@ export default function Perfil() {
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio4,
+            paddingTop: espacios.espacio4,
             paddingBottom: margenNav,
           },
         ]}

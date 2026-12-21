@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { type DocumentoLegal, textosLegal, type TipoDocumentoLegal } from '@/textos/legal';
@@ -41,88 +42,95 @@ export default function PantallaLegal() {
   };
 
   return (
-    <ScrollView
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-      contentContainerStyle={[
-        estilos.contenido,
-        {
-          paddingTop: margenes.top + espacios.espacio3,
-          paddingBottom: margenes.bottom + espacios.espacio6,
-        },
-      ]}
-      testID={`pantalla-legal-${tipo}`}
-    >
-      <View style={estilos.volver}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.volver}
-          hitSlop={4}
-          onPress={volver}
-          style={[
-            estilos.botonVolver,
-            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-          ]}
-          testID="boton-volver-legal"
-        >
-          <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO_VOLVER} />
-        </Pressable>
-      </View>
-
-      <Text
-        accessibilityRole="header"
-        style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <ScrollView
+        style={estilos.raiz}
+        contentContainerStyle={[
+          estilos.contenido,
+          {
+            paddingTop: espacios.espacio3,
+            paddingBottom: margenes.bottom + espacios.espacio6,
+          },
+        ]}
+        testID={`pantalla-legal-${tipo}`}
       >
-        {documento.titulo}
-      </Text>
-      <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-        {documento.subtitulo}
-      </Text>
-      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-        {textosLegal.versionVigente(VERSION_TERMINOS_VIGENTE)}
-      </Text>
-
-      <Aviso tipo="informacion" mensaje={textosLegal.avisoBorrador} testID="aviso-borrador-legal" />
-
-      {documento.introduccion ? (
-        <Text style={[tipografia.cuerpo, { color: colores.colorTinta }]}>
-          {documento.introduccion}
-        </Text>
-      ) : null}
-
-      <View style={estilos.secciones}>
-        {documento.secciones.map((seccion) => (
-          <View
-            key={seccion.titulo}
+        <View style={estilos.volver}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={textos.volver}
+            hitSlop={4}
+            onPress={volver}
             style={[
-              estilos.tarjeta,
+              estilos.botonVolver,
               { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
             ]}
+            testID="boton-volver-legal"
           >
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}
-            >
-              {seccion.titulo}
-            </Text>
-            {seccion.parrafos.map((parrafo, indice) => (
-              <Text
-                key={`${seccion.titulo}-${indice}`}
-                style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
-              >
-                {parrafo}
-              </Text>
-            ))}
-          </View>
-        ))}
-      </View>
+            <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO_VOLVER} />
+          </Pressable>
+        </View>
 
-      <Boton
-        etiqueta={documento.etiquetaOtroDocumento}
-        tipo="secundario"
-        alPresionar={() => router.replace(`/legal/${documento.otroDocumento}` as Href)}
-        testID="boton-cambiar-documento-legal"
-      />
-    </ScrollView>
+        <Text
+          accessibilityRole="header"
+          style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
+        >
+          {documento.titulo}
+        </Text>
+        <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
+          {documento.subtitulo}
+        </Text>
+        <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+          {textosLegal.versionVigente(VERSION_TERMINOS_VIGENTE)}
+        </Text>
+
+        <Aviso
+          tipo="informacion"
+          mensaje={textosLegal.avisoBorrador}
+          testID="aviso-borrador-legal"
+        />
+
+        {documento.introduccion ? (
+          <Text style={[tipografia.cuerpo, { color: colores.colorTinta }]}>
+            {documento.introduccion}
+          </Text>
+        ) : null}
+
+        <View style={estilos.secciones}>
+          {documento.secciones.map((seccion) => (
+            <View
+              key={seccion.titulo}
+              style={[
+                estilos.tarjeta,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+            >
+              <Text
+                accessibilityRole="header"
+                style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}
+              >
+                {seccion.titulo}
+              </Text>
+              {seccion.parrafos.map((parrafo, indice) => (
+                <Text
+                  key={`${seccion.titulo}-${indice}`}
+                  style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
+                >
+                  {parrafo}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </View>
+
+        <Boton
+          etiqueta={documento.etiquetaOtroDocumento}
+          tipo="secundario"
+          alPresionar={() => router.replace(`/legal/${documento.otroDocumento}` as Href)}
+          testID="boton-cambiar-documento-legal"
+        />
+      </ScrollView>
+    </View>
   );
 }
 

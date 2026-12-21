@@ -12,6 +12,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -158,73 +159,76 @@ export default function MiListaEspera() {
   };
 
   return (
-    <ScrollView
-      testID="pantalla-lista-espera"
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={consulta.isRefetching}
-          onRefresh={() => void consulta.refetch()}
-          colors={[colores.colorPrimario]}
-          tintColor={colores.colorPrimario}
-          progressBackgroundColor={colores.colorSuperficie}
-        />
-      }
-      contentContainerStyle={[
-        estilos.contenido,
-        {
-          paddingTop: margenes.top + espacios.espacio5,
-          paddingBottom: margenes.bottom + espacios.espacio5,
-        },
-      ]}
-    >
-      <View style={estilos.encabezado}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.volver}
-          testID="boton-volver"
-          onPress={() => {
-            haptica.toque();
-            volver();
-          }}
-          style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
-        >
-          <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-        </Pressable>
-        <Entrada indice={0}>
-          <View style={estilos.cabeceraTexto}>
-            <TituloDestacado
-              tramos={[t.titulo[0], { texto: t.titulo[1] }]}
-              testID="titulo-pantalla"
-            />
-            <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-              {t.subtitulo}
-            </Text>
-          </View>
-        </Entrada>
-      </View>
-      {contenido()}
-      <HojaConfirmar
-        visible={saliendoDe !== null}
-        titulo={t.hojaSalir.titulo}
-        texto={
-          saliendoDe
-            ? t.hojaSalir.texto(
-                saliendoDe.barberia.nombre,
-                mayuscula(partesFecha(saliendoDe.fecha).completa),
-              )
-            : ''
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <ScrollView
+        testID="pantalla-lista-espera"
+        style={estilos.raiz}
+        refreshControl={
+          <RefreshControl
+            refreshing={consulta.isRefetching}
+            onRefresh={() => void consulta.refetch()}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
+          />
         }
-        etiquetaConfirmar={t.hojaSalir.confirmar}
-        etiquetaCancelar={t.hojaSalir.cancelar}
-        destructiva
-        cargando={eliminar.isPending}
-        error={eliminar.isError ? mensajeDeError(eliminar.error, t.mensajes) : null}
-        alConfirmar={confirmarSalir}
-        alCerrar={() => setSaliendoDe(null)}
-        testID="hoja-salir-lista-espera"
-      />
-    </ScrollView>
+        contentContainerStyle={[
+          estilos.contenido,
+          {
+            paddingTop: espacios.espacio5,
+            paddingBottom: margenes.bottom + espacios.espacio5,
+          },
+        ]}
+      >
+        <View style={estilos.encabezado}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={textos.volver}
+            testID="boton-volver"
+            onPress={() => {
+              haptica.toque();
+              volver();
+            }}
+            style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
+          >
+            <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+          </Pressable>
+          <Entrada indice={0}>
+            <View style={estilos.cabeceraTexto}>
+              <TituloDestacado
+                tramos={[t.titulo[0], { texto: t.titulo[1] }]}
+                testID="titulo-pantalla"
+              />
+              <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+                {t.subtitulo}
+              </Text>
+            </View>
+          </Entrada>
+        </View>
+        {contenido()}
+        <HojaConfirmar
+          visible={saliendoDe !== null}
+          titulo={t.hojaSalir.titulo}
+          texto={
+            saliendoDe
+              ? t.hojaSalir.texto(
+                  saliendoDe.barberia.nombre,
+                  mayuscula(partesFecha(saliendoDe.fecha).completa),
+                )
+              : ''
+          }
+          etiquetaConfirmar={t.hojaSalir.confirmar}
+          etiquetaCancelar={t.hojaSalir.cancelar}
+          destructiva
+          cargando={eliminar.isPending}
+          error={eliminar.isError ? mensajeDeError(eliminar.error, t.mensajes) : null}
+          alConfirmar={confirmarSalir}
+          alCerrar={() => setSaliendoDe(null)}
+          testID="hoja-salir-lista-espera"
+        />
+      </ScrollView>
+    </View>
   );
 }
 

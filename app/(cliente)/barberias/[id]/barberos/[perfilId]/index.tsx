@@ -14,6 +14,7 @@ import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoVacio } from '@/componentes/estado-vacio';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { VisorTrabajos } from '@/perfil/visor-trabajos';
 import { rutaPaso } from '@/reserva/estado-reserva';
@@ -80,13 +81,14 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="perfil-barbero-reserva"
     >
+      <FondoBarraEstado />
       <ScrollView
         accessibilityElementsHidden={visorAbierto}
         importantForAccessibility={visorAbierto ? 'no-hide-descendants' : 'auto'}
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio3,
+            paddingTop: espacios.espacio3,
             paddingBottom: margenes.bottom + espacios.espacio5,
           },
         ]}

@@ -14,6 +14,7 @@ import { type CitaEnCache, useCitaEnCache } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { TicketConfirmado } from '@/reserva/ticket-confirmado';
@@ -57,12 +58,13 @@ export default function ReservaExito() {
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <ScrollView
         testID="reserva-exito"
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio5,
+            paddingTop: espacios.espacio5,
             paddingBottom: margenes.bottom + espacios.espacio5,
           },
         ]}

@@ -9,6 +9,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
@@ -101,6 +102,7 @@ export default function VerTodasBarberias() {
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <FlatList
         testID="todas-barberias"
         data={barberias}
@@ -161,7 +163,7 @@ export default function VerTodasBarberias() {
         contentContainerStyle={[
           estilos.lista,
           {
-            paddingTop: margenes.top + espacios.espacio4,
+            paddingTop: espacios.espacio4,
             paddingBottom: margenes.bottom + espacios.espacio6,
           },
         ]}
