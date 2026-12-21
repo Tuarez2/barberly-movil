@@ -33,6 +33,10 @@ interface PropiedadesHojaConfirmar {
   // Solo si la acción borra o pierde algo.
   destructiva?: boolean;
   cargando?: boolean;
+  deshabilitado?: boolean;
+  desplazable?: boolean;
+  // Lista opcional de elementos (un elemento por línea, accesible al lector de pantalla).
+  elementos?: readonly string[];
   error?: string | null;
   testID?: string;
   ids?: Partial<IdentificadoresHojaConfirmar>;
@@ -48,6 +52,9 @@ export function HojaConfirmar({
   alCerrar,
   destructiva = false,
   cargando = false,
+  deshabilitado = false,
+  desplazable = false,
+  elementos,
   error = null,
   testID = 'hoja-confirmar',
   ids,
@@ -68,7 +75,7 @@ export function HojaConfirmar({
   };
 
   const confirmar = async () => {
-    if (cargando || enviando.current) return;
+    if (cargando || deshabilitado || enviando.current) return;
     enviando.current = true;
     try {
       await alConfirmar();
@@ -82,6 +89,7 @@ export function HojaConfirmar({
       visible={visible}
       alCerrar={cerrar}
       etiquetaCerrar={etiquetaCancelar}
+      desplazable={desplazable}
       testID={testID}
     >
       <View style={estilos.contenido}>
@@ -95,11 +103,28 @@ export function HojaConfirmar({
         >
           {texto}
         </Text>
+        {elementos && elementos.length > 0 ? (
+          <View style={estilos.lista} testID={`${testID}-lista`}>
+            {elementos.map((item, indice) => (
+              <Text
+                key={`${indice}-${item}`}
+                style={[
+                  tipografia.textoChicoMedio,
+                  estilos.itemLista,
+                  { color: colores.colorTinta },
+                ]}
+              >
+                {item}
+              </Text>
+            ))}
+          </View>
+        ) : null}
         {error ? <Aviso mensaje={error} testID={identificadores.error} /> : null}
         <Boton
           etiqueta={etiquetaConfirmar}
           tipo={destructiva ? 'peligro' : 'primario'}
           cargando={cargando}
+          deshabilitado={deshabilitado}
           alPresionar={() => void confirmar()}
           testID={identificadores.confirmar}
         />
@@ -117,4 +142,6 @@ export function HojaConfirmar({
 
 const estilos = StyleSheet.create({
   contenido: { gap: espacios.espacio4 },
+  lista: { gap: espacios.espacio2 },
+  itemLista: { fontVariant: ['tabular-nums'] },
 });

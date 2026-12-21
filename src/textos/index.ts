@@ -1642,11 +1642,20 @@ export const textos = {
     nota: 'Tu horario lo define el propietario.',
     notaConPermiso: 'Tienes permiso para editar tu horario semanal.',
     horarioSemanal: 'Mi horario semanal',
+    resumenSemanal: (horas: string, dias: number) =>
+      `${horas} · ${dias === 1 ? '1 día' : `${dias} días`}`,
+    hoy: 'Hoy',
     cargandoHorario: 'Cargando tu horario semanal',
     cerrado: 'No trabajas',
+    sinPausa: 'Sin pausa',
+    barberiaNoAbre: 'La barbería no abre este día',
+    fueraDeHorario: 'Fuera del horario de la barbería',
     rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
     pausa: (desde: string, hasta: string) => `Pausa ${desde} – ${hasta}`,
     etiquetaDia: (dia: string, resumen: string) => `${dia}, ${resumen}`,
+    etiquetaDiaHoy: (dia: string, resumen: string) => `${dia}, hoy, ${resumen}`,
+    etiquetaCitaAfectada: (hora: string, fecha: string, servicio: string) =>
+      `${hora}, ${fecha}, ${servicio}`,
     pistaEditarDia: 'Edita tu horario de este día',
     guardado: (dia: string) => `Guardamos tu horario del ${dia.toLocaleLowerCase('es')}.`,
     citasAfectadasTitulo: 'Citas fuera de tu nuevo horario',
@@ -1688,17 +1697,58 @@ export const textos = {
     diaInvalido: 'No encontramos ese día de la semana.',
     sinPermiso: 'No tienes permiso para editar tu horario. Pídeselo al propietario.',
     referenciaGeneral: (resumen: string) => `Horario de la barbería: ${resumen}`,
+    atiendeDe: (apertura: string, cierre: string) =>
+      `La barbería atiende de ${apertura} a ${cierre}.`,
+    atiendeConPausa: (apertura: string, cierre: string, inicioPausa: string, finPausa: string) =>
+      `La barbería atiende de ${apertura} a ${cierre} (pausa ${inicioPausa} – ${finPausa}).`,
     barberiaCerrada: 'La barbería no atiende este día.',
+    barberiaCerradaNoActivar:
+      'La barbería no atiende este día, así que no puedes activar tu horario.',
+    barberiaCerradaApagar:
+      'La barbería ya no atiende este día. Apaga este interruptor para poder guardar.',
+    fueraDelGeneral: (apertura: string, cierre: string) =>
+      `Tu horario de este día queda fuera del de la barbería (${apertura} a ${cierre}). Ajústalo para guardar.`,
+    leyendaHorario: 'Tu horario',
+    leyendaPausa: 'Pausa',
+    resumenFranja: (dia: string, detalle: string) => `Horario del ${dia}: ${detalle}`,
     trabaja: 'Trabajo este día',
     ayudaTrabaja: 'Si lo apagas, no recibirás citas este día.',
     apertura: 'Entrada',
     cierre: 'Salida',
+    elegirEntrada: 'Elegir hora de entrada',
+    elegirSalida: 'Elegir hora de salida',
+    etiquetaEntrada: (hora: string) => `Entrada, ${hora}`,
+    etiquetaSalida: (hora: string) => `Salida, ${hora}`,
     conPausa: 'Pausa o almuerzo',
     ayudaPausa: 'No se ofrecerán citas durante la pausa.',
-    inicioPausa: 'Inicio de pausa',
-    finPausa: 'Fin de pausa',
+    inicioPausa: 'Inicio',
+    finPausa: 'Fin',
+    elegirInicioPausa: 'Elegir inicio de pausa',
+    elegirFinPausa: 'Elegir fin de pausa',
+    etiquetaInicioPausa: (hora: string) => `Inicio de pausa, ${hora}`,
+    etiquetaFinPausa: (hora: string) => `Fin de pausa, ${hora}`,
     ayudaBloques: 'El horario va en bloques de 15 minutos.',
     guardar: 'Guardar horario',
+    hojaAjustarOtros: {
+      titulo: ['Ajustar otros ', 'días.'] as const,
+      texto: 'Para guardar, estos días también deben ajustarse al horario actual de la barbería:',
+      confirmar: 'Ajustar y guardar',
+      cancelar: 'Volver',
+      recortado: (dia: string, apertura: string, cierre: string) =>
+        `${dia}: ${apertura} – ${cierre}`,
+      recortadoSinPausa: (dia: string, apertura: string, cierre: string) =>
+        `${dia}: ${apertura} – ${cierre} (sin pausa)`,
+      noTrabajas: (dia: string) => `${dia}: No trabajas`,
+    },
+    fueraDeHorarioUnDia: (dia: string) =>
+      `Tu horario del ${dia} queda fuera del horario de la barbería.`,
+    fueraDeHorarioVariosDias: (dias: string[]) => {
+      const lista =
+        dias.length === 2
+          ? `${dias[0]} y ${dias[1]}`
+          : `${dias.slice(0, -1).join(', ')} y ${dias.at(-1)}`;
+      return `Tu horario de ${lista} queda fuera del horario de la barbería.`;
+    },
     errores: {
       ordenPausa: 'El fin de la pausa debe ser posterior al inicio.',
       pausaFuera: 'La pausa debe quedar dentro de tu horario.',

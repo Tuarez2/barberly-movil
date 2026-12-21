@@ -5,12 +5,14 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useEnLinea } from '@/api/conexion';
 import type { Bloqueo } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
@@ -41,17 +43,22 @@ interface PropiedadesListaBloqueos {
 
 export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: PropiedadesListaBloqueos) {
   const { colores } = useTema();
+  const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const consulta = useBloqueos(barberiaId, desde);
   const borrar = useBorrarBloqueo(barberiaId);
   const [seleccionado, setSeleccionado] = useState<BloqueoSeleccionado | null>(null);
+
+  const sinConexionSinDatos =
+    (consulta.isPending && consulta.fetchStatus === 'paused') || (!enLinea && !consulta.data);
+  const cargando = consulta.isPending && consulta.fetchStatus !== 'paused';
 
   const cerrarHoja = () => {
     if (!borrar.isPending) setSeleccionado(null);
   };
 
   const confirmarQuitar = () => {
-    if (!seleccionado || borrar.isPending) return;
+    if (!seleccionado || !enLinea || borrar.isPending) return;
     borrar.mutate(seleccionado.bloqueo.id, {
       onSuccess: () => {
         haptica.exito();
@@ -66,7 +73,19 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
   };
 
   const contenido = () => {
-    if (consulta.isPending) {
+    if (sinConexionSinDatos) {
+      return (
+        <EstadoVacio
+          icono="sinConexion"
+          titulo={textos.sinConexion.titulo}
+          mensaje={textos.sinConexion.mensaje}
+          etiquetaAccion={textos.sinConexion.reintentar}
+          alAccionar={() => void consulta.refetch()}
+          testID="sin-conexion-bloqueos"
+        />
+      );
+    }
+    if (cargando) {
       return (
         <View
           accessibilityLabel={t.cargando}
@@ -80,7 +99,7 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
         </View>
       );
     }
-    if (consulta.isError) {
+    if (consulta.isError && !consulta.data) {
       return (
         <View style={estilos.lista} testID="error-bloqueos">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
@@ -94,7 +113,8 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
         </View>
       );
     }
-    if (consulta.data.length === 0) {
+    const listaBloqueos = consulta.data ?? [];
+    if (listaBloqueos.length === 0) {
       return (
         <Text
           style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
@@ -106,7 +126,7 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
     }
     return (
       <View style={estilos.lista} testID="lista-proximos-bloqueos">
-        {consulta.data.map((bloqueo, indice) => {
+        {listaBloqueos.map((bloqueo, indice) => {
           const cuando = descripcionBloqueo(bloqueo, t, zona);
           const variosDias = esBloqueoVariosDias(bloqueo, zona);
           // D-41: el barbero solo quita los suyos; los cierres de toda la barbería son del dueño.
@@ -151,13 +171,14 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
                     accessibilityLabel={
                       variosDias ? t.etiquetaQuitarVariosDias(cuando) : t.etiquetaQuitar(cuando)
                     }
-                    disabled={borrar.isPending}
+                    accessibilityState={{ disabled: !enLinea || borrar.isPending }}
+                    disabled={!enLinea || borrar.isPending}
                     hitSlop={espacios.espacio2}
                     onPress={() => {
                       haptica.toque();
                       setSeleccionado({ bloqueo, cuando, variosDias });
                     }}
-                    style={estilos.quitar}
+                    style={[estilos.quitar, !enLinea && estilos.deshabilitado]}
                     testID={`quitar-${bloqueo.id}`}
                   >
                     <Text style={[tipografia.detalleFuerte, { color: colores.colorError }]}>
@@ -193,6 +214,7 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
         etiquetaCancelar={t.hojaQuitar.cancelar}
         destructiva
         cargando={borrar.isPending}
+        deshabilitado={!enLinea}
         alConfirmar={confirmarQuitar}
         alCerrar={cerrarHoja}
         testID="hoja-quitar-bloqueo"
@@ -230,4 +252,5 @@ const estilos = StyleSheet.create({
     marginTop: 2,
   },
   quitar: { justifyContent: 'center', minHeight: 44 },
+  deshabilitado: { opacity: 0.45 },
 });
