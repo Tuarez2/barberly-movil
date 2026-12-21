@@ -594,7 +594,7 @@ function FormularioBloquear({
             return (
               <Text
                 key={minuto}
-                maxFontSizeMultiplier={1.15}
+                maxFontSizeMultiplier={1.1}
                 style={[
                   tipografia.ayuda,
                   estilos.marcaHora,

@@ -363,7 +363,7 @@ describe('Lógica pura de Bloquear Premium (D-113, T10.137)', () => {
     ).toEqual({ estado: 'cerrado', cerrado: true, citasFuturas: 0 });
   });
 
-  it('marcasHoraBloqueo evita marcas a menos de 60 min al inicio y al final (09:00-20:00 y 09:30-20:00)', () => {
+  it('marcasHoraBloqueo conserva marcas intermedias al menos al 18 % de ambos extremos', () => {
     expect(marcasHoraBloqueo({ inicio: 9 * 60, fin: 20 * 60 }).map(horaDeMinutos)).toEqual([
       '09:00',
       '12:00',
@@ -371,11 +371,24 @@ describe('Lógica pura de Bloquear Premium (D-113, T10.137)', () => {
       '18:00',
       '20:00',
     ]);
-    const conMediaHora = marcasHoraBloqueo({ inicio: 9 * 60 + 30, fin: 20 * 60 }).map(
-      horaDeMinutos,
-    );
-    expect(conMediaHora).toEqual(['09:30', '13:00', '16:00', '19:00', '20:00']);
-    expect(conMediaHora).not.toContain('10:00');
+    expect(marcasHoraBloqueo({ inicio: 9 * 60 + 30, fin: 20 * 60 }).map(horaDeMinutos)).toEqual([
+      '09:30',
+      '13:00',
+      '16:00',
+      '20:00',
+    ]);
+    expect(marcasHoraBloqueo({ inicio: 10 * 60, fin: 20 * 60 }).map(horaDeMinutos)).toEqual([
+      '10:00',
+      '13:00',
+      '16:00',
+      '20:00',
+    ]);
+    expect(marcasHoraBloqueo({ inicio: 9 * 60, fin: 19 * 60 }).map(horaDeMinutos)).toEqual([
+      '09:00',
+      '12:00',
+      '15:00',
+      '19:00',
+    ]);
   });
 
   it('ordenarTramosBloqueo coloca noDisponible debajo, bloqueoNuevo en medio y citas encima', () => {

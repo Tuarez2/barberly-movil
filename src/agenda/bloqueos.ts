@@ -354,12 +354,16 @@ export function calcularEjeDiaBloqueo(
   return { inicio, fin };
 }
 
-// Marcas de hora bajo FranjaDia en Bloquear: incluye apertura, saltos cada 3 h a ≥ 60 min de ambos
-// extremos y el cierre, para que nunca queden dos etiquetas amontonadas (p. ej. 09:30 y 10:00).
+const SEPARACION_MINIMA_MARCA = 0.18;
+
+// Marcas de hora bajo FranjaDia en Bloquear: incluye apertura, saltos cada 3 h al menos al 18 %
+// del ancho del eje desde ambos extremos y el cierre, para que no se encimen en 360 px.
 export function marcasHoraBloqueo(eje: EjeFranja): number[] {
-  if (eje.fin <= eje.inicio) return [];
+  const total = eje.fin - eje.inicio;
+  if (total <= 0) return [];
+  const margen = total * SEPARACION_MINIMA_MARCA;
   const intermedias = marcasHoraEje(eje).filter(
-    (minuto) => minuto - eje.inicio >= 60 && eje.fin - minuto >= 60,
+    (minuto) => minuto - eje.inicio >= margen && eje.fin - minuto >= margen,
   );
   return [eje.inicio, ...intermedias, eje.fin];
 }
