@@ -6,7 +6,6 @@
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ESTADOS_HISTORIAL, ESTADOS_PROXIMAS, LIMITE_MIS_CITAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -20,6 +19,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { fechaCita, FilaCita, ZONA_CITAS } from '@/componentes/fila-cita';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { Pestanas } from '@/componentes/pestanas';
 import { PosteBarbero } from '@/componentes/poste-barbero';
@@ -103,7 +103,6 @@ function elementosHistorial(citas: CitaResumida[]): Elemento[] {
 export default function MisCitas() {
   const router = useRouter();
   const { colores } = useTema();
-  const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
   const listaRef = useRef<FlatList<Elemento>>(null);
@@ -320,6 +319,7 @@ export default function MisCitas() {
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <SubirAlInicio referencia={listaRef} />
       <FlatList
         ref={listaRef}
@@ -345,7 +345,7 @@ export default function MisCitas() {
           estilos.contenido,
           enProximas ? estilos.contenidoProximas : estilos.contenidoHistorial,
           {
-            paddingTop: margenes.top + espacios.espacio5,
+            paddingTop: espacios.espacio5,
             paddingBottom: margenNav,
           },
         ]}

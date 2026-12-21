@@ -34,6 +34,7 @@ import { EtiquetaEstado } from '@/componentes/etiqueta-estado';
 import { FichaEstilo } from '@/componentes/ficha-estilo';
 import { tonoEstadoCita } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { MarcaClienteChip } from '@/componentes/marca-cliente';
 import { HojaCambiarServicio } from '@/componentes/hoja-cambiar-servicio';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
@@ -198,7 +199,6 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
-  const margenes = useSafeAreaInsets();
   const ahora = useAhora().getTime();
   const ausente = useCambiarEstadoCita();
   const cancelar = useCancelarCitaPersonal();
@@ -375,12 +375,10 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="detalle-cita">
+      <FondoBarraEstado />
       <ScrollView
         ref={scroll}
-        contentContainerStyle={[
-          estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio5 },
-        ]}
+        contentContainerStyle={[estilos.contenido, { paddingTop: espacios.espacio5 }]}
       >
         <BotonAtras alPresionar={alVolver} />
 

@@ -31,6 +31,7 @@ import { Entrada } from '@/componentes/entrada';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvanecida';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaFiltrosExplorar } from '@/componentes/hoja-filtros-explorar';
 import { Icono } from '@/componentes/icono';
 import { DURACION_ENTRADA_INICIO, ESCALONADO_INICIO } from '@/componentes/inicio/constantes-corte';
@@ -280,6 +281,7 @@ export default function Explorar() {
           </Svg>
         </View>
       ) : null}
+      <FondoBarraEstado />
       <SubirAlInicio referencia={scrollRef} />
       <ScrollView
         ref={scrollRef}
@@ -298,7 +300,7 @@ export default function Explorar() {
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio5,
+            paddingTop: espacios.espacio5,
             paddingBottom: margenNav,
           },
         ]}

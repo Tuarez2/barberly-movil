@@ -80,7 +80,13 @@ export function HojaCancelarCitas({
   };
 
   return (
-    <HojaInferior visible={visible} alCerrar={cerrar} etiquetaCerrar={mantener} testID={testID}>
+    <HojaInferior
+      visible={visible}
+      alCerrar={cerrar}
+      etiquetaCerrar={mantener}
+      desplazable
+      testID={testID}
+    >
       <View style={estilos.cabecera}>
         <TituloDestacado
           tramos={[titulo[0], { texto: titulo[1] }]}

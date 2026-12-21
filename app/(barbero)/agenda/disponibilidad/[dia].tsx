@@ -5,15 +5,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  View,
-} from 'react-native';
+import { StyleSheet, Switch, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EncabezadoAgenda } from '@/agenda/encabezado';
@@ -37,6 +30,7 @@ import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -249,16 +243,16 @@ function FormularioDiaBarbero({
   );
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-    >
-      <ScrollView
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <KeyboardAwareScrollView
+        bottomOffset={espacios.espacio6}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         testID="pantalla-editar-dia"
         contentContainerStyle={[
           estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio5, paddingBottom: espacios.espacio5 },
+          { paddingTop: espacios.espacio5, paddingBottom: espacios.espacio5 },
         ]}
       >
         <EncabezadoAgenda titulo={t.titulo(dia.nombre)} />
@@ -366,7 +360,7 @@ function FormularioDiaBarbero({
             ) : null}
           </View>
         </Entrada>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View style={[estilos.pie, { paddingBottom: margenes.bottom + espacios.espacio4 }]}>
         <Boton
           etiqueta={t.guardar}
@@ -375,7 +369,7 @@ function FormularioDiaBarbero({
           testID="boton-guardar-horario"
         />
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

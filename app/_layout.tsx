@@ -12,6 +12,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, View } from 'react-native';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { useReducedMotion } from 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -43,9 +44,11 @@ SplashScreen.preventAutoHideAsync();
 export default function LayoutRaiz() {
   return (
     <SafeAreaProvider>
-      <ProveedorTema>
-        <ContenidoLayout />
-      </ProveedorTema>
+      <KeyboardProvider>
+        <ProveedorTema>
+          <ContenidoLayout />
+        </ProveedorTema>
+      </KeyboardProvider>
     </SafeAreaProvider>
   );
 }

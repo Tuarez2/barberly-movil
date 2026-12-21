@@ -7,6 +7,10 @@ jest.mock('react-native-worklets', () => ({
   ...jest.requireActual('react-native-worklets'),
   getUIRuntimeHolder: () => ({}),
 }));
+// D-111: mock oficial de react-native-keyboard-controller para correr sin módulo nativo en Jest.
+jest.mock('react-native-keyboard-controller', () =>
+  require('react-native-keyboard-controller/jest'),
+);
 process.env.EXPO_PUBLIC_URL_API ??= 'http://api.prueba/api/v1';
 // D-103: react-native-vision-camera y su detector son módulos nativos (Nitro) que Jest no carga.
 // Por defecto no hay cámara ni permiso; las pruebas del escaneo los reemplazan con su propio mock.

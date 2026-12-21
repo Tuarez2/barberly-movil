@@ -9,7 +9,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { type ReactNode, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -32,13 +33,14 @@ import {
 } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
-import { BarraInferior } from '@/componentes/barra-inferior';
+import { ALTO_BARRA_INFERIOR, BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaDato } from '@/componentes/fila-dato';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaServicioRealizado } from '@/componentes/hoja-servicio-realizado';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
@@ -238,17 +240,16 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="registrar-pago"
     >
-      <ScrollView
+      <FondoBarraEstado />
+      <KeyboardAwareScrollView
+        bottomOffset={disponible ? ALTO_BARRA_INFERIOR + espacios.espacio4 : espacios.espacio6}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[
-          estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio5 },
-        ]}
+        contentContainerStyle={[estilos.contenido, { paddingTop: espacios.espacio5 }]}
       >
         <View style={estilos.cabecera}>
           <EncabezadoAgenda titulo={t.titulo} />
@@ -392,7 +393,7 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
             )}
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {disponible ? (
         <HojaServicioRealizado
@@ -408,17 +409,19 @@ function Formulario({ cita }: { cita: CitaPersonal }) {
       ) : null}
 
       {disponible ? (
-        <BarraInferior>
-          <Boton
-            etiqueta={t.completar}
-            cargando={mutacion.isPending}
-            deshabilitado={!iniciada}
-            alPresionar={completar}
-            testID="boton-completar-cita"
-          />
-        </BarraInferior>
+        <KeyboardStickyView offset={{ closed: 0, opened: margenes.bottom }}>
+          <BarraInferior>
+            <Boton
+              etiqueta={t.completar}
+              cargando={mutacion.isPending}
+              deshabilitado={!iniciada}
+              alPresionar={completar}
+              testID="boton-completar-cita"
+            />
+          </BarraInferior>
+        </KeyboardStickyView>
       ) : null}
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 

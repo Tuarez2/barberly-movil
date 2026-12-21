@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { textos } from '@/textos';
@@ -8,6 +9,7 @@ import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Entrada } from './entrada';
+import { FondoBarraEstado } from './fondo-barra-estado';
 import { Icono } from './icono';
 
 interface PropiedadesPantallaFormulario {
@@ -33,21 +35,16 @@ export function PantallaFormulario({
   const margenes = useSafeAreaInsets();
 
   return (
-    // T3: behavior="padding" en iOS y Android para evitar que el teclado tape el campo activo o
-    // el botón en formularios de acceso. En RN 0.88 KeyboardAvoidingView calcula
-    // max(frame.y + frame.height - keyboardY, 0), por lo que si la ventana ya se redimensiona el
-    // desplazamiento cae a 0; sin automaticallyAdjustKeyboardInsets para no duplicar espacio en iOS.
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-    >
-      <ScrollView
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <KeyboardAwareScrollView
+        bottomOffset={espacios.espacio6}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio3,
+            paddingTop: espacios.espacio3,
             paddingBottom: margenes.bottom + espacios.espacio6,
           },
         ]}
@@ -88,8 +85,8 @@ export function PantallaFormulario({
         <Entrada indice={2}>
           <View style={estilos.formulario}>{children}</View>
         </Entrada>
-      </ScrollView>
-    </KeyboardAvoidingView>
+      </KeyboardAwareScrollView>
+    </View>
   );
 }
 

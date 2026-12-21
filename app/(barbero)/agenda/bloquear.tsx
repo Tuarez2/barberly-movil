@@ -8,15 +8,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import {
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
@@ -60,6 +53,7 @@ import { DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaDato } from '@/componentes/fila-dato';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaCancelarCitas } from '@/componentes/hoja-cancelar-citas';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
@@ -637,17 +631,14 @@ function FormularioBloquear({
   );
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-    >
-      <ScrollView
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <KeyboardAwareScrollView
+        bottomOffset={espacios.espacio6}
+        keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         testID="pantalla-bloquear"
-        contentContainerStyle={[
-          estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio5 },
-        ]}
+        contentContainerStyle={[estilos.contenido, { paddingTop: espacios.espacio5 }]}
       >
         <EncabezadoAgenda titulo={t.titulo} />
         {conflicto ? (
@@ -756,7 +747,7 @@ function FormularioBloquear({
             </View>
           </Entrada>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <View
         style={[
           estilos.pie,
@@ -793,7 +784,7 @@ function FormularioBloquear({
         alCerrar={cerrarHoja}
         testID="hoja-cancelar-conflicto"
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
