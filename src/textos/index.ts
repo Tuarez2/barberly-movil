@@ -144,6 +144,8 @@ export const textos = {
   horaOcupada: 'ocupada',
   horaActual: 'Actual',
   horaActualAccesible: (hora: string) => `${hora}, tu hora actual`,
+  horaTuCita: 'Tu cita',
+  horaTuCitaAccesible: (hora: string) => `${hora}, ya tienes una cita a esa hora`,
   carga: 'Preparando tu agenda',
   sinConexion: {
     titulo: 'Sin conexión',
@@ -650,14 +652,17 @@ export const textos = {
       diaHoyCorto: 'HOY',
       lleno: 'Lleno',
       cerrado: 'Cerrado',
+      diaTuCita: 'Tu cita',
       etiquetaDia: (fecha: string, disponible: boolean) =>
         disponible ? fecha : `${fecha}, sin horarios libres`,
       etiquetaDiaLibres: (fecha: string, libres: number) =>
         libres === 1 ? `${fecha}, 1 hora libre` : `${fecha}, ${libres} horas libres`,
       etiquetaDiaLleno: (fecha: string) => `${fecha}, sin horas libres`,
+      etiquetaDiaTuCita: (fecha: string) => `${fecha}, ya tienes una cita`,
       etiquetaDiaCerrado: (fecha: string) => `${fecha}, cerrado`,
       pistaDia: 'Muestra los horarios libres de este día',
       pistaDiaSinHorarios: 'Sin horarios. Toca para unirte a la lista de espera',
+      pistaDiaTuCita: 'Muestra los horarios que se cruzan con tus citas',
       horariosDe: (fecha: string) => `Horarios del ${fecha}`,
       eligeHora: 'Elige una hora',
       tuCita: 'Tu cita',
@@ -672,7 +677,8 @@ export const textos = {
       leyendaPremium: { muchos: 'Muchos libres', pocos: 'Quedan pocos' },
       // Bloques por la hora local de la barbería: antes de las 12, de 12 a 18 y desde las 18.
       bloques: { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' },
-      libresBloque: (cantidad: number) => (cantidad === 1 ? '1 libre' : `${cantidad} libres`),
+      libresBloque: (cantidad: number) =>
+        cantidad === 0 ? 'Ninguna libre' : cantidad === 1 ? '1 libre' : `${cantidad} libres`,
       zona: 'Horas de la barbería.',
       horasBarberia: 'Horas de la barbería',
       sinDias: 'No quedan horarios libres en los próximos días. Prueba con otro barbero.',
@@ -696,6 +702,8 @@ export const textos = {
       otraHora: 'Elegir otra hora',
       // Variante "horario ocupado" (22:1589): POST /citas respondió HORARIO_OCUPADO.
       ocupado: 'Ese horario ya fue reservado. Elige otro.',
+      // D-112: POST /citas o PATCH /reprogramar respondió CRUCE_DEL_CLIENTE.
+      cruceCliente: 'Ya tienes otra cita en ese horario. Elige otra hora.',
     },
     resumen: {
       // App 2.0 (70:443): "Revisa tu *cita.*".

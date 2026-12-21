@@ -20,8 +20,8 @@ import { almacenSesion } from './almacen-sesion';
 import { CLAVE_PERFIL } from './claves-sesion';
 
 export const MAX_EDAD_CACHE_MS = 7 * 24 * 60 * 60 * 1000;
-// v2 (D-110): descarta cachés previas de /disponibilidad/dias sin libres, cerrado y primerInicio.
-export const VERSION_ESQUEMA_CACHE = 2;
+// v3 (D-112): descarta cachés previas de /disponibilidad sin cruzaConTuCita ni soloCruzaConTusCitas.
+export const VERSION_ESQUEMA_CACHE = 3;
 export const CARPETA_CACHE = 'cache-consultas';
 const CLAVE_ALMACEN = 'barberly-cache-consultas';
 

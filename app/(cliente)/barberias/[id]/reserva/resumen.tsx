@@ -393,6 +393,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           });
           return;
         }
+        if (error instanceof ErrorApi && error.codigo === 'CRUCE_DEL_CLIENTE') {
+          // D-112: vuelve al paso 3 con el aviso y conserva notas y foto en el borrador.
+          router.dismissTo({
+            ...rutaFechaHoraSinHora,
+            params: { ...rutaFechaHoraSinHora.params, cruce: '1' },
+          });
+          return;
+        }
         const mensajeNotas = erroresPorCampo(error).notas;
         if (mensajeNotas) setError('notas', { message: mensajeNotas });
       },
@@ -405,7 +413,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const salidaNormal = mutacion.isError ? salidaDe(error, !!barbero) : null;
   const salida = estado.barberoFijo && salidaNormal === 'barbero' ? 'servicio' : salidaNormal;
   const enNotas = !!erroresPorCampo(error).notas;
-  const mostrarAviso = mutacion.isError && codigo !== 'HORARIO_OCUPADO' && !enNotas;
+  const mostrarAviso =
+    mutacion.isError && codigo !== 'HORARIO_OCUPADO' && codigo !== 'CRUCE_DEL_CLIENTE' && !enNotas;
   // IA-05, D-37: NO_ENCONTRADO puede venir de un consultaEstiloId que ya no vale; la salida la
   // descarta para que el siguiente intento vaya sin ella y el error no se repita.
   const estadoSalida = codigo === 'NO_ENCONTRADO' ? { ...estado, consultaEstiloId: null } : estado;

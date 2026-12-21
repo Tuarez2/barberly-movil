@@ -727,4 +727,37 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
       abrirUrl.mockRestore();
     },
   );
+
+  it('D-112: reprogramar envía considerarMisCitas=true y ante CRUCE_DEL_CLIENTE vuelve sin duplicar Fecha y hora', async () => {
+    const { urlsDisponibilidad } = configurarApi({
+      alReprogramar: () =>
+        respuesta(409, {
+          error: { codigo: 'CRUCE_DEL_CLIENTE', mensaje: 'Ya tienes otra cita a esa hora' },
+        }),
+    });
+    const router = await montarApp(`/citas/${CITA_ID}`);
+
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-hora'));
+    await fireEvent.press(await screen.findByTestId(`dia-${MANANA}`));
+    await fireEvent.press(await screen.findByTestId(`hora-${HORA_NUEVA_LEJANA}`));
+
+    expect(
+      urlsDisponibilidad.every((u) => new URL(u).searchParams.get('considerarMisCitas') === 'true'),
+    ).toBe(true);
+    expect(
+      urlsDisponibilidad.every((u) => new URL(u).searchParams.get('excluirCitaId') === CITA_ID),
+    ).toBe(true);
+
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}/reprogramar`));
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
+
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    expect(await screen.findByTestId('aviso-cruce-cliente')).toBeTruthy();
+    expect(screen.getAllByTestId('reserva-fecha-hora')).toHaveLength(1);
+  });
 });

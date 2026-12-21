@@ -1,8 +1,8 @@
 // Disponibilidad de una barbería (RES-03, RES-04, T3.8): días del calendario con horario libre y
 // horarios libres de una fecha. Sin barberoId = Cualquiera disponible (RES-02). Exigen sesión (Pub).
-import { useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQuery } from '@tanstack/react-query';
 
-import { claveBarberia } from './barberias';
+import { CLAVE_BARBERIAS, claveBarberia } from './barberias';
 import { pedir } from './cliente';
 import type {
   ConsultaDiasDisponibles,
@@ -46,6 +46,15 @@ export async function obtenerDisponibilidad(
 
 function claveDisponibilidad(barberiaId: string) {
   return [...claveBarberia(barberiaId), 'disponibilidad'] as const;
+}
+
+// Invalida días y horarios disponibles de TODAS las barberías (RN-08, D-112): una cita del cliente
+// en una barbería cambia los cruces propios al reservar o reprogramar en cualquier otra.
+export function invalidarDisponibilidadTodasBarberias(clienteConsultas: QueryClient) {
+  return clienteConsultas.invalidateQueries({
+    predicate: ({ queryKey }) =>
+      queryKey[0] === CLAVE_BARBERIAS[0] && queryKey[2] === 'disponibilidad',
+  });
 }
 
 // null: aún falta lo necesario para consultar (servicio validado, zona de la barbería o fecha).

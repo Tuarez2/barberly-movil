@@ -566,7 +566,12 @@ describe('T10.87: reservar desde una reseña (BUS-10, RES-02, RN-23)', () => {
       expect(screen.getByText('con quien esté disponible · Barbería Centro')).toBeTruthy();
       await waitFor(() =>
         expect(consultasDisponibilidad()).toEqual([
-          { servicioId: SERVICIO_ID, desde: '2026-12-04', hasta: '2027-01-03' },
+          {
+            servicioId: SERVICIO_ID,
+            considerarMisCitas: 'true',
+            desde: '2026-12-04',
+            hasta: '2027-01-03',
+          },
         ]),
       );
     },

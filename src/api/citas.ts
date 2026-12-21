@@ -12,6 +12,7 @@ import { sumarDias } from '@/utilidades/fechas';
 
 import { claveBarberia, paginaSiguiente } from './barberias';
 import { ErrorApi, pedir, urlApi } from './cliente';
+import { invalidarDisponibilidadTodasBarberias } from './disponibilidad';
 import { crearFormularioImagen } from './subida-archivo';
 import type {
   Agenda,
@@ -84,24 +85,21 @@ export const CODIGOS_RECHAZO = new Set([
 
 export function useCrearCita() {
   const clienteConsultas = useQueryClient();
-  const invalidarDisponibilidad = (barberiaId: string) =>
-    clienteConsultas.invalidateQueries({
-      queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
-    });
 
   return useMutation({
     mutationFn: crearCita,
     // Sin await: la recarga de la disponibilidad no debe demorar la navegación.
-    onSuccess: (cita, entrada) => {
+    onSuccess: (cita) => {
       clienteConsultas.setQueryData(claveCita(cita.id), cita);
       // No se invalida ['citas'] entero: la cita recién guardada se refrescaría sin necesidad.
-      void invalidarDisponibilidad(entrada.barberiaId);
+      // RN-08, D-112: invalida disponibilidad de todas las barberías para reflejar cruces propios.
+      void invalidarDisponibilidadTodasBarberias(clienteConsultas);
       void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
     },
-    onError: (error, entrada) => {
+    onError: (error) => {
       // El horario ya no está libre (u otra regla cambió): la disponibilidad guardada no sirve.
       if (error instanceof ErrorApi && CODIGOS_RECHAZO.has(error.codigo)) {
-        void invalidarDisponibilidad(entrada.barberiaId);
+        void invalidarDisponibilidadTodasBarberias(clienteConsultas);
       }
     },
   });
@@ -240,15 +238,14 @@ export function useCancelarCita() {
       // La <cita> del PATCH no trae portada ni zona: se vuelve a pedir la forma completa.
       void clienteConsultas.invalidateQueries({ queryKey: claveCita(cita.id) });
       void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
-      // El horario queda libre al instante (RN-17).
-      void clienteConsultas.invalidateQueries({
-        queryKey: [...claveBarberia(cita.barberia.id), 'disponibilidad'],
-      });
+      // El horario queda libre al instante (RN-17) y deja de marcar cruce en otras barberías (D-112).
+      void invalidarDisponibilidadTodasBarberias(clienteConsultas);
     },
     onError: (error, { id }) => {
       if (error instanceof ErrorApi && CODIGOS_RECHAZO_CANCELAR.has(error.codigo)) {
         void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
         void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
+        void invalidarDisponibilidadTodasBarberias(clienteConsultas);
       }
     },
   });
@@ -281,7 +278,7 @@ export function useReprogramarCita() {
       barberiaId: string;
       entrada: EntradaReprogramarCita;
     }) => reprogramarCita(id, entrada),
-    onSuccess: (cita, { barberiaId }) => {
+    onSuccess: (cita) => {
       clienteConsultas.setQueryData<CitaEnCache>(claveCita(cita.id), (anterior) =>
         anterior
           ? {
@@ -293,17 +290,13 @@ export function useReprogramarCita() {
       );
       void clienteConsultas.invalidateQueries({ queryKey: claveCita(cita.id) });
       void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
-      void clienteConsultas.invalidateQueries({
-        queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
-      });
+      void invalidarDisponibilidadTodasBarberias(clienteConsultas);
     },
-    onError: (error, { id, barberiaId }) => {
+    onError: (error, { id }) => {
       if (error instanceof ErrorApi && CODIGOS_RECHAZO_REPROGRAMAR.has(error.codigo)) {
         void clienteConsultas.invalidateQueries({ queryKey: claveCita(id) });
         void clienteConsultas.invalidateQueries({ queryKey: CLAVE_MIS_CITAS });
-        void clienteConsultas.invalidateQueries({
-          queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
-        });
+        void invalidarDisponibilidadTodasBarberias(clienteConsultas);
       }
     },
   });
@@ -354,9 +347,7 @@ export function useCambiarServicioCita() {
       void clienteConsultas.invalidateQueries({
         queryKey: [...claveBarberia(barberiaId), 'agenda'],
       });
-      void clienteConsultas.invalidateQueries({
-        queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
-      });
+      void invalidarDisponibilidadTodasBarberias(clienteConsultas);
     },
     onError: (error, { id, barberiaId }) => {
       if (error instanceof ErrorApi && CODIGOS_RECHAZO_CAMBIAR_SERVICIO.has(error.codigo)) {
@@ -365,9 +356,7 @@ export function useCambiarServicioCita() {
         void clienteConsultas.invalidateQueries({
           queryKey: [...claveBarberia(barberiaId), 'agenda'],
         });
-        void clienteConsultas.invalidateQueries({
-          queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
-        });
+        void invalidarDisponibilidadTodasBarberias(clienteConsultas);
       }
     },
   });
