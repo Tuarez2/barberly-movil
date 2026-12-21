@@ -902,6 +902,7 @@ describe('T3.8: revisión de seguridad del resumen', () => {
       params: {
         id: ID,
         servicioId: CORTE.id,
+        iniciaEn: INICIA_EN,
         fecha: '2026-12-02',
         cambiar: 'servicio',
       },

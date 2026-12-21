@@ -1,8 +1,9 @@
 // Reserva 1 Servicio (App 2.0, nodo 69:261; T3.7 y T3.10): servicios activos de la barbería; uno solo
 // por cita (RES-01). Se elige uno (con su toque háptico) y Continuar abre el paso 2 con él. Desde
 // el asesor (RES-13) la reserva empieza en el paso 2 con el servicio ya elegido.
-import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Redirect, useNavigation, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   useBarberia,
@@ -12,6 +13,7 @@ import {
 } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
+import { validarHoraDisponible } from '@/api/disponibilidad';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -22,6 +24,10 @@ import {
   useAvisoReserva,
   useEstadoReserva,
 } from '@/reserva/estado-reserva';
+import {
+  irDirectoAResumenConPilaEnOrden,
+  type NavegadorConReset,
+} from '@/reserva/navegacion-reserva';
 import { OpcionServicioReserva } from '@/reserva/opcion-servicio-reserva';
 import {
   ContenidoConsultas,
@@ -36,7 +42,11 @@ const tDetalle = textos.detalleBarberia;
 
 export default function ReservaServicio() {
   const router = useRouter();
+  const navegacion = useNavigation();
+  const clienteConsultas = useQueryClient();
   const estado = useEstadoReserva();
+  const [validandoHora, setValidandoHora] = useState(false);
+  const validandoRef = useRef(false);
   // "Reservar de nuevo": el servicio de la cita anterior ya no está activo.
   const aviso = useAvisoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
@@ -100,27 +110,115 @@ export default function ReservaServicio() {
     );
   }
 
-  const continuar = () => {
-    if (!elegido || !disponible) return;
+  const continuar = async () => {
+    if (!elegido || !disponible || validandoRef.current) return;
     const consultaEstiloId = elegido.id === estado.servicioId ? estado.consultaEstiloId : null;
+    const estiloConservado = elegido.id === estado.servicioId ? estado.estilo : null;
     if (estado.cambiar === 'servicio') {
-      // D-110: conserva barbero (si sigue ofreciendo el nuevo servicio o era Cualquiera) y fecha;
-      // como cambia la duración, la hora se vuelve a elegir en el paso 3.
+      // D-110, T10.132: conserva barbero (si sigue ofreciendo el servicio nuevo o era Cualquiera),
+      // fecha y hora. Si la hora sigue libre y sin cruce propio con el nuevo servicio, vuelve
+      // directo al Resumen rearmando la pila en orden; si no, abre Fecha y hora con aviso.
       const barberoConservadoValido =
         estado.barberoFijo ||
         estado.barberoId === null ||
         Boolean(
           barberos.data?.find((b) => b.id === estado.barberoId)?.servicios.includes(elegido.id),
         );
+      if (!barberoConservadoValido) {
+        router.push(
+          rutaPaso('barbero', {
+            barberiaId: estado.barberiaId,
+            servicioId: elegido.id,
+            barberoId: null,
+            barberoFijo: estado.barberoFijo,
+            fecha: estado.fecha,
+            iniciaEn: estado.iniciaEn,
+            cambiar: 'servicio',
+            consultaEstiloId,
+            estilo: estiloConservado,
+          }),
+        );
+        return;
+      }
+
+      if (estado.fecha && estado.iniciaEn) {
+        validandoRef.current = true;
+        setValidandoHora(true);
+        try {
+          const resultado = await validarHoraDisponible(
+            clienteConsultas,
+            estado.barberiaId,
+            {
+              servicioId: elegido.id,
+              ...(estado.barberoId ? { barberoId: estado.barberoId } : {}),
+              fecha: estado.fecha,
+              considerarMisCitas: true,
+            },
+            estado.iniciaEn,
+          );
+          if (resultado === 'libre') {
+            const estadoResumen = {
+              barberiaId: estado.barberiaId,
+              servicioId: elegido.id,
+              barberoId: estado.barberoId,
+              barberoFijo: estado.barberoFijo,
+              sinPasoServicio: false,
+              iniciaEn: estado.iniciaEn,
+              consultaEstiloId,
+              estilo: estiloConservado,
+            };
+            const reseteado = irDirectoAResumenConPilaEnOrden(
+              navegacion as unknown as NavegadorConReset,
+              estadoResumen,
+              estado.fecha,
+            );
+            if (!reseteado) router.push(rutaPaso('resumen', estadoResumen));
+            return;
+          }
+          if (resultado === 'no-disponible') {
+            const destino = rutaPaso('fecha-hora', {
+              barberiaId: estado.barberiaId,
+              servicioId: elegido.id,
+              barberoId: estado.barberoId,
+              barberoFijo: estado.barberoFijo,
+              fecha: estado.fecha,
+              iniciaEn: null,
+              consultaEstiloId,
+              estilo: estiloConservado,
+            });
+            router.push({ ...destino, params: { ...destino.params, avisoHora: 'servicio' } });
+            return;
+          }
+          // Error de red o servidor: ir a Fecha y hora con la hora preseleccionada y sin aviso.
+          router.push(
+            rutaPaso('fecha-hora', {
+              barberiaId: estado.barberiaId,
+              servicioId: elegido.id,
+              barberoId: estado.barberoId,
+              barberoFijo: estado.barberoFijo,
+              fecha: estado.fecha,
+              iniciaEn: estado.iniciaEn,
+              consultaEstiloId,
+              estilo: estiloConservado,
+            }),
+          );
+          return;
+        } finally {
+          validandoRef.current = false;
+          setValidandoHora(false);
+        }
+      }
+
       router.push(
-        rutaPaso(barberoConservadoValido ? 'fecha-hora' : 'barbero', {
+        rutaPaso('fecha-hora', {
           barberiaId: estado.barberiaId,
           servicioId: elegido.id,
-          barberoId: barberoConservadoValido ? estado.barberoId : null,
+          barberoId: estado.barberoId,
           barberoFijo: estado.barberoFijo,
           fecha: estado.fecha,
           iniciaEn: null,
           consultaEstiloId,
+          estilo: estiloConservado,
         }),
       );
       return;
@@ -159,7 +257,8 @@ export default function ReservaServicio() {
             <Boton
               etiqueta={textos.reserva.continuar}
               deshabilitado={!elegido || !disponible}
-              alPresionar={continuar}
+              cargando={validandoHora}
+              alPresionar={() => void continuar()}
               testID="boton-continuar"
             />
           </BarraInferior>

@@ -1,9 +1,10 @@
 // Reserva 2 Barbero (App 2.0, nodo 69:341; T3.7 y T3.10): solo los barberos que ofrecen el servicio
 // elegido (RN-23) y "Cualquiera disponible" (RES-02), que reserva sin barberoId (CU-07 A3). Se
 // elige uno y Continuar abre el paso 3.
+import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
-import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { Redirect, useNavigation, useRouter } from 'expo-router';
+import { useRef, useState } from 'react';
 import {
   FlatList,
   type NativeScrollEvent,
@@ -19,6 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia, CodigoEstiloCorte } from '@/api/contrato';
+import { validarHoraDisponible } from '@/api/disponibilidad';
 import { nombreEstiloCorte } from '@/api/portafolio';
 import { resumenCalificacion } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
@@ -39,6 +41,10 @@ import {
   useAvisoReserva,
   useEstadoReserva,
 } from '@/reserva/estado-reserva';
+import {
+  irDirectoAResumenConPilaEnOrden,
+  type NavegadorConReset,
+} from '@/reserva/navegacion-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { textos } from '@/textos';
@@ -67,6 +73,10 @@ export default function ReservaBarbero() {
 
 function SeleccionarBarbero() {
   const router = useRouter();
+  const navegacion = useNavigation();
+  const clienteConsultas = useQueryClient();
+  const [validandoHora, setValidandoHora] = useState(false);
+  const validandoRef = useRef(false);
   const { width } = useWindowDimensions();
   const margenes = useSafeAreaInsets();
   const anchoVentana = width - margenes.left - margenes.right;
@@ -97,14 +107,74 @@ function SeleccionarBarbero() {
     ? t.resumenServicio(servicio.nombre, textos.detalleBarberia.duracion(servicio.duracionMinutos))
     : undefined;
 
-  const continuar = () => {
-    if (!hayEleccion) return;
-    // Sin barberoId = Cualquiera disponible. Si viene de «Cambiar barbero» (D-110), conserva fecha
-    // e iniciaEn para que el paso 3 mantenga la hora solo si sigue libre para el barbero elegido.
+  const continuar = async () => {
+    if (!hayEleccion || validandoRef.current) return;
+    const barberoId = barberoElegido?.id ?? null;
+    // T10.132: al cambiar barbero (o servicio con cambio de barbero) desde el Resumen, si la hora
+    // previa sigue libre y sin cruce propio con el barbero elegido, vuelve directo al Resumen
+    // rearmando la pila en orden; si no, abre Fecha y hora con el aviso correspondiente.
+    if (
+      (estado.cambiar === 'barbero' || estado.cambiar === 'servicio') &&
+      estado.servicioId &&
+      estado.fecha &&
+      estado.iniciaEn
+    ) {
+      validandoRef.current = true;
+      setValidandoHora(true);
+      try {
+        const resultado = await validarHoraDisponible(
+          clienteConsultas,
+          estado.barberiaId,
+          {
+            servicioId: estado.servicioId,
+            ...(barberoId ? { barberoId } : {}),
+            fecha: estado.fecha,
+            considerarMisCitas: true,
+          },
+          estado.iniciaEn,
+        );
+        if (resultado === 'libre') {
+          const estadoResumen = {
+            ...estado,
+            barberoId,
+            cambiar: null,
+          };
+          const reseteado = irDirectoAResumenConPilaEnOrden(
+            navegacion as unknown as NavegadorConReset,
+            estadoResumen,
+            estado.fecha,
+          );
+          if (!reseteado) router.push(rutaPaso('resumen', { ...estadoResumen, fecha: null }));
+          return;
+        }
+        if (resultado === 'no-disponible') {
+          const destino = rutaPaso('fecha-hora', {
+            ...estado,
+            barberoId,
+            iniciaEn: null,
+            cambiar: null,
+          });
+          router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } });
+          return;
+        }
+        // Error de red o servidor: ir a Fecha y hora con fecha y hora preseleccionadas, sin aviso.
+        router.push(
+          rutaPaso('fecha-hora', {
+            ...estado,
+            barberoId,
+            cambiar: null,
+          }),
+        );
+        return;
+      } finally {
+        validandoRef.current = false;
+        setValidandoHora(false);
+      }
+    }
     router.push(
       rutaPaso('fecha-hora', {
         ...estado,
-        barberoId: barberoElegido?.id ?? null,
+        barberoId,
         cambiar: null,
       }),
     );
@@ -131,7 +201,8 @@ function SeleccionarBarbero() {
             <Boton
               etiqueta={textos.reserva.continuar}
               deshabilitado={!hayEleccion}
-              alPresionar={continuar}
+              cargando={validandoHora}
+              alPresionar={() => void continuar()}
               testID="boton-continuar"
             />
           </BarraInferior>

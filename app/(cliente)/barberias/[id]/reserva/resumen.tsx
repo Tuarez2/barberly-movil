@@ -303,7 +303,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       rutaPaso('servicio', {
         ...estado,
         fecha: fechaActual,
-        iniciaEn: null,
+        iniciaEn,
         cambiar: 'servicio',
       }),
     );
