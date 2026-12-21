@@ -1505,6 +1505,8 @@ export const textos = {
     cargandoHoras: 'Cargando horarios del día',
     sinJornada: 'Sin horario ese día',
     jornadaTerminada: 'Ya terminó la jornada',
+    sinHorasLibres: 'No te quedan horas libres este día.',
+    yaBloqueado: 'Ya tienes bloqueado ese horario.',
     eligeDesdePrimero: 'Elige primero la hora de inicio.',
     duraciones: {
       min30: '30 min',
@@ -1556,8 +1558,8 @@ export const textos = {
     notaDia: 'Los clientes no podrán reservar ese día.',
     notaPendiente:
       'Quedará pendiente de aprobación del propietario. El horario se aparta mientras tanto.',
-    cierreConCitas:
-      '«Hasta el cierre» no está disponible porque ya tienes una cita más tarde ese día.',
+    cierreOcupado:
+      '«Hasta el cierre» no está disponible porque ya tienes citas o bloqueos más tarde ese día.',
     guardar: 'Guardar bloqueo',
     guardarRango: (desde: string, hasta: string) => `Bloquear ${desde} – ${hasta}`,
     solicitar: 'Solicitar bloqueo',
@@ -1573,6 +1575,7 @@ export const textos = {
     mensajes: {
       HORARIO_PASADO: 'Ese horario ya pasó. Elige uno desde ahora.',
       ACCESO_DENEGADO: 'No tienes permiso para bloquear días completos. Pídeselo al propietario.',
+      BLOQUEO_REPETIDO: 'Ya tienes bloqueado ese horario.',
     },
     // Conflicto (78:1277, D-42)
     conflicto: (total: number) =>

@@ -44,7 +44,7 @@ import {
   fechaCorta,
   type FormularioBloqueo,
   hastaParaDuracion,
-  horaDesdeOcupadaPorCitas,
+  horaDesdeOcupada,
   horaHastaDeshabilitada,
   horaHastaSugerida,
   horasDesdeDisponibles,
@@ -61,6 +61,8 @@ import {
   ordenarTramosBloqueo,
   rangoBloqueoAEnviar,
   rangoCortoFechas,
+  rangoCruzaBloqueo,
+  rangoCubiertoPorBloqueos,
   rangoInicialBloqueo,
   rangoMesCalendario,
   semanasCalendarioMes,
@@ -77,7 +79,12 @@ import { ListaBloqueos } from '@/agenda/lista-bloqueos';
 import { claveBarberia, obtenerBarberia } from '@/api/barberias';
 import { useCancelarCitasPersonal } from '@/api/citas';
 import { useEnLinea } from '@/api/conexion';
-import { type CitaAgenda, type DiaAgenda, MAXIMO_MOTIVO_BLOQUEO } from '@/api/contrato';
+import {
+  type Bloqueo,
+  type CitaAgenda,
+  type DiaAgenda,
+  MAXIMO_MOTIVO_BLOQUEO,
+} from '@/api/contrato';
 import { useHorariosBarbero } from '@/api/horarios';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -365,6 +372,7 @@ function FormularioBloquear({
 
   const dia = mapaDias.get(fechaSeleccionada);
   const citasDia = useMemo(() => dia?.citas ?? [], [dia?.citas]);
+  const bloqueosDia = useMemo(() => dia?.bloqueos ?? [], [dia?.bloqueos]);
   const jornada = dia?.jornada ?? null;
   const esHoy = fechaSeleccionada === hoy;
   const ahoraMinutos = minutosDeHora(horaLocal(ahora.toISOString(), zona));
@@ -415,9 +423,10 @@ function FormularioBloquear({
         ahora,
         jornada,
         citas: citasDia,
+        bloqueos: bloqueosDia,
         zona,
       }),
-    [fechaSeleccionada, hoy, ahora, jornada, citasDia, zona],
+    [fechaSeleccionada, hoy, ahora, jornada, citasDia, bloqueosDia, zona],
   );
 
   // Al cargar la agenda de una fecha (inicial o tras cambiar de día), preselecciona Desde y Hasta.
@@ -432,18 +441,19 @@ function FormularioBloquear({
   const gruposDesde = useMemo(() => {
     if (!jornada) return [];
     const validas = horasDesdeDisponibles(jornada, fechaSeleccionada, hoy, ahora, zona).filter(
-      (hora) => !horaDesdeOcupadaPorCitas(hora, citasDia, fechaSeleccionada, zona),
+      (hora) => !horaDesdeOcupada(hora, citasDia, bloqueosDia, fechaSeleccionada, zona),
     );
     return agruparHorasValidas(validas);
-  }, [jornada, fechaSeleccionada, hoy, ahora, zona, citasDia]);
+  }, [jornada, fechaSeleccionada, hoy, ahora, zona, citasDia, bloqueosDia]);
 
   const gruposHasta = useMemo(() => {
     if (!jornada || !desde) return [];
     const validas = horasHastaJornada(jornada).filter(
-      (hora) => !horaHastaDeshabilitada(hora, desde, citasDia, fechaSeleccionada, zona),
+      (hora) =>
+        !horaHastaDeshabilitada(hora, desde, citasDia, bloqueosDia, fechaSeleccionada, zona),
     );
     return agruparHorasValidas(validas);
-  }, [jornada, desde, citasDia, fechaSeleccionada, zona]);
+  }, [jornada, desde, citasDia, bloqueosDia, fechaSeleccionada, zona]);
 
   // «Lo que queda de hoy» (solo relevante cuando modo === 'dia' y esHoy).
   const tramoRestanteHoy = useMemo(
@@ -469,6 +479,18 @@ function FormularioBloquear({
       rangoDiaCompletoActual.terminaEn,
     );
   }, [citasDia, rangoDiaCompletoActual]);
+
+  // RN-AGE-C (T10.142): true si la unión de bloqueos del día ya cubre por completo el rango exacto.
+  const bloqueoDiaYaCubierto = useMemo(
+    () =>
+      rangoDiaCompletoActual !== null &&
+      rangoCubiertoPorBloqueos(
+        rangoDiaCompletoActual.iniciaEn,
+        rangoDiaCompletoActual.terminaEn,
+        bloqueosDia,
+      ),
+    [rangoDiaCompletoActual, bloqueosDia],
+  );
 
   // Datos derivados de «Varios días».
   const citasHoyParaVarios = useMemo(
@@ -581,6 +603,42 @@ function FormularioBloquear({
     ).sort((a, b) => Date.parse(a.iniciaEn) - Date.parse(b.iniciaEn));
   }, [rangoVariosActual, fechaInicioVarios, fechaFinEfectivaVarios, mapaDiasVarios]);
 
+  // RN-AGE-C (T10.142, ajuste 4): comprueba cobertura con los bloqueos de todos los meses del rango
+  // (sin repetir por id) y solo cuando todos esos meses hayan cargado.
+  const bloqueoVariosYaCubierto = useMemo(() => {
+    if (
+      modo !== 'varios' ||
+      faltanMesesRangoVarios ||
+      !rangoVariosActual ||
+      !fechaInicioVarios ||
+      !fechaFinEfectivaVarios
+    ) {
+      return false;
+    }
+    const vistos = new Set<string>();
+    const bloqueosRango: Bloqueo[] = [];
+    for (const [fecha, diaMes] of mapaDiasVarios) {
+      if (fecha < fechaInicioVarios || fecha > fechaFinEfectivaVarios) continue;
+      for (const bloqueo of diaMes.bloqueos) {
+        if (vistos.has(bloqueo.id)) continue;
+        vistos.add(bloqueo.id);
+        bloqueosRango.push(bloqueo);
+      }
+    }
+    return rangoCubiertoPorBloqueos(
+      rangoVariosActual.iniciaEn,
+      rangoVariosActual.terminaEn,
+      bloqueosRango,
+    );
+  }, [
+    modo,
+    faltanMesesRangoVarios,
+    rangoVariosActual,
+    fechaInicioVarios,
+    fechaFinEfectivaVarios,
+    mapaDiasVarios,
+  ]);
+
   const totalDiasVarios =
     fechaInicioVarios && fechaFinEfectivaVarios
       ? contarDiasInclusivos(fechaInicioVarios, fechaFinEfectivaVarios)
@@ -616,6 +674,13 @@ function FormularioBloquear({
         crear.reset();
         setConflicto(null);
         setAvisoEnvio(t.mensajes.HORARIO_PASADO);
+        return;
+      }
+      if (rangoCruzaBloqueo(rango.iniciaEn, rango.terminaEn, diaObjetivo?.bloqueos ?? [])) {
+        haptica.error();
+        crear.reset();
+        setConflicto(null);
+        setAvisoEnvio(t.yaBloqueado);
         return;
       }
     } else if (!rango) {
@@ -788,9 +853,12 @@ function FormularioBloquear({
     setAvisoEnvio(null);
     crear.reset();
     setValue('desde', hora, { shouldValidate: true });
-    if (!hasta || horaHastaDeshabilitada(hasta, hora, citasDia, fechaSeleccionada, zona)) {
+    if (
+      !hasta ||
+      horaHastaDeshabilitada(hasta, hora, citasDia, bloqueosDia, fechaSeleccionada, zona)
+    ) {
       const nuevaHasta = jornada
-        ? horaHastaSugerida(hora, jornada, citasDia, fechaSeleccionada, zona)
+        ? horaHastaSugerida(hora, jornada, citasDia, bloqueosDia, fechaSeleccionada, zona)
         : '';
       setValue('hasta', nuevaHasta, { shouldValidate: false });
     }
@@ -1004,19 +1072,22 @@ function FormularioBloquear({
       );
     }
 
+    const sinHorasLibres = gruposDesde.length === 0 && !rangoCompleto;
     const cierreDestino = hastaParaDuracion(
       desde,
       'cierre',
       jornada,
       citasDia,
+      bloqueosDia,
       fechaSeleccionada,
       zona,
     );
-    const cierreDeshabilitadoConCitas =
+    const cierreDeshabilitadoOcupado =
       Boolean(desde) &&
       cierreDestino === null &&
       desde < jornada.fin &&
-      citasDia.some((cita) => cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA');
+      (citasDia.some((cita) => cita.estado === 'PENDIENTE' || cita.estado === 'CONFIRMADA') ||
+        bloqueosDia.length > 0);
 
     const eje = calcularEjeDiaBloqueo(jornada, citasDia, fechaSeleccionada, zona);
     const tramosBase = calcularTramosDiaAgenda({ dia, hoy, ahoraMinutos, zona });
@@ -1051,98 +1122,105 @@ function FormularioBloquear({
         ]}
         testID="selector-rango"
       >
-        <ParHoras
-          etiquetaInicio={t.desde}
-          valorInicio={desde || t.sinHora}
-          esPlaceholderInicio={!desde}
-          etiquetaAccesibleInicio={t.etiquetaDesde(desde || t.sinElegir)}
-          alPresionarInicio={() => setSelectorAbierto('desde')}
-          etiquetaFin={t.hasta}
-          valorFin={hasta || t.sinHora}
-          esPlaceholderFin={!hasta}
-          etiquetaAccesibleFin={t.etiquetaHasta(hasta || t.sinElegir)}
-          alPresionarFin={() => setSelectorAbierto('hasta')}
-          duracionTexto={duracionTextoRango}
-          deshabilitadoFin={!desde}
-          testID="par-horas-bloqueo"
-          testIDInicio="campo-desde"
-          testIDValorInicio="valor-desde"
-          testIDFin="campo-hasta"
-          testIDValorFin="valor-hasta"
-          testIDDuracion="duracion-rango"
-        />
+        {sinHorasLibres ? (
+          <Aviso tipo="espera" mensaje={t.sinHorasLibres} testID="sin-horas-libres-bloquear" />
+        ) : (
+          <>
+            <ParHoras
+              etiquetaInicio={t.desde}
+              valorInicio={desde || t.sinHora}
+              esPlaceholderInicio={!desde}
+              etiquetaAccesibleInicio={t.etiquetaDesde(desde || t.sinElegir)}
+              alPresionarInicio={() => setSelectorAbierto('desde')}
+              etiquetaFin={t.hasta}
+              valorFin={hasta || t.sinHora}
+              esPlaceholderFin={!hasta}
+              etiquetaAccesibleFin={t.etiquetaHasta(hasta || t.sinElegir)}
+              alPresionarFin={() => setSelectorAbierto('hasta')}
+              duracionTexto={duracionTextoRango}
+              deshabilitadoFin={!desde}
+              testID="par-horas-bloqueo"
+              testIDInicio="campo-desde"
+              testIDValorInicio="valor-desde"
+              testIDFin="campo-hasta"
+              testIDValorFin="valor-hasta"
+              testIDDuracion="duracion-rango"
+            />
 
-        {errors.desde?.message ? (
-          <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
-            {errors.desde.message}
-          </Text>
-        ) : null}
-        {errors.hasta?.message ? (
-          <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
-            {errors.hasta.message}
-          </Text>
-        ) : null}
+            {errors.desde?.message ? (
+              <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
+                {errors.desde.message}
+              </Text>
+            ) : null}
+            {errors.hasta?.message ? (
+              <Text style={[tipografia.ayuda, { color: colores.colorError }]}>
+                {errors.hasta.message}
+              </Text>
+            ) : null}
 
-        <View style={estilos.chipsDuracion} testID="chips-duracion">
-          {DURACIONES_RAPIDAS.map((opcion) => {
-            const destino = hastaParaDuracion(
-              desde,
-              opcion.valor,
-              jornada,
-              citasDia,
-              fechaSeleccionada,
-              zona,
-            );
-            const deshabilitado = destino === null;
-            const seleccionado = !deshabilitado && hasta === destino;
-            return (
-              <Pressable
-                key={opcion.clave}
-                accessibilityRole="button"
-                accessibilityLabel={opcion.etiqueta}
-                accessibilityState={{ selected: seleccionado, disabled: deshabilitado }}
-                disabled={deshabilitado}
-                onPress={() => {
-                  if (!destino) return;
-                  haptica.toque();
-                  seleccionarHasta(destino);
-                }}
-                style={[
-                  estilos.chipDuracion,
-                  {
-                    backgroundColor: seleccionado ? seleccionTema.fondo : colores.colorFondo,
-                    borderColor: seleccionado ? seleccionTema.borde : colores.colorBorde,
-                  },
-                  deshabilitado && estilos.deshabilitado,
-                ]}
-                testID={`duracion-${opcion.clave}`}
+            <View style={estilos.chipsDuracion} testID="chips-duracion">
+              {DURACIONES_RAPIDAS.map((opcion) => {
+                const destino = hastaParaDuracion(
+                  desde,
+                  opcion.valor,
+                  jornada,
+                  citasDia,
+                  bloqueosDia,
+                  fechaSeleccionada,
+                  zona,
+                );
+                const deshabilitado = destino === null;
+                const seleccionado = !deshabilitado && hasta === destino;
+                return (
+                  <Pressable
+                    key={opcion.clave}
+                    accessibilityRole="button"
+                    accessibilityLabel={opcion.etiqueta}
+                    accessibilityState={{ selected: seleccionado, disabled: deshabilitado }}
+                    disabled={deshabilitado}
+                    onPress={() => {
+                      if (!destino) return;
+                      haptica.toque();
+                      seleccionarHasta(destino);
+                    }}
+                    style={[
+                      estilos.chipDuracion,
+                      {
+                        backgroundColor: seleccionado ? seleccionTema.fondo : colores.colorFondo,
+                        borderColor: seleccionado ? seleccionTema.borde : colores.colorBorde,
+                      },
+                      deshabilitado && estilos.deshabilitado,
+                    ]}
+                    testID={`duracion-${opcion.clave}`}
+                  >
+                    <Text
+                      style={[
+                        tipografia.textoChicoFuerte,
+                        {
+                          color: seleccionado
+                            ? seleccionTema.texto
+                            : deshabilitado
+                              ? colores.colorTextoSecundario
+                              : colores.colorTinta,
+                        },
+                      ]}
+                    >
+                      {opcion.etiqueta}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {cierreDeshabilitadoOcupado ? (
+              <Text
+                style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                testID="motivo-cierre-deshabilitado"
               >
-                <Text
-                  style={[
-                    tipografia.textoChicoFuerte,
-                    {
-                      color: seleccionado
-                        ? seleccionTema.texto
-                        : deshabilitado
-                          ? colores.colorTextoSecundario
-                          : colores.colorTinta,
-                    },
-                  ]}
-                >
-                  {opcion.etiqueta}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        {cierreDeshabilitadoConCitas ? (
-          <Text
-            style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-            testID="motivo-cierre-deshabilitado"
-          >
-            {t.cierreConCitas}
-          </Text>
-        ) : null}
+                {t.cierreOcupado}
+              </Text>
+            ) : null}
+          </>
+        )}
 
         {renderFranjaConMarcas(tramos, eje, resumenAccesible, true, 'franja-dia-bloqueo')}
 
@@ -1268,6 +1346,8 @@ function FormularioBloquear({
             }
             testID="aviso-citas-dia"
           />
+        ) : bloqueoDiaYaCubierto ? (
+          <Aviso tipo="espera" mensaje={t.yaBloqueado} testID="aviso-ya-bloqueado-dia" />
         ) : null}
       </View>
     );
@@ -1402,6 +1482,8 @@ function FormularioBloquear({
                   mensaje={tv.citasEnRango(citasConflictoVarios.length)}
                   testID="aviso-citas-varios"
                 />
+              ) : bloqueoVariosYaCubierto ? (
+                <Aviso tipo="espera" mensaje={t.yaBloqueado} testID="aviso-ya-bloqueado-varios" />
               ) : null}
             </>
           )}
@@ -1480,11 +1562,12 @@ function FormularioBloquear({
           !fechaInicioVarios ||
           !fechaFinEfectivaVarios ||
           faltanMesesRangoVarios ||
-          rangoVariosActual === null
+          rangoVariosActual === null ||
+          bloqueoVariosYaCubierto
         : sinDatosDia ||
           sinJornada ||
           (modo === 'rango' && (jornadaTerminadaRango || !rangoCompleto)) ||
-          (modo === 'dia' && (!puedeEditarHorario || jornadaTerminadaDia)));
+          (modo === 'dia' && (!puedeEditarHorario || jornadaTerminadaDia || bloqueoDiaYaCubierto)));
 
   const mesTira = partesFecha(fechaSeleccionada).mes;
 

@@ -551,6 +551,7 @@ function AgendaDia({
           ahora={ahora}
           jornada={dia?.jornada ?? null}
           citas={dia?.citas ?? []}
+          bloqueos={dia?.bloqueos ?? []}
         />
       ) : null}
       <HojaTramoLibre tramo={tramoLibre} fecha={fecha} alCerrar={() => setTramoLibre(null)} />
