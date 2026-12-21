@@ -19,18 +19,20 @@ import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
-import { claveBarberia } from '@/api/barberias';
+import { claveBarberia, useBarberosBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
 import { PagoAnticipo } from '@/componentes/pago-anticipo';
 import { useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import {
+  type BarberoBarberia,
   type Cita,
   type CitaConFoto,
   esquemaCancelarCita,
   MAXIMO_MOTIVO_CANCELACION,
 } from '@/api/contrato';
+import { validarHoraDisponible } from '@/api/disponibilidad';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -50,6 +52,7 @@ import { TarjetaBarberiaCita } from '@/componentes/tarjeta-barberia-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
+import { barberosQueOfrecenServicio } from '@/reserva/seleccion-reserva';
 import { tiempoQueFalta } from '@/reserva/tiempo-que-falta';
 import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { textos } from '@/textos';
@@ -251,6 +254,21 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   const fueraDePlazo = activa && (!cita.puedeCancelar || telefonoTardio !== null || vencido);
   // O6 (D-83, Ajuste A): solo con la cita CONFIRMADA y dentro del plazo de cancelación.
   const puedeCambiarServicio = cita.estado === 'CONFIRMADA' && !fueraDePlazo;
+  // T10.133: consulta no bloqueante de barberos activos que aceptan reservas (D-109) y ofrecen el
+  // servicio, excluyendo al barbero actual. Mientras carga o si falla, la hoja sigue sin esta opción.
+  const consultaBarberos = useBarberosBarberia(
+    cita.barberia.id,
+    undefined,
+    undefined,
+    activa && !fueraDePlazo,
+  );
+  const otrosBarberos = barberosQueOfrecenServicio(
+    consultaBarberos.data,
+    cita.servicio.id,
+    cita.barbero.id,
+  );
+  const puedeAbrirHojaCambio =
+    activa && !fueraDePlazo && (puedeCambiarServicio || otrosBarberos.length > 0);
   const telefono = (telefonoTardio ?? cita.barberia.telefono).trim();
   const plazo = activa && cita.puedeCancelar && cita.cancelableHastaEn;
 
@@ -303,6 +321,59 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         reprogramarCitaId: cita.id,
       }),
     );
+
+  // T10.133: al elegir otro barbero desde la hoja, valida la misma hora con excluirCitaId y
+  // considerarMisCitas. Libre → directo a confirmación; no libre → Fecha y hora con aviso; error de
+  // red o servidor → Fecha y hora con la hora preseleccionada y sin aviso.
+  const elegirBarberoDesdeHoja = async (barbero: BarberoBarberia) => {
+    const fechaCita = fechaLocal(new Date(cita.iniciaEn), zona);
+    const resultado = await validarHoraDisponible(
+      clienteConsultas,
+      cita.barberia.id,
+      {
+        servicioId: cita.servicio.id,
+        barberoId: barbero.id,
+        fecha: fechaCita,
+        excluirCitaId: cita.id,
+        considerarMisCitas: true,
+      },
+      cita.iniciaEn,
+    );
+    setHojaCambioAbierta(false);
+    if (resultado === 'libre') {
+      router.push({
+        pathname: '/(cliente)/citas/[id]/reprogramar',
+        params: {
+          id: cita.id,
+          barberoId: barbero.id,
+          iniciaEn: cita.iniciaEn,
+        },
+      });
+      return;
+    }
+    if (resultado === 'no-disponible') {
+      const destino = rutaPaso('fecha-hora', {
+        barberiaId: cita.barberia.id,
+        servicioId: cita.servicio.id,
+        barberoId: barbero.id,
+        fecha: fechaCita,
+        iniciaEn: null,
+        reprogramarCitaId: cita.id,
+      });
+      router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } });
+      return;
+    }
+    router.push(
+      rutaPaso('fecha-hora', {
+        barberiaId: cita.barberia.id,
+        servicioId: cita.servicio.id,
+        barberoId: barbero.id,
+        fecha: fechaCita,
+        iniciaEn: cita.iniciaEn,
+        reprogramarCitaId: cita.id,
+      }),
+    );
+  };
 
   const abrirHoja = () => {
     mutacion.reset();
@@ -428,20 +499,23 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         puedeResenar={Boolean(cita.puedeResenar)}
         tieneResena={Boolean(cita.tieneResena || cita.resena)}
         reservando={reserva.cargandoId === cita.id}
-        alCambiarCita={puedeCambiarServicio ? () => setHojaCambioAbierta(true) : abrirReprogramar}
+        alCambiarCita={puedeAbrirHojaCambio ? () => setHojaCambioAbierta(true) : abrirReprogramar}
         alCancelar={abrirHoja}
         alResenar={abrirResenar}
         alReservarDeNuevo={reservarDeNuevo}
       />
 
       <HojaCambiarCita
-        visible={hojaCambioAbierta && puedeCambiarServicio}
+        visible={hojaCambioAbierta && puedeAbrirHojaCambio}
         citaId={cita.id}
         barberiaId={cita.barberia.id}
         barberoId={cita.barbero.id}
         servicioActualId={cita.servicio.id}
         anticipoPagado={cita.anticipoPagado ?? null}
+        puedeCambiarServicio={puedeCambiarServicio}
+        otrosBarberos={otrosBarberos}
         alCambiarHora={abrirReprogramar}
+        alElegirBarbero={elegirBarberoDesdeHoja}
         alCambiar={() => avisoBreve.mostrar(t.cambiarServicio.avisoExito)}
         alCerrar={() => setHojaCambioAbierta(false)}
       />

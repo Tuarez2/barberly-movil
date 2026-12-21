@@ -21,6 +21,17 @@ export interface SeleccionReserva {
   problema: ProblemaSeleccion;
 }
 
+// Barberos activos que aceptan reservas (filtrados por GET /barberias/:id/barberos, D-109) y
+// ofrecen el servicio (RN-23), excluyendo opcionalmente a un barbero (p. ej. el actual).
+export function barberosQueOfrecenServicio(
+  barberos: readonly BarberoBarberia[] | undefined,
+  servicioId: string,
+  excluirBarberoId?: string,
+): BarberoBarberia[] {
+  if (!Array.isArray(barberos)) return [];
+  return barberos.filter((b) => b.id !== excluirBarberoId && b.servicios.includes(servicioId));
+}
+
 export function useSeleccionReserva(priorizarMiniaturas = false): SeleccionReserva {
   const estado = useEstadoReserva();
   const servicios = useServiciosBarberia(estado.barberiaId);
@@ -31,9 +42,7 @@ export function useSeleccionReserva(priorizarMiniaturas = false): SeleccionReser
     priorizarMiniaturas ? servicio?.id : undefined,
     !priorizarMiniaturas || servicio !== undefined,
   );
-  const ofrecen = servicio
-    ? (barberos.data ?? []).filter((b) => b.servicios.includes(servicio.id))
-    : [];
+  const ofrecen = servicio ? barberosQueOfrecenServicio(barberos.data, servicio.id) : [];
   const barbero = estado.barberoId ? ofrecen.find((b) => b.id === estado.barberoId) : undefined;
   const cargado =
     servicios.data !== undefined &&

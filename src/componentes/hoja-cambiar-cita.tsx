@@ -1,19 +1,23 @@
-// Hoja "Cambiar cita" del detalle (D-101): elegir entre cambiar la hora y cambiar el servicio. El
-// servicio se cambia dentro de la misma hoja con el contenido de siempre (O6, D-83), sin abrir un
-// segundo modal mientras este se cierra.
-import { useState } from 'react';
+// Hoja "Cambiar cita" del detalle (D-101, T10.133): elegir entre cambiar hora, cambiar barbero y
+// cambiar servicio (en ese orden). Tanto el servicio (O6, D-83) como el barbero (T10.133) se
+// eligen dentro de la misma hoja, sin abrir un segundo modal mientras este se cierra.
+import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useEnLinea } from '@/api/conexion';
+import type { BarberoBarberia } from '@/api/contrato';
 import { textos } from '@/textos';
 import { espacios, tipografia } from '@/tema';
 
 import { Boton } from './boton';
 import { ContenidoCambiarServicio } from './hoja-cambiar-servicio';
 import { HojaInferior } from './hoja-inferior';
+import { ListaOpcionesBarbero } from './lista-opciones-barbero';
 import { TituloDestacado } from './titulo-destacado';
 
 const t = textos.detalleCita;
+
+type VistaHojaCambio = 'menu' | 'barbero' | 'servicio';
 
 interface PropiedadesHojaCambiarCita {
   visible: boolean;
@@ -22,30 +26,71 @@ interface PropiedadesHojaCambiarCita {
   barberoId: string;
   servicioActualId: string;
   anticipoPagado: string | null;
+  puedeCambiarServicio?: boolean;
+  otrosBarberos?: readonly BarberoBarberia[];
   alCambiarHora: () => void;
+  alElegirBarbero?: (barbero: BarberoBarberia) => Promise<void> | void;
   // El servicio se cambió.
   alCambiar: () => void;
   alCerrar: () => void;
 }
 
 export function HojaCambiarCita({ visible, ...propiedades }: PropiedadesHojaCambiarCita) {
+  const [validandoBarbero, setValidandoBarbero] = useState(false);
+
   return (
     <HojaInferior
       visible={visible}
-      alCerrar={propiedades.alCerrar}
+      alCerrar={() => {
+        if (!validandoBarbero) propiedades.alCerrar();
+      }}
       etiquetaCerrar={t.cambiarCita.cerrar}
+      desplazable
       testID="hoja-cambiar-cita"
     >
-      {visible ? <Contenido {...propiedades} /> : null}
+      {visible ? (
+        <Contenido
+          {...propiedades}
+          validandoBarbero={validandoBarbero}
+          alCambiarValidandoBarbero={setValidandoBarbero}
+        />
+      ) : null}
     </HojaInferior>
   );
 }
 
-function Contenido({ alCambiarHora, ...servicio }: Omit<PropiedadesHojaCambiarCita, 'visible'>) {
+function Contenido({
+  alCambiarHora,
+  alElegirBarbero,
+  puedeCambiarServicio = true,
+  otrosBarberos = [],
+  validandoBarbero,
+  alCambiarValidandoBarbero,
+  ...servicio
+}: Omit<PropiedadesHojaCambiarCita, 'visible'> & {
+  validandoBarbero: boolean;
+  alCambiarValidandoBarbero: (valor: boolean) => void;
+}) {
   const enLinea = useEnLinea();
-  const [eligiendoServicio, setEligiendoServicio] = useState(false);
+  const [vista, setVista] = useState<VistaHojaCambio>('menu');
+  const [barberoValidandoId, setBarberoValidandoId] = useState<string | null>(null);
+  const validandoRef = useRef(false);
 
-  if (eligiendoServicio) {
+  const elegirBarbero = async (barbero: BarberoBarberia) => {
+    if (!alElegirBarbero || !enLinea || validandoRef.current) return;
+    validandoRef.current = true;
+    setBarberoValidandoId(barbero.id);
+    alCambiarValidandoBarbero(true);
+    try {
+      await alElegirBarbero(barbero);
+    } finally {
+      validandoRef.current = false;
+      setBarberoValidandoId(null);
+      alCambiarValidandoBarbero(false);
+    }
+  };
+
+  if (vista === 'servicio') {
     return (
       <ContenidoCambiarServicio
         {...servicio}
@@ -53,6 +98,26 @@ function Contenido({ alCambiarHora, ...servicio }: Omit<PropiedadesHojaCambiarCi
         puedeReprogramar
         alReprogramar={alCambiarHora}
       />
+    );
+  }
+
+  if (vista === 'barbero') {
+    return (
+      <View style={estilos.opciones} testID="hoja-cambiar-barbero-detalle">
+        <TituloDestacado
+          tramos={[
+            t.reprogramar.elegirBarberoTitulo[0],
+            { texto: t.reprogramar.elegirBarberoTitulo[1] },
+          ]}
+          estilo={tipografia.tituloHoja}
+        />
+        <ListaOpcionesBarbero
+          barberos={otrosBarberos}
+          seleccionadoId={barberoValidandoId}
+          deshabilitado={!enLinea || validandoBarbero}
+          alElegir={(barbero) => void elegirBarbero(barbero)}
+        />
+      </View>
     );
   }
 
@@ -72,13 +137,24 @@ function Contenido({ alCambiarHora, ...servicio }: Omit<PropiedadesHojaCambiarCi
         }}
         testID="boton-cambiar-hora"
       />
-      <Boton
-        etiqueta={t.cambiarServicio.boton}
-        tipo="secundario"
-        deshabilitado={!enLinea}
-        alPresionar={() => setEligiendoServicio(true)}
-        testID="boton-cambiar-servicio"
-      />
+      {otrosBarberos.length > 0 && alElegirBarbero ? (
+        <Boton
+          etiqueta={t.reprogramar.cambiarBarbero}
+          tipo="secundario"
+          deshabilitado={!enLinea}
+          alPresionar={() => setVista('barbero')}
+          testID="boton-cambiar-barbero"
+        />
+      ) : null}
+      {puedeCambiarServicio ? (
+        <Boton
+          etiqueta={t.cambiarServicio.boton}
+          tipo="secundario"
+          deshabilitado={!enLinea}
+          alPresionar={() => setVista('servicio')}
+          testID="boton-cambiar-servicio"
+        />
+      ) : null}
     </View>
   );
 }
