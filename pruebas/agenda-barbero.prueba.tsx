@@ -448,7 +448,7 @@ describe('T4.6: Semana del barbero', () => {
     dia('2026-12-06', { huecos: [], jornada: null }),
   ];
 
-  it('AGE-02, AGE-11: resumen, días con ocupación, cerrado y citas sin cerrar', async () => {
+  it('AGE-02, AGE-11: resumen compartido con anillo, días con FranjaDia, No trabajas y citas sin cerrar', async () => {
     api(SEMANA);
     await renderConConsultas(<Semana />);
     await screen.findByTestId('dia-2026-11-30');
@@ -459,22 +459,29 @@ describe('T4.6: Semana del barbero', () => {
 
     expect(screen.getByText('30 de noviembre al 6 de diciembre')).toBeTruthy();
     expect(screen.getByTestId('titulo-semana').props.accessibilityLabel).toBe('Tu semana.');
-    expect(screen.getByLabelText('2 citas')).toBeTruthy();
+    expect(screen.getByTestId('etiqueta-semana')).toHaveTextContent('Esta semana');
+    expect(screen.getByTestId('resumen-semana')).toBeTruthy();
+    expect(screen.getByTestId('progreso-citas-dia').props.accessibilityLabel).toBe(
+      '1 de 2 citas completadas',
+    );
     expect(screen.getByLabelText('$30.00 ganado')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
-    expect(screen.getByText('$30.00')).toBeTruthy();
-    // El horario habitual (09:00–17:00) se omite cuando coincide con el de la mayoría de días.
+    expect(screen.getByTestId('resumen-ocupacion')).toBeTruthy();
+    // El horario del día sigue en la etiqueta accesible aunque no se muestre en texto visible (D-113).
     expect(screen.getByTestId('dia-2026-11-30').props.accessibilityLabel).toBe(
-      'lunes, 30 de noviembre, 2 citas, 20% de ocupación',
+      'lunes, 30 de noviembre, 09:00–17:00, 2 citas, 1 sin cerrar',
     );
     expect(screen.getByTestId('dia-2026-12-01').props.accessibilityLabel).toContain('Sin citas');
     expect(screen.getByTestId('dia-2026-12-06').props.accessibilityLabel).toBe(
-      'domingo, 6 de diciembre, Cerrado',
+      'domingo, 6 de diciembre, No trabajas',
     );
+    // Coherencia D-113: aviso, fila ("1 sin cerrar") y destino usan pendienteDeCierre.
     const avisoSinCerrar = screen.getByTestId('acceso-sin-cerrar-semana');
     expect(avisoSinCerrar.props.accessibilityLabel).toBe(textos.agenda.semana.sinCerrar(1));
     await fireEvent.press(avisoSinCerrar);
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/citas-sin-cerrar');
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(barbero)/agenda/citas/[id]',
+      params: { id: PENDIENTE.id },
+    });
   });
 
   it('Panel, zona horaria: con el teléfono en Asia/Tokyo, la cita de las 23:50 de la barbería cae en su día de la semana', async () => {
@@ -535,7 +542,7 @@ describe('T4.6: Semana del barbero', () => {
     });
   });
 
-  it('domingo con jornada 09:00–21:00 muestra sus horas y nunca Cerrado aunque no queden huecos', async () => {
+  it('domingo con jornada 09:00–21:00 conserva su horario en etiqueta accesible (sin texto visible) y nunca dice No trabajas aunque no queden huecos', async () => {
     const domingo = dia('2026-12-06', {
       totalCitas: 0,
       citas: [],
@@ -548,22 +555,22 @@ describe('T4.6: Semana del barbero', () => {
       huecos: [],
       jornada: null,
     });
-    const viernesCerrado = dia('2026-12-04', { totalCitas: 0, huecos: [], jornada: null });
-    api([...SEMANA.slice(0, 4), viernesCerrado, sabadoConCitaSinJornada, domingo]);
+    const viernesSinTrabajo = dia('2026-12-04', { totalCitas: 0, huecos: [], jornada: null });
+    api([...SEMANA.slice(0, 4), viernesSinTrabajo, sabadoConCitaSinJornada, domingo]);
 
     await renderConConsultas(<Semana />);
     const filaDomingo = await screen.findByTestId('dia-2026-12-06');
 
-    expect(screen.getByText('09:00–21:00')).toBeTruthy();
+    expect(screen.queryByText('09:00–21:00')).toBeNull();
     expect(filaDomingo.props.accessibilityLabel).toContain('09:00–21:00');
-    expect(filaDomingo.props.accessibilityLabel).not.toContain('Cerrado');
+    expect(filaDomingo.props.accessibilityLabel).not.toContain('No trabajas');
 
     const filaSabado = screen.getByTestId('dia-2026-12-05');
     expect(filaSabado.props.accessibilityLabel).toContain('1 cita');
-    expect(filaSabado.props.accessibilityLabel).not.toContain('Cerrado');
+    expect(filaSabado.props.accessibilityLabel).not.toContain('No trabajas');
 
     const filaViernes = screen.getByTestId('dia-2026-12-04');
-    expect(filaViernes.props.accessibilityLabel).toContain('Cerrado');
+    expect(filaViernes.props.accessibilityLabel).toContain('No trabajas');
   });
 });
 
@@ -1264,7 +1271,7 @@ describe('Pulido Hoy/Día y Tu semana', () => {
     expect(alPresionarCita).toHaveBeenCalledWith(citaCorta);
   });
 
-  it('T8.61: Tu semana muestra las tres cifras (citas, ocupación, ganado) en una sola fila', async () => {
+  it('T8.61 / D-113: Tu semana muestra el resumen compartido (anillo, ganado, por atender y ocupación)', async () => {
     api([
       dia('2026-11-30', {
         totalCitas: 3,
@@ -1280,11 +1287,13 @@ describe('Pulido Hoy/Día y Tu semana', () => {
     ]);
     await renderConConsultas(<Semana />);
 
-    await waitFor(() => expect(screen.getByTestId('resumen-semana-ganado')).toBeTruthy());
-    expect(screen.getByTestId('resumen-semana-citas')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId('resumen-semana')).toBeTruthy());
+    expect(screen.getByTestId('progreso-citas-dia').props.accessibilityLabel).toBe(
+      '1 de 3 citas completadas',
+    );
     expect(screen.getByLabelText('$24.00 ganado')).toBeTruthy();
-    expect(screen.queryByTestId('resumen-semana-por-atender')).toBeNull();
+    expect(screen.getByLabelText('2 citas por atender')).toBeTruthy();
+    expect(screen.getByTestId('resumen-ocupacion')).toBeTruthy();
   });
 });
 

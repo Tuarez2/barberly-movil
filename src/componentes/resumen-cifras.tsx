@@ -1,26 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Text } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
-import { textos } from '@/textos';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { movimiento, tipografia } from '@/tema';
 
-export type TonoCifra = 'tinta' | 'exito' | 'acento';
-
-export interface Cifra {
-  clave: string;
-  valor: string;
-  texto: string;
-  tono?: TonoCifra;
-}
-
-interface PropiedadesResumenCifras {
-  cifras: readonly Cifra[];
-  testID?: string;
-}
-
-// Resumen del día o de la semana del barbero (App 2.0, 60:157 y 77:1124): tres cifras en tarjetas
-// iguales; cada una se lee como "8 citas".
+// Conteo ascendente compartido por el resumen de Hoy y Semana (D-26, D-104, D-113).
 export function useCifraAnimada(destino: number, animar: boolean): number {
   const reducir = useReducedMotion();
   const animacionActiva = animar && !reducir;
@@ -71,60 +55,3 @@ export function CifraAscendente({
     </Text>
   );
 }
-
-export function ResumenCifras({ cifras, testID }: PropiedadesResumenCifras) {
-  const { colores } = useTema();
-  const color: Record<TonoCifra, string> = {
-    tinta: colores.colorTinta,
-    exito: colores.colorExito,
-    acento: colores.colorAcentoTexto,
-  };
-
-  return (
-    <View style={estilos.bloque} testID={testID}>
-      <View style={estilos.fila}>
-        {cifras.map((cifra) => (
-          <View
-            key={cifra.clave}
-            accessible
-            accessibilityLabel={textos.agenda.etiquetaResumen(cifra.valor, cifra.texto)}
-            style={[estilos.tarjeta, { backgroundColor: colores.colorSuperficie }]}
-            testID={testID ? `${testID}-${cifra.clave}` : undefined}
-          >
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              style={[estilos.valor, { color: color[cifra.tono ?? 'tinta'] }]}
-            >
-              {cifra.valor}
-            </Text>
-            <Text
-              numberOfLines={1}
-              style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-            >
-              {cifra.texto}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-const estilos = StyleSheet.create({
-  bloque: { gap: espacios.espacio2 },
-  fila: { flexDirection: 'row', gap: espacios.espacio2 },
-  tarjeta: {
-    borderRadius: radios.radioTarjeta,
-    flex: 1,
-    paddingLeft: espacios.espacioOpcion,
-    paddingRight: espacios.espacio2,
-    paddingVertical: espacios.espacioCompacto,
-  },
-  valor: {
-    ...tipografia.titulo,
-    fontFamily: tipografia.cifraAgenda.fontFamily,
-    fontVariant: ['tabular-nums'],
-    letterSpacing: -0.24,
-  },
-});

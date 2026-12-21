@@ -15,18 +15,24 @@ export function ResumenDiaBarbero({
   ingresos,
   animar,
   ausentes,
+  ocupacion,
   testID = 'resumen-dia',
 }: {
   resumen: ResumenDia;
   ingresos: string;
   animar: boolean;
-  // En el cierre del día (D-104) la última línea cuenta los ausentes en vez de lo que falta atender.
+  // En el cierre del día (D-104) y semanas pasadas (D-113) la línea cuenta ausentes en vez de por atender.
   ausentes?: number;
+  // En Semana (D-113) se añade la línea de ocupación; omitido en Hoy y Cierre del día.
+  ocupacion?: number | null;
   testID?: string;
 }) {
   const { colores } = useTema();
   const porAtender = useCifraAnimada(resumen.porAtender, animar);
   const ausentesVisibles = useCifraAnimada(ausentes ?? 0, animar);
+  const mostrarOcupacion = typeof ocupacion === 'number';
+  const porcentajeObjetivo = Math.round((ocupacion ?? 0) * 100);
+  const ocupacionVisible = useCifraAnimada(porcentajeObjetivo, mostrarOcupacion && animar);
   const importe = t.semana.ingresosValor(ingresos);
   const secundario = { color: colores.colorTextoSecundario };
 
@@ -54,6 +60,15 @@ export function ResumenDiaBarbero({
             {t.cierre.ausentes(ausentesVisibles)}
           </Text>
         )}
+        {mostrarOcupacion ? (
+          <Text
+            accessibilityLabel={t.semana.ocupacionResumen(ocupacion)}
+            style={[tipografia.textoChico, secundario]}
+            testID="resumen-ocupacion"
+          >
+            {t.semana.ocupacionResumen(ocupacionVisible / 100)}
+          </Text>
+        ) : null}
       </View>
     </Tarjeta>
   );
