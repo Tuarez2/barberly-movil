@@ -146,27 +146,29 @@ appId: app.barlis
     timeout: 10000
 - takeScreenshot: 'barbero-06-perfil'
 
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-mi-disponibilidad'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-mi-disponibilidad'
+- extendedWaitUntil:
+    visible:
+      id: 'lista-horario-semanal'
+    timeout: 10000
+- takeScreenshot: 'barbero-06-disponibilidad'
+# D-113 (T10.140): Editar mi día solo si el barbero tiene permiso para editar su horario.
 - runFlow:
     when:
-      visible: 'Mi disponibilidad'
+      visible: 'Tienes permiso para editar tu horario semanal.'
     commands:
-      - tapOn: 'Mi disponibilidad'
+      - tapOn:
+          id: 'dia-horario-lunes'
       - extendedWaitUntil:
           visible:
-            id: 'lista-horario-semanal'
-          timeout: 10000
-      - takeScreenshot: 'barbero-06-disponibilidad'
-      # D-113 (T10.140): Editar mi día solo si el barbero tiene permiso para editar su horario.
-      - runFlow:
-          when:
-            visible: 'Tienes permiso para editar tu horario semanal.'
-          commands:
-            - tapOn:
-                id: 'dia-horario-lunes'
-            - extendedWaitUntil:
-                visible:
-                  id: 'pantalla-editar-dia'
-                timeout: 5000
-            - takeScreenshot: 'barbero-06b-editar-dia'
-            - back
+            id: 'pantalla-editar-dia'
+          timeout: 5000
+      - takeScreenshot: 'barbero-06b-editar-dia'
       - back
+- back

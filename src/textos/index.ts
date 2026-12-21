@@ -1807,6 +1807,7 @@ export const textos = {
     editar: 'Editar perfil',
     cambiarClave: 'Cambiar contraseña',
     preferenciasNotificaciones: 'Preferencias de notificaciones',
+    miDisponibilidad: 'Mi disponibilidad',
     listaEspera: 'Mi lista de espera',
     invitaciones: 'Invitaciones',
     cambiarRol: 'Cambiar de barbería o rol',

@@ -80,6 +80,21 @@ describe('T1.13: enlaces desde el Perfil', () => {
     expect(EditarPerfilBarbero).toBe(EditarPerfil);
   });
 
+  it('T10.143 (D-113): el barbero ve Mi disponibilidad y al tocarla abre /(barbero)/agenda/disponibilidad; el cliente no la ve', async () => {
+    mockSegmentos = ['(cliente)', 'perfil'];
+    const vistaCliente = await renderConConsultas(<Perfil />);
+    expect(screen.queryByTestId('boton-abrir-mi-disponibilidad')).toBeNull();
+    await vistaCliente.unmount();
+
+    mockSegmentos = ['(barbero)', 'perfil'];
+    await renderConConsultas(<Perfil />);
+    const fila = screen.getByTestId('boton-abrir-mi-disponibilidad');
+    expect(within(fila).getByText('Mi disponibilidad')).toBeTruthy();
+
+    await fireEvent.press(fila);
+    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/disponibilidad');
+  });
+
   it('C3 (T8.54, T8.66): Perfil muestra el selector de Apariencia a todo el ancho con Claro, Oscuro y Sistema y margen inferior sobre la barra flotante', async () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     await renderConConsultas(<Perfil />);
