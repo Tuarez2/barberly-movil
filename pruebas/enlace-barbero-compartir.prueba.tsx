@@ -77,7 +77,12 @@ const crearPerfil = (): PerfilUsuario => ({
 });
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: () => true,
+  }),
   useSegments: () => mockSegmentos,
 }));
 jest.mock('react-native-safe-area-context', () => ({
@@ -503,7 +508,7 @@ describe('T10.117 (D-109): pantalla «Mi enlace para reservar»', () => {
   it('muestra el encabezado, el volver, la tarjeta con QR, nombre público y las tres acciones', async () => {
     await montarPantalla();
 
-    expect(screen.getByRole('header', { name: t.titulo })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Mi enlace.' })).toBeTruthy();
     expect(screen.getByText(t.descripcion)).toBeTruthy();
     expect(screen.getByTestId('boton-volver')).toBeTruthy();
     expect(screen.getByTestId('tarjeta-enlace-barbero')).toBeTruthy();

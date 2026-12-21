@@ -287,4 +287,36 @@ describe('E4B.E (T8.14): rutas reales de Perfil 2.0', () => {
     expect(await screen.findByTestId('tarjeta-trabajo-dia')).toBeTruthy();
     expect(screen.getByTestId('boton-guardar-horario')).toBeTruthy();
   });
+
+  it('T10.144 (D-114): Eliminar mi cuenta abierta sin historial vuelve al Perfil de su propio grupo', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/perfil/eliminar-cuenta');
+
+    expect(await screen.findByTestId('campo-confirmacion-eliminar')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Eliminar mi cuenta.' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-lista-espera')).toBeTruthy();
+    expect(screen.queryByTestId('boton-abrir-mi-disponibilidad')).toBeNull();
+
+    await act(async () => {
+      desmontarActual?.();
+    });
+    desmontarActual = undefined;
+
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/perfil/eliminar-cuenta');
+
+    expect(await screen.findByTestId('campo-confirmacion-eliminar')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Eliminar mi cuenta.' })).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-mi-disponibilidad')).toBeTruthy();
+    expect(screen.queryByTestId('boton-abrir-lista-espera')).toBeNull();
+  });
 });

@@ -45,7 +45,12 @@ export default function RedesBarbero() {
   });
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.descripcion}>
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      subtitulo={t.descripcion}
+      respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"
+    >
       {!enLinea && !consulta.data ? (
         <Aviso mensaje={textos.sinConexion.mensaje} />
       ) : consulta.isError ? (

@@ -57,7 +57,12 @@ function crearPerfil(parcial: Partial<PerfilUsuario> = {}): PerfilUsuario {
 }
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockEmpujar, back: mockVolver, replace: mockReemplazar }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: mockVolver,
+    replace: mockReemplazar,
+    canGoBack: () => true,
+  }),
   useSegments: () => mockSegmentos,
 }));
 jest.mock('react-native-safe-area-context', () => ({
