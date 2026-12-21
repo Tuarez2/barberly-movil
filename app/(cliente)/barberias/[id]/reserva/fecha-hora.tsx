@@ -40,7 +40,7 @@ import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
-import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
+import { ALTO_CHIP_HORA, ChipHora, type EstadoChipHora } from '@/componentes/chip-hora';
 import { ALTO_DIA_PREMIUM, ANCHO_DIA_PREMIUM, DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -141,11 +141,14 @@ export default function ReservaFechaHora() {
     useSeleccionReserva();
   const aviso = useAvisoReserva();
   const barberia = useBarberia(estado.barberiaId);
-  const { ocupado: ocupadoParam } = useLocalSearchParams<{ ocupado?: string }>();
+  const { ocupado: ocupadoParam, cruce: cruceParam } = useLocalSearchParams<{
+    ocupado?: string;
+    cruce?: string;
+  }>();
   const zonaBarberia = barberia.data?.zonaHoraria;
   const claveHoraInicial = `${estado.barberoId ?? ''}:${estado.iniciaEn ?? ''}`;
   const horaInicial = useMemo<HoraElegida | null>(() => {
-    if (ocupadoParam || !estado.iniciaEn || !zonaBarberia) return null;
+    if (ocupadoParam || cruceParam || !estado.iniciaEn || !zonaBarberia) return null;
     const fechaInicio = fechaLocal(new Date(estado.iniciaEn), zonaBarberia);
     if (!esFechaLocalValida(fechaInicio)) return null;
     const partesInicio = partesFecha(fechaInicio);
@@ -160,7 +163,7 @@ export default function ReservaFechaHora() {
       ),
       etiquetaAccesible: t.etiquetaContinuarCon(partesInicio.diaLargoNumero, textoHora),
     };
-  }, [estado.iniciaEn, ocupadoParam, zonaBarberia]);
+  }, [cruceParam, estado.iniciaEn, ocupadoParam, zonaBarberia]);
   const [seleccionHora, setSeleccionHora] = useState<{
     clave: string;
     valor: HoraElegida | null;
@@ -212,7 +215,7 @@ export default function ReservaFechaHora() {
     setHojaBarbero(false);
     if (nuevo.id === barberoActivo?.id) return;
     setHora(null);
-    router.setParams({ barberoId: nuevo.id, ocupado: undefined });
+    router.setParams({ barberoId: nuevo.id, ocupado: undefined, cruce: undefined });
   };
 
   const progreso = progresoPaso(3, estado.sinPasoServicio, estado.barberoFijo);
@@ -563,7 +566,11 @@ interface PropiedadesElegir {
 
 function etiquetaDeDia(dia: DiaDisponible, fechaConMes: string): string {
   if (dia.cerrado) return t.etiquetaDiaCerrado(fechaConMes);
-  if (dia.libres === 0) return t.etiquetaDiaLleno(fechaConMes);
+  if (dia.libres === 0) {
+    return dia.soloCruzaConTusCitas
+      ? t.etiquetaDiaTuCita(fechaConMes)
+      : t.etiquetaDiaLleno(fechaConMes);
+  }
   return t.etiquetaDiaLibres(fechaConMes, dia.libres);
 }
 
@@ -588,18 +595,31 @@ function ElegirFechaHora({
   const zona = barberia.zonaHoraria;
   const mensajesReglas = mensajesReglasBarberia(barberia);
   const carruselRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  // Variante "horario ocupado" (69:432): el resumen vuelve con ocupado=1 tras HORARIO_OCUPADO y la
-  // disponibilidad ya se invalidó (useCrearCita), así que se recarga sola. Elegir otra cosa lo quita.
-  // El parámetro opcional `fecha` (desde el aviso HORARIO_LIBERADO, NOT-04) preselecciona ese día
-  // solo si es AAAA-MM-DD válido y cae dentro de [hoy, hoy + diasMaxAnticipacion] en la zona local.
-  const { ocupado, fecha: fechaParametro } = useLocalSearchParams<{
+  // Variante "horario ocupado" (69:432) y cruce propio (D-112): el resumen o reprogramar vuelve
+  // con ocupado=1 o cruce=1 y la disponibilidad ya se invalidó, así que se recarga sola. Elegir
+  // otra cosa los quita. El parámetro opcional `fecha` (desde el aviso HORARIO_LIBERADO, NOT-04)
+  // preselecciona ese día solo si es AAAA-MM-DD válido y cae dentro de [hoy, hoy + diasMaxAnticipacion].
+  const {
+    ocupado,
+    cruce,
+    fecha: fechaParametro,
+  } = useLocalSearchParams<{
     ocupado?: string;
+    cruce?: string;
     fecha?: string | string[];
   }>();
-  const limpiarOcupado = () => {
-    if (ocupado) router.setParams({ ocupado: undefined });
+  const limpiarAvisosHora = () => {
+    if (!ocupado && !cruce) return;
+    router.setParams({
+      ...(ocupado ? { ocupado: undefined } : {}),
+      ...(cruce ? { cruce: undefined } : {}),
+    });
   };
-  const aviso = ocupado ? <Aviso mensaje={t.ocupado} testID="aviso-ocupado" /> : null;
+  const aviso = cruce ? (
+    <Aviso mensaje={t.cruceCliente} testID="aviso-cruce-cliente" />
+  ) : ocupado ? (
+    <Aviso mensaje={t.ocupado} testID="aviso-ocupado" />
+  ) : null;
   // "Hoy" en la zona de la barbería, fijado al abrir el paso; los días se piden por tramos de hasta
   // 31 días (MAXIMO_DIAS_DISPONIBILIDAD) solo cuando el usuario avanza, sin pasar de diasMaxAnticipacion.
   const [hoy] = useState(() => fechaLocal(new Date(), zona));
@@ -620,6 +640,7 @@ function ElegirFechaHora({
   const tramo = rangoTramoCalendario(hoy, barberia.reglas.diasMaxAnticipacion, indiceTramo);
   const base = {
     servicioId,
+    considerarMisCitas: true,
     ...(barberoId ? { barberoId } : {}),
     ...(reprogramarCitaId ? { excluirCitaId: reprogramarCitaId } : {}),
   };
@@ -641,29 +662,31 @@ function ElegirFechaHora({
     !(dias.data?.find((d) => d.fecha === candidata)?.cerrado ?? false)
       ? candidata
       : null;
-  // Mientras no elija, se muestra el primer día con horario libre del tramo actual. Con varios tramos
-  // se mantiene visible el calendario aunque un tramo esté lleno para permitir avanzar o retroceder.
+  // Mientras no elija, se muestra el primer día con horario libre del tramo actual; si todos los
+  // días abiertos solo se cruzan con citas del cliente, se abre el primero para mostrar «Tu cita».
+  // Con varios tramos se mantiene visible el calendario aunque un tramo esté lleno para poder avanzar.
   const fecha =
     elegidaValida ??
     dias.data?.find((dia) => !dia.cerrado && dia.libres > 0)?.fecha ??
+    dias.data?.find((dia) => !dia.cerrado && dia.soloCruzaConTusCitas)?.fecha ??
     (tramo.totalTramos > 1
       ? (dias.data?.find((dia) => !dia.cerrado)?.fecha ?? dias.data?.[0]?.fecha ?? null)
       : null);
   const horarios = useDisponibilidad(estado.barberiaId, fecha ? { ...base, fecha } : null);
 
   const irATramo = (nuevoIndice: number) => {
-    limpiarOcupado();
+    limpiarAvisosHora();
     alElegirHora(null);
     setSeleccion(null);
     setMesDesplazado(null);
     setTramoElegido({ inicial: fechaInicial, indice: nuevoIndice });
   };
 
-  // Una hora elegida que ya no vale se suelta: volvió del resumen ocupada (69:432) o la
-  // disponibilidad recargada de ESA misma fecha ya no la trae.
+  // Una hora elegida que ya no vale se suelta: volvió del resumen ocupada o cruzada (69:432,
+  // D-112), o la disponibilidad recargada de ESA misma fecha ya no la trae libre.
   useEffect(() => {
-    if (ocupado) alElegirHora(null);
-  }, [ocupado, alElegirHora]);
+    if (ocupado || cruce) alElegirHora(null);
+  }, [cruce, ocupado, alElegirHora]);
   const fechaHorarios = horarios.data?.fecha;
   const libres = horarios.data?.horarios;
   useEffect(() => {
@@ -671,7 +694,7 @@ function ElegirFechaHora({
       hora &&
       fechaHorarios === fecha &&
       libres &&
-      !libres.some((h) => h.iniciaEn === hora.iniciaEn)
+      !libres.some((h) => h.iniciaEn === hora.iniciaEn && !h.cruzaConTuCita)
     ) {
       alElegirHora(null);
     }
@@ -739,7 +762,7 @@ function ElegirFechaHora({
 
   const elegirLoMasPronto = () => {
     if (!masPronto) return;
-    limpiarOcupado();
+    limpiarAvisosHora();
     const partesPronto = partesFecha(masPronto.fecha);
     const textoHora = horaLocal(masPronto.primerInicio, zona);
     setSeleccion({ inicial: fechaInicial, fecha: masPronto.fecha });
@@ -868,14 +891,21 @@ function ElegirFechaHora({
                   dia={partesDia.dia}
                   libres={dia.libres}
                   cerrado={dia.cerrado}
+                  soloCruzaConTusCitas={dia.soloCruzaConTusCitas}
                   etiqueta={etiquetaDeDia(dia, fechaConMes)}
                   pista={
-                    dia.cerrado ? undefined : dia.libres > 0 ? t.pistaDia : t.pistaDiaSinHorarios
+                    dia.cerrado
+                      ? undefined
+                      : dia.libres > 0
+                        ? t.pistaDia
+                        : dia.soloCruzaConTusCitas
+                          ? t.pistaDiaTuCita
+                          : t.pistaDiaSinHorarios
                   }
                   disponible={dia.disponible}
                   seleccionado={dia.fecha === fecha}
                   alPresionar={() => {
-                    limpiarOcupado();
+                    limpiarAvisosHora();
                     alElegirHora(null);
                     setSeleccion({ inicial: fechaInicial, fecha: dia.fecha });
                     setMesDesplazado(partesDia.mes);
@@ -921,7 +951,7 @@ function ElegirFechaHora({
         elegida={hora?.iniciaEn ?? null}
         horaActualBloqueada={horaActualMismoBarbero}
         alElegir={(iniciaEn, textoHora) => {
-          limpiarOcupado();
+          limpiarAvisosHora();
           alElegirHora({
             iniciaEn,
             texto: t.tuCitaValor(partes.diaSemana, partes.dia, partes.mesCorto, textoHora),
@@ -950,14 +980,14 @@ function bloqueDe(hora: string): Bloque {
 }
 
 function agrupar(horarios: HorarioDisponible[], zona: string) {
-  const grupos: Record<Bloque, { iniciaEn: string; hora: string }[]> = {
+  const grupos: Record<Bloque, { iniciaEn: string; hora: string; cruzaConTuCita: boolean }[]> = {
     manana: [],
     tarde: [],
     noche: [],
   };
-  for (const { iniciaEn } of horarios) {
+  for (const { iniciaEn, cruzaConTuCita } of horarios) {
     const hora = horaLocal(iniciaEn, zona);
-    grupos[bloqueDe(hora)].push({ iniciaEn, hora });
+    grupos[bloqueDe(hora)].push({ iniciaEn, hora, cruzaConTuCita: Boolean(cruzaConTuCita) });
   }
   return (Object.keys(grupos) as Bloque[])
     .filter((bloque) => grupos[bloque].length > 0)
@@ -1168,50 +1198,60 @@ function Horarios({
     let indice = 0;
     contenido = (
       <>
-        {agrupar(consulta.data.horarios, zona).map(({ bloque, horas }) => (
-          <View key={bloque} style={estilos.bloque} testID={`bloque-${bloque}`}>
-            <View style={estilos.cabeceraBloque}>
-              <View style={estilos.tituloBloque}>
-                <Icono nombre={ICONO_BLOQUE[bloque]} color={colores.colorAcentoTexto} tamano={15} />
-                <Text style={[tipografia.bloque, { color: colores.colorTinta }]}>
-                  {t.bloques[bloque]}
+        {agrupar(consulta.data.horarios, zona).map(({ bloque, horas }) => {
+          const libresBloque = horas.filter((celda) => !celda.cruzaConTuCita).length;
+          return (
+            <View key={bloque} style={estilos.bloque} testID={`bloque-${bloque}`}>
+              <View style={estilos.cabeceraBloque}>
+                <View style={estilos.tituloBloque}>
+                  <Icono
+                    nombre={ICONO_BLOQUE[bloque]}
+                    color={colores.colorAcentoTexto}
+                    tamano={15}
+                  />
+                  <Text style={[tipografia.bloque, { color: colores.colorTinta }]}>
+                    {t.bloques[bloque]}
+                  </Text>
+                </View>
+                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                  {t.libresBloque(libresBloque)}
                 </Text>
               </View>
-              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                {t.libresBloque(horas.length)}
-              </Text>
+              {enFilas(horas, columnas).map((fila) => (
+                <View key={fila[0]?.iniciaEn} style={estilos.filaHoras}>
+                  {fila.map((celda, columna) => {
+                    if (!celda) return <View key={`hueco-${columna}`} style={estilos.celda} />;
+                    // Prioridad de estados (D-112): «Actual» gana a «Tu cita» si alguna vez coinciden.
+                    const esActual =
+                      horaActualBloqueada !== null &&
+                      Date.parse(celda.iniciaEn) === Date.parse(horaActualBloqueada);
+                    const estadoChip: EstadoChipHora = esActual
+                      ? 'actual'
+                      : celda.cruzaConTuCita
+                        ? 'tu-cita'
+                        : celda.iniciaEn === elegida
+                          ? 'seleccionada'
+                          : 'libre';
+                    return (
+                      <Entrada
+                        key={celda.iniciaEn}
+                        indice={Math.min(indice++, MAXIMO_ESCALONADO)}
+                        estilo={estilos.celda}
+                      >
+                        <ChipHora
+                          hora={celda.hora}
+                          estado={estadoChip}
+                          alPresionar={() => alElegir(celda.iniciaEn, celda.hora)}
+                          testID={`hora-${celda.iniciaEn}`}
+                        />
+                      </Entrada>
+                    );
+                  })}
+                </View>
+              ))}
             </View>
-            {enFilas(horas, columnas).map((fila) => (
-              <View key={fila[0]?.iniciaEn} style={estilos.filaHoras}>
-                {fila.map((celda, columna) =>
-                  celda ? (
-                    <Entrada
-                      key={celda.iniciaEn}
-                      indice={Math.min(indice++, MAXIMO_ESCALONADO)}
-                      estilo={estilos.celda}
-                    >
-                      <ChipHora
-                        hora={celda.hora}
-                        estado={
-                          horaActualBloqueada !== null &&
-                          Date.parse(celda.iniciaEn) === Date.parse(horaActualBloqueada)
-                            ? 'actual'
-                            : celda.iniciaEn === elegida
-                              ? 'seleccionada'
-                              : 'libre'
-                        }
-                        alPresionar={() => alElegir(celda.iniciaEn, celda.hora)}
-                        testID={`hora-${celda.iniciaEn}`}
-                      />
-                    </Entrada>
-                  ) : (
-                    <View key={`hueco-${columna}`} style={estilos.celda} />
-                  ),
-                )}
-              </View>
-            ))}
-          </View>
-        ))}
+          );
+        })}
       </>
     );
   }

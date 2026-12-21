@@ -151,18 +151,26 @@ interface OpcionesApi {
   zona?: string;
   dias?: DiaDisponible[];
   // Respuesta forzada de /disponibilidad (sin /dias).
-  horarios?: () => Promise<Response>;
+  horarios?: (fecha: string) => Promise<Response>;
+  // Cita devuelta por GET /citas/:id en modo reprogramar.
+  cita?: { id: string; iniciaEn: string; barbero: { id: string; nombreVisible: string } };
 }
 
-function api({ zona = 'America/Guayaquil', dias = diasDiciembre(), horarios }: OpcionesApi = {}) {
+function api({
+  zona = 'America/Guayaquil',
+  dias = diasDiciembre(),
+  horarios,
+  cita,
+}: OpcionesApi = {}) {
   fetchSimulado.mockImplementation(async (url) => {
     const { pathname: ruta, searchParams } = new URL(url);
+    if (cita && ruta === `/api/v1/citas/${cita.id}`) return respuesta(200, { datos: cita });
     if (ruta.endsWith('/servicios')) return respuesta(200, { datos: [CORTE, BARBA] });
     if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS, MARIO] });
     if (ruta.endsWith('/disponibilidad/dias')) return respuesta(200, { datos: dias });
     if (ruta.endsWith('/disponibilidad')) {
-      if (horarios) return horarios();
       const fecha = searchParams.get('fecha') ?? '';
+      if (horarios) return horarios(fecha);
       const lista = HORARIOS[fecha] ?? [];
       return respuesta(200, {
         datos: { fecha, horarios: lista.map((iniciaEn) => ({ iniciaEn })) },
@@ -232,8 +240,13 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
 
     const [dias] = llamadas('/disponibilidad/dias');
     expect(dias?.pathname).toBe(`/api/v1/barberias/${ID}/disponibilidad/dias`);
-    // RES-02: Cualquiera disponible no envía barberoId.
-    expect(consulta(dias)).toEqual({ servicioId: CORTE.id, desde: HOY, hasta: ULTIMO });
+    // RES-02: Cualquiera disponible no envía barberoId. D-112: la app cliente pide considerarMisCitas.
+    expect(consulta(dias)).toEqual({
+      servicioId: CORTE.id,
+      considerarMisCitas: 'true',
+      desde: HOY,
+      hasta: ULTIMO,
+    });
 
     expect(hoy.props.accessibilityState).toMatchObject({ selected: false, disabled: false });
     expect(hoy.props.accessibilityHint).toBe('Sin horarios. Toca para unirte a la lista de espera');
@@ -262,7 +275,11 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     expect(screen.getByLabelText('Horarios del miércoles, 2 de diciembre')).toBeTruthy();
     const [horarios] = llamadas('/disponibilidad');
     expect(horarios?.pathname).toBe(`/api/v1/barberias/${ID}/disponibilidad`);
-    expect(consulta(horarios)).toEqual({ servicioId: CORTE.id, fecha: '2026-12-02' });
+    expect(consulta(horarios)).toEqual({
+      servicioId: CORTE.id,
+      considerarMisCitas: 'true',
+      fecha: '2026-12-02',
+    });
 
     const manana = within(screen.getByTestId('bloque-manana'));
     expect(manana.getByText('Mañana')).toBeTruthy();
@@ -282,12 +299,14 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     expect(screen.getByText('con Luis · La Navaja')).toBeTruthy();
     expect(consulta(llamadas('/disponibilidad/dias')[0])).toEqual({
       servicioId: CORTE.id,
+      considerarMisCitas: 'true',
       barberoId: LUIS.id,
       desde: HOY,
       hasta: ULTIMO,
     });
     expect(consulta(llamadas('/disponibilidad')[0])).toEqual({
       servicioId: CORTE.id,
+      considerarMisCitas: 'true',
       barberoId: LUIS.id,
       fecha: '2026-12-02',
     });
@@ -358,7 +377,11 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
       selected: true,
     });
     const ultima = llamadas('/disponibilidad').at(-1);
-    expect(consulta(ultima)).toEqual({ servicioId: CORTE.id, fecha: '2026-12-03' });
+    expect(consulta(ultima)).toEqual({
+      servicioId: CORTE.id,
+      considerarMisCitas: 'true',
+      fecha: '2026-12-03',
+    });
   });
 
   it('sin ningún día libre en el rango ofrece elegir otro barbero', async () => {
@@ -615,6 +638,158 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     } finally {
       espiaDimensiones.mockRestore();
     }
+  });
+
+  it('D-112: día con soloCruzaConTusCitas muestra Tu cita sin lista de espera, chips deshabilitados y «Ninguna libre»', async () => {
+    const dias = diasDiciembre().map((dia) => {
+      if (dia.fecha === '2026-12-02') {
+        return {
+          ...dia,
+          disponible: false,
+          libres: 0,
+          cerrado: false,
+          primerInicio: null,
+          soloCruzaConTusCitas: true,
+        };
+      }
+      if (dia.fecha === '2026-12-03') {
+        return {
+          ...dia,
+          disponible: true,
+          libres: 2,
+          cerrado: false,
+          primerInicio: '2026-12-03T15:00:00.000Z',
+          soloCruzaConTusCitas: false,
+        };
+      }
+      return { ...dia, disponible: false, libres: 0, cerrado: false, primerInicio: null };
+    });
+
+    api({
+      dias,
+      horarios: async (fecha) => {
+        if (fecha === '2026-12-02') {
+          return respuesta(200, {
+            datos: {
+              fecha,
+              horarios: [
+                { iniciaEn: '2026-12-02T14:00:00.000Z', cruzaConTuCita: true },
+                { iniciaEn: '2026-12-02T14:30:00.000Z', cruzaConTuCita: true },
+              ],
+            },
+          });
+        }
+        return respuesta(200, {
+          datos: {
+            fecha,
+            horarios: [
+              { iniciaEn: '2026-12-03T15:00:00.000Z', cruzaConTuCita: false },
+              { iniciaEn: '2026-12-03T15:30:00.000Z', cruzaConTuCita: true },
+            ],
+          },
+        });
+      },
+    });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    // «Lo más pronto» salta al día 3 (primer día con libres > 0).
+    const pronto = await screen.findByTestId('lo-mas-pronto');
+    expect(within(pronto).getByText('Jue 3, 10:00')).toBeTruthy();
+
+    // En el bloque del día 3 (1 libre + 1 Tu cita), el contador muestra «1 libre».
+    const mananaDia3 = await screen.findByTestId('bloque-manana');
+    expect(within(mananaDia3).getByText('1 libre')).toBeTruthy();
+    const chipCruceDia3 = screen.getByRole('button', {
+      name: '10:30, ya tienes una cita a esa hora',
+    });
+    expect(chipCruceDia3.props.accessibilityState).toEqual({ selected: false, disabled: true });
+
+    // El día 2 (soloCruzaConTusCitas: true) muestra «Tu cita» en vez de «Lleno».
+    const dia2 = screen.getByRole('button', {
+      name: 'miércoles 2 de diciembre, ya tienes una cita',
+    });
+    expect(within(dia2).getByText('Tu cita')).toBeTruthy();
+    expect(within(dia2).queryByText('Lleno')).toBeNull();
+
+    // Al tocar el día 2 no ofrece lista de espera, muestra los chips «Tu cita» y «Ninguna libre».
+    await fireEvent.press(dia2);
+    const mananaDia2 = await screen.findByTestId('bloque-manana');
+    expect(within(mananaDia2).getByText('Ninguna libre')).toBeTruthy();
+    expect(screen.queryByTestId('sin-horarios')).toBeNull();
+    expect(screen.queryByTestId('boton-lista-espera')).toBeNull();
+    const chip0900 = screen.getByRole('button', { name: '09:00, ya tienes una cita a esa hora' });
+    expect(chip0900.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    await fireEvent.press(chip0900);
+    expect(screen.getByTestId('boton-continuar').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+  });
+
+  it('D-112: si todos los días abiertos solo se cruzan con tus citas, oculta Lo más pronto pero abre el calendario', async () => {
+    const dias = diasDiciembre().map((dia) =>
+      dia.fecha === '2026-12-02'
+        ? {
+            ...dia,
+            disponible: false,
+            libres: 0,
+            cerrado: false,
+            primerInicio: null,
+            soloCruzaConTusCitas: true,
+          }
+        : { ...dia, disponible: false, libres: 0, cerrado: true, primerInicio: null },
+    );
+
+    api({
+      dias,
+      horarios: async (fecha) =>
+        respuesta(200, {
+          datos: {
+            fecha,
+            horarios: [{ iniciaEn: '2026-12-02T14:00:00.000Z', cruzaConTuCita: true }],
+          },
+        }),
+    });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(
+      await screen.findByRole('button', { name: '09:00, ya tienes una cita a esa hora' }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('lo-mas-pronto')).toBeNull();
+    expect(screen.queryByTestId('sin-dias')).toBeNull();
+    expect(screen.getByText('Ninguna libre')).toBeTruthy();
+  });
+
+  it('D-112: prioridad de estados en ChipHora — Actual gana a Tu cita si coinciden', async () => {
+    const citaId = '99999999-9999-4999-8999-999999999999';
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      barberoId: LUIS.id,
+      reprogramarCitaId: citaId,
+    };
+    api({
+      cita: {
+        id: citaId,
+        iniciaEn: '2026-12-02T15:00:00.000Z',
+        barbero: { id: LUIS.id, nombreVisible: LUIS.nombreVisible },
+      },
+      horarios: async (fecha) =>
+        respuesta(200, {
+          datos: {
+            fecha,
+            horarios: [
+              { iniciaEn: '2026-12-02T15:00:00.000Z', cruzaConTuCita: true },
+              { iniciaEn: '2026-12-02T16:00:00.000Z', cruzaConTuCita: false },
+            ],
+          },
+        }),
+    });
+    await renderConConsultas(<ReservaFechaHora />);
+
+    const chipActual = await screen.findByRole('button', { name: '10:00, tu hora actual' });
+    expect(within(chipActual).getByText('Actual')).toBeTruthy();
+    expect(within(chipActual).queryByText('Tu cita')).toBeNull();
+    expect(chipActual.props.accessibilityState).toEqual({ selected: false, disabled: true });
   });
 });
 

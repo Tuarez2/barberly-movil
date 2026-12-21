@@ -101,7 +101,7 @@ export default function PantallaReprogramarCita() {
   };
   const volver = () => (router.canGoBack() ? router.back() : volverAlDetalle());
 
-  const irAElegirOtraHora = (conOcupado = false) => {
+  const irAElegirOtraHora = (motivo?: 'ocupado' | 'cruce') => {
     if (!cita) {
       volver();
       return;
@@ -114,7 +114,12 @@ export default function PantallaReprogramarCita() {
     });
     const objetivo = {
       pathname: destino.pathname,
-      params: conOcupado ? { ...destino.params, ocupado: '1' } : destino.params,
+      params:
+        motivo === 'ocupado'
+          ? { ...destino.params, ocupado: '1' }
+          : motivo === 'cruce'
+            ? { ...destino.params, cruce: '1' }
+            : destino.params,
     };
     const rutas = navegacion.getState?.()?.routes;
     const hayFechaHoraEnPila = Boolean(
@@ -228,7 +233,11 @@ export default function PantallaReprogramarCita() {
           haptica.error();
           if (!(error instanceof ErrorApi)) return;
           if (error.codigo === 'HORARIO_OCUPADO') {
-            irAElegirOtraHora(true);
+            irAElegirOtraHora('ocupado');
+            return;
+          }
+          if (error.codigo === 'CRUCE_DEL_CLIENTE') {
+            irAElegirOtraHora('cruce');
             return;
           }
           if (error.codigo === 'CANCELACION_TARDIA') {
@@ -250,6 +259,7 @@ export default function PantallaReprogramarCita() {
   const requiereOtraHora =
     errorActual instanceof ErrorApi &&
     errorActual.codigo !== 'HORARIO_OCUPADO' &&
+    errorActual.codigo !== 'CRUCE_DEL_CLIENTE' &&
     !esFueraDePlazo &&
     !esTransicionONoEncontrada &&
     (CODIGOS_RECHAZO.has(errorActual.codigo) || errorActual.codigo === 'DATOS_INVALIDOS');

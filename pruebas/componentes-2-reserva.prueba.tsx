@@ -277,6 +277,36 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     expect(alTocarCerrado).not.toHaveBeenCalled();
   });
 
+  it('D-112: DiaCalendario premium con soloCruzaConTusCitas muestra Tu cita en lugar de Lleno y es tocable', async () => {
+    const alPresionar = jest.fn();
+    await render(
+      <DiaCalendario
+        variante="premium"
+        diaSemana="MIÉ"
+        dia="2"
+        etiqueta="miércoles 2 de diciembre, ya tienes una cita"
+        pista="Muestra los horarios que se cruzan con tus citas"
+        seleccionado={false}
+        disponible={false}
+        libres={0}
+        cerrado={false}
+        soloCruzaConTusCitas
+        alPresionar={alPresionar}
+        testID="dia-tu-cita"
+      />,
+    );
+
+    const dia = screen.getByRole('button', {
+      name: 'miércoles 2 de diciembre, ya tienes una cita',
+    });
+    expect(screen.getByText('Tu cita')).toBeTruthy();
+    expect(screen.queryByText('Lleno')).toBeNull();
+    expect(dia.props.accessibilityState).toEqual({ selected: false, disabled: false });
+
+    await fireEvent.press(dia);
+    expect(alPresionar).toHaveBeenCalledTimes(1);
+  });
+
   it('T10.123: ChipHora estado actual se deshabilita, anuncia tu hora actual y estira con la fila', async () => {
     const alPresionar = jest.fn();
     await render(
@@ -286,6 +316,23 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     const chip = screen.getByRole('button', { name: '09:30, tu hora actual' });
     expect(screen.getByText('09:30')).toBeTruthy();
     expect(screen.getByText('Actual')).toBeTruthy();
+    expect(chip.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    expect(estiloPlano(chip)).toMatchObject({ flex: 1, minHeight: ALTO_CHIP_HORA });
+
+    await fireEvent.press(chip);
+    expect(alPresionar).not.toHaveBeenCalled();
+    expect(haptica.toque).not.toHaveBeenCalled();
+  });
+
+  it('D-112: ChipHora estado tu-cita se deshabilita, muestra Tu cita, anuncia cruce y conserva altura uniforme', async () => {
+    const alPresionar = jest.fn();
+    await render(
+      <ChipHora hora="11:45" estado="tu-cita" alPresionar={alPresionar} testID="chip-tu-cita" />,
+    );
+
+    const chip = screen.getByRole('button', { name: '11:45, ya tienes una cita a esa hora' });
+    expect(screen.getByText('11:45')).toBeTruthy();
+    expect(screen.getByText('Tu cita')).toBeTruthy();
     expect(chip.props.accessibilityState).toEqual({ selected: false, disabled: true });
     expect(estiloPlano(chip)).toMatchObject({ flex: 1, minHeight: ALTO_CHIP_HORA });
 

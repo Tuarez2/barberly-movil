@@ -20,11 +20,12 @@ interface PropiedadesDiaCalendario {
   seleccionado: boolean;
   // Un día sin horario libre se muestra apagado pero se puede tocar para la lista de espera (NOT-04).
   disponible: boolean;
-  // Variante premium (D-110): 64×88 con puntos según `libres`, «Lleno» o «Cerrado». Sin ella se
-  // comporta igual que hoy (pantallas del barbero).
+  // Variante premium (D-110): 64×88 con puntos según `libres`, «Lleno», «Tu cita» (D-112) o «Cerrado».
+  // Sin ella se comporta igual que hoy (pantallas del barbero).
   variante?: VarianteDiaCalendario;
   libres?: number;
   cerrado?: boolean;
+  soloCruzaConTusCitas?: boolean;
   alPresionar: () => void;
   testID?: string;
 }
@@ -63,6 +64,7 @@ export function DiaCalendario({
   variante = 'compacto',
   libres,
   cerrado = false,
+  soloCruzaConTusCitas = false,
   alPresionar,
   testID,
 }: PropiedadesDiaCalendario) {
@@ -162,7 +164,9 @@ export function DiaCalendario({
                   { color: seleccionado ? seleccion.texto : colores.colorTextoSecundario },
                 ]}
               >
-                {textos.reserva.fechaHora.lleno}
+                {soloCruzaConTusCitas
+                  ? textos.reserva.fechaHora.diaTuCita
+                  : textos.reserva.fechaHora.lleno}
               </Text>
             ) : (
               <View style={estilos.filaPuntos} testID={testID ? `${testID}-puntos` : undefined}>
