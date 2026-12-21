@@ -18,7 +18,7 @@ import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { descripcionBloqueo, useBloqueos, useBorrarBloqueo } from './bloqueos';
+import { descripcionBloqueo, esBloqueoVariosDias, useBloqueos, useBorrarBloqueo } from './bloqueos';
 
 const t = textos.disponibilidad;
 const ALTO_ESQUELETO = 64;
@@ -29,6 +29,7 @@ const TAMANO_RELOJ = 13;
 interface BloqueoSeleccionado {
   bloqueo: Bloqueo;
   cuando: string;
+  variosDias: boolean;
 }
 
 interface PropiedadesListaBloqueos {
@@ -107,6 +108,7 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
       <View style={estilos.lista} testID="lista-proximos-bloqueos">
         {consulta.data.map((bloqueo, indice) => {
           const cuando = descripcionBloqueo(bloqueo, t, zona);
+          const variosDias = esBloqueoVariosDias(bloqueo, zona);
           // D-41: el barbero solo quita los suyos; los cierres de toda la barbería son del dueño.
           const propio = barberoId !== null && bloqueo.barberoId === barberoId;
           const detalle = [bloqueo.barberoId === null ? t.todaLaBarberia : null, bloqueo.motivo]
@@ -146,12 +148,14 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
                 {propio ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={t.etiquetaQuitar(cuando)}
+                    accessibilityLabel={
+                      variosDias ? t.etiquetaQuitarVariosDias(cuando) : t.etiquetaQuitar(cuando)
+                    }
                     disabled={borrar.isPending}
                     hitSlop={espacios.espacio2}
                     onPress={() => {
                       haptica.toque();
-                      setSeleccionado({ bloqueo, cuando });
+                      setSeleccionado({ bloqueo, cuando, variosDias });
                     }}
                     style={estilos.quitar}
                     testID={`quitar-${bloqueo.id}`}
@@ -178,7 +182,13 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
       <HojaConfirmar
         visible={seleccionado !== null}
         titulo={t.hojaQuitar.titulo}
-        texto={seleccionado ? t.confirmarTexto(seleccionado.cuando) : ''}
+        texto={
+          seleccionado
+            ? seleccionado.variosDias
+              ? t.confirmarTextoVariosDias(seleccionado.cuando)
+              : t.confirmarTexto(seleccionado.cuando)
+            : ''
+        }
         etiquetaConfirmar={t.hojaQuitar.confirmar}
         etiquetaCancelar={t.hojaQuitar.cancelar}
         destructiva

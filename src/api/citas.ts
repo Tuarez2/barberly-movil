@@ -553,37 +553,58 @@ export function useCancelarCitaPersonal() {
 
 export interface ResultadoCancelarVarias {
   canceladas: string[];
-  // La primera cita que no se pudo cancelar y su error; las siguientes no se intentan.
+  // Citas que ya cambiaron en el servidor (TRANSICION_INVALIDA o NO_ENCONTRADO): no se consideran
+  // canceladas porque una cita iniciada sigue activa y ocupa su tramo.
+  omitidas: string[];
+  // La primera cita que no se pudo cancelar por otro error; las siguientes no se intentan.
   fallo: { id: string; error: unknown } | null;
 }
 
+const CODIGOS_CITA_OMITIDA = new Set(['NO_ENCONTRADO', 'TRANSICION_INVALIDA']);
+
 // Cancelar varias citas con el mismo motivo (78:1316: las citas en conflicto de un bloqueo; RN-14,
-// RN-17). Una por una con PATCH /citas/:id/cancelar; ante el primer rechazo se detiene y lo informa
-// junto con las que sí se cancelaron, así un reintento solo manda las que faltan.
+// RN-17, D-113). Una por una con PATCH /citas/:id/cancelar: si una ya cambió (TRANSICION_INVALIDA
+// o NO_ENCONTRADO) se registra aparte en `omitidas` y se continúa con las demás; ante otro rechazo
+// se detiene y lo informa. Al final invalida cada cita una vez y agenda/disponibilidad una sola vez.
 export function useCancelarCitasPersonal() {
-  const refrescar = useRefrescarCitaPersonal();
+  const clienteConsultas = useQueryClient();
   return useMutation({
     mutationFn: async ({
       ids,
       motivo,
+      alProgresar,
     }: {
       ids: string[];
       barberiaId: string;
       motivo: string;
+      alProgresar?: (procesadas: number, total: number) => void;
     }): Promise<ResultadoCancelarVarias> => {
       const canceladas: string[] = [];
+      const omitidas: string[] = [];
       for (const id of ids) {
         try {
           await cancelarCita(id, { motivo });
           canceladas.push(id);
+          alProgresar?.(canceladas.length + omitidas.length, ids.length);
         } catch (error) {
-          return { canceladas, fallo: { id, error } };
+          if (error instanceof ErrorApi && CODIGOS_CITA_OMITIDA.has(error.codigo)) {
+            omitidas.push(id);
+            alProgresar?.(canceladas.length + omitidas.length, ids.length);
+            continue;
+          }
+          return { canceladas, omitidas, fallo: { id, error } };
         }
       }
-      return { canceladas, fallo: null };
+      return { canceladas, omitidas, fallo: null };
     },
     onSettled: (_resultado, _error, { ids, barberiaId }) =>
-      Promise.all(ids.map((id) => refrescar({ id, barberiaId }))),
+      Promise.all([
+        ...ids.map((id) => clienteConsultas.invalidateQueries({ queryKey: claveCita(id) })),
+        clienteConsultas.invalidateQueries({ queryKey: [...claveBarberia(barberiaId), 'agenda'] }),
+        clienteConsultas.invalidateQueries({
+          queryKey: [...claveBarberia(barberiaId), 'disponibilidad'],
+        }),
+      ]),
   });
 }
 

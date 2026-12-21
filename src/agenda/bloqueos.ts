@@ -29,6 +29,8 @@ import {
 // GET /bloqueos admite hasta 50 por página (como las demás listas).
 export const LIMITE_BLOQUEOS = 50;
 export const DIAS_PARA_BLOQUEAR = 14;
+export const MAXIMO_DIAS_BLOQUEO_RANGO = 31;
+export const MAXIMO_MESES_ADELANTE_CALENDARIO = 12;
 // "24:00" solo sirve como fin: un hueco libre que llega a la medianoche.
 const FORMATO_HORA = /^(([01]\d|2[0-3]):[0-5]\d|24:00)$/;
 const BLOQUE_MINUTOS = 15;
@@ -354,12 +356,16 @@ export function calcularEjeDiaBloqueo(
   return { inicio, fin };
 }
 
-// Marcas de hora bajo FranjaDia en Bloquear: incluye apertura, saltos cada 3 h a ≥ 60 min de ambos
-// extremos y el cierre, para que nunca queden dos etiquetas amontonadas (p. ej. 09:30 y 10:00).
+const SEPARACION_MINIMA_MARCA = 0.18;
+
+// Marcas de hora bajo FranjaDia en Bloquear: incluye apertura, saltos cada 3 h al menos al 18 %
+// del ancho del eje desde ambos extremos y el cierre, para que no se encimen en 360 px.
 export function marcasHoraBloqueo(eje: EjeFranja): number[] {
-  if (eje.fin <= eje.inicio) return [];
+  const total = eje.fin - eje.inicio;
+  if (total <= 0) return [];
+  const margen = total * SEPARACION_MINIMA_MARCA;
   const intermedias = marcasHoraEje(eje).filter(
-    (minuto) => minuto - eje.inicio >= 60 && eje.fin - minuto >= 60,
+    (minuto) => minuto - eje.inicio >= margen && eje.fin - minuto >= margen,
   );
   return [eje.inicio, ...intermedias, eje.fin];
 }
@@ -517,7 +523,18 @@ export function horaHastaDeshabilitada(
   );
 }
 
-// "Vie 27 nov · 13:00 a 14:00"; un día completo o un rango de varios días se dicen distinto.
+// Verdadero si el bloqueo toca más de una fecha local en `zona` (misma regla que la API, D-113).
+export function esBloqueoVariosDias(
+  bloqueo: Pick<Bloqueo, 'iniciaEn' | 'terminaEn'>,
+  zona: string,
+): boolean {
+  if (Date.parse(bloqueo.terminaEn) <= Date.parse(bloqueo.iniciaEn)) return false;
+  const fechaInicio = fechaLocal(new Date(bloqueo.iniciaEn), zona);
+  const fechaUltimo = fechaLocal(new Date(Date.parse(bloqueo.terminaEn) - 1), zona);
+  return fechaUltimo !== fechaInicio;
+}
+
+// "Vie 27 nov · 13:00 a 14:00"; días completos, varios días o rangos hasta medianoche se leen claro.
 export function descripcionBloqueo(
   bloqueo: Bloqueo,
   textosBloqueo: {
@@ -526,17 +543,178 @@ export function descripcionBloqueo(
   },
   zona: string,
 ): string {
-  const fecha = fechaCorta(fechaLocal(new Date(bloqueo.iniciaEn), zona));
+  const fechaInicio = fechaLocal(new Date(bloqueo.iniciaEn), zona);
+  const fecha = fechaCorta(fechaInicio);
+  const horaInicio = horaLocal(bloqueo.iniciaEn, zona);
+  const horaFin = horaLocal(bloqueo.terminaEn, zona);
+  const terminaPosterior = Date.parse(bloqueo.terminaEn) > Date.parse(bloqueo.iniciaEn);
+
   if (esDiaCompleto(bloqueo, zona)) {
     const ultimo = fechaLocal(new Date(Date.parse(bloqueo.terminaEn) - 1), zona);
     const fechaFin = fechaCorta(ultimo);
     return fechaFin === fecha ? textosBloqueo.diaCompleto(fecha) : `${fecha} a ${fechaFin}`;
   }
+  if (horaFin === '00:00' && terminaPosterior) {
+    const ultimo = fechaLocal(new Date(Date.parse(bloqueo.terminaEn) - 1), zona);
+    if (ultimo === fechaInicio) return textosBloqueo.cuando(fecha, horaInicio, '24:00');
+    return `${fecha}, ${horaInicio} a ${fechaCorta(ultimo)}`;
+  }
   const [desde, hasta] = rangoLocal(bloqueo.iniciaEn, bloqueo.terminaEn, zona);
   const mismoDia = !hasta.includes(',');
-  return mismoDia
-    ? textosBloqueo.cuando(fecha, horaLocal(bloqueo.iniciaEn, zona), hasta)
-    : `${desde} a ${hasta}`;
+  return mismoDia ? textosBloqueo.cuando(fecha, horaInicio, hasta) : `${desde} a ${hasta}`;
+}
+
+export interface MesCalendario {
+  anio: number;
+  mes: number; // 1..12
+}
+
+export function claveMesCalendario(anio: number, mes: number): string {
+  return `${String(anio).padStart(4, '0')}-${String(mes).padStart(2, '0')}`;
+}
+
+export function mesDeFecha(fecha: string): MesCalendario {
+  const [anio, mes] = fecha.split('-').map(Number) as [number, number];
+  return { anio, mes };
+}
+
+export function sumarMeses(base: MesCalendario, delta: number): MesCalendario {
+  const total = base.anio * 12 + (base.mes - 1) + delta;
+  const anio = Math.floor(total / 12);
+  const mes = (((total % 12) + 12) % 12) + 1;
+  return { anio, mes };
+}
+
+export function diferenciaMeses(desde: MesCalendario, hasta: MesCalendario): number {
+  return (hasta.anio - desde.anio) * 12 + (hasta.mes - desde.mes);
+}
+
+// Primer y último día AAAA-MM-DD de un mes calendario (28 a 31 días: respeta el tope de la API).
+export function rangoMesCalendario(anio: number, mes: number): { desde: string; hasta: string } {
+  const ultimoDia = new Date(Date.UTC(anio, mes, 0)).getUTCDate();
+  const prefijo = claveMesCalendario(anio, mes);
+  return {
+    desde: `${prefijo}-01`,
+    hasta: `${prefijo}-${String(ultimoDia).padStart(2, '0')}`,
+  };
+}
+
+// Días en un rango inclusivo [inicio, fin] (mismo día = 1).
+export function contarDiasInclusivos(inicio: string, fin: string): number {
+  const [a1, m1, d1] = inicio.split('-').map(Number) as [number, number, number];
+  const [a2, m2, d2] = fin.split('-').map(Number) as [number, number, number];
+  const ms = Date.UTC(a2, m2 - 1, d2) - Date.UTC(a1, m1 - 1, d1);
+  return Math.round(ms / 86_400_000) + 1;
+}
+
+// Todos los meses calendario que toca el rango [inicio, fin], en orden y sin repetir.
+export function mesesEnRango(inicio: string, fin: string): MesCalendario[] {
+  if (fin < inicio) return [];
+  const primero = mesDeFecha(inicio);
+  const ultimo = mesDeFecha(fin);
+  const total = diferenciaMeses(primero, ultimo);
+  const meses: MesCalendario[] = [];
+  for (let paso = 0; paso <= total; paso += 1) {
+    meses.push(sumarMeses(primero, paso));
+  }
+  return meses;
+}
+
+export interface CeldaCalendario {
+  fecha: string;
+  delMesActual: boolean;
+  esMesSiguiente: boolean;
+}
+
+// Grilla mensual lunes–domingo para CalendarioRango (D-113): omite semanas ya pasadas, conserva
+// los días pasados de la semana actual (para deshabilitarlos) y muestra los vecinos del mes siguiente.
+export function semanasCalendarioMes(
+  anio: number,
+  mes: number,
+  hoy: string,
+): (CeldaCalendario | null)[][] {
+  const { desde: primerDia, hasta: ultimoDia } = rangoMesCalendario(anio, mes);
+  const diaSemanaInicio = new Date(`${primerDia}T12:00:00Z`).getUTCDay();
+  const retrocesoLunes = (diaSemanaInicio + 6) % 7;
+  const diaSemanaFin = new Date(`${ultimoDia}T12:00:00Z`).getUTCDay();
+  const avanceDomingo = (7 - diaSemanaFin) % 7;
+
+  const fechaInicioGrilla = sumarDias(primerDia, -retrocesoLunes);
+  const fechaFinGrilla = sumarDias(ultimoDia, avanceDomingo);
+  const hoyMes = mesDeFecha(hoy);
+  const esMesActual = hoyMes.anio === anio && hoyMes.mes === mes;
+
+  const semanas: (CeldaCalendario | null)[][] = [];
+  let cursor = fechaInicioGrilla;
+  while (cursor <= fechaFinGrilla) {
+    const filaFechas: string[] = [];
+    for (let col = 0; col < 7; col += 1) {
+      filaFechas.push(cursor);
+      cursor = sumarDias(cursor, 1);
+    }
+    const domingo = filaFechas[6]!;
+    if (domingo < hoy) continue;
+    semanas.push(
+      filaFechas.map((fecha) => {
+        if (fecha < primerDia) {
+          return esMesActual ? { fecha, delMesActual: false, esMesSiguiente: false } : null;
+        }
+        if (fecha > ultimoDia) {
+          return { fecha, delMesActual: false, esMesSiguiente: true };
+        }
+        return { fecha, delMesActual: true, esMesSiguiente: false };
+      }),
+    );
+  }
+  return semanas;
+}
+
+export function mesSiguienteVisibleEnGrilla(
+  semanas: readonly (readonly (CeldaCalendario | null)[])[],
+  anio: number,
+  mes: number,
+): MesCalendario | null {
+  const tieneVecinos = semanas.some((fila) => fila.some((celda) => celda?.esMesSiguiente));
+  return tieneVecinos ? sumarMeses({ anio, mes }, 1) : null;
+}
+
+// "28 dic – 3 ene" (o "Lun 28 dic" si es un solo día).
+export function rangoCortoFechas(inicio: string, fin: string): string {
+  if (inicio === fin) return fechaCorta(inicio);
+  const pInicio = partesFecha(inicio);
+  const pFin = partesFecha(fin);
+  return `${pInicio.dia} ${pInicio.mesCorto} – ${pFin.dia} ${pFin.mesCorto}`;
+}
+
+// Inicio para un rango de «Varios días» que arranca hoy: próximo cuarto de hora local, o el primer
+// cuarto de hora tras cualquier cita activa en curso. Devuelve null si ya no queda ningún cuarto de
+// hora dentro de `hoy`. A diferencia de «Lo que queda de hoy», no exige jornada abierta hoy porque
+// el bloqueo termina en la medianoche posterior al último día.
+export function inicioVariosDiasHoy({
+  citas,
+  hoy,
+  ahora,
+  zona,
+}: {
+  citas: readonly CitaAgenda[];
+  hoy: string;
+  ahora: Date;
+  zona: string;
+}): { iniciaEn: string; hora: string } | null {
+  const ahoraMs = ahora.getTime();
+  let inicioMs = Math.ceil(ahoraMs / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+  for (const cita of citas) {
+    if (!esActiva(cita)) continue;
+    const citaInicioMs = Date.parse(cita.iniciaEn);
+    const citaFinMs = Date.parse(cita.terminaEn);
+    if (citaInicioMs <= ahoraMs && citaFinMs > ahoraMs) {
+      const finRedondeadoMs = Math.ceil(citaFinMs / MILISEGUNDOS_BLOQUE) * MILISEGUNDOS_BLOQUE;
+      inicioMs = Math.max(inicioMs, finRedondeadoMs);
+    }
+  }
+  const inicioIso = new Date(inicioMs).toISOString();
+  if (fechaLocal(new Date(inicioMs), zona) !== hoy) return null;
+  return { iniciaEn: inicioIso, hora: horaLocal(inicioIso, zona) };
 }
 
 // Instante UTC (ISO) de una fecha y hora locales de `zona`. Se corrige el desfase de la zona en
@@ -558,13 +736,15 @@ export function instanteLocal(fecha: string, hora: string, zona: string): string
   return new Date(instante).toISOString();
 }
 
-export type ModoBloqueo = 'rango' | 'dia';
+export type ModoBloqueo = 'rango' | 'dia' | 'varios';
 
 export interface FormularioBloqueo {
   modo: ModoBloqueo;
   fecha: string;
   desde: string;
   hasta: string;
+  fechaInicio?: string | null;
+  fechaFin?: string | null;
   motivo: string;
 }
 
@@ -583,13 +763,47 @@ export interface RangoBloqueoResuelto {
 }
 
 // Calcula el rango UTC exacto [iniciaEn, terminaEn) que se enviará a POST /bloqueos.
-// Para «Día completo» en hoy, calcula «Lo que queda de hoy» (respetando citas en curso) en el
-// instante `ahora`; devuelve null si ya no queda jornada disponible hoy o el rango es inválido.
+// Para «Día completo» en hoy, calcula «Lo que queda de hoy» (respetando citas en curso); para
+// «Varios días» empezando hoy, arranca en el próximo cuarto de hora (o tras cita en curso) hasta la
+// medianoche siguiente al último día.
 export function rangoBloqueoAEnviar(
   formulario: FormularioBloqueo,
   zona: string,
   contextoHoy?: ContextoBloqueoHoy,
 ): RangoBloqueoResuelto | null {
+  if (formulario.modo === 'varios') {
+    const inicio = formulario.fechaInicio ?? null;
+    const fin = formulario.fechaFin ?? inicio;
+    if (!inicio || !fin || fin < inicio) return null;
+    if (contarDiasInclusivos(inicio, fin) > MAXIMO_DIAS_BLOQUEO_RANGO) return null;
+    const terminaEn = instanteLocal(sumarDias(fin, 1), '00:00', zona);
+    if (contextoHoy && inicio === contextoHoy.hoy) {
+      const inicioHoy = inicioVariosDiasHoy({
+        citas: contextoHoy.citas,
+        hoy: contextoHoy.hoy,
+        ahora: contextoHoy.ahora,
+        zona,
+      });
+      if (inicioHoy) {
+        return { iniciaEn: inicioHoy.iniciaEn, terminaEn, desde: inicioHoy.hora, hasta: null };
+      }
+      if (fin > contextoHoy.hoy) {
+        return {
+          iniciaEn: instanteLocal(sumarDias(contextoHoy.hoy, 1), '00:00', zona),
+          terminaEn,
+          desde: null,
+          hasta: null,
+        };
+      }
+      return null;
+    }
+    return {
+      iniciaEn: instanteLocal(inicio, '00:00', zona),
+      terminaEn,
+      desde: null,
+      hasta: null,
+    };
+  }
   if (formulario.modo === 'dia') {
     if (contextoHoy && formulario.fecha === contextoHoy.hoy) {
       const restante = tramoLoQueQuedaDeHoy({
