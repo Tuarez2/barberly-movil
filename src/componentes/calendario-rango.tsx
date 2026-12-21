@@ -317,7 +317,6 @@ const estilos = StyleSheet.create({
     borderRadius: radios.radioBoton,
     justifyContent: 'center',
     minHeight: ALTO_CELDA,
-    minWidth: ALTO_CELDA,
     paddingVertical: 4,
     width: '100%',
   },
@@ -335,6 +334,8 @@ const estilos = StyleSheet.create({
   pie: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
     justifyContent: 'space-between',
     paddingHorizontal: espacios.espacio1,
     paddingTop: espacios.espacio1,
