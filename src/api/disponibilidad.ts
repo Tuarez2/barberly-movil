@@ -11,10 +11,10 @@ import type {
   Disponibilidad,
 } from './contrato';
 
-function parametros(consulta: Record<string, string | undefined>): string {
+function parametros(consulta: Record<string, string | boolean | undefined>): string {
   return Object.entries(consulta)
-    .filter((par): par is [string, string] => par[1] !== undefined)
-    .map(([clave, valor]) => `${clave}=${encodeURIComponent(valor)}`)
+    .filter((par): par is [string, string | boolean] => par[1] !== undefined)
+    .map(([clave, valor]) => `${clave}=${encodeURIComponent(String(valor))}`)
     .join('&');
 }
 
