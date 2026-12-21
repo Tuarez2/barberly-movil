@@ -1140,23 +1140,59 @@ export const textos = {
       rango: (desde: string, hasta: string) => `${desde} al ${hasta}`,
       citas: (total: number) =>
         total === 0 ? 'Sin citas' : total === 1 ? '1 cita' : `${total} citas`,
-      cerrado: 'Cerrado',
+      noTrabajas: 'No trabajas',
+      bloqueado: (motivo?: string | null) => (motivo ? `Bloqueado · ${motivo}` : 'Bloqueado'),
+      todaBarberia: (motivo?: string | null) =>
+        motivo ? `Toda la barbería · ${motivo}` : 'Toda la barbería',
+      sinCerrarDia: (total: number) => `${total} sin cerrar`,
+      porAtenderCorto: (total: number) => `${total} por atender`,
+      tiempoLibre: (minutos: number): string | null => {
+        if (minutos <= 0) return null;
+        const horas = Math.floor(minutos / 60);
+        const resto = minutos % 60;
+        if (horas > 0 && resto > 0) return `${horas} h ${resto} min libres`;
+        if (horas > 0) return `${horas} h libres`;
+        return `${resto} min libres`;
+      },
       horario: (inicio: string, fin: string) => `${inicio}–${fin}`,
       porcentaje: (fraccion: number) => `${Math.round(fraccion * 100)}%`,
+      ocupacionResumen: (fraccion: number) => `${Math.round(fraccion * 100)} % de ocupación`,
       sinDato: '—',
       ingresosEtiqueta: 'ganado',
       ingresosValor: (ingresos: string) => `$${ingresos}`,
       etiquetaIngresos: (ingresos: string) => `$${ingresos} ganados esta semana`,
-      etiquetaDia: (fecha: string, texto: string, ocupacion: string, horario?: string | null) => {
+      etiquetaRelativa: (desplazamiento: number) => {
+        if (desplazamiento === 0) return 'Esta semana';
+        if (desplazamiento === 1) return 'Próxima semana';
+        if (desplazamiento === -1) return 'Semana pasada';
+        return desplazamiento > 1
+          ? `En ${desplazamiento} semanas`
+          : `Hace ${Math.abs(desplazamiento)} semanas`;
+      },
+      semanaAnterior: 'Semana anterior',
+      semanaSiguiente: 'Semana siguiente',
+      leyenda: {
+        citas: 'Citas',
+        pausaOBloqueo: 'Pausa o bloqueo',
+        ahora: 'Ahora',
+      },
+      etiquetaDia: (
+        fecha: string,
+        texto: string,
+        datoDerecho?: string | null,
+        horario?: string | null,
+      ) => {
         const partes = [fecha, ...(horario ? [horario] : []), texto];
-        if (ocupacion) partes.push(`${ocupacion} de ocupación`);
+        if (datoDerecho) partes.push(datoDerecho);
         return partes.join(', ');
       },
       pistaDia: 'Abre la agenda de ese día',
-      sinCerrar: (total: number) =>
-        total === 1
-          ? 'Tienes 1 cita de esta semana sin cerrar.'
-          : `Tienes ${total} citas de esta semana sin cerrar.`,
+      sinCerrar: (total: number, esSemanaActual = true) => {
+        const cual = esSemanaActual ? 'esta' : 'esa';
+        return total === 1
+          ? `Tienes 1 cita de ${cual} semana sin cerrar.`
+          : `Tienes ${total} citas de ${cual} semana sin cerrar.`;
+      },
     },
     pistaCita: 'Abre el detalle de la cita',
     // Frase bajo el saludo de Hoy (D-104).

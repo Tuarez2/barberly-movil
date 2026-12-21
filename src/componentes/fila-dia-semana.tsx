@@ -1,81 +1,76 @@
-import { useEffect } from 'react';
+// Un día de Semana Premium (D-113, T10.136; AGE-02): día y número a la izquierda, citas y dato
+// contextual arriba + FranjaDia abajo (o candado con motivo en bloqueos de día completo, o
+// «No trabajas»). Hoy lleva barra lateral roja de 4 px; lo pasado se atenúa por color de texto,
+// nunca con opacidad. Se retiran MarcaClienteChip y el horario visible (sigue en accessibilityLabel).
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, {
-  useAnimatedStyle,
-  useReducedMotion,
-  useSharedValue,
-  withDelay,
-  withTiming,
-} from 'react-native-reanimated';
 
-import type { MarcaCliente } from '@/api/contrato';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import type { EjeFranja, TramoFranja } from '@/agenda/franja-dia';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 
 import { FilaPresionable } from './fila-presionable';
+import { FranjaDia } from './franja-dia';
 import { Icono } from './icono';
-import { MarcaClienteChip } from './marca-cliente';
 
-// Medidas de la fila (77:1135): fecha de 36 px y barra de ocupación de 8 px.
-const ANCHO_FECHA = 36;
-const ALTO_BARRA = 8;
-const BORDE = 1.5;
+export const ANCHO_COLUMNA_FECHA_SEMANA = 40;
+const GROSOR_BARRA_HOY = 4;
 const TAMANO_FLECHA = 16;
+const TAMANO_CANDADO = 15;
+
+export interface DatoDerechoDia {
+  texto: string;
+  tono: 'tinta' | 'secundario' | 'aviso';
+}
 
 interface PropiedadesFilaDiaSemana {
   diaSemana: string;
   dia: string;
-  // Horario efectivo del barbero ese día (p. ej. "09:00–21:00"); null si no trabaja.
-  horario?: string | null;
-  // "6 citas", "Sin citas" o "Cerrado".
-  texto: string;
-  // 0 a 1; null si el día está cerrado.
-  ocupacion: number | null;
   esHoy: boolean;
+  esPasado: boolean;
+  // Bloqueo que cubre el día entero (sin jornada ni citas): muestra candado y motivo.
+  bloqueoTexto?: string | null;
+  // Sin jornada, sin citas y sin bloqueo de día completo: muestra «No trabajas».
+  noTrabajasTexto?: string | null;
+  // "5 citas" o "Sin citas" cuando hay jornada o citas.
+  textoCitas?: string | null;
+  datoDerecho?: DatoDerechoDia | null;
+  tramos?: readonly TramoFranja[];
+  eje?: EjeFranja;
+  ahoraMinutos?: number | null;
   etiqueta: string;
   pista: string;
-  indice: number;
-  // Marca de cliente más prioritaria del día (E4D.G, D-82); opcional.
-  marcaDestacada?: MarcaCliente | null;
   alPresionar: () => void;
   testID?: string;
 }
 
-// Un día de Semana (App 2.0, 77:1135; AGE-02): fecha, horario y barra de ocupación, citas y flecha.
-// Hoy va con borde y barra en rojo barbero. D-26: la barra crece desde cero en cascada.
 export function FilaDiaSemana({
   diaSemana,
   dia,
-  horario = null,
-  texto,
-  ocupacion,
   esHoy,
+  esPasado,
+  bloqueoTexto = null,
+  noTrabajasTexto = null,
+  textoCitas = null,
+  datoDerecho = null,
+  tramos = [],
+  eje,
+  ahoraMinutos = null,
   etiqueta,
   pista,
-  indice,
-  marcaDestacada = null,
   alPresionar,
   testID,
 }: PropiedadesFilaDiaSemana) {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
-  const progreso = useSharedValue(reducir ? (ocupacion ?? 0) : 0);
-  const estiloBarra = useAnimatedStyle(() => ({ width: `${progreso.get() * 100}%` }));
-  const cerrado = ocupacion === null;
+  const esBloqueado = Boolean(bloqueoTexto);
+  const esSinTrabajo = Boolean(noTrabajasTexto) && !esBloqueado;
+  const atenuado = esPasado || esSinTrabajo || esBloqueado;
 
-  useEffect(() => {
-    const destino = ocupacion ?? 0;
-    progreso.set(
-      reducir
-        ? destino
-        : withDelay(
-            indice * movimiento.escalonado,
-            withTiming(destino, {
-              duration: movimiento.duracionLenta,
-              easing: movimiento.curvaSalida,
-            }),
-          ),
-    );
-  }, [indice, ocupacion, progreso, reducir]);
+  const colorDato = datoDerecho
+    ? datoDerecho.tono === 'aviso'
+      ? colores.colorAviso
+      : datoDerecho.tono === 'secundario'
+        ? colores.colorTextoSecundario
+        : colores.colorTinta
+    : colores.colorTinta;
 
   return (
     <FilaPresionable
@@ -86,62 +81,88 @@ export function FilaDiaSemana({
       estilo={[
         estilos.fila,
         {
-          backgroundColor: colores.colorSuperficie,
-          borderColor: esHoy ? colores.colorPrimario : colores.colorSuperficie,
+          backgroundColor: esBloqueado ? colores.colorBorde : colores.colorSuperficie,
+          borderColor: esBloqueado ? colores.colorBorde : colores.colorBorde,
+        },
+        esHoy && {
+          borderLeftColor: colores.colorPrimario,
+          borderLeftWidth: GROSOR_BARRA_HOY,
         },
       ]}
     >
       <View style={estilos.fecha}>
         <Text
+          maxFontSizeMultiplier={1.2}
           style={[
             tipografia.bloqueFecha,
+            estilos.diaSemana,
             { color: esHoy ? colores.colorTextoPrimario : colores.colorTextoSecundario },
           ]}
         >
           {diaSemana}
         </Text>
         <Text
+          maxFontSizeMultiplier={1.2}
           style={[
             estilos.numero,
-            { color: cerrado ? colores.colorTextoSecundario : colores.colorTinta },
+            { color: atenuado ? colores.colorTextoSecundario : colores.colorTinta },
           ]}
         >
           {dia}
         </Text>
       </View>
+
       <View style={estilos.centro}>
-        {horario ? (
-          <Text
-            numberOfLines={1}
-            style={[tipografia.ayuda, estilos.horario, { color: colores.colorTextoSecundario }]}
-          >
-            {horario}
+        {esBloqueado ? (
+          <View style={estilos.filaBloqueo}>
+            <Icono nombre="candado" color={colores.colorTextoSecundario} tamano={TAMANO_CANDADO} />
+            <Text
+              numberOfLines={2}
+              style={[
+                tipografia.textoChicoMedio,
+                estilos.textoBloqueo,
+                { color: colores.colorTextoSecundario },
+              ]}
+            >
+              {bloqueoTexto}
+            </Text>
+          </View>
+        ) : esSinTrabajo ? (
+          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+            {noTrabajasTexto}
           </Text>
-        ) : null}
-        <View style={[estilos.barra, { backgroundColor: colores.colorBorde }]}>
-          <Animated.View
-            style={[
-              estilos.relleno,
-              { backgroundColor: esHoy ? colores.colorPrimario : colores.colorAcento },
-              estiloBarra,
-            ]}
-          />
-        </View>
-        {marcaDestacada ? (
-          <MarcaClienteChip
-            marca={marcaDestacada}
-            testID={testID ? `marca-${testID}` : undefined}
-          />
-        ) : null}
+        ) : (
+          <View style={estilos.cuerpoDia}>
+            <View style={estilos.encabezadoDia}>
+              <Text
+                style={[
+                  tipografia.detalleFuerte,
+                  estilos.textoCitas,
+                  { color: esPasado ? colores.colorTextoSecundario : colores.colorTinta },
+                ]}
+              >
+                {textoCitas}
+              </Text>
+              {datoDerecho ? (
+                <Text style={[tipografia.detalleFuerte, estilos.datoDerecho, { color: colorDato }]}>
+                  {datoDerecho.texto}
+                </Text>
+              ) : null}
+            </View>
+            {eje ? (
+              <FranjaDia
+                tramos={tramos}
+                inicio={eje.inicio}
+                fin={eje.fin}
+                alto={10}
+                ahora={esHoy ? ahoraMinutos : null}
+                testID={testID ? `franja-${testID}` : undefined}
+              />
+            ) : null}
+          </View>
+        )}
       </View>
-      <Text
-        style={[
-          tipografia.detalleFuerte,
-          { color: cerrado ? colores.colorTextoSecundario : colores.colorTinta },
-        ]}
-      >
-        {texto}
-      </Text>
+
       <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={TAMANO_FLECHA} />
     </FilaPresionable>
   );
@@ -151,16 +172,28 @@ const estilos = StyleSheet.create({
   fila: {
     alignItems: 'center',
     borderRadius: radios.radioTarjeta,
-    borderWidth: BORDE,
+    borderWidth: 1,
     flexDirection: 'row',
-    gap: espacios.espacioOpcion,
-    paddingHorizontal: espacios.espacioOpcion - BORDE,
-    paddingVertical: espacios.espacioCompacto - BORDE,
+    gap: espacios.espacio3,
+    minHeight: 62,
+    paddingHorizontal: espacios.espacioOpcion,
+    paddingVertical: espacios.espacioCompacto,
   },
-  fecha: { alignItems: 'center', width: ANCHO_FECHA },
+  fecha: { alignItems: 'center', width: ANCHO_COLUMNA_FECHA_SEMANA },
+  diaSemana: { textTransform: 'uppercase' },
   numero: { ...tipografia.tituloSeccion, fontVariant: ['tabular-nums'] },
-  centro: { flex: 1, gap: espacios.espacio1 },
-  horario: { fontVariant: ['tabular-nums'] },
-  barra: { borderRadius: ALTO_BARRA / 2, height: ALTO_BARRA, overflow: 'hidden' },
-  relleno: { borderRadius: ALTO_BARRA / 2, height: ALTO_BARRA },
+  centro: { flex: 1, justifyContent: 'center' },
+  cuerpoDia: { gap: espacios.espacio2 },
+  encabezadoDia: {
+    alignItems: 'center',
+    columnGap: espacios.espacio2,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 2,
+  },
+  textoCitas: { flexShrink: 1 },
+  datoDerecho: { flexShrink: 1, fontVariant: ['tabular-nums'] },
+  filaBloqueo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  textoBloqueo: { flex: 1 },
 });
