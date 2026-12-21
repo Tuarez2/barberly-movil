@@ -5,6 +5,7 @@
 //    se registra en desarrollo sin impedir cerrar la sesión) y cierra sesión local.
 // Comparte implementación entre (cliente)/perfil/eliminar-cuenta y
 // (barbero)/agenda/perfil/eliminar-cuenta.
+import { useSegments } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -31,6 +32,11 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.eliminarCuenta;
 
 export default function PantallaEliminarCuenta() {
+  const segmentos = useSegments();
+  const esBarbero = segmentos[0] === '(barbero)';
+  const respaldoVolver = esBarbero
+    ? '/(barbero)/agenda/(pestanas)/perfil'
+    : '/(cliente)/(pestanas)/perfil';
   const { perfil, salir } = useSesion();
   const { colores } = useTema();
   const eliminacion = useEliminarCuenta();
@@ -110,7 +116,12 @@ export default function PantallaEliminarCuenta() {
   };
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      subtitulo={t.subtitulo}
+      respaldoVolver={respaldoVolver}
+    >
       <View
         style={[
           estilos.tarjetaInfo,

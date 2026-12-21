@@ -11,7 +11,12 @@ const t = textos.enlaceBarbero;
 export default function EnlaceBarbero() {
   const { activa } = useSesion();
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.descripcion}>
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      subtitulo={t.descripcion}
+      respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"
+    >
       {activa?.barberoId ? (
         <TarjetaEnlaceBarbero barberiaId={activa.barberia.id} perfilId={activa.barberoId} />
       ) : (

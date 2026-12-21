@@ -40,6 +40,7 @@ import {
   Search,
   Share2,
   Shield,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
   Star,
@@ -60,6 +61,7 @@ import { iconosRedesSociales } from './iconos-redes-sociales';
 const ICONOS = {
   ...iconosRedesSociales,
   abajo: ChevronDown,
+  ajustes: SlidersHorizontal,
   alerta: TriangleAlert,
   amanecer: Sunrise,
   arriba: ChevronUp,

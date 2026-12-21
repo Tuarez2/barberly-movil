@@ -1762,6 +1762,7 @@ export const textos = {
   // «Mi enlace para reservar» en el Perfil del barbero (E4D.AA, T10.117, D-109).
   enlaceBarbero: {
     titulo: 'Mi enlace para reservar',
+    tituloPantalla: ['Mi ', { texto: 'enlace.' }] as const,
     descripcion: 'Comparte este enlace o código QR para que tus clientes reserven directo contigo.',
     altQr: (nombre: string) => `Código QR para reservar con ${nombre}`,
     altQrSinNombre: 'Código QR para reservar conmigo',
@@ -2040,6 +2041,7 @@ export const textos = {
   },
   eliminarCuenta: {
     titulo: 'Eliminar mi cuenta',
+    tituloPantalla: ['Eliminar mi ', { texto: 'cuenta.' }] as const,
     subtitulo: 'Esta acción es permanente y no se puede deshacer.',
     quePasaTitulo: '¿Qué pasa al eliminar tu cuenta?',
     seBorra:
