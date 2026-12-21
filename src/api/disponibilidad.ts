@@ -73,3 +73,29 @@ export function useDisponibilidad(barberiaId: string, consulta: ConsultaDisponib
     enabled: consulta !== null,
   });
 }
+
+export type ResultadoValidacionHora = 'libre' | 'no-disponible' | 'error';
+
+// Valida si una hora previamente elegida sigue libre y sin cruce propio (D-112, T10.132).
+// Comparte la misma clave que useDisponibilidad para que Fecha y hora aproveche los datos sin
+// volver a consultar. Si falla la red o el servidor, devuelve 'error' para no mostrar un aviso
+// falso de hora ocupada.
+export async function validarHoraDisponible(
+  clienteConsultas: QueryClient,
+  barberiaId: string,
+  consulta: ConsultaDisponibilidad,
+  iniciaEn: string,
+): Promise<ResultadoValidacionHora> {
+  try {
+    const respuesta = await clienteConsultas.fetchQuery({
+      queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
+      queryFn: () => obtenerDisponibilidad(barberiaId, consulta),
+    });
+    const sigueLibre = respuesta.horarios.some(
+      (horario) => horario.iniciaEn === iniciaEn && !horario.cruzaConTuCita,
+    );
+    return sigueLibre ? 'libre' : 'no-disponible';
+  } catch {
+    return 'error';
+  }
+}

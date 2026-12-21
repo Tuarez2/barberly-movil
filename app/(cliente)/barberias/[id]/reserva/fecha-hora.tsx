@@ -141,14 +141,21 @@ export default function ReservaFechaHora() {
     useSeleccionReserva();
   const aviso = useAvisoReserva();
   const barberia = useBarberia(estado.barberiaId);
-  const { ocupado: ocupadoParam, cruce: cruceParam } = useLocalSearchParams<{
+  const {
+    ocupado: ocupadoParam,
+    cruce: cruceParam,
+    avisoHora: avisoHoraParam,
+  } = useLocalSearchParams<{
     ocupado?: string;
     cruce?: string;
+    avisoHora?: string;
   }>();
   const zonaBarberia = barberia.data?.zonaHoraria;
   const claveHoraInicial = `${estado.barberoId ?? ''}:${estado.iniciaEn ?? ''}`;
   const horaInicial = useMemo<HoraElegida | null>(() => {
-    if (ocupadoParam || cruceParam || !estado.iniciaEn || !zonaBarberia) return null;
+    if (ocupadoParam || cruceParam || avisoHoraParam || !estado.iniciaEn || !zonaBarberia) {
+      return null;
+    }
     const fechaInicio = fechaLocal(new Date(estado.iniciaEn), zonaBarberia);
     if (!esFechaLocalValida(fechaInicio)) return null;
     const partesInicio = partesFecha(fechaInicio);
@@ -163,7 +170,7 @@ export default function ReservaFechaHora() {
       ),
       etiquetaAccesible: t.etiquetaContinuarCon(partesInicio.diaLargoNumero, textoHora),
     };
-  }, [cruceParam, estado.iniciaEn, ocupadoParam, zonaBarberia]);
+  }, [avisoHoraParam, cruceParam, estado.iniciaEn, ocupadoParam, zonaBarberia]);
   const [seleccionHora, setSeleccionHora] = useState<{
     clave: string;
     valor: HoraElegida | null;
@@ -215,7 +222,12 @@ export default function ReservaFechaHora() {
     setHojaBarbero(false);
     if (nuevo.id === barberoActivo?.id) return;
     setHora(null);
-    router.setParams({ barberoId: nuevo.id, ocupado: undefined, cruce: undefined });
+    router.setParams({
+      barberoId: nuevo.id,
+      ocupado: undefined,
+      cruce: undefined,
+      avisoHora: undefined,
+    });
   };
 
   const progreso = progresoPaso(3, estado.sinPasoServicio, estado.barberoFijo);
@@ -602,23 +614,33 @@ function ElegirFechaHora({
   const {
     ocupado,
     cruce,
+    avisoHora,
     fecha: fechaParametro,
   } = useLocalSearchParams<{
     ocupado?: string;
     cruce?: string;
+    avisoHora?: string;
     fecha?: string | string[];
   }>();
   const limpiarAvisosHora = () => {
-    if (!ocupado && !cruce) return;
+    if (!ocupado && !cruce && !avisoHora) return;
     router.setParams({
       ...(ocupado ? { ocupado: undefined } : {}),
       ...(cruce ? { cruce: undefined } : {}),
+      ...(avisoHora ? { avisoHora: undefined } : {}),
     });
   };
   const aviso = cruce ? (
     <Aviso mensaje={t.cruceCliente} testID="aviso-cruce-cliente" />
   ) : ocupado ? (
     <Aviso mensaje={t.ocupado} testID="aviso-ocupado" />
+  ) : avisoHora === 'servicio' ? (
+    <Aviso mensaje={t.horaNoLibreServicio} testID="aviso-hora-no-disponible" />
+  ) : avisoHora === 'barbero' ? (
+    <Aviso
+      mensaje={barberoNombre ? t.horaNoLibreBarbero(barberoNombre) : t.horaNoLibreCualquiera}
+      testID="aviso-hora-no-disponible"
+    />
   ) : null;
   // "Hoy" en la zona de la barbería, fijado al abrir el paso; los días se piden por tramos de hasta
   // 31 días (MAXIMO_DIAS_DISPONIBILIDAD) solo cuando el usuario avanza, sin pasar de diasMaxAnticipacion.
@@ -682,11 +704,12 @@ function ElegirFechaHora({
     setTramoElegido({ inicial: fechaInicial, indice: nuevoIndice });
   };
 
-  // Una hora elegida que ya no vale se suelta: volvió del resumen ocupada o cruzada (69:432,
-  // D-112), o la disponibilidad recargada de ESA misma fecha ya no la trae libre.
+  // Una hora elegida que ya no vale se suelta: volvió del resumen ocupada/cruzada (69:432,
+  // D-112), se perdió al cambiar servicio/barbero (T10.132), o la disponibilidad recargada de ESA
+  // misma fecha ya no la trae libre.
   useEffect(() => {
-    if (ocupado || cruce) alElegirHora(null);
-  }, [cruce, ocupado, alElegirHora]);
+    if (ocupado || cruce || avisoHora) alElegirHora(null);
+  }, [avisoHora, cruce, ocupado, alElegirHora]);
   const fechaHorarios = horarios.data?.fecha;
   const libres = horarios.data?.horarios;
   useEffect(() => {

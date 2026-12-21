@@ -704,6 +704,11 @@ export const textos = {
       ocupado: 'Ese horario ya fue reservado. Elige otro.',
       // D-112: POST /citas o PATCH /reprogramar respondió CRUCE_DEL_CLIENTE.
       cruceCliente: 'Ya tienes otra cita en ese horario. Elige otra hora.',
+      // T10.132: al cambiar servicio o barbero desde el Resumen y la hora previa ya no está libre.
+      horaNoLibreServicio: 'Esa hora ya no está libre para este servicio. Elige otra.',
+      horaNoLibreBarbero: (barbero: string) =>
+        `Esa hora ya no está libre con ${barbero}. Elige otra.`,
+      horaNoLibreCualquiera: 'Esa hora ya no está libre. Elige otra.',
     },
     resumen: {
       // App 2.0 (70:443): "Revisa tu *cita.*".
