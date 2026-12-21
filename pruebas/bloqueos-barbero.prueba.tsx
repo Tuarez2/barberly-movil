@@ -891,7 +891,7 @@ describe('D-80: bloqueo que espera la aprobación del dueño', () => {
 
     await renderLimpio(<Bloquear />);
     expect(await screen.findByTestId('motivo-cierre-deshabilitado')).toHaveTextContent(
-      textos.bloqueos.cierreConCitas,
+      textos.bloqueos.cierreOcupado,
     );
     expect(screen.getByTestId('nota-modo-bloqueo')).toHaveTextContent(
       textos.bloqueos.notaPendiente,

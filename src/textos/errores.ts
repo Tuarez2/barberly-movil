@@ -16,6 +16,7 @@ const MENSAJES: Record<string, string> = {
   CORREO_REGISTRADO: 'Ya existe una cuenta con ese correo. Inicia sesión.',
   DEMASIADAS_SOLICITUDES: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
   HORARIO_OCUPADO: 'Ese horario ya fue tomado. Elige otro.',
+  BLOQUEO_REPETIDO: 'Ya tienes bloqueado ese horario.',
   // Reserva (T3.8): docs/errores.md.
   HORARIO_PASADO: 'Ese horario ya pasó. Elige otro.',
   ANTICIPACION_INSUFICIENTE: 'Ese horario está muy cerca. Elige uno con más anticipación.',

@@ -313,4 +313,39 @@ describe('T10.4: Pausa rápida en Hoy', () => {
     await screen.findByTestId('boton-volver-hoy');
     expect(screen.queryByTestId('rango-pausa-rapida')).toBeNull();
   });
+
+  it('T10.142: si la pausa se cruza con un bloqueo existente, avisa y no deja guardar hasta elegir una duración libre', async () => {
+    fijarReloj('2026-11-30T15:07:00.000Z'); // 10:07 Guayaquil → pausa 30 min = 10:15 a 10:45
+    mockParametros = { pausa: '1' };
+    const bloqueoExistente = {
+      id: '00000000-0000-4000-8000-0000000000d9',
+      barberoId: BARBERO_ID,
+      iniciaEn: '2026-11-30T15:30:00.000Z', // 10:30 Guayaquil
+      terminaEn: '2026-11-30T16:30:00.000Z', // 11:30 Guayaquil
+      motivo: 'Médico',
+      estado: 'APROBADO' as const,
+    };
+    const alCrear = jest.fn(() => ({ status: 201, cuerpo: { datos: bloqueoExistente } }));
+    configurarApi(diaBase({ bloqueos: [bloqueoExistente] }), alCrear);
+
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('rango-pausa-rapida');
+
+    // 30 min (10:15 a 10:45) cruza 10:30-11:30 -> avisa y deshabilita confirmar.
+    expect(screen.getByTestId('aviso-pausa-bloqueada')).toHaveTextContent(
+      'Ya tienes bloqueado ese horario.',
+    );
+    expect(screen.getByTestId('boton-confirmar-pausa').props.accessibilityState).toMatchObject({
+      disabled: true,
+    });
+    await fireEvent.press(screen.getByTestId('boton-confirmar-pausa'));
+    expect(alCrear).not.toHaveBeenCalled();
+
+    // 15 min (10:15 a 10:30) termina justo donde empieza el bloqueo -> válido y habilitado.
+    await fireEvent.press(screen.getByTestId('chip-pausa-15'));
+    expect(screen.queryByTestId('aviso-pausa-bloqueada')).toBeNull();
+    expect(screen.getByTestId('boton-confirmar-pausa').props.accessibilityState).toMatchObject({
+      disabled: false,
+    });
+  });
 });

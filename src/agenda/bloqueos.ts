@@ -408,6 +408,72 @@ export function tramosCitasActivas(
     .filter((tramo) => tramo.fin > tramo.inicio);
 }
 
+export function tramosBloqueosDia(
+  bloqueos: readonly Bloqueo[],
+  fecha: string,
+  zona: string,
+): TramoDia[] {
+  return bloqueos
+    .map((bloqueo) => ({
+      inicio: minutosEnDia(bloqueo.iniciaEn, fecha, zona),
+      fin: minutosEnDia(bloqueo.terminaEn, fecha, zona),
+    }))
+    .filter((tramo) => tramo.fin > tramo.inicio);
+}
+
+export function tramosOcupadosDia(
+  citas: readonly CitaAgenda[],
+  bloqueos: readonly Bloqueo[],
+  fecha: string,
+  zona: string,
+): TramoDia[] {
+  return [...tramosCitasActivas(citas, fecha, zona), ...tramosBloqueosDia(bloqueos, fecha, zona)];
+}
+
+// Verdadero si algún bloqueo se cruza (parcial o totalmente) con [iniciaEn, terminaEn).
+// Terminar justo donde empieza un bloqueo (o empezar donde termina) no se cruza.
+export function rangoCruzaBloqueo(
+  iniciaEn: string,
+  terminaEn: string,
+  bloqueos: readonly Pick<Bloqueo, 'iniciaEn' | 'terminaEn'>[],
+): boolean {
+  const inicioMs = Date.parse(iniciaEn);
+  const finMs = Date.parse(terminaEn);
+  if (!Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs <= inicioMs) return false;
+  return bloqueos.some((bloqueo) => {
+    const bInicio = Date.parse(bloqueo.iniciaEn);
+    const bFin = Date.parse(bloqueo.terminaEn);
+    return bInicio < finMs && bFin > inicioMs;
+  });
+}
+
+// Verdadero si la unión de `bloqueos` cubre por completo [iniciaEn, terminaEn) (RN-AGE-C, D-113).
+export function rangoCubiertoPorBloqueos(
+  iniciaEn: string,
+  terminaEn: string,
+  bloqueos: readonly Pick<Bloqueo, 'iniciaEn' | 'terminaEn'>[],
+): boolean {
+  const inicioMs = Date.parse(iniciaEn);
+  const finMs = Date.parse(terminaEn);
+  if (!Number.isFinite(inicioMs) || !Number.isFinite(finMs) || finMs <= inicioMs) return false;
+  const tramos = bloqueos
+    .map((b) => ({ inicio: Date.parse(b.iniciaEn), fin: Date.parse(b.terminaEn) }))
+    .filter(
+      (t) =>
+        Number.isFinite(t.inicio) && Number.isFinite(t.fin) && t.inicio < finMs && t.fin > inicioMs,
+    )
+    .sort((a, b) => a.inicio - b.inicio || a.fin - b.fin);
+  let cubiertoHasta = inicioMs;
+  for (const tramo of tramos) {
+    if (tramo.inicio > cubiertoHasta) return false;
+    if (tramo.fin > cubiertoHasta) {
+      cubiertoHasta = tramo.fin;
+      if (cubiertoHasta >= finMs) return true;
+    }
+  }
+  return cubiertoHasta >= finMs;
+}
+
 // Agrupa horas válidas ("HH:MM") por su hora base ("HH"); las horas sin minutos válidos se omiten.
 export function agruparHorasValidas(horasValidas: readonly string[]): GrupoHoraValida[] {
   const mapa = new Map<string, MinutoBloque[]>();
@@ -421,24 +487,26 @@ export function agruparHorasValidas(horasValidas: readonly string[]): GrupoHoraV
   return Array.from(mapa, ([hora, minutos]) => ({ hora, minutos }));
 }
 
-// Hora de fin sugerida (Desde + 1 h) si cabe en la jornada y no cruza citas; si no, cadena vacía.
+// Hora de fin sugerida (Desde + 1 h) si cabe en la jornada y no cruza citas ni bloqueos; si no, vacío.
 export function horaHastaSugerida(
   desde: string,
   jornada: JornadaAgenda,
   citas: readonly CitaAgenda[],
+  bloqueos: readonly Bloqueo[],
   fecha: string,
   zona: string,
 ): string {
-  return hastaParaDuracion(desde, 60, jornada, citas, fecha, zona) ?? '';
+  return hastaParaDuracion(desde, 60, jornada, citas, bloqueos, fecha, zona) ?? '';
 }
 
 // Calcula la hora "Hasta" para una duración rápida (30/60/120 min o 'cierre') usando las reglas
-// de horasHastaJornada y horaHastaDeshabilitada. Devuelve null si no cabe o cruza alguna cita.
+// de horasHastaJornada y horaHastaDeshabilitada. Devuelve null si no cabe o cruza citas o bloqueos.
 export function hastaParaDuracion(
   desde: string,
   duracion: number | 'cierre',
   jornada: JornadaAgenda,
   citas: readonly CitaAgenda[],
+  bloqueos: readonly Bloqueo[],
   fecha: string,
   zona: string,
 ): string | null {
@@ -449,7 +517,7 @@ export function hastaParaDuracion(
       ? disponiblesHasta.at(-1)
       : horaDeMinutos(minutosDeHora(desde) + duracion);
   if (!candidata || !disponiblesHasta.includes(candidata)) return null;
-  return horaHastaDeshabilitada(candidata, desde, citas, fecha, zona) ? null : candidata;
+  return horaHastaDeshabilitada(candidata, desde, citas, bloqueos, fecha, zona) ? null : candidata;
 }
 
 export interface RangoInicialBloqueo {
@@ -459,14 +527,15 @@ export interface RangoInicialBloqueo {
 }
 
 // Preselección de rango para la fecha elegida en la zona horaria de la barbería (nunca la del
-// teléfono): hoy arranca en el próximo cuarto de hora libre; otros días, al inicio de la jornada.
-// Hasta arranca en Desde + 1 h si cabe.
+// teléfono): hoy arranca en el próximo cuarto de hora libre (sin citas ni bloqueos); otros días,
+// al primer bloque libre de la jornada. Hasta arranca en Desde + 1 h si cabe.
 export function rangoInicialBloqueo({
   fecha,
   hoy,
   ahora,
   jornada,
   citas,
+  bloqueos,
   zona,
 }: {
   fecha: string;
@@ -474,6 +543,7 @@ export function rangoInicialBloqueo({
   ahora: Date;
   jornada: JornadaAgenda | null;
   citas: readonly CitaAgenda[];
+  bloqueos: readonly Bloqueo[];
   zona: string;
 }): RangoInicialBloqueo {
   if (!jornada) return { desde: '', hasta: '', jornadaTerminada: false };
@@ -485,32 +555,35 @@ export function rangoInicialBloqueo({
     return { desde: '', hasta: '', jornadaTerminada: true };
   }
 
-  const desde = candidatos.find((hora) => !horaDesdeOcupadaPorCitas(hora, citas, fecha, zona));
+  const desde = candidatos.find((hora) => !horaDesdeOcupada(hora, citas, bloqueos, fecha, zona));
   if (!desde) return { desde: '', hasta: '', jornadaTerminada: false };
-  const hasta = horaHastaSugerida(desde, jornada, citas, fecha, zona);
+  const hasta = horaHastaSugerida(desde, jornada, citas, bloqueos, fecha, zona);
   return { desde, hasta, jornadaTerminada: false };
 }
 
-// Verdadero si el bloque [hora, hora + 15 min) solapa alguna cita activa del día.
-export function horaDesdeOcupadaPorCitas(
+// Verdadero si el bloque [hora, hora + 15 min) solapa alguna cita activa o bloqueo del día.
+export function horaDesdeOcupada(
   hora: string,
   citas: readonly CitaAgenda[],
+  bloqueos: readonly Bloqueo[],
   fecha: string,
   zona: string,
 ): boolean {
   const inicio = minutosDeHora(hora);
   const fin = inicio + BLOQUE_MINUTOS;
-  return tramosCitasActivas(citas, fecha, zona).some(
-    (cita) => cita.inicio < fin && cita.fin > inicio,
+  return tramosOcupadosDia(citas, bloqueos, fecha, zona).some(
+    (tramo) => tramo.inicio < fin && tramo.fin > inicio,
   );
 }
 
 // Verdadero si elegir `hora` como fin desde `desde` es inválido (sin `desde`, anterior/igual a
-// `desde`, o cruza alguna cita activa). El límite exacto donde empieza una cita SÍ es válido.
+// `desde`, o cruza alguna cita activa o bloqueo). El límite exacto donde empieza una cita o un
+// bloqueo SÍ es válido.
 export function horaHastaDeshabilitada(
   hora: string,
   desde: string,
   citas: readonly CitaAgenda[],
+  bloqueos: readonly Bloqueo[],
   fecha: string,
   zona: string,
 ): boolean {
@@ -518,8 +591,8 @@ export function horaHastaDeshabilitada(
   const inicio = minutosDeHora(desde);
   const fin = minutosDeHora(hora);
   if (fin <= inicio) return true;
-  return tramosCitasActivas(citas, fecha, zona).some(
-    (cita) => cita.inicio < fin && cita.fin > inicio,
+  return tramosOcupadosDia(citas, bloqueos, fecha, zona).some(
+    (tramo) => tramo.inicio < fin && tramo.fin > inicio,
   );
 }
 
@@ -940,6 +1013,12 @@ export function useCrearBloqueo(barberiaId: string) {
     },
     // Sin await: la recarga no debe demorar la vuelta a la agenda.
     onSuccess: () => void invalidar(),
+    // RN-AGE-C (T10.142): si la API responde BLOQUEO_REPETIDO, recarga agenda y bloqueos.
+    onError: (error) => {
+      if (error instanceof ErrorApi && error.codigo === 'BLOQUEO_REPETIDO') {
+        void invalidar();
+      }
+    },
   });
 }
 
