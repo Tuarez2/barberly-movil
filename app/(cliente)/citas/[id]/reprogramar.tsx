@@ -20,6 +20,7 @@ import { EncabezadoPaso } from '@/componentes/encabezado-paso';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { fechaCita, ZONA_CITAS } from '@/componentes/fila-cita';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { rutaPaso } from '@/reserva/estado-reserva';
@@ -258,10 +259,11 @@ export default function PantallaReprogramarCita() {
       style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}
       testID="pantalla-reprogramar"
     >
+      <FondoBarraEstado />
       <ScrollView
         contentContainerStyle={[
           estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio5, paddingBottom: espacios.espacio5 },
+          { paddingTop: espacios.espacio5, paddingBottom: espacios.espacio5 },
         ]}
       >
         <EncabezadoPaso paso={2} total={2} alVolver={volver} />

@@ -6,7 +6,6 @@
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ConZona } from '@/agenda/con-zona';
 import {
@@ -27,6 +26,7 @@ import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaDiaSemana } from '@/componentes/fila-dia-semana';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ResumenCifras } from '@/componentes/resumen-cifras';
@@ -91,7 +91,6 @@ function rangoSemana(desde: string, hasta: string): string {
 function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }) {
   const router = useRouter();
   const { colores } = useTema();
-  const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -210,6 +209,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <SubirAlInicio referencia={scrollRef} />
       <ScrollView
         ref={scrollRef}
@@ -226,7 +226,7 @@ function AgendaSemana({ barberiaId, zona }: { barberiaId: string; zona: string }
         contentContainerStyle={[
           estilos.contenido,
           {
-            paddingTop: margenes.top + espacios.espacio5,
+            paddingTop: espacios.espacio5,
             paddingBottom: margenNav,
           },
         ]}

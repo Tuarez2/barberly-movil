@@ -18,6 +18,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaPresionable } from '@/componentes/fila-presionable';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -174,11 +175,12 @@ function ContenidoDisponibilidad({
 
   return (
     <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
       <ScrollView
         testID="pantalla-disponibilidad"
         contentContainerStyle={[
           estilos.contenido,
-          { paddingTop: margenes.top + espacios.espacio5, paddingBottom: espacios.espacio5 },
+          { paddingTop: espacios.espacio5, paddingBottom: espacios.espacio5 },
         ]}
       >
         <EncabezadoAgenda titulo={t.titulo} />

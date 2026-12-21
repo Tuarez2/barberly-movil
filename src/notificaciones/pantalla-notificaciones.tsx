@@ -27,6 +27,7 @@ import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
@@ -319,64 +320,67 @@ export function PantallaNotificaciones() {
   };
 
   return (
-    <ScrollView
-      testID="pantalla-notificaciones"
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-      onScroll={alDesplazar}
-      scrollEventThrottle={120}
-      refreshControl={
-        <RefreshControl
-          refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-          onRefresh={() => void consulta.refetch()}
-          colors={[colores.colorPrimario]}
-          tintColor={colores.colorPrimario}
-          progressBackgroundColor={colores.colorSuperficie}
-        />
-      }
-      contentContainerStyle={[
-        estilos.contenido,
-        {
-          paddingTop: margenes.top + espacios.espacio5,
-          paddingBottom: margenes.bottom + espacios.espacio5,
-        },
-      ]}
-    >
-      <View style={estilos.encabezado}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.volver}
-          hitSlop={MARGEN_TACTIL}
-          testID="boton-volver"
-          onPress={() => {
-            haptica.toque();
-            volver();
-          }}
-          style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
-        >
-          <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-        </Pressable>
-        <Entrada indice={0}>
-          <View style={estilos.cabeceraTexto}>
-            <TituloDestacado
-              tramos={[t.titulo[0], { texto: t.titulo[1] }]}
-              testID="titulo-pantalla"
-            />
-            {hayNoLeidas ? (
-              <View style={estilos.accionMarcarTodas}>
-                <Boton
-                  etiqueta={t.marcarTodas}
-                  tipo="texto"
-                  cargando={marcarTodas.isPending}
-                  alPresionar={alMarcarTodas}
-                  testID="boton-marcar-todas"
-                />
-              </View>
-            ) : null}
-          </View>
-        </Entrada>
-      </View>
-      {contenido()}
-    </ScrollView>
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <ScrollView
+        testID="pantalla-notificaciones"
+        style={estilos.raiz}
+        onScroll={alDesplazar}
+        scrollEventThrottle={120}
+        refreshControl={
+          <RefreshControl
+            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
+            onRefresh={() => void consulta.refetch()}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
+          />
+        }
+        contentContainerStyle={[
+          estilos.contenido,
+          {
+            paddingTop: espacios.espacio5,
+            paddingBottom: margenes.bottom + espacios.espacio5,
+          },
+        ]}
+      >
+        <View style={estilos.encabezado}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={textos.volver}
+            hitSlop={MARGEN_TACTIL}
+            testID="boton-volver"
+            onPress={() => {
+              haptica.toque();
+              volver();
+            }}
+            style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
+          >
+            <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+          </Pressable>
+          <Entrada indice={0}>
+            <View style={estilos.cabeceraTexto}>
+              <TituloDestacado
+                tramos={[t.titulo[0], { texto: t.titulo[1] }]}
+                testID="titulo-pantalla"
+              />
+              {hayNoLeidas ? (
+                <View style={estilos.accionMarcarTodas}>
+                  <Boton
+                    etiqueta={t.marcarTodas}
+                    tipo="texto"
+                    cargando={marcarTodas.isPending}
+                    alPresionar={alMarcarTodas}
+                    testID="boton-marcar-todas"
+                  />
+                </View>
+              ) : null}
+            </View>
+          </Entrada>
+        </View>
+        {contenido()}
+      </ScrollView>
+    </View>
   );
 }
 

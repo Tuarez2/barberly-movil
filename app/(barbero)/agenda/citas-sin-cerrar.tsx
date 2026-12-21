@@ -20,6 +20,7 @@ import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -199,29 +200,32 @@ function ListaSinCerrar({ barberiaId, zona }: { barberiaId: string; zona: string
   };
 
   return (
-    <ScrollView
-      testID="pantalla-sin-cerrar"
-      style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}
-      refreshControl={
-        <RefreshControl
-          refreshing={consulta.isRefetching}
-          onRefresh={() => void consulta.refetch()}
-          colors={[colores.colorPrimario]}
-          tintColor={colores.colorPrimario}
-          progressBackgroundColor={colores.colorSuperficie}
-        />
-      }
-      contentContainerStyle={[
-        estilos.contenido,
-        {
-          paddingTop: margenes.top + espacios.espacio5,
-          paddingBottom: margenes.bottom + espacios.espacio5,
-        },
-      ]}
-    >
-      <EncabezadoAgenda titulo={t.titulo} />
-      {contenido()}
-    </ScrollView>
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      <FondoBarraEstado />
+      <ScrollView
+        testID="pantalla-sin-cerrar"
+        style={estilos.raiz}
+        refreshControl={
+          <RefreshControl
+            refreshing={consulta.isRefetching}
+            onRefresh={() => void consulta.refetch()}
+            colors={[colores.colorPrimario]}
+            tintColor={colores.colorPrimario}
+            progressBackgroundColor={colores.colorSuperficie}
+          />
+        }
+        contentContainerStyle={[
+          estilos.contenido,
+          {
+            paddingTop: espacios.espacio5,
+            paddingBottom: margenes.bottom + espacios.espacio5,
+          },
+        ]}
+      >
+        <EncabezadoAgenda titulo={t.titulo} />
+        {contenido()}
+      </ScrollView>
+    </View>
   );
 }
 
