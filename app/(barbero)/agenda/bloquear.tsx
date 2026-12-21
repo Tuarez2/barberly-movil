@@ -1,19 +1,21 @@
-// Bloquear horario del barbero (D-42, D-80, D-100, D-113, T10.137; AGE-08, AGE-09, RN-26,
-// HU-AGE-03). POST /barberias/:id/bloqueos por horas (ParHoras + HojaSelectorHora + chips de
-// duración + FranjaDia + vecinos) o día completo («Lo que queda de hoy» para hoy, respetando citas
-// en curso). Debajo lista los próximos bloqueos (ListaBloqueos). Con citas en conflicto (ya cargadas
-// o por HORARIO_OCUPADO 409) muestra VistaConflicto compartiendo la fila visual de AgendaLista.
+// Bloquear horario del barbero (D-42, D-80, D-100, D-113, T10.137, T10.138; AGE-08, AGE-09,
+// RN-26, HU-AGE-03). POST /barberias/:id/bloqueos por horas (ParHoras + HojaSelectorHora + chips de
+// duración + FranjaDia + vecinos), día completo («Lo que queda de hoy» para hoy) o varios días
+// (CalendarioRango mensual sin librerías, máx. 31 días). Debajo lista los próximos bloqueos. Con
+// citas en conflicto muestra VistaConflicto (agrupada por día en varios días) con progreso al cancelar.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQuery } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { z } from 'zod';
 
 import {
+  claveAgenda,
+  consultarAgenda,
   duracionMinutos,
   esFechaValida,
   horaDeMinutos,
@@ -27,11 +29,15 @@ import {
   agruparHorasValidas,
   calcularEjeDiaBloqueo,
   type CitaConflicto,
+  citasActivasFuturasDia,
   citasEnConflicto,
   citasQueCruzanRango,
   citasVecinasRango,
+  claveMesCalendario,
+  contarDiasInclusivos,
   cuerpoBloqueo,
   DIAS_PARA_BLOQUEAR,
+  diferenciaMeses,
   enBloque,
   esHoraValida,
   estadoDiaTiraBloqueo,
@@ -43,11 +49,22 @@ import {
   horaHastaSugerida,
   horasDesdeDisponibles,
   horasHastaJornada,
+  inicioVariosDiasHoy,
   marcasHoraBloqueo,
+  MAXIMO_DIAS_BLOQUEO_RANGO,
+  MAXIMO_MESES_ADELANTE_CALENDARIO,
+  type MesCalendario,
+  mesDeFecha,
+  mesesEnRango,
+  mesSiguienteVisibleEnGrilla,
   type ModoBloqueo,
   ordenarTramosBloqueo,
   rangoBloqueoAEnviar,
+  rangoCortoFechas,
   rangoInicialBloqueo,
+  rangoMesCalendario,
+  semanasCalendarioMes,
+  sumarMeses,
   tramoLoQueQuedaDeHoy,
   useCrearBloqueo,
 } from '@/agenda/bloqueos';
@@ -59,15 +76,15 @@ import { HojaSelectorHora } from '@/agenda/hoja-selector-hora';
 import { ListaBloqueos } from '@/agenda/lista-bloqueos';
 import { claveBarberia, obtenerBarberia } from '@/api/barberias';
 import { useCancelarCitasPersonal } from '@/api/citas';
-import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
-import { type CitaAgenda, MAXIMO_MOTIVO_BLOQUEO } from '@/api/contrato';
+import { type CitaAgenda, type DiaAgenda, MAXIMO_MOTIVO_BLOQUEO } from '@/api/contrato';
 import { useHorariosBarbero } from '@/api/horarios';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
+import { CalendarioRango } from '@/componentes/calendario-rango';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { DiaCalendario } from '@/componentes/dia-calendario';
 import { Entrada } from '@/componentes/entrada';
@@ -84,10 +101,11 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import { coloresDeSeleccion, conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
-import { horaLocal, partesFecha, sumarDias } from '@/utilidades/fechas';
+import { fechaLocal, horaLocal, partesFecha, sumarDias } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.bloqueos;
+const tv = textos.bloqueos.variosDias;
 const TAMANO_NOTA = 14;
 const TAMANO_PUNTO_LEYENDA = 8;
 const ALTO_ESQUELETO_TARJETA = 180;
@@ -95,9 +113,9 @@ const ALTO_CHIP_DURACION = 44;
 const ANCHO_MARCA_HORA = 44;
 // Un hueco de Hoy puede abrir una fecha más lejana que la lista por defecto; tope de un mes (API: 31 días).
 const DIAS_MAXIMOS = 31;
-// Rechazos de cancelar que dicen que la cita ya cambió (cancelada, empezada o inexistente): el
-// reintento del bloqueo dirá si todavía choca.
-const CODIGOS_CITA_CAMBIO = new Set(['NO_ENCONTRADO', 'TRANSICION_INVALIDA']);
+// Caché en memoria de los meses consultados en Varios días (no se persisten en disco).
+const GC_TIME_MES_MS = 5 * 60 * 1000;
+const STALE_TIME_MES_MS = 60 * 1000;
 
 const DURACIONES_RAPIDAS = [
   { clave: '30', valor: 30 as const, etiqueta: t.duraciones.min30 },
@@ -108,14 +126,16 @@ const DURACIONES_RAPIDAS = [
 
 const esquemaFormulario = z
   .object({
-    modo: z.enum(['rango', 'dia']),
+    modo: z.enum(['rango', 'dia', 'varios']),
     fecha: z.string(),
     desde: z.string().trim(),
     hasta: z.string().trim(),
+    fechaInicio: z.string().nullable().optional(),
+    fechaFin: z.string().nullable().optional(),
     motivo: z.string().max(MAXIMO_MOTIVO_BLOQUEO, t.errores.motivo),
   })
   .superRefine((valores, contexto) => {
-    if (valores.modo === 'dia') return;
+    if (valores.modo !== 'rango') return;
     const campos = ['desde', 'hasta'] as const;
     let validas = true;
     for (const campo of campos) {
@@ -138,7 +158,9 @@ const esquemaFormulario = z
 
 interface Conflicto {
   formulario: FormularioBloqueo;
+  fechaEtiqueta: string;
   rangoEtiqueta: string;
+  agruparPorDia: boolean;
   citas: CitaConflicto[];
 }
 
@@ -180,11 +202,16 @@ function FormularioBloquear({
   const parametros = useLocalSearchParams<{ fecha?: string; desde?: string; hasta?: string }>();
   const ahora = useAhora();
   const hoy = hoyLocal(ahora, zona);
+  const mesHoy = useMemo(() => mesDeFecha(hoy), [hoy]);
   const rutaTraeFecha = esFechaValida(parametros.fecha) && parametros.fecha >= hoy;
   const fechaInicial = rutaTraeFecha ? parametros.fecha! : hoy;
   const crear = useCrearBloqueo(barberiaId);
   const [conflicto, setConflicto] = useState<Conflicto | null>(null);
   const [avisoEnvio, setAvisoEnvio] = useState<string | null>(null);
+  const [avisoLimiteDias, setAvisoLimiteDias] = useState<string | null>(null);
+  const [progresoCancelar, setProgresoCancelar] = useState<string | null>(null);
+  const [mesVisibleEstado, setMesVisible] = useState<MesCalendario>(() => mesDeFecha(fechaInicial));
+  const mesVisible = diferenciaMeses(mesHoy, mesVisibleEstado) < 0 ? mesHoy : mesVisibleEstado;
   const cancelar = useCancelarCitasPersonal();
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
@@ -224,6 +251,8 @@ function FormularioBloquear({
       fecha: fechaInicial,
       desde: parametros.desde ?? '',
       hasta: parametros.hasta ?? '',
+      fechaInicio: null,
+      fechaFin: null,
       motivo: '',
     },
   });
@@ -232,6 +261,9 @@ function FormularioBloquear({
   const fechaSeleccionada = useWatch({ control, name: 'fecha' });
   const desde = useWatch({ control, name: 'desde' });
   const hasta = useWatch({ control, name: 'hasta' });
+  const fechaInicioVarios = useWatch({ control, name: 'fechaInicio' }) ?? null;
+  const fechaFinVarios = useWatch({ control, name: 'fechaFin' }) ?? null;
+  const fechaFinEfectivaVarios = fechaFinVarios ?? fechaInicioVarios;
 
   // Una sola consulta para toda la tira (máx. 31 días), sin persistir en caché de disco.
   const agendaRango = useAgenda(
@@ -251,11 +283,69 @@ function FormularioBloquear({
     barberia.data.reglas.modoBloqueos === 'APROBAR',
   );
 
+  // En «Varios días», consulta por mes calendario (≤ 31 días), sin persistir en disco y sin repetir
+  // meses ya cargados en memoria.
+  const semanasVisible = useMemo(
+    () => semanasCalendarioMes(mesVisible.anio, mesVisible.mes, hoy),
+    [mesVisible.anio, mesVisible.mes, hoy],
+  );
+  const mesesAConsultar = useMemo(() => {
+    if (modo !== 'varios') return [] as MesCalendario[];
+    const vistos = new Set<string>();
+    const lista: MesCalendario[] = [];
+    const agregar = (mes: MesCalendario | null) => {
+      if (!mes) return;
+      const clave = claveMesCalendario(mes.anio, mes.mes);
+      if (vistos.has(clave)) return;
+      vistos.add(clave);
+      lista.push(mes);
+    };
+    agregar(mesVisible);
+    agregar(mesSiguienteVisibleEnGrilla(semanasVisible, mesVisible.anio, mesVisible.mes));
+    if (fechaInicioVarios && fechaFinEfectivaVarios) {
+      for (const mes of mesesEnRango(fechaInicioVarios, fechaFinEfectivaVarios)) {
+        agregar(mes);
+      }
+    }
+    return lista;
+  }, [modo, mesVisible, semanasVisible, fechaInicioVarios, fechaFinEfectivaVarios]);
+
+  const consultasMeses = useQueries({
+    queries: mesesAConsultar.map((mes) => {
+      const rango = rangoMesCalendario(mes.anio, mes.mes);
+      return {
+        queryKey: claveAgenda(barberiaId, rango, { otraSemana: true }),
+        queryFn: () => consultarAgenda(barberiaId, rango),
+        gcTime: GC_TIME_MES_MS,
+        staleTime: STALE_TIME_MES_MS,
+      };
+    }),
+  });
+
+  const mapaConsultasMes = useMemo(() => {
+    const mapa = new Map<string, (typeof consultasMeses)[number]>();
+    mesesAConsultar.forEach((mes, indice) => {
+      const consulta = consultasMeses[indice];
+      if (consulta) mapa.set(claveMesCalendario(mes.anio, mes.mes), consulta);
+    });
+    return mapa;
+  }, [mesesAConsultar, consultasMeses]);
+
   const diasCargados = useMemo(() => agendaRango.data?.dias ?? [], [agendaRango.data?.dias]);
   const mapaDias = useMemo(
     () => new Map(diasCargados.map((elemento) => [elemento.fecha, elemento])),
     [diasCargados],
   );
+  const mapaDiasVarios = useMemo(() => {
+    const mapa = new Map<string, DiaAgenda>();
+    for (const consulta of consultasMeses) {
+      for (const elemento of consulta.data?.dias ?? []) {
+        mapa.set(elemento.fecha, elemento);
+      }
+    }
+    return mapa;
+  }, [consultasMeses]);
+
   const resumenDias = useMemo(
     () =>
       new Map(
@@ -283,6 +373,20 @@ function FormularioBloquear({
     (agendaRango.isPending && agendaRango.fetchStatus === 'paused') ||
     (!enLinea && !agendaRango.data);
   const cargandoRango = agendaRango.isPending && agendaRango.fetchStatus !== 'paused';
+
+  // Ajuste 5: si cambia la fecha a medianoche con la pantalla abierta, ajusta o limpia el rango elegido.
+  useEffect(() => {
+    if (!fechaInicioVarios) return;
+    const finActual = fechaFinVarios ?? fechaInicioVarios;
+    if (finActual < hoy) {
+      setValue('fechaInicio', null);
+      setValue('fechaFin', null);
+      return;
+    }
+    if (fechaInicioVarios < hoy) {
+      setValue('fechaInicio', hoy);
+    }
+  }, [hoy, fechaInicioVarios, fechaFinVarios, setValue]);
 
   // Día inicial: si la ruta no trajo fecha y hoy está Cerrado o Bloqueado, elige el primer día
   // disponible de la tira una sola vez, sin pisar una elección manual ni cambiar si solo terminó hoy.
@@ -366,10 +470,131 @@ function FormularioBloquear({
     );
   }, [citasDia, rangoDiaCompletoActual]);
 
+  // Datos derivados de «Varios días».
+  const citasHoyParaVarios = useMemo(
+    () => mapaDiasVarios.get(hoy)?.citas ?? mapaDias.get(hoy)?.citas ?? [],
+    [mapaDiasVarios, mapaDias, hoy],
+  );
+  const inicioHoyVarios = useMemo(
+    () => inicioVariosDiasHoy({ citas: citasHoyParaVarios, hoy, ahora, zona }),
+    [citasHoyParaVarios, hoy, ahora, zona],
+  );
+  const hoyDeshabilitadoCalendario = inicioHoyVarios === null;
+
+  const citasPorFechaCalendario = useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const [fecha, diaMes] of mapaDiasVarios) {
+      const total = citasActivasFuturasDia(diaMes.citas, ahora).length;
+      if (total > 0) mapa.set(fecha, total);
+    }
+    return mapa;
+  }, [mapaDiasVarios, ahora]);
+
+  const fechasConDatosCalendario = useMemo(() => new Set(mapaDiasVarios.keys()), [mapaDiasVarios]);
+
+  const fechasSinJornadaCalendario = useMemo(() => {
+    const conjunto = new Set<string>();
+    for (const [fecha, diaMes] of mapaDiasVarios) {
+      if (diaMes.jornada === null) conjunto.add(fecha);
+    }
+    return conjunto;
+  }, [mapaDiasVarios]);
+
+  const mesesDelRangoVarios = useMemo(
+    () =>
+      fechaInicioVarios && fechaFinEfectivaVarios
+        ? mesesEnRango(fechaInicioVarios, fechaFinEfectivaVarios)
+        : [],
+    [fechaInicioVarios, fechaFinEfectivaVarios],
+  );
+
+  const faltanMesesRangoVarios = useMemo(() => {
+    if (modo !== 'varios' || mesesDelRangoVarios.length === 0) return false;
+    return mesesDelRangoVarios.some(
+      (mes) => !mapaConsultasMes.get(claveMesCalendario(mes.anio, mes.mes))?.data,
+    );
+  }, [modo, mesesDelRangoVarios, mapaConsultasMes]);
+
+  const consultasMesesFallidas = useMemo(
+    () => consultasMeses.filter((consulta) => consulta.isError && !consulta.data),
+    [consultasMeses],
+  );
+  const sinConexionVarios = useMemo(
+    () =>
+      modo === 'varios' &&
+      consultasMeses.some(
+        (consulta) =>
+          (consulta.isPending && consulta.fetchStatus === 'paused') || (!enLinea && !consulta.data),
+      ),
+    [modo, consultasMeses, enLinea],
+  );
+
+  const rangoVariosActual = useMemo(() => {
+    if (
+      modo !== 'varios' ||
+      !fechaInicioVarios ||
+      !fechaFinEfectivaVarios ||
+      faltanMesesRangoVarios
+    )
+      return null;
+    return rangoBloqueoAEnviar(
+      {
+        modo: 'varios',
+        fecha: fechaSeleccionada,
+        desde: '',
+        hasta: '',
+        fechaInicio: fechaInicioVarios,
+        fechaFin: fechaFinEfectivaVarios,
+        motivo: '',
+      },
+      zona,
+      { hoy, ahora, jornada: null, citas: citasHoyParaVarios },
+    );
+  }, [
+    modo,
+    fechaInicioVarios,
+    fechaFinEfectivaVarios,
+    faltanMesesRangoVarios,
+    fechaSeleccionada,
+    zona,
+    hoy,
+    ahora,
+    citasHoyParaVarios,
+  ]);
+
+  const citasConflictoVarios = useMemo(() => {
+    if (!rangoVariosActual || !fechaInicioVarios || !fechaFinEfectivaVarios) return [];
+    const vistas = new Set<string>();
+    const candidatas: CitaAgenda[] = [];
+    for (const [fecha, diaMes] of mapaDiasVarios) {
+      if (fecha < fechaInicioVarios || fecha > fechaFinEfectivaVarios) continue;
+      for (const cita of diaMes.citas) {
+        if (vistas.has(cita.id)) continue;
+        vistas.add(cita.id);
+        candidatas.push(cita);
+      }
+    }
+    return citasQueCruzanRango(
+      candidatas,
+      rangoVariosActual.iniciaEn,
+      rangoVariosActual.terminaEn,
+    ).sort((a, b) => Date.parse(a.iniciaEn) - Date.parse(b.iniciaEn));
+  }, [rangoVariosActual, fechaInicioVarios, fechaFinEfectivaVarios, mapaDiasVarios]);
+
+  const totalDiasVarios =
+    fechaInicioVarios && fechaFinEfectivaVarios
+      ? contarDiasInclusivos(fechaInicioVarios, fechaFinEfectivaVarios)
+      : 0;
+
   const bloquear = (formulario: FormularioBloqueo, citasRecienCanceladas: string[] = []) => {
     const instanteActual = new Date();
     const hoyActual = hoyLocal(instanteActual, zona);
-    const diaObjetivo = mapaDias.get(formulario.fecha);
+    const diaObjetivo =
+      formulario.modo === 'varios'
+        ? (mapaDiasVarios.get(hoyActual) ?? mapaDias.get(hoyActual))
+        : mapaDias.get(formulario.fecha);
+    // Solo se excluyen las canceladas de verdad; las `omitidas` (p. ej. cita iniciada que dio
+    // TRANSICION_INVALIDA) siguen activas y deben respetarse al recalcular el inicio.
     const citasRestantes = (diaObjetivo?.citas ?? []).filter(
       (cita) => !citasRecienCanceladas.includes(cita.id),
     );
@@ -380,7 +605,7 @@ function FormularioBloquear({
         : rangoBloqueoAEnviar(formulario, zona, {
             hoy: hoyActual,
             ahora: instanteActual,
-            jornada: diaObjetivo?.jornada ?? null,
+            jornada: formulario.modo === 'dia' ? (diaObjetivo?.jornada ?? null) : null,
             citas: citasRestantes,
           });
 
@@ -397,16 +622,22 @@ function FormularioBloquear({
       haptica.error();
       crear.reset();
       setConflicto(null);
-      setAvisoEnvio(t.jornadaTerminada);
+      setAvisoEnvio(formulario.modo === 'varios' ? t.mensajes.HORARIO_PASADO : t.jornadaTerminada);
       return;
     }
 
+    const inicioV = formulario.fechaInicio ?? formulario.fecha;
+    const finV = formulario.fechaFin ?? inicioV;
+    const fechaEtiqueta =
+      formulario.modo === 'varios' ? rangoCortoFechas(inicioV, finV) : fechaCorta(formulario.fecha);
     const rangoEtiqueta =
       formulario.modo === 'rango'
         ? t.rangoValor(formulario.desde, formulario.hasta)
-        : formulario.fecha === hoyActual && rango.desde && rango.hasta
-          ? t.rangoBarra(rango.desde, rango.hasta)
-          : t.diaCompleto;
+        : formulario.modo === 'varios'
+          ? tv.dias(contarDiasInclusivos(inicioV, finV))
+          : formulario.fecha === hoyActual && rango.desde && rango.hasta
+            ? t.rangoBarra(rango.desde, rango.hasta)
+            : t.diaCompleto;
 
     setAvisoEnvio(null);
     crear.mutate(cuerpoBloqueo(formulario, zona, rango), {
@@ -424,7 +655,17 @@ function FormularioBloquear({
       onError: (error) => {
         haptica.error();
         const citas = citasEnConflicto(error);
-        setConflicto(citas ? { formulario, rangoEtiqueta, citas } : null);
+        setConflicto(
+          citas
+            ? {
+                formulario,
+                fechaEtiqueta,
+                rangoEtiqueta,
+                agruparPorDia: formulario.modo === 'varios',
+                citas,
+              }
+            : null,
+        );
       },
     });
   };
@@ -438,11 +679,36 @@ function FormularioBloquear({
     setAvisoEnvio(null);
     setConflicto({
       formulario: { ...valores, modo: 'dia', fecha: fechaSeleccionada },
+      fechaEtiqueta: fechaCorta(fechaSeleccionada),
       rangoEtiqueta:
         esHoy && tramoRestanteHoy
           ? t.rangoBarra(tramoRestanteHoy.desde, tramoRestanteHoy.hasta)
           : t.diaCompleto,
+      agruparPorDia: false,
       citas: citasConflictoDia.map((cita) => ({
+        id: cita.id,
+        iniciaEn: cita.iniciaEn,
+        terminaEn: cita.terminaEn,
+      })),
+    });
+  };
+
+  const abrirConflictoVariosCargado = () => {
+    if (citasConflictoVarios.length === 0 || !fechaInicioVarios || !fechaFinEfectivaVarios) return;
+    haptica.toque();
+    const valores = getValues();
+    setAvisoEnvio(null);
+    setConflicto({
+      formulario: {
+        ...valores,
+        modo: 'varios',
+        fechaInicio: fechaInicioVarios,
+        fechaFin: fechaFinEfectivaVarios,
+      },
+      fechaEtiqueta: rangoCortoFechas(fechaInicioVarios, fechaFinEfectivaVarios),
+      rangoEtiqueta: tv.dias(totalDiasVarios),
+      agruparPorDia: true,
+      citas: citasConflictoVarios.map((cita) => ({
         id: cita.id,
         iniciaEn: cita.iniciaEn,
         terminaEn: cita.terminaEn,
@@ -453,31 +719,43 @@ function FormularioBloquear({
   const abrirHoja = () => {
     cancelar.reset();
     setErrorHoja(null);
+    setProgresoCancelar(null);
     setHojaAbierta(true);
   };
   const cerrarHoja = () => {
     if (!cancelar.isPending) setHojaAbierta(false);
   };
 
-  // Cancela todas las citas en conflicto con el mismo motivo y, si ya no queda ninguna pendiente,
-  // vuelve a intentar el bloqueo recalculando el inicio de «Lo que queda de hoy» si aplica.
+  // Cancela todas las citas en conflicto con el mismo motivo, reportando progreso y anunciando
+  // al lector de pantalla solo al empezar y al terminar. Las `omitidas` (TRANSICION_INVALIDA /
+  // NO_ENCONTRADO) no se excluyen al recalcular el inicio, para respetar una cita recién iniciada.
   const cancelarYBloquear = (motivo: string) => {
     if (!conflicto || enviando.current) return;
     enviando.current = true;
     setErrorHoja(null);
+    const totalCitas = conflicto.citas.length;
+    setProgresoCancelar(t.hojaConflicto.progreso(0, totalCitas));
+    AccessibilityInfo.announceForAccessibility(t.hojaConflicto.anuncioInicio(totalCitas));
     cancelar.mutate(
-      { ids: conflicto.citas.map((cita) => cita.id), barberiaId, motivo },
+      {
+        ids: conflicto.citas.map((cita) => cita.id),
+        barberiaId,
+        motivo,
+        alProgresar: (procesadas, total) => {
+          setProgresoCancelar(t.hojaConflicto.progreso(procesadas, total));
+        },
+      },
       {
         onSettled: () => {
           enviando.current = false;
+          setProgresoCancelar(null);
         },
-        onSuccess: ({ canceladas, fallo }) => {
-          const restantes = conflicto.citas.filter((cita) => !canceladas.includes(cita.id));
-          if (
-            fallo &&
-            !(fallo.error instanceof ErrorApi && CODIGOS_CITA_CAMBIO.has(fallo.error.codigo))
-          ) {
+        onSuccess: ({ canceladas, omitidas, fallo }) => {
+          const resueltas = new Set([...canceladas, ...omitidas]);
+          const restantes = conflicto.citas.filter((cita) => !resueltas.has(cita.id));
+          if (fallo) {
             haptica.error();
+            AccessibilityInfo.announceForAccessibility(t.hojaConflicto.anuncioFinError);
             setConflicto({ ...conflicto, citas: restantes });
             const mensajeMotivo = erroresPorCampo(fallo.error).motivo;
             setErrorHoja(
@@ -522,6 +800,28 @@ function FormularioBloquear({
     setAvisoEnvio(null);
     crear.reset();
     setValue('hasta', hora, { shouldValidate: true });
+  };
+
+  const tocarDiaCalendario = (fecha: string) => {
+    setAvisoEnvio(null);
+    setAvisoLimiteDias(null);
+    crear.reset();
+    if (!fechaInicioVarios || fechaFinVarios !== null || fecha < fechaInicioVarios) {
+      setValue('fechaInicio', fecha);
+      setValue('fechaFin', null);
+      return;
+    }
+    if (fecha === fechaInicioVarios) {
+      setValue('fechaFin', fecha);
+      return;
+    }
+    if (contarDiasInclusivos(fechaInicioVarios, fecha) > MAXIMO_DIAS_BLOQUEO_RANGO) {
+      setValue('fechaInicio', fecha);
+      setValue('fechaFin', null);
+      setAvisoLimiteDias(tv.limiteDias);
+      return;
+    }
+    setValue('fechaFin', fecha);
   };
 
   const rangoCompleto =
@@ -973,6 +1273,143 @@ function FormularioBloquear({
     );
   };
 
+  const renderVariosDias = () => {
+    const desplazamientoMes = diferenciaMeses(mesHoy, mesVisible);
+    const puedeMesAnterior = desplazamientoMes > 0;
+    const puedeMesSiguiente = desplazamientoMes < MAXIMO_MESES_ADELANTE_CALENDARIO;
+
+    return (
+      <View style={estilos.bloqueVarios} testID="seccion-varios-dias">
+        <CalendarioRango
+          anio={mesVisible.anio}
+          mes={mesVisible.mes}
+          hoy={hoy}
+          hoyDeshabilitado={hoyDeshabilitadoCalendario}
+          inicio={fechaInicioVarios}
+          fin={fechaFinVarios}
+          citasPorFecha={citasPorFechaCalendario}
+          fechasConDatos={fechasConDatosCalendario}
+          fechasSinJornada={fechasSinJornadaCalendario}
+          puedeMesAnterior={puedeMesAnterior}
+          puedeMesSiguiente={puedeMesSiguiente}
+          alCambiarMes={(delta) => setMesVisible(sumarMeses(mesVisible, delta))}
+          alTocarDia={tocarDiaCalendario}
+        />
+
+        {avisoLimiteDias ? (
+          <Aviso mensaje={avisoLimiteDias} tipo="espera" testID="aviso-limite-dias" />
+        ) : null}
+
+        {sinConexionVarios ? (
+          <EstadoVacio
+            icono="sinConexion"
+            titulo={textos.sinConexion.titulo}
+            mensaje={textos.sinConexion.mensaje}
+            etiquetaAccion={textos.sinConexion.reintentar}
+            alAccionar={() => {
+              for (const consulta of consultasMeses) {
+                if (!consulta.data) void consulta.refetch();
+              }
+            }}
+            testID="sin-conexion-varios"
+          />
+        ) : consultasMesesFallidas.length > 0 ? (
+          <View style={estilos.campo} testID="error-meses-varios">
+            <Aviso mensaje={mensajeDeError(consultasMesesFallidas[0]!.error)} />
+            <Boton
+              etiqueta={textos.agenda.reintentar}
+              tipo="secundario"
+              cargando={consultasMesesFallidas.some((c) => c.isFetching)}
+              alPresionar={() => {
+                for (const consulta of consultasMesesFallidas) {
+                  void consulta.refetch();
+                }
+              }}
+              testID="boton-reintentar-meses"
+            />
+          </View>
+        ) : null}
+
+        <View
+          style={[
+            estilos.tarjetaPrincipal,
+            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+          ]}
+          testID="tarjeta-varios-dias"
+        >
+          {!fechaInicioVarios || !fechaFinEfectivaVarios ? (
+            <Text
+              style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
+              testID="texto-sin-rango-varios"
+            >
+              {tv.sinSeleccion}
+            </Text>
+          ) : (
+            <>
+              <View style={estilos.filaResumenVarios}>
+                <View style={estilos.ladoResumenVarios}>
+                  <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
+                    {t.desde}
+                  </Text>
+                  <Text
+                    style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}
+                    testID="varios-desde"
+                  >
+                    {fechaCorta(fechaInicioVarios)}
+                  </Text>
+                </View>
+                <View style={estilos.centroResumenVarios}>
+                  <Icono nombre="flechaDerecha" color={colores.colorAcentoTexto} tamano={14} />
+                  <Text
+                    style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}
+                    testID="varios-total-dias"
+                  >
+                    {tv.dias(totalDiasVarios)}
+                  </Text>
+                </View>
+                <View style={[estilos.ladoResumenVarios, estilos.ladoDerechoVarios]}>
+                  <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
+                    {t.hasta}
+                  </Text>
+                  <Text
+                    style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}
+                    testID="varios-hasta"
+                  >
+                    {fechaCorta(fechaFinEfectivaVarios)}
+                  </Text>
+                </View>
+              </View>
+
+              {fechaInicioVarios === hoy && inicioHoyVarios ? (
+                <Text
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="aviso-hoy-desde-varios"
+                >
+                  {tv.hoyDesde(inicioHoyVarios.hora)}
+                </Text>
+              ) : null}
+
+              {faltanMesesRangoVarios ? (
+                <Text
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="revisando-citas-varios"
+                >
+                  {tv.revisandoCitas}
+                </Text>
+              ) : citasConflictoVarios.length > 0 ? (
+                <Aviso
+                  tipo="espera"
+                  mensaje={tv.citasEnRango(citasConflictoVarios.length)}
+                  testID="aviso-citas-varios"
+                />
+              ) : null}
+            </>
+          )}
+        </View>
+      </View>
+    );
+  };
+
   const totalConflicto = conflicto?.citas.length ?? 0;
   const sinDatosDia = !dia || cargandoRango || sinConexionSinDatos;
   const sinJornada = dia !== undefined && jornada === null;
@@ -982,27 +1419,44 @@ function FormularioBloquear({
     !sinJornada &&
     !jornadaTerminadaDia &&
     citasConflictoDia.length > 0;
+  const hayConflictoVariosCargado =
+    modo === 'varios' &&
+    Boolean(fechaInicioVarios && fechaFinEfectivaVarios) &&
+    !faltanMesesRangoVarios &&
+    citasConflictoVarios.length > 0;
+  const hayConflictoCargado = hayConflictoDiaCargado || hayConflictoVariosCargado;
+
+  const etiquetaBarra =
+    modo === 'varios'
+      ? totalDiasVarios > 0
+        ? tv.dias(totalDiasVarios)
+        : t.modos.varios
+      : fechaCorta(fechaSeleccionada);
 
   const valorBarra =
-    modo === 'dia'
-      ? esHoy
-        ? tramoRestanteHoy
-          ? t.rangoBarra(tramoRestanteHoy.desde, tramoRestanteHoy.hasta)
-          : t.sinHora
-        : t.diaCompleto
-      : rangoCompleto
-        ? t.rangoBarra(desde, hasta)
-        : t.sinHora;
+    modo === 'varios'
+      ? fechaInicioVarios && fechaFinEfectivaVarios
+        ? rangoCortoFechas(fechaInicioVarios, fechaFinEfectivaVarios)
+        : t.sinHora
+      : modo === 'dia'
+        ? esHoy
+          ? tramoRestanteHoy
+            ? t.rangoBarra(tramoRestanteHoy.desde, tramoRestanteHoy.hasta)
+            : t.sinHora
+          : t.diaCompleto
+        : rangoCompleto
+          ? t.rangoBarra(desde, hasta)
+          : t.sinHora;
 
   const valorBarraAtenuado = valorBarra === t.sinHora;
 
-  const etiquetaBoton = hayConflictoDiaCargado
+  const etiquetaBoton = hayConflictoCargado
     ? t.verCitas
     : requiereAprobacion
       ? t.solicitarCorto
       : t.bloquearCorto;
 
-  const etiquetaAccesibleBoton = hayConflictoDiaCargado
+  const etiquetaAccesibleBoton = hayConflictoCargado
     ? t.verCitas
     : modo === 'rango' && rangoCompleto
       ? requiereAprobacion
@@ -1012,22 +1466,49 @@ function FormularioBloquear({
         ? requiereAprobacion
           ? t.solicitarRango(tramoRestanteHoy.desde, tramoRestanteHoy.hasta)
           : t.guardarRango(tramoRestanteHoy.desde, tramoRestanteHoy.hasta)
-        : requiereAprobacion
-          ? t.solicitar
-          : t.guardar;
+        : modo === 'varios' && fechaInicioVarios && fechaFinEfectivaVarios
+          ? `${requiereAprobacion ? t.solicitarCorto : t.bloquearCorto} ${rangoCortoFechas(fechaInicioVarios, fechaFinEfectivaVarios)}`
+          : requiereAprobacion
+            ? t.solicitar
+            : t.guardar;
 
-  const guardarDeshabilitado = hayConflictoDiaCargado
+  const guardarDeshabilitado = hayConflictoCargado
     ? false
     : !enLinea ||
-      sinDatosDia ||
-      sinJornada ||
-      (modo === 'rango' && (jornadaTerminadaRango || !rangoCompleto)) ||
-      (modo === 'dia' && (!puedeEditarHorario || jornadaTerminadaDia));
+      (modo === 'varios'
+        ? !puedeEditarHorario ||
+          !fechaInicioVarios ||
+          !fechaFinEfectivaVarios ||
+          faltanMesesRangoVarios ||
+          rangoVariosActual === null
+        : sinDatosDia ||
+          sinJornada ||
+          (modo === 'rango' && (jornadaTerminadaRango || !rangoCompleto)) ||
+          (modo === 'dia' && (!puedeEditarHorario || jornadaTerminadaDia)));
 
   const mesTira = partesFecha(fechaSeleccionada).mes;
 
   const mensajeErrorFormulario =
     avisoEnvio ?? (crear.isError ? mensajeDeError(crear.error, t.mensajes) : null);
+
+  const todasCitasCargadas = useMemo(() => {
+    const mapa = new Map<string, CitaAgenda>();
+    for (const elemento of diasCargados) {
+      for (const cita of elemento.citas) mapa.set(cita.id, cita);
+    }
+    for (const elemento of mapaDiasVarios.values()) {
+      for (const cita of elemento.citas) mapa.set(cita.id, cita);
+    }
+    return Array.from(mapa.values());
+  }, [diasCargados, mapaDiasVarios]);
+
+  const notaModoTexto = requiereAprobacion
+    ? t.notaPendiente
+    : modo === 'varios'
+      ? tv.notaVarios
+      : modo === 'dia'
+        ? t.notaDia
+        : t.nota;
 
   return (
     <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
@@ -1041,11 +1522,7 @@ function FormularioBloquear({
       >
         <EncabezadoAgenda titulo={t.titulo} />
         {conflicto ? (
-          <VistaConflicto
-            citasAgenda={diasCargados.flatMap((elemento) => elemento.citas)}
-            conflicto={conflicto}
-            zona={zona}
-          />
+          <VistaConflicto citasAgenda={todasCitasCargadas} conflicto={conflicto} zona={zona} />
         ) : (
           <Entrada indice={1}>
             <View style={estilos.formulario}>
@@ -1055,6 +1532,7 @@ function FormularioBloquear({
                   name="modo"
                   render={({ field }) => (
                     <Segmentado<ModoBloqueo>
+                      compacta
                       opciones={[
                         { clave: 'rango', etiqueta: t.modos.rango },
                         {
@@ -1062,11 +1540,29 @@ function FormularioBloquear({
                           etiqueta: t.modos.dia,
                           deshabilitada: !puedeEditarHorario,
                         },
+                        {
+                          clave: 'varios',
+                          etiqueta: t.modos.varios,
+                          deshabilitada: !puedeEditarHorario,
+                        },
                       ]}
                       activa={field.value}
                       alElegir={(nuevoModo) => {
                         setAvisoEnvio(null);
+                        setAvisoLimiteDias(null);
+                        setSelectorAbierto(null);
                         crear.reset();
+                        if (nuevoModo === 'varios') {
+                          const mesObjetivo = mesDeFecha(fechaSeleccionada);
+                          const diff = diferenciaMeses(mesHoy, mesObjetivo);
+                          setMesVisible(
+                            diff < 0
+                              ? mesHoy
+                              : diff > MAXIMO_MESES_ADELANTE_CALENDARIO
+                                ? sumarMeses(mesHoy, MAXIMO_MESES_ADELANTE_CALENDARIO)
+                                : mesObjetivo,
+                          );
+                        }
                         field.onChange(nuevoModo);
                       }}
                       testID="pestanas-modo"
@@ -1083,58 +1579,64 @@ function FormularioBloquear({
                 ) : null}
               </View>
 
-              <Controller
-                control={control}
-                name="fecha"
-                render={({ field }) => (
-                  <View style={estilos.campo}>
-                    <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
-                      {mesTira}
-                    </Text>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      contentContainerStyle={estilos.dias}
-                      testID="lista-dias"
-                    >
-                      {dias.map((fecha) => {
-                        const partes = partesFecha(fecha);
-                        const resumen = resumenDias.get(fecha);
-                        const notaDia =
-                          !resumen || resumen.estado === 'cargando'
-                            ? ''
-                            : resumen.estado === 'bloqueado'
-                              ? t.diaTira.bloqueado
-                              : resumen.estado === 'cerrado'
-                                ? t.diaTira.cerrado
-                                : resumen.citasFuturas === 0
-                                  ? t.diaTira.libre
-                                  : t.diaTira.citas(resumen.citasFuturas);
-                        const etiquetaDia = notaDia
-                          ? t.diaTira.etiqueta(fechaCorta(fecha), notaDia)
-                          : t.etiquetaFecha(fechaCorta(fecha));
-                        return (
-                          <DiaCalendario
-                            key={fecha}
-                            variante="premium"
-                            diaSemana={partes.diaSemana}
-                            dia={partes.dia}
-                            etiqueta={etiquetaDia}
-                            seleccionado={field.value === fecha}
-                            disponible={!resumen?.cerrado}
-                            cerrado={Boolean(resumen?.cerrado)}
-                            nota={notaDia}
-                            alPresionar={() => seleccionarFecha(fecha)}
-                            testID={`dia-${fecha}`}
-                          />
-                        );
-                      })}
-                    </ScrollView>
-                  </View>
-                )}
-              />
+              {modo !== 'varios' ? (
+                <Controller
+                  control={control}
+                  name="fecha"
+                  render={({ field }) => (
+                    <View style={estilos.campo}>
+                      <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
+                        {mesTira}
+                      </Text>
+                      <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={estilos.dias}
+                        testID="lista-dias"
+                      >
+                        {dias.map((fecha) => {
+                          const partes = partesFecha(fecha);
+                          const resumen = resumenDias.get(fecha);
+                          const notaDia =
+                            !resumen || resumen.estado === 'cargando'
+                              ? ''
+                              : resumen.estado === 'bloqueado'
+                                ? t.diaTira.bloqueado
+                                : resumen.estado === 'cerrado'
+                                  ? t.diaTira.cerrado
+                                  : resumen.citasFuturas === 0
+                                    ? t.diaTira.libre
+                                    : t.diaTira.citas(resumen.citasFuturas);
+                          const etiquetaDia = notaDia
+                            ? t.diaTira.etiqueta(fechaCorta(fecha), notaDia)
+                            : t.etiquetaFecha(fechaCorta(fecha));
+                          return (
+                            <DiaCalendario
+                              key={fecha}
+                              variante="premium"
+                              diaSemana={partes.diaSemana}
+                              dia={partes.dia}
+                              etiqueta={etiquetaDia}
+                              seleccionado={field.value === fecha}
+                              disponible={!resumen?.cerrado}
+                              cerrado={Boolean(resumen?.cerrado)}
+                              nota={notaDia}
+                              alPresionar={() => seleccionarFecha(fecha)}
+                              testID={`dia-${fecha}`}
+                            />
+                          );
+                        })}
+                      </ScrollView>
+                    </View>
+                  )}
+                />
+              ) : null}
 
-              {modo === 'rango' ? renderHorasRango() : renderDiaCompleto()}
+              {modo === 'rango'
+                ? renderHorasRango()
+                : modo === 'dia'
+                  ? renderDiaCompleto()
+                  : renderVariosDias()}
 
               <Controller
                 control={control}
@@ -1142,7 +1644,7 @@ function FormularioBloquear({
                 render={({ field, fieldState }) => (
                   <CampoTexto
                     etiqueta={t.motivo}
-                    placeholder={modo === 'dia' ? t.placeholderMotivoDia : t.placeholderMotivo}
+                    placeholder={modo === 'rango' ? t.placeholderMotivo : t.placeholderMotivoDia}
                     maxLength={MAXIMO_MOTIVO_BLOQUEO}
                     value={field.value}
                     onChangeText={field.onChange}
@@ -1165,7 +1667,7 @@ function FormularioBloquear({
                     { color: colores.colorTextoSecundario },
                   ]}
                 >
-                  {requiereAprobacion ? t.notaPendiente : modo === 'dia' ? t.notaDia : t.nota}
+                  {notaModoTexto}
                 </Text>
               </View>
               <View style={estilos.seccionBloqueos}>
@@ -1221,7 +1723,7 @@ function FormularioBloquear({
         </View>
       ) : (
         <BarraInferior
-          etiqueta={fechaCorta(fechaSeleccionada)}
+          etiqueta={etiquetaBarra}
           estiloEtiqueta="bloque"
           valor={valorBarra}
           varianteValor="marca"
@@ -1243,6 +1745,7 @@ function FormularioBloquear({
             deshabilitado={guardarDeshabilitado}
             alPresionar={() => {
               if (hayConflictoDiaCargado) abrirConflictoDiaCargado();
+              else if (hayConflictoVariosCargado) abrirConflictoVariosCargado();
               else void enviar();
             }}
             testID="boton-guardar-bloqueo"
@@ -1271,6 +1774,7 @@ function FormularioBloquear({
         confirmar={t.hojaConflicto.confirmar(totalConflicto)}
         mantener={t.hojaConflicto.mantener(totalConflicto)}
         enviando={cancelar.isPending}
+        progreso={progresoCancelar}
         errorMotivo={errorHoja?.motivo}
         error={errorHoja?.aviso}
         alConfirmar={cancelarYBloquear}
@@ -1281,8 +1785,8 @@ function FormularioBloquear({
   );
 }
 
-// Vista de conflicto (D-42, D-113, T10.137): toma cliente, servicio y marca del rango ya cargado
-// (sin volver a pedir la agenda) y reutiliza la pieza visual de fila de AgendaLista.
+// Vista de conflicto (D-42, D-113, T10.137, T10.138): toma cliente, servicio y marca de los datos
+// ya cargados (sin volver a pedir la agenda) y agrupa por fecha local en bloqueos de varios días.
 function VistaConflicto({
   citasAgenda,
   conflicto,
@@ -1293,7 +1797,47 @@ function VistaConflicto({
   zona: string;
 }) {
   const { colores } = useTema();
-  const { formulario, rangoEtiqueta, citas } = conflicto;
+  const { fechaEtiqueta, rangoEtiqueta, agruparPorDia, citas } = conflicto;
+
+  const renderFila = (cita: CitaConflicto) => {
+    const completa = citasAgenda.find((elemento) => elemento.id === cita.id);
+    const minutos = duracionMinutos(cita);
+    const nombre = completa
+      ? nombreCorto(completa.cliente.nombre, textos.agenda.cliente)
+      : t.citaSinDatos;
+    const servicio = completa ? completa.servicio.nombre : t.duracion(minutos);
+    return (
+      <View
+        key={cita.id}
+        style={[
+          estilosFilaCita.fila,
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ]}
+        testID={`cita-conflicto-${cita.id}`}
+      >
+        <ContenidoFilaCita
+          hora={horaLocal(cita.iniciaEn, zona)}
+          duracionTexto={textos.agenda.lista.duracionCorta(minutos)}
+          nombre={nombre}
+          servicio={servicio}
+          marca={completa?.marcaCliente ?? null}
+        />
+      </View>
+    );
+  };
+
+  const grupos = useMemo(() => {
+    if (!agruparPorDia) return null;
+    const ordenadas = [...citas].sort((a, b) => Date.parse(a.iniciaEn) - Date.parse(b.iniciaEn));
+    const mapa = new Map<string, CitaConflicto[]>();
+    for (const cita of ordenadas) {
+      const fecha = fechaLocal(new Date(cita.iniciaEn), zona);
+      const lista = mapa.get(fecha);
+      if (lista) lista.push(cita);
+      else mapa.set(fecha, [cita]);
+    }
+    return Array.from(mapa, ([fecha, citasFecha]) => ({ fecha, citas: citasFecha }));
+  }, [agruparPorDia, citas, zona]);
 
   return (
     <Entrada indice={1}>
@@ -1306,10 +1850,10 @@ function VistaConflicto({
         >
           <View style={estilos.datoConflicto}>
             <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
-              {t.fecha}
+              {agruparPorDia ? t.fechas : t.fecha}
             </Text>
             <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
-              {fechaCorta(formulario.fecha)}
+              {fechaEtiqueta}
             </Text>
           </View>
           <View style={estilos.datoConflicto}>
@@ -1324,34 +1868,24 @@ function VistaConflicto({
 
         <Aviso mensaje={t.conflicto(citas.length)} tipo="espera" testID="aviso-conflicto" />
 
-        <View style={estilos.listaConflicto}>
-          {citas.map((cita) => {
-            const completa = citasAgenda.find((elemento) => elemento.id === cita.id);
-            const minutos = duracionMinutos(cita);
-            const nombre = completa
-              ? nombreCorto(completa.cliente.nombre, textos.agenda.cliente)
-              : t.citaSinDatos;
-            const servicio = completa ? completa.servicio.nombre : t.duracion(minutos);
-            return (
+        {grupos ? (
+          <View style={estilos.gruposConflicto}>
+            {grupos.map((grupo) => (
               <View
-                key={cita.id}
-                style={[
-                  estilosFilaCita.fila,
-                  { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-                ]}
-                testID={`cita-conflicto-${cita.id}`}
+                key={grupo.fecha}
+                style={estilos.grupoConflicto}
+                testID={`grupo-conflicto-${grupo.fecha}`}
               >
-                <ContenidoFilaCita
-                  hora={horaLocal(cita.iniciaEn, zona)}
-                  duracionTexto={textos.agenda.lista.duracionCorta(minutos)}
-                  nombre={nombre}
-                  servicio={servicio}
-                  marca={completa?.marcaCliente ?? null}
-                />
+                <Text style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}>
+                  {fechaCorta(grupo.fecha)}
+                </Text>
+                <View style={estilos.listaConflicto}>{grupo.citas.map(renderFila)}</View>
               </View>
-            );
-          })}
-        </View>
+            ))}
+          </View>
+        ) : (
+          <View style={estilos.listaConflicto}>{citas.map(renderFila)}</View>
+        )}
       </View>
     </Entrada>
   );
@@ -1367,6 +1901,7 @@ const estilos = StyleSheet.create({
   },
   formulario: { gap: espacios.espacio4 },
   bloqueModo: { gap: espacios.espacio2 },
+  bloqueVarios: { gap: espacios.espacio3 },
   campo: { gap: espacios.espacioIcono },
   bloqueHoras: { gap: espacios.espacio3 },
   tarjetaPrincipal: {
@@ -1376,6 +1911,14 @@ const estilos = StyleSheet.create({
     padding: espacios.espacio4,
   },
   encabezadoDiaCompleto: { gap: 2 },
+  filaResumenVarios: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio2,
+  },
+  ladoResumenVarios: { flex: 1, gap: 2 },
+  ladoDerechoVarios: { alignItems: 'flex-end' },
+  centroResumenVarios: { alignItems: 'center', gap: 2, minWidth: 52 },
   chipsDuracion: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1434,6 +1977,8 @@ const estilos = StyleSheet.create({
     padding: espacios.espacio4,
   },
   datoConflicto: { flex: 1, gap: 2 },
+  gruposConflicto: { gap: espacios.espacio4 },
+  grupoConflicto: { gap: espacios.espacio2 },
   listaConflicto: { gap: espacios.espacio2 },
   pieConflicto: {
     borderTopWidth: 1,

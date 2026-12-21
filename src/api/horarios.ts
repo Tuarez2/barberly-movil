@@ -48,10 +48,11 @@ export async function guardarHorarioBarbero(
   return datos;
 }
 
-export function useHorariosBarbero(barberiaId: string) {
+export function useHorariosBarbero(barberiaId: string, habilitado = true) {
   return useQuery({
     queryKey: claveHorarios(barberiaId),
     queryFn: () => consultarHorarios(barberiaId),
+    enabled: habilitado,
   });
 }
 

@@ -20,6 +20,8 @@ interface PropiedadesSegmentado<Clave extends string> {
   etiquetaAccesible?: string;
   rolGrupo?: 'tablist' | 'radiogroup';
   anchoCompleto?: boolean;
+  // Con 3 opciones en pantallas de 360 px reduce relleno lateral a 4 px y acota la escala de letra.
+  compacta?: boolean;
   prefijoTestID?: string;
   testID?: string;
 }
@@ -35,6 +37,7 @@ export function Segmentado<Clave extends string>({
   etiquetaAccesible,
   rolGrupo = 'tablist',
   anchoCompleto = false,
+  compacta = false,
   prefijoTestID = 'pestana-',
   testID,
 }: PropiedadesSegmentado<Clave>) {
@@ -84,12 +87,18 @@ export function Segmentado<Clave extends string>({
               style={[
                 estilos.opcion,
                 modo === 'claro' && estilos.opcionClara,
+                compacta &&
+                  (modo === 'claro' ? estilos.opcionCompactaClara : estilos.opcionCompacta),
                 esActiva && { backgroundColor: seleccion.fondo, borderColor: seleccion.borde },
                 esDeshabilitada && estilos.deshabilitada,
               ]}
             >
               {icono ? <Icono nombre={icono} color={colorContenido} tamano={TAMANO_ICONO} /> : null}
-              <Text numberOfLines={1} style={[tipografia.pestana, { color: colorContenido }]}>
+              <Text
+                maxFontSizeMultiplier={compacta ? 1.2 : undefined}
+                numberOfLines={1}
+                style={[tipografia.pestana, { color: colorContenido }]}
+              >
                 {etiqueta}
               </Text>
             </Pressable>
@@ -127,5 +136,7 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio2 - 1,
     paddingVertical: espacios.espacio2 - 1,
   },
+  opcionCompacta: { paddingHorizontal: espacios.espacio1 },
+  opcionCompactaClara: { paddingHorizontal: espacios.espacio1 - 1 },
   deshabilitada: { opacity: 0.45 },
 });

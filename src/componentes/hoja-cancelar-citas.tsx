@@ -36,6 +36,8 @@ interface PropiedadesHojaCancelarCitas {
   confirmar: string;
   mantener: string;
   enviando: boolean;
+  // Texto opcional de progreso al cancelar varias citas (sin liveRegion para no leer cada paso).
+  progreso?: string | null;
   // Rechazo del motivo en la API (DATOS_INVALIDOS): se muestra bajo el campo.
   errorMotivo?: string | null;
   // Otro rechazo que se puede reintentar (sin conexión, INTERNO).
@@ -54,6 +56,7 @@ export function HojaCancelarCitas({
   confirmar,
   mantener,
   enviando,
+  progreso,
   errorMotivo,
   error,
   alConfirmar,
@@ -115,6 +118,14 @@ export function HojaCancelarCitas({
           />
         )}
       />
+      {progreso ? (
+        <Text
+          style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}
+          testID="progreso-cancelar-citas"
+        >
+          {progreso}
+        </Text>
+      ) : null}
       {error ? <Aviso mensaje={error} testID="aviso-hoja" /> : null}
       <Boton
         etiqueta={confirmar}

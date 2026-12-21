@@ -1130,6 +1130,7 @@ export const textos = {
     vacioPasado: 'Este día no tuviste citas.',
     vacioFuturo: 'Aún no hay citas este día.',
     vacioTexto: 'Si no vas a estar, bloquea tu horario para que nadie reserve.',
+    diaBloqueado: 'Día bloqueado',
     bloquearHorario: 'Bloquear horario',
     pausa: 'Tomar pausa',
     registrarCita: 'Registrar cita',
@@ -1452,8 +1453,32 @@ export const textos = {
   bloqueos: {
     // "Bloquea un *horario.*" (78:1200)
     titulo: ['Bloquea un ', 'horario.'] as const,
-    modos: { rango: 'Por horas', dia: 'Día completo' },
+    modos: { rango: 'Por horas', dia: 'Día completo', varios: 'Varios días' },
     permisoDiaCompleto: 'Para bloquear días completos, pídele permiso al propietario.',
+    fechas: 'Fechas',
+    variosDias: {
+      sinSeleccion: 'Toca el primer y el último día.',
+      dias: (total: number) => (total === 1 ? '1 día' : `${total} días`),
+      hoyDesde: (hora: string) => `Hoy se bloquea desde las ${hora}.`,
+      limiteDias: 'Puedes bloquear hasta 31 días seguidos.',
+      revisandoCitas: 'Revisando citas en esas fechas…',
+      citasEnRango: (total: number) =>
+        total === 1
+          ? 'Entre esos días tienes 1 cita. Resuélvela antes de bloquear.'
+          : `Entre esos días tienes ${total} citas. Resuélvelas antes de bloquear.`,
+      notaVarios: 'Los clientes no podrán reservar en esos días.',
+      conCitas: 'Con citas',
+      maximoSeguido: 'Hasta 31 días seguidos',
+      mesAnterior: 'Mes anterior',
+      mesSiguiente: 'Mes siguiente',
+      sinCitas: 'sin citas',
+      inicioRango: 'inicio del rango',
+      finRango: 'fin del rango',
+      unicoDia: 'día elegido',
+      enRango: 'parte del rango',
+      noDisponible: 'no disponible',
+      diasSemana: ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'] as const,
+    },
     fecha: 'Fecha',
     etiquetaFecha: (fecha: string) => `Bloquear el ${fecha}`,
     diaTira: {
@@ -1578,6 +1603,12 @@ export const textos = {
           : 'Obligatorio. Los clientes verán este motivo.',
       confirmar: (total: number) => (total === 1 ? 'Sí, cancelar cita' : 'Sí, cancelar citas'),
       mantener: (total: number) => (total === 1 ? 'Mantener cita' : 'Mantener citas'),
+      progreso: (procesadas: number, total: number) =>
+        `Cancelando ${procesadas} de ${total} citas…`,
+      anuncioInicio: (total: number) =>
+        total === 1 ? 'Cancelando 1 cita.' : `Cancelando ${total} citas.`,
+      anuncioFinError:
+        'No se pudieron cancelar todas las citas. Puedes reintentar con las pendientes.',
     },
     // Pausa rápida desde Hoy (E4D.A, T10.4, RN-10, D-42).
     pausaRapida: {
@@ -1629,6 +1660,7 @@ export const textos = {
     pendiente: 'Pendiente de aprobación',
     quitar: 'Quitar',
     etiquetaQuitar: (cuando: string) => `Quitar el bloqueo del ${cuando}`,
+    etiquetaQuitarVariosDias: (cuando: string) => `Quitar el bloqueo de ${cuando}`,
     hojaQuitar: {
       // "Quitar *bloqueo.*"
       titulo: ['Quitar ', 'bloqueo.'] as const,
@@ -1637,6 +1669,8 @@ export const textos = {
     },
     confirmarTitulo: 'Quitar bloqueo',
     confirmarTexto: (cuando: string) => `Los clientes podrán volver a reservar el ${cuando}.`,
+    confirmarTextoVariosDias: (cuando: string) =>
+      `Los clientes podrán volver a reservar en esas fechas (${cuando}).`,
     cancelar: 'No',
     confirmar: 'Quitar',
     bloquearHorario: 'Bloquear horario',
