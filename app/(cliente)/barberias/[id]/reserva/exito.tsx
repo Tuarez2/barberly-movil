@@ -4,7 +4,7 @@
 // el detalle completo lo pide GET /citas/:id en /citas/<id>, que abre "Ver mi cita" (T3.9). Ambos
 // botones (y el atrás de Android) cierran toda la pila de la reserva; desde el detalle, atrás vuelve
 // a Explorar. Si la foto de referencia no se pudo subir en el Resumen, aquí solo se informa.
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,6 +17,11 @@ import { Entrada } from '@/componentes/entrada';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import {
+  type NavegadorConReset,
+  resetearPilaAtomica,
+  rutaPestanasEnExplorar,
+} from '@/reserva/navegacion-reserva';
 import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
@@ -31,6 +36,7 @@ function unico(valor: string | string[] | undefined): string {
 
 export default function ReservaExito() {
   const router = useRouter();
+  const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const parametros = useLocalSearchParams<{ id: string; citaId: string; foto?: string }>();
@@ -40,9 +46,21 @@ export default function ReservaExito() {
 
   const citaId = unico(parametros.citaId);
   const volverExplorar = () => router.dismissTo(EXPLORAR);
+  // T10.131: una sola acción atómica en el Stack de (cliente) deja Explorar → Detalle de la cita,
+  // reutilizando la ruta (pestanas) existente (misma key y estado interno) para que Explorar no se
+  // remonte ni pierda filtros/scroll, sin carreras entre dismissTo y push.
   const verMiCita = () => {
-    router.dismissTo(EXPLORAR);
-    router.push(`/citas/${citaId}`);
+    const padre = navegacion.getParent?.() as NavegadorConReset | undefined;
+    const rutasPadre = padre?.getState?.()?.routes;
+    const rutaPestanas = rutaPestanasEnExplorar(rutasPadre);
+    const reseteado = resetearPilaAtomica(
+      padre,
+      [rutaPestanas, { name: 'citas/[id]/index', params: { id: citaId } }],
+      1,
+    );
+    if (!reseteado) {
+      router.replace({ pathname: '/(cliente)/citas/[id]', params: { id: citaId } });
+    }
   };
 
   // Atrás no regresa al resumen: la cita ya existe. Solo mientras esta pantalla tiene el foco.

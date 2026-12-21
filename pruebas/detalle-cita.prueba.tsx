@@ -17,10 +17,22 @@ const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 const mockDescartarHasta = jest.fn();
+const mockResetPadre = jest.fn();
+let mockRutasPadre: {
+  key?: string;
+  name: string;
+  state?: { index: number; routes: { key?: string; name: string }[] };
+}[] = [];
 let mockParametros: Record<string, string> = {};
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParametros,
+  useNavigation: () => ({
+    getParent: () => ({
+      reset: mockResetPadre,
+      getState: () => ({ routes: mockRutasPadre }),
+    }),
+  }),
   useRouter: () => ({
     push: mockEmpujar,
     back: jest.fn(),
@@ -276,15 +288,53 @@ describe('T3.9: detalle de la cita y cancelar', () => {
   });
 });
 
-describe('T3.9: Ver mi cita desde Cita lista', () => {
-  it('cierra la pila de la reserva y abre /citas/<id> de la cita creada', async () => {
+describe('T3.9 y T10.131: Ver mi cita desde Cita lista', () => {
+  it('rearma el stack del cliente en una sola acción reutilizando (pestanas) con Explorar activo', async () => {
+    const rutaPestanas = {
+      key: '(pestanas)-existente',
+      name: '(pestanas)',
+      state: {
+        index: 1,
+        routes: [
+          { key: 'explorar-1', name: 'explorar' },
+          { key: 'citas-1', name: 'citas' },
+        ],
+      },
+    };
+    mockRutasPadre = [rutaPestanas, { key: 'reserva-1', name: 'barberias/[id]/reserva' }];
     mockParametros = { id: BARBERIA_ID, citaId: ID };
     const cliente = crearClienteConsultas();
     cliente.setQueryData(claveCita(ID), cita('CONFIRMADA'));
     await renderConConsultas(<ReservaExito />, cliente);
 
     await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
-    expect(mockDescartarHasta).toHaveBeenCalledWith('/explorar');
-    expect(mockEmpujar).toHaveBeenCalledWith(`/citas/${ID}`);
+    expect(mockDescartarHasta).not.toHaveBeenCalled();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    expect(mockResetPadre).toHaveBeenCalledWith({
+      index: 1,
+      stale: false,
+      routes: [
+        {
+          ...rutaPestanas,
+          state: { ...rutaPestanas.state, index: 0 },
+        },
+        { name: 'citas/[id]/index', params: { id: ID } },
+      ],
+    });
+  });
+
+  it('usa la ruta de respaldo para (pestanas) si no existe en el stack padre', async () => {
+    mockRutasPadre = [{ key: 'reserva-1', name: 'barberias/[id]/reserva' }];
+    mockParametros = { id: BARBERIA_ID, citaId: ID };
+    const cliente = crearClienteConsultas();
+    cliente.setQueryData(claveCita(ID), cita('CONFIRMADA'));
+    await renderConConsultas(<ReservaExito />, cliente);
+
+    await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
+    expect(mockResetPadre).toHaveBeenCalledWith({
+      index: 1,
+      stale: false,
+      routes: [{ name: '(pestanas)' }, { name: 'citas/[id]/index', params: { id: ID } }],
+    });
   });
 });

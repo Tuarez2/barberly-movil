@@ -393,7 +393,10 @@ describe('Cita lista (70:556)', () => {
     expect(await screen.findByText(t.falloAlReservar)).toBeTruthy();
     expect(screen.queryByRole('button', { name: t.agregar })).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-ver-mi-cita'));
-    expect(mockEmpujar).toHaveBeenCalledWith(`/citas/${CITA_ID}`);
+    expect(mockReemplazar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/citas/[id]',
+      params: { id: CITA_ID },
+    });
     expect(pedidos('PUT')).toHaveLength(0);
   });
 });
