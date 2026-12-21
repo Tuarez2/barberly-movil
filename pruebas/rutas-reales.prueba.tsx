@@ -1173,4 +1173,77 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       notas: 'Con navaja atrás',
     });
   });
+
+  it('T10.131: «Ver mi cita» en Cita lista permanece en el detalle tras varios segundos y Atrás vuelve a Explorar sin remontarlo', async () => {
+    configurarApi(CITA_DETALLE);
+    const router = await montarApp('/explorar');
+
+    // Deja estado propio en Explorar (búsqueda) para comprobar que no se remonta al volver.
+    await fireEvent.changeText(await screen.findByTestId('campo-buscar'), 'Centro');
+    await fireEvent.press(await screen.findByText(BARBERIA_LISTADA.nombre));
+    await waitFor(() => expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+
+    await fireEvent.press(await screen.findByTestId('boton-reservar'));
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('fila-cualquiera'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/exito`),
+    );
+
+    // Toca «Ver mi cita»: debe pasar al detalle de la cita en una sola transición atómica.
+    await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+    expect(await screen.findByTestId('detalle-cita')).toBeTruthy();
+
+    // Avanza varios segundos (5 s en pasos de 1 s) comprobando que NO vuelve solo a Explorar.
+    jest.useFakeTimers({
+      now: AHORA,
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate', 'clearImmediate'],
+    });
+    for (let segundo = 0; segundo < 5; segundo += 1) {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+      });
+      expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+    }
+    jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+
+    // Atrás desde el detalle vuelve directo a Explorar (no a Cita lista ni al Resumen) y conserva el texto.
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(router.getPathname()).toBe('/explorar'));
+    expect(screen.getByTestId('campo-buscar').props.value).toBe('Centro');
+  });
+
+  it('T10.131: «Ver mi cita» sin (pestanas) previo en el stack usa respaldo, permanece en el detalle y Atrás va a Explorar', async () => {
+    configurarApi(CITA_DETALLE);
+    const router = await montarApp(`/barberias/${BARBERIA_ID}/reserva/exito?citaId=${CITA_ID}`);
+
+    await fireEvent.press(await screen.findByTestId('boton-ver-mi-cita'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}`));
+    expect(await screen.findByTestId('detalle-cita')).toBeTruthy();
+
+    jest.useFakeTimers({
+      now: AHORA,
+      doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate', 'clearImmediate'],
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(router.getPathname()).toBe(`/citas/${CITA_ID}`);
+    jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(router.getPathname()).toBe('/explorar'));
+  });
 });

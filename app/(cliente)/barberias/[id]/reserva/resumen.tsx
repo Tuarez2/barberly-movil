@@ -63,6 +63,7 @@ import {
   rutaPaso,
   useEstadoReserva,
 } from '@/reserva/estado-reserva';
+import { type NavegadorConReset, resetearPilaAtomica } from '@/reserva/navegacion-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
@@ -267,18 +268,22 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   });
   const elegirOtraHora = () => router.dismissTo(rutaFechaHoraSinHora);
 
-  // D-110: si el paso destino ya está en la pila de reserva, volvemos con dismissTo sin duplicar;
-  // si se saltó al entrar (servicio desde detalle o «Quiero este corte»), vaciamos la pila de la
-  // reserva y reemplazamos su base para que Atrás salga al detalle de la barbería sin volver atrás
-  // a Fecha y hora ni dejar pantallas repetidas.
+  // D-110, T10.131: si el paso destino ya está en la pila de reserva, volvemos con dismissTo sin
+  // duplicar; si se saltó al entrar (servicio desde detalle o «Quiero este corte»), reseteamos la
+  // pila de la reserva en una sola acción atómica para que Atrás salga al detalle de la barbería
+  // sin carreras entre dismissAll y replace.
   const volverAlPaso = (paso: PasoReserva, destino: ReturnType<typeof rutaPaso>) => {
     const rutas = navegacion.getState?.()?.routes;
     if (!rutas || rutas.some((ruta) => ruta.name === paso)) {
       router.dismissTo(destino);
       return;
     }
-    if (rutas.length > 1) router.dismissAll();
-    router.replace(destino);
+    const reseteado = resetearPilaAtomica(
+      navegacion as unknown as NavegadorConReset,
+      [{ name: paso, params: destino.params }],
+      0,
+    );
+    if (!reseteado) router.replace(destino);
   };
   const cambiarHora = () => {
     if (edicionBloqueada) return;
