@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
-import type { CitaAgenda, JornadaAgenda } from '@/api/contrato';
+import type { Bloqueo, CitaAgenda, JornadaAgenda } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -24,6 +24,7 @@ import {
   citasEnConflicto,
   DURACIONES_PAUSA_RAPIDA,
   type DuracionPausaRapida,
+  rangoCruzaBloqueo,
   useCrearBloqueo,
 } from './bloqueos';
 
@@ -38,6 +39,7 @@ interface PropiedadesHojaPausaRapida {
   ahora: Date;
   jornada: JornadaAgenda | null;
   citas: readonly CitaAgenda[];
+  bloqueos: readonly Bloqueo[];
 }
 
 export function HojaPausaRapida({
@@ -49,6 +51,7 @@ export function HojaPausaRapida({
   ahora,
   jornada,
   citas,
+  bloqueos,
 }: PropiedadesHojaPausaRapida) {
   const { colores } = useTema();
   const enLinea = useEnLinea();
@@ -66,6 +69,8 @@ export function HojaPausaRapida({
   }, [reiniciarMutacion, visible]);
 
   const pausa = calcularPausaRapida(ahora, duracion, jornada, fecha, zona);
+  const cruzaBloqueo =
+    !pausa.fueraDeJornada && rangoCruzaBloqueo(pausa.iniciaEn, pausa.terminaEn, bloqueos);
   const conflictos = citasEnConflicto(crear.error);
   const citasPorId = new Map(citas.map((cita) => [cita.id, cita]));
 
@@ -91,7 +96,7 @@ export function HojaPausaRapida({
   };
 
   const confirmar = () => {
-    if (pausa.fueraDeJornada || enviando.current || crear.isPending) return;
+    if (pausa.fueraDeJornada || cruzaBloqueo || enviando.current || crear.isPending) return;
     enviando.current = true;
     crear.mutate(
       {
@@ -162,6 +167,8 @@ export function HojaPausaRapida({
 
       {avisoJornada ? (
         <Aviso tipo="espera" mensaje={avisoJornada} testID="aviso-pausa-fuera-jornada" />
+      ) : cruzaBloqueo ? (
+        <Aviso tipo="espera" mensaje={textos.bloqueos.yaBloqueado} testID="aviso-pausa-bloqueada" />
       ) : null}
 
       {conflictos !== null ? (
@@ -207,7 +214,7 @@ export function HojaPausaRapida({
         <Boton
           etiqueta={t.confirmarConDuracion(duracion)}
           cargando={crear.isPending}
-          deshabilitado={!enLinea || pausa.fueraDeJornada}
+          deshabilitado={!enLinea || pausa.fueraDeJornada || cruzaBloqueo}
           alPresionar={confirmar}
           testID="boton-confirmar-pausa"
         />

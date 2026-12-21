@@ -9,7 +9,7 @@
 // 4. Registrar cita: selecciona el próximo día disponible dentro de diasMaxAnticipacion, muestra
 //    "Sin horario ese día" en días cerrados y muestra aviso breve + háptica al guardar.
 // 5. Tu semana: destaca "Por atender" sobre las otras métricas, sin ingresos.
-import { notifyManager } from '@tanstack/react-query';
+import { notifyManager, type QueryClient } from '@tanstack/react-query';
 import * as Notifications from 'expo-notifications';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 import { AccessibilityInfo, Linking } from 'react-native';
@@ -77,17 +77,22 @@ jest.mock('@/api/cliente', () => ({
   ...jest.requireActual('@/api/cliente'),
   renovarSesion: jest.fn(async () => true),
 }));
+const mockClientesConsultas: QueryClient[] = [];
+
 jest.mock('@/api/cliente-consultas', () => {
-  const { QueryClient } =
+  const { QueryClient: ConstructorCliente } =
     jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
   return {
-    crearClienteConsultas: () =>
-      new QueryClient({
+    crearClienteConsultas: () => {
+      const cliente = new ConstructorCliente({
         defaultOptions: {
           queries: { retry: false, gcTime: Infinity },
           mutations: { retry: false, gcTime: Infinity },
         },
-      }),
+      });
+      mockClientesConsultas.push(cliente);
+      return cliente;
+    },
   };
 });
 
@@ -471,6 +476,9 @@ beforeEach(() => {
 afterEach(() => {
   desmontarActual?.();
   desmontarActual = null;
+  for (const cliente of mockClientesConsultas.splice(0)) {
+    cliente.clear();
+  }
   jest.useRealTimers();
 });
 
@@ -608,12 +616,27 @@ describe('Pulido UI/UX del barbero con rutas reales (renderRouter)', () => {
     expect(haptica.exito).toHaveBeenCalled();
   });
 
-  it('Tu semana: muestra citas, ocupación y ganado en una sola fila', async () => {
+  it('Tu semana: muestra el resumen compartido (anillo, ganado, por atender y ocupación) y al retocar la pestaña activa vuelve a Esta semana', async () => {
     await montarApp('/agenda/semana');
 
-    expect(await screen.findByTestId('resumen-semana-citas')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-ocupacion')).toBeTruthy();
-    expect(screen.getByTestId('resumen-semana-ganado')).toBeTruthy();
-    expect(screen.queryByTestId('resumen-semana-por-atender')).toBeNull();
+    expect(await screen.findByTestId('resumen-semana')).toBeTruthy();
+    expect(screen.getByTestId('progreso-citas-dia')).toBeTruthy();
+    expect(screen.getByTestId('resumen-ocupacion')).toBeTruthy();
+    expect(screen.getByTestId('etiqueta-semana')).toHaveTextContent('Esta semana');
+
+    // Avanzar a la próxima semana, cambiar a Hoy y volver a Semana: conserva "Próxima semana".
+    await fireEvent.press(screen.getByTestId('semana-siguiente'));
+    expect(screen.getByTestId('etiqueta-semana')).toHaveTextContent('Próxima semana');
+
+    await fireEvent.press(screen.getByTestId('pestana-hoy'));
+    await screen.findByTestId('agenda-hoy');
+    await fireEvent.press(screen.getByTestId('pestana-semana'));
+    expect(await screen.findByTestId('etiqueta-semana')).toHaveTextContent('Próxima semana');
+
+    // Volver a tocar la pestaña Semana ya enfocada regresa a "Esta semana".
+    await fireEvent.press(screen.getByTestId('pestana-semana'));
+    await waitFor(() =>
+      expect(screen.getByTestId('etiqueta-semana')).toHaveTextContent('Esta semana'),
+    );
   });
 });

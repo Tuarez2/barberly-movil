@@ -9,6 +9,7 @@ export interface OpcionSegmentado<Clave extends string> {
   clave: Clave;
   etiqueta: string;
   icono?: NombreIcono;
+  deshabilitada?: boolean;
   testID?: string;
 }
 
@@ -19,6 +20,8 @@ interface PropiedadesSegmentado<Clave extends string> {
   etiquetaAccesible?: string;
   rolGrupo?: 'tablist' | 'radiogroup';
   anchoCompleto?: boolean;
+  // Con 3 opciones en pantallas de 360 px reduce relleno lateral a 4 px y acota la escala de letra.
+  compacta?: boolean;
   prefijoTestID?: string;
   testID?: string;
 }
@@ -34,6 +37,7 @@ export function Segmentado<Clave extends string>({
   etiquetaAccesible,
   rolGrupo = 'tablist',
   anchoCompleto = false,
+  compacta = false,
   prefijoTestID = 'pestana-',
   testID,
 }: PropiedadesSegmentado<Clave>) {
@@ -52,33 +56,49 @@ export function Segmentado<Clave extends string>({
       ]}
       testID={testID}
     >
-      {opciones.map(({ clave, etiqueta, icono, testID: testIDOpcion }) => {
-        const esActiva = clave === activa;
+      {opciones.map(({ clave, etiqueta, icono, deshabilitada, testID: testIDOpcion }) => {
+        const esDeshabilitada = Boolean(deshabilitada);
+        const esActiva = !esDeshabilitada && clave === activa;
         const colorContenido = esActiva ? seleccion.texto : colores.colorTextoSecundario;
+        const estadoAccesible =
+          rolOpcion === 'radio'
+            ? {
+                selected: esActiva,
+                checked: esActiva,
+                ...(esDeshabilitada ? { disabled: true } : {}),
+              }
+            : {
+                selected: esActiva,
+                ...(esDeshabilitada ? { disabled: true } : {}),
+              };
         return (
           <View key={clave} style={estilos.celda}>
             <Pressable
               accessibilityRole={rolOpcion}
               accessibilityLabel={etiqueta}
-              accessibilityState={
-                rolOpcion === 'radio'
-                  ? { selected: esActiva, checked: esActiva }
-                  : { selected: esActiva }
-              }
+              accessibilityState={estadoAccesible}
+              disabled={esDeshabilitada || undefined}
               testID={testIDOpcion ?? `${prefijoTestID}${clave}`}
               onPress={() => {
-                if (esActiva) return;
+                if (esActiva || esDeshabilitada) return;
                 haptica.toque();
                 alElegir(clave);
               }}
               style={[
                 estilos.opcion,
                 modo === 'claro' && estilos.opcionClara,
+                compacta &&
+                  (modo === 'claro' ? estilos.opcionCompactaClara : estilos.opcionCompacta),
                 esActiva && { backgroundColor: seleccion.fondo, borderColor: seleccion.borde },
+                esDeshabilitada && estilos.deshabilitada,
               ]}
             >
               {icono ? <Icono nombre={icono} color={colorContenido} tamano={TAMANO_ICONO} /> : null}
-              <Text numberOfLines={1} style={[tipografia.pestana, { color: colorContenido }]}>
+              <Text
+                maxFontSizeMultiplier={compacta ? 1.2 : undefined}
+                numberOfLines={1}
+                style={[tipografia.pestana, { color: colorContenido }]}
+              >
                 {etiqueta}
               </Text>
             </Pressable>
@@ -116,4 +136,7 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio2 - 1,
     paddingVertical: espacios.espacio2 - 1,
   },
+  opcionCompacta: { paddingHorizontal: espacios.espacio1 },
+  opcionCompactaClara: { paddingHorizontal: espacios.espacio1 - 1 },
+  deshabilitada: { opacity: 0.45 },
 });

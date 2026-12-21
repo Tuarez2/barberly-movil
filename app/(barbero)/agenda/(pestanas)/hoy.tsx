@@ -33,6 +33,7 @@ import { CitaDelMomento } from '@/agenda/cita-del-momento';
 import { rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
 import { fraseContextoHoy } from '@/agenda/contexto-hoy';
+import { bloqueoQueCubreDia, jornadaHabitualDia } from '@/agenda/franja-dia';
 import { HojaPausaRapida } from '@/agenda/hoja-pausa-rapida';
 import { HojaTramoLibre, type TramoLibreElegido } from '@/agenda/hoja-tramo-libre';
 import { ResumenDiaBarbero } from '@/agenda/resumen-dia-barbero';
@@ -40,6 +41,7 @@ import { TarjetaCitaSinCerrar } from '@/agenda/tarjeta-cita-sin-cerrar';
 import { useCambiarEstadoCita, useCitasSinCerrar } from '@/api/citas';
 import type { CitaAgenda } from '@/api/contrato';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
+import { useHorariosBarbero } from '@/api/horarios';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
@@ -78,7 +80,12 @@ export default function Hoy() {
   return (
     <ConZona barberiaId={activa.barberia.id}>
       {(zona) => (
-        <AgendaDia nombre={primerNombre(perfil)} barberiaId={activa.barberia.id} zona={zona} />
+        <AgendaDia
+          nombre={primerNombre(perfil)}
+          barberiaId={activa.barberia.id}
+          barberoId={activa.barberoId}
+          zona={zona}
+        />
       )}
     </ConZona>
   );
@@ -87,10 +94,12 @@ export default function Hoy() {
 function AgendaDia({
   nombre,
   barberiaId,
+  barberoId,
   zona,
 }: {
   nombre: string;
   barberiaId: string;
+  barberoId: string | null;
   zona: string;
 }) {
   const router = useRouter();
@@ -175,6 +184,15 @@ function AgendaDia({
 
   const dia = consulta.data?.dias.find((elemento) => elemento.fecha === fecha);
   const citas = dia ? citasVisibles(dia) : [];
+  // D-113 (T10.138): consulta horarios solo si no hay jornada ni citas pero sí bloqueos, para
+  // distinguir un día bloqueado de uno sin citas.
+  const necesitaHorariosBloqueo =
+    dia !== undefined && dia.jornada === null && citas.length === 0 && dia.bloqueos.length > 0;
+  const horarios = useHorariosBarbero(barberiaId, necesitaHorariosBloqueo);
+  const bloqueoDiaCompleto =
+    necesitaHorariosBloqueo && dia
+      ? bloqueoQueCubreDia(dia, zona, jornadaHabitualDia(fecha, horarios.data, barberoId))
+      : null;
   const resumen = resumenDia(dia, ahora);
   const destacada = esHoy ? proximaCita(citas, ahora) : null;
   // D-107: tras registrar una cita llega `cita=<id>`. Si el refresco ya la trae, Hoy baja hasta ella;
@@ -293,6 +311,24 @@ function AgendaDia({
       );
     }
     if (citas.length === 0) {
+      if (bloqueoDiaCompleto) {
+        const detalleBloqueo =
+          bloqueoDiaCompleto.barberoId === null
+            ? [textos.disponibilidad.todaLaBarberia, bloqueoDiaCompleto.motivo]
+                .filter(Boolean)
+                .join(' · ')
+            : (bloqueoDiaCompleto.motivo ?? undefined);
+        return (
+          <Entrada indice={2}>
+            <EstadoVacio
+              icono="candado"
+              titulo={t.diaBloqueado}
+              mensaje={detalleBloqueo}
+              testID="dia-bloqueado-hoy"
+            />
+          </Entrada>
+        );
+      }
       return (
         <Entrada indice={2}>
           <EstadoVacio
@@ -515,6 +551,7 @@ function AgendaDia({
           ahora={ahora}
           jornada={dia?.jornada ?? null}
           citas={dia?.citas ?? []}
+          bloqueos={dia?.bloqueos ?? []}
         />
       ) : null}
       <HojaTramoLibre tramo={tramoLibre} fecha={fecha} alCerrar={() => setTramoLibre(null)} />

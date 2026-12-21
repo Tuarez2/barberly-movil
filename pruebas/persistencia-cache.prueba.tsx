@@ -1,14 +1,17 @@
 // T10.14 (E4D.E, D-73): pruebas de persistencia de caché de TanStack Query por usuarioId,
 // lista permitida por forma exacta (nunca por prefijo), sanitización pura de URLs firmadas
 // y teléfonos de clientes, y recuperación ante archivo dañado o versión distinta (buster).
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   persistQueryClientRestore,
   persistQueryClientSave,
   type PersistedClient,
 } from '@tanstack/react-query-persist-client';
+import { render } from '@testing-library/react-native';
 
+import { claveAgenda, GC_TIME_OTRA_SEMANA_MS, useAgenda } from '@/agenda/agenda';
 import {
+  aplicarDefaultsPersistencia,
   borrarCacheUsuario,
   CARPETA_CACHE,
   crearPersisterCache,
@@ -372,5 +375,39 @@ describe('D-73: adaptador de archivo por usuarioId, buster y archivos dañados',
     await borrarCacheUsuario('usuario-a');
     expect(mockArchivos.has(rutaA)).toBe(false);
     expect(mockArchivos.has(rutaB)).toBe(true);
+  });
+
+  it('D-73 / D-113 (T10.136): otra semana no se persiste en disco y usa gcTime de 5 min aunque aplicarDefaultsPersistencia fije 7 días', async () => {
+    const rangoActual = { desde: '2026-12-21', hasta: '2026-12-27' };
+    const rangoOtra = { desde: '2026-12-28', hasta: '2027-01-03' };
+
+    const claveActual = claveAgenda(BARBERIA_ID, rangoActual);
+    const claveOtra = claveAgenda(BARBERIA_ID, rangoOtra, { otraSemana: true });
+    expect(esClavePersistible(claveActual)).toBe(true);
+    expect(esClavePersistible(claveOtra)).toBe(false);
+
+    const cliente = new QueryClient({
+      defaultOptions: { queries: { retry: false, enabled: false } },
+    });
+    aplicarDefaultsPersistencia(cliente);
+
+    function Sonda() {
+      useAgenda(BARBERIA_ID, rangoActual);
+      useAgenda(BARBERIA_ID, rangoOtra, { otraSemana: true });
+      return null;
+    }
+
+    await render(
+      <QueryClientProvider client={cliente}>
+        <Sonda />
+      </QueryClientProvider>,
+    );
+
+    const consultaActual = cliente.getQueryCache().find({ queryKey: claveActual });
+    const consultaOtra = cliente.getQueryCache().find({ queryKey: claveOtra });
+    expect(consultaActual?.gcTime).toBe(MAX_EDAD_CACHE_MS);
+    expect(consultaOtra?.gcTime).toBe(GC_TIME_OTRA_SEMANA_MS);
+    expect(GC_TIME_OTRA_SEMANA_MS).toBe(5 * 60 * 1000);
+    cliente.clear();
   });
 });

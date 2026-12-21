@@ -1,38 +1,51 @@
-// Mi disponibilidad del barbero (App 2.0: 79:1206 y con permiso 79:1274; T4.8 y T2.18; AGE-08,
-// ADM-06, RN-24, RN-26, D-41, D-44). Muestra su horario semanal (GET /barberias/:id/horarios: solo
-// lectura si !puedeEditarHorario, editable por día si puedeEditarHorario), el aviso de citas
-// afectadas tras guardar (RN-24) y sus bloqueos desde hoy (GET/DELETE /barberias/:id/bloqueos).
+// Mi disponibilidad del barbero (D-113, T10.139; AGE-08, ADM-06, RN-24, RN-26, D-41, D-44).
+// Tarjeta única con los siete días, FranjaDia de 8 px sobre el eje del horario general, total neto
+// semanal («59 h · 6 días»), «Hoy» en latón según la zona de la barbería, citas afectadas (RN-24)
+// en tarjeta de aviso y ListaBloqueos + «Bloquear horario».
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { hoyLocal, useAhora } from '@/agenda/agenda';
+import { duracionMinutos, horaDeMinutos, hoyLocal, useAhora } from '@/agenda/agenda';
 import { fechaCorta, rutaBloquear } from '@/agenda/bloqueos';
 import { ConZona } from '@/agenda/con-zona';
 import { EncabezadoAgenda } from '@/agenda/encabezado';
-import { DIAS, horarioDeBarbero, resumenDia, rutaEditarDia } from '@/agenda/horarios';
+import {
+  DIAS,
+  ejeHorarioSemanal,
+  formatearHorasNetas,
+  horarioDeBarbero,
+  horarioGeneral,
+  jornadaEfectivaDia,
+  resumenSemanalHorario,
+  rutaEditarDia,
+  tramosHorarioDia,
+} from '@/agenda/horarios';
 import { ListaBloqueos } from '@/agenda/lista-bloqueos';
+import { useEnLinea } from '@/api/conexion';
 import type { CitaAfectada } from '@/api/contrato';
 import { useHorariosBarbero, useResultadoHorario } from '@/api/horarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaPresionable } from '@/componentes/fila-presionable';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
+import { FranjaDia } from '@/componentes/franja-dia';
 import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal, horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.disponibilidad;
 const TAMANO_NOTA = 14;
 const TAMANO_FLECHA = 16;
-const ALTO_ESQUELETO_DIA = 52;
-const ESQUELETOS_HORARIO = [0, 1, 2];
+const ALTO_ESQUELETO_TARJETA = 320;
+const ALTO_FRANJA_DISPONIBILIDAD = 8;
 
 export default function Disponibilidad() {
   const { activa, puedeEditarHorario } = useSesion();
@@ -53,9 +66,11 @@ export default function Disponibilidad() {
   );
 }
 
-function cuandoCitaAfectada(cita: CitaAfectada, zona: string): string {
+function datosCitaAfectada(cita: CitaAfectada, zona: string) {
+  const hora = horaLocal(cita.iniciaEn, zona);
   const fecha = fechaCorta(fechaLocal(new Date(cita.iniciaEn), zona));
-  return t.cuando(fecha, horaLocal(cita.iniciaEn, zona), horaLocal(cita.terminaEn, zona));
+  const duracion = textos.agenda.lista.duracionCorta(duracionMinutos(cita));
+  return { hora, fecha, duracion };
 }
 
 function ContenidoDisponibilidad({
@@ -70,14 +85,40 @@ function ContenidoDisponibilidad({
   zona: string;
 }) {
   const router = useRouter();
-  const { colores } = useTema();
+  const { modo, colores } = useTema();
+  const enLinea = useEnLinea();
   const margenes = useSafeAreaInsets();
-  const hoy = hoyLocal(useAhora(), zona);
+  const ahora = useAhora();
+  const hoy = hoyLocal(ahora, zona);
+  const diaSemanaHoy = new Date(`${hoy}T12:00:00Z`).getUTCDay();
   const consultaHorarios = useHorariosBarbero(barberiaId);
   const resultadoHorario = useResultadoHorario(barberiaId).data;
 
+  const sinConexionHorarios =
+    (consultaHorarios.isPending && consultaHorarios.fetchStatus === 'paused') ||
+    (!enLinea && !consultaHorarios.data);
+  const cargandoHorarios = consultaHorarios.isPending && consultaHorarios.fetchStatus !== 'paused';
+
+  const generales = consultaHorarios.data ? horarioGeneral(consultaHorarios.data) : [];
+  const propias =
+    consultaHorarios.data && barberoId ? horarioDeBarbero(consultaHorarios.data, barberoId) : [];
+  const resumenSemanal = consultaHorarios.data ? resumenSemanalHorario(generales, propias) : null;
+  const ejeSemanal = ejeHorarioSemanal(generales, propias);
+
   const seccionHorario = () => {
-    if (consultaHorarios.isPending) {
+    if (sinConexionHorarios) {
+      return (
+        <EstadoVacio
+          icono="sinConexion"
+          titulo={textos.sinConexion.titulo}
+          mensaje={textos.sinConexion.mensaje}
+          etiquetaAccion={textos.sinConexion.reintentar}
+          alAccionar={() => void consultaHorarios.refetch()}
+          testID="sin-conexion-horario"
+        />
+      );
+    }
+    if (cargandoHorarios) {
       return (
         <View
           accessibilityLabel={t.cargandoHorario}
@@ -85,13 +126,11 @@ function ContenidoDisponibilidad({
           style={estilos.lista}
           testID="esqueleto-horario"
         >
-          {ESQUELETOS_HORARIO.map((indice) => (
-            <Esqueleto key={indice} alto={ALTO_ESQUELETO_DIA} radio={radios.radioTarjeta} />
-          ))}
+          <Esqueleto alto={ALTO_ESQUELETO_TARJETA} radio={radios.radioTarjeta} />
         </View>
       );
     }
-    if (consultaHorarios.isError) {
+    if (consultaHorarios.isError && !consultaHorarios.data) {
       return (
         <View style={estilos.lista} testID="error-horario">
           <Aviso mensaje={mensajeDeError(consultaHorarios.error)} />
@@ -105,28 +144,150 @@ function ContenidoDisponibilidad({
         </View>
       );
     }
-    const propias = barberoId ? horarioDeBarbero(consultaHorarios.data, barberoId) : [];
+
     return (
-      <View style={estilos.listaHorario} testID="lista-horario-semanal">
-        {DIAS.map((dia) => {
+      <View
+        style={[
+          estilos.tarjetaSemanal,
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ]}
+        testID="lista-horario-semanal"
+      >
+        {DIAS.map((dia, indice) => {
           const fila = propias.find((otra) => otra.diaSemana === dia.numero);
-          const resumen = resumenDia(fila);
+          const general = generales.find((otra) => otra.diaSemana === dia.numero);
+          const efectiva = jornadaEfectivaDia(fila, general);
+          const esHoy = dia.numero === diaSemanaHoy;
+          const textoPausas =
+            efectiva.tramosPausa.length > 0
+              ? efectiva.tramosPausa
+                  .map((p) => t.pausa(horaDeMinutos(p.inicio), horaDeMinutos(p.fin)))
+                  .join(' · ')
+              : t.sinPausa;
+
+          const resumenAccesible =
+            efectiva.estado === 'noTrabaja'
+              ? t.cerrado
+              : efectiva.estado === 'barberiaCerrada'
+                ? t.barberiaNoAbre
+                : efectiva.estado === 'fueraDelGeneral' && fila
+                  ? `${t.rango(fila.horaApertura, fila.horaCierre)}, ${t.fueraDeHorario}`
+                  : fila
+                    ? `${t.rango(fila.horaApertura, fila.horaCierre)}, ${textoPausas}`
+                    : t.cerrado;
+          const etiquetaFila = esHoy
+            ? t.etiquetaDiaHoy(dia.nombre, resumenAccesible)
+            : t.etiquetaDia(dia.nombre, resumenAccesible);
+
           const contenidoFila = (
             <>
-              <View style={estilos.textoDia}>
-                <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-                  {dia.nombre}
-                </Text>
+              <View style={estilos.columnaDia}>
                 <Text
+                  numberOfLines={1}
                   style={[
-                    tipografia.detalle,
-                    estilos.horasTexto,
-                    { color: fila ? colores.colorTinta : colores.colorTextoSecundario },
+                    tipografia.textoChicoFuerte,
+                    {
+                      color:
+                        efectiva.estado === 'noTrabaja'
+                          ? colores.colorTextoSecundario
+                          : colores.colorTinta,
+                    },
                   ]}
                 >
-                  {resumen}
+                  {dia.nombre}
                 </Text>
+                {esHoy ? (
+                  <Text
+                    style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}
+                    testID="etiqueta-hoy-disponibilidad"
+                  >
+                    {t.hoy}
+                  </Text>
+                ) : null}
               </View>
+
+              {efectiva.estado !== 'barberiaCerrada' ? (
+                <View style={estilos.columnaFranja}>
+                  <FranjaDia
+                    tramos={tramosHorarioDia(fila, general)}
+                    inicio={ejeSemanal.inicio}
+                    fin={ejeSemanal.fin}
+                    alto={ALTO_FRANJA_DISPONIBILIDAD}
+                    testID={`franja-disponibilidad-${dia.slug}`}
+                  />
+                </View>
+              ) : null}
+
+              <View
+                style={[
+                  estilos.columnaHoras,
+                  efectiva.estado === 'barberiaCerrada' && estilos.columnaHorasExtendida,
+                ]}
+              >
+                {efectiva.estado === 'noTrabaja' ? (
+                  <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                    {t.cerrado}
+                  </Text>
+                ) : efectiva.estado === 'barberiaCerrada' ? (
+                  <Text
+                    style={[
+                      tipografia.textoChicoFuerte,
+                      estilos.textoDerecha,
+                      { color: colores.colorAviso },
+                    ]}
+                    testID={`aviso-dia-${dia.slug}`}
+                  >
+                    {t.barberiaNoAbre}
+                  </Text>
+                ) : efectiva.estado === 'fueraDelGeneral' && fila ? (
+                  <>
+                    <Text
+                      style={[
+                        tipografia.textoChicoFuerte,
+                        estilos.horasTexto,
+                        estilos.textoDerecha,
+                        { color: colores.colorTinta },
+                      ]}
+                    >
+                      {t.rango(fila.horaApertura, fila.horaCierre)}
+                    </Text>
+                    <Text
+                      style={[
+                        tipografia.ayudaFuerte,
+                        estilos.textoDerecha,
+                        { color: colores.colorAviso },
+                      ]}
+                      testID={`aviso-dia-${dia.slug}`}
+                    >
+                      {t.fueraDeHorario}
+                    </Text>
+                  </>
+                ) : fila ? (
+                  <>
+                    <Text
+                      style={[
+                        tipografia.textoChicoFuerte,
+                        estilos.horasTexto,
+                        estilos.textoDerecha,
+                        { color: colores.colorTinta },
+                      ]}
+                    >
+                      {t.rango(fila.horaApertura, fila.horaCierre)}
+                    </Text>
+                    <Text
+                      style={[
+                        tipografia.ayuda,
+                        estilos.horasTexto,
+                        estilos.textoDerecha,
+                        { color: colores.colorTextoSecundario },
+                      ]}
+                    >
+                      {textoPausas}
+                    </Text>
+                  </>
+                ) : null}
+              </View>
+
               {puedeEditarHorario ? (
                 <Icono
                   nombre="siguiente"
@@ -137,15 +298,16 @@ function ContenidoDisponibilidad({
             </>
           );
 
+          const estiloSeparador =
+            indice > 0 ? [estilos.filaConBorde, { borderTopColor: colores.colorBorde }] : undefined;
+
           if (!puedeEditarHorario) {
             return (
               <View
                 key={dia.slug}
-                accessibilityLabel={t.etiquetaDia(dia.nombre, resumen)}
-                style={[
-                  estilos.filaDia,
-                  { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-                ]}
+                accessible
+                accessibilityLabel={etiquetaFila}
+                style={[estilos.filaDia, estiloSeparador]}
                 testID={`dia-horario-${dia.slug}`}
               >
                 {contenidoFila}
@@ -156,13 +318,10 @@ function ContenidoDisponibilidad({
           return (
             <FilaPresionable
               key={dia.slug}
-              etiqueta={t.etiquetaDia(dia.nombre, resumen)}
+              etiqueta={etiquetaFila}
               pista={t.pistaEditarDia}
               alPresionar={() => router.push(rutaEditarDia(dia.slug))}
-              estilo={[
-                estilos.filaDia,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-              ]}
+              estilo={[estilos.filaDia, estiloSeparador]}
               testID={`dia-horario-${dia.slug}`}
             >
               {contenidoFila}
@@ -186,10 +345,13 @@ function ContenidoDisponibilidad({
         <EncabezadoAgenda titulo={t.titulo} />
         <View style={estilos.nota}>
           <Icono nombre="escudo" color={colores.colorTextoSecundario} tamano={TAMANO_NOTA} />
-          <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+          <Text
+            style={[tipografia.ayuda, estilos.textoNota, { color: colores.colorTextoSecundario }]}
+          >
             {puedeEditarHorario ? t.notaConPermiso : t.nota}
           </Text>
         </View>
+
         {resultadoHorario && resultadoHorario.citasAfectadas.length === 0 ? (
           <Aviso
             tipo="informacion"
@@ -197,65 +359,107 @@ function ContenidoDisponibilidad({
             testID="aviso-horario-guardado"
           />
         ) : null}
+
         {resultadoHorario && resultadoHorario.citasAfectadas.length > 0 ? (
           <View
             style={[
               estilos.afectadas,
-              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorAviso },
+              {
+                backgroundColor: conAlfa(colores.colorAviso, modo === 'oscuro' ? 0.08 : 0.1),
+                borderColor: conAlfa(colores.colorAviso, 0.35),
+              },
             ]}
             testID="aviso-citas-afectadas"
           >
-            <Text style={[tipografia.cuerpoFuerte, { color: colores.colorAviso }]}>
+            <Text style={[tipografia.tituloTarjeta, { color: colores.colorAviso }]}>
               {t.citasAfectadasTitulo}
             </Text>
-            <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
               {t.citasAfectadasTexto}
             </Text>
-            {resultadoHorario.citasAfectadas.map((cita) => (
-              <Pressable
-                key={cita.id}
-                accessibilityRole="button"
-                accessibilityLabel={`${cuandoCitaAfectada(cita, zona)}, ${cita.servicio.nombre}`}
-                onPress={() => {
-                  haptica.toque();
-                  router.push({
-                    pathname: '/(barbero)/agenda/citas/[id]',
-                    params: { id: cita.id },
-                  });
-                }}
-                style={[estilos.citaAfectada, { borderTopColor: colores.colorBorde }]}
-                testID={`cita-afectada-${cita.id}`}
-              >
-                <View style={estilos.textoDia}>
-                  <Text
+            <View style={estilos.listaAfectadas}>
+              {resultadoHorario.citasAfectadas.map((cita) => {
+                const { hora, fecha, duracion } = datosCitaAfectada(cita, zona);
+                return (
+                  <Pressable
+                    key={cita.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={t.etiquetaCitaAfectada(hora, fecha, cita.servicio.nombre)}
+                    onPress={() => {
+                      haptica.toque();
+                      router.push({
+                        pathname: '/(barbero)/agenda/citas/[id]',
+                        params: { id: cita.id },
+                      });
+                    }}
                     style={[
-                      tipografia.detalleFuerte,
-                      estilos.horasTexto,
-                      { color: colores.colorTinta },
+                      estilos.citaAfectada,
+                      {
+                        backgroundColor: colores.colorSuperficie,
+                        borderColor: colores.colorBorde,
+                      },
                     ]}
+                    testID={`cita-afectada-${cita.id}`}
                   >
-                    {cuandoCitaAfectada(cita, zona)}
-                  </Text>
-                  <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                    {cita.servicio.nombre}
-                  </Text>
-                </View>
-                <Icono
-                  nombre="siguiente"
-                  color={colores.colorTextoSecundario}
-                  tamano={TAMANO_FLECHA}
-                />
-              </Pressable>
-            ))}
+                    <View style={estilos.columnaHoraAfectada}>
+                      <Text
+                        style={[
+                          tipografia.textoChicoFuerte,
+                          estilos.horasTexto,
+                          { color: colores.colorTinta },
+                        ]}
+                      >
+                        {hora}
+                      </Text>
+                      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                        {duracion}
+                      </Text>
+                    </View>
+                    <View style={estilos.columnaDetalleAfectada}>
+                      <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+                        {fecha}
+                      </Text>
+                      <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                        {cita.servicio.nombre}
+                      </Text>
+                    </View>
+                    <Icono
+                      nombre="siguiente"
+                      color={colores.colorTextoSecundario}
+                      tamano={TAMANO_FLECHA}
+                    />
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
         ) : null}
-        <Text
-          accessibilityRole="header"
-          style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
-        >
-          {t.horarioSemanal}
-        </Text>
+
+        <View style={estilos.encabezadoSeccion}>
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.tituloSeccion, estilos.tituloSeccion, { color: colores.colorTinta }]}
+          >
+            {t.horarioSemanal}
+          </Text>
+          {resumenSemanal ? (
+            <Text
+              style={[
+                tipografia.textoChicoFuerte,
+                estilos.horasTexto,
+                { color: colores.colorAcentoTexto },
+              ]}
+              testID="total-horario-semanal"
+            >
+              {t.resumenSemanal(
+                formatearHorasNetas(resumenSemanal.minutosNetos),
+                resumenSemanal.diasLaborables,
+              )}
+            </Text>
+          ) : null}
+        </View>
         {seccionHorario()}
+
         <Text
           accessibilityRole="header"
           style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
@@ -264,7 +468,15 @@ function ContenidoDisponibilidad({
         </Text>
         <ListaBloqueos barberiaId={barberiaId} barberoId={barberoId} desde={hoy} zona={zona} />
       </ScrollView>
-      <View style={[estilos.pie, { paddingBottom: margenes.bottom + espacios.espacio4 }]}>
+      <View
+        style={[
+          estilos.pie,
+          {
+            backgroundColor: colores.colorFondo,
+            paddingBottom: margenes.bottom + espacios.espacio4,
+          },
+        ]}
+      >
         <Boton
           etiqueta={t.bloquearHorario}
           alPresionar={() => router.push(rutaBloquear())}
@@ -279,33 +491,54 @@ const estilos = StyleSheet.create({
   raiz: { flex: 1 },
   contenido: { flexGrow: 1, gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
   nota: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  textoNota: { flex: 1 },
+  encabezadoSeccion: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: espacios.espacio2,
+    justifyContent: 'space-between',
+  },
+  tituloSeccion: { flexShrink: 1 },
   lista: { gap: espacios.espacio3 },
-  listaHorario: { gap: espacios.espacio2 },
-  filaDia: {
-    alignItems: 'center',
+  tarjetaSemanal: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
+    overflow: 'hidden',
+  },
+  filaDia: {
+    alignItems: 'center',
     flexDirection: 'row',
     gap: espacios.espacio3,
     minHeight: 56,
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio3,
   },
-  textoDia: { flex: 1, gap: 2 },
+  filaConBorde: { borderTopWidth: 1 },
+  columnaDia: { gap: 2, minWidth: 74, maxWidth: 96 },
+  columnaFranja: { flex: 1, minWidth: 48 },
+  columnaHoras: { alignItems: 'flex-end', flexShrink: 1, gap: 2 },
+  columnaHorasExtendida: { flex: 1 },
   horasTexto: { fontVariant: ['tabular-nums'] },
+  textoDerecha: { textAlign: 'right' },
   afectadas: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
     gap: espacios.espacio2,
     padding: espacios.espacio4,
   },
+  listaAfectadas: { gap: espacios.espacio2, paddingTop: espacios.espacio1 },
   citaAfectada: {
     alignItems: 'center',
-    borderTopWidth: 1,
+    borderRadius: radios.radioBoton,
+    borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacio3,
-    minHeight: 44,
-    paddingTop: espacios.espacio2,
+    minHeight: 56,
+    paddingHorizontal: espacios.espacio3,
+    paddingVertical: espacios.espacio2,
   },
-  pie: { paddingHorizontal: espacios.espacio4, paddingTop: espacios.espacio3 },
+  columnaHoraAfectada: { gap: 2, minWidth: 48 },
+  columnaDetalleAfectada: { flex: 1, gap: 2 },
+  pie: { paddingHorizontal: espacios.espacio5, paddingTop: espacios.espacio3 },
 });

@@ -169,6 +169,38 @@ beforeEach(() => {
     if (ruta === '/api/v1/barberias') {
       return respuesta(200, { datos: [], meta: { pagina: 1, limite: 10, total: 0 } });
     }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}`) {
+      return respuesta(200, {
+        datos: { id: BARBERIA_ID, nombre: 'Barbería Centro', zonaHoraria: 'America/Guayaquil' },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/horarios`) {
+      return respuesta(200, {
+        datos: [
+          {
+            id: 'h-gen-1',
+            barberoId: null,
+            diaSemana: 1,
+            horaApertura: '09:00',
+            horaCierre: '20:00',
+            inicioPausa: '13:00',
+            finPausa: '14:00',
+          },
+          {
+            id: 'h-bar-1',
+            barberoId: BARBERO_ID,
+            diaSemana: 1,
+            horaApertura: '09:00',
+            horaCierre: '20:00',
+            inicioPausa: '13:00',
+            finPausa: '14:00',
+          },
+        ],
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/bloqueos`) {
+      return respuesta(200, { datos: [], meta: { pagina: 1, limite: 50, total: 0 } });
+    }
     if (ruta.includes('/agenda')) {
       return respuesta(200, {
         datos: {
@@ -197,6 +229,7 @@ describe('E4B.E (T8.14): rutas reales de Perfil 2.0', () => {
     await montarApp('/(cliente)/(pestanas)/perfil');
 
     expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.queryByTestId('boton-abrir-mi-disponibilidad')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('boton-editar-perfil'));
     expect(await screen.findByTestId('seccion-foto-perfil')).toBeTruthy();
@@ -231,5 +264,27 @@ describe('E4B.E (T8.14): rutas reales de Perfil 2.0', () => {
     await waitFor(() => expect(screen.getByTestId('pantalla-perfil')).toBeTruthy());
     await fireEvent.press(screen.getByTestId('boton-abrir-eliminar-cuenta'));
     expect(await screen.findByTestId('campo-confirmacion-eliminar')).toBeTruthy();
+  });
+
+  it('T10.143 (D-113): con rutas reales recorre Perfil → Mi disponibilidad → Editar mi día', async () => {
+    const membresiaConPermiso: MembresiaUsuario = {
+      ...MEMBRESIA_BARBERO,
+      puedeEditarHorario: true,
+    };
+    mockPerfil = crearPerfil([membresiaConPermiso]);
+    mockAlmacen.set('barberly.membresiaActiva', membresiaConPermiso.id);
+    await montarApp('/(barbero)/agenda/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    const filaDisponibilidad = screen.getByTestId('boton-abrir-mi-disponibilidad');
+    await fireEvent.press(filaDisponibilidad);
+
+    expect(await screen.findByTestId('pantalla-disponibilidad')).toBeTruthy();
+    const diaLunes = await screen.findByTestId('dia-horario-lunes');
+    await fireEvent.press(diaLunes);
+
+    expect(await screen.findByTestId('pantalla-editar-dia')).toBeTruthy();
+    expect(await screen.findByTestId('tarjeta-trabajo-dia')).toBeTruthy();
+    expect(screen.getByTestId('boton-guardar-horario')).toBeTruthy();
   });
 });

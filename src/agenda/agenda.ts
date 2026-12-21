@@ -14,6 +14,9 @@ import { fechaLocal, horaLocal, sumarDias } from '@/utilidades/fechas';
 // Sin zona por defecto (T8.45, D-42): cada pantalla pasa la zonaHoraria de la barbería (ConZona o
 // cita.barberia.zonaHoraria).
 export const INTERVALO_AGENDA = 30_000;
+// D-73 / D-113: otras semanas viven solo en memoria (5 min), nunca heredan el gcTime de 7 días.
+export const GC_TIME_OTRA_SEMANA_MS = 5 * 60 * 1000;
+export const LIMITE_SEMANAS_NAVEGACION = 12;
 
 const MINUTOS_DIA = 1440;
 const MILISEGUNDOS_MINUTO = 60_000;
@@ -23,7 +26,20 @@ const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 export type ConsultaAgenda = { fecha: string } | { desde: string; hasta: string };
 
-export function claveAgenda(barberiaId: string, consulta: ConsultaAgenda) {
+export interface OpcionesAgenda {
+  // true para semanas distintas a la actual: clave de 5 segmentos fuera de esClavePersistible
+  // (D-73) y gcTime de 5 min en memoria.
+  otraSemana?: boolean;
+}
+
+export function claveAgenda(
+  barberiaId: string,
+  consulta: ConsultaAgenda,
+  opciones?: OpcionesAgenda,
+) {
+  if (opciones?.otraSemana) {
+    return [...claveBarberia(barberiaId), 'agenda', consulta, 'otra-semana'] as const;
+  }
   return [...claveBarberia(barberiaId), 'agenda', consulta] as const;
 }
 
@@ -53,11 +69,13 @@ function useAlVolverAlFrente(alVolver: () => unknown) {
   }, [alVolver]);
 }
 
-export function useAgenda(barberiaId: string, consulta: ConsultaAgenda) {
+export function useAgenda(barberiaId: string, consulta: ConsultaAgenda, opciones?: OpcionesAgenda) {
+  const otraSemana = opciones?.otraSemana === true;
   const resultado = useQuery({
-    queryKey: claveAgenda(barberiaId, consulta),
+    queryKey: claveAgenda(barberiaId, consulta, opciones),
     queryFn: () => consultarAgenda(barberiaId, consulta),
     refetchInterval: INTERVALO_AGENDA,
+    ...(otraSemana ? { gcTime: GC_TIME_OTRA_SEMANA_MS } : {}),
   });
   // `refetch` es estable entre renders.
   useAlVolverAlFrente(resultado.refetch);
@@ -93,6 +111,15 @@ export function lunesDe(fecha: string): string {
 
 export function semanaDe(fecha: string): { desde: string; hasta: string } {
   const desde = lunesDe(fecha);
+  return { desde, hasta: sumarDias(desde, 6) };
+}
+
+export function semanaDesplazada(
+  hoy: string,
+  desplazamiento: number,
+): { desde: string; hasta: string } {
+  const base = lunesDe(hoy);
+  const desde = sumarDias(base, desplazamiento * 7);
   return { desde, hasta: sumarDias(desde, 6) };
 }
 
@@ -272,6 +299,7 @@ export interface ResumenSemana {
   ocupacion: number | null;
   hechas: number;
   porAtender: number;
+  ausentes: number;
   sinCerrar: number;
 }
 
@@ -294,6 +322,7 @@ export function resumenSemana(dias: DiaAgenda[], ahora: Date = new Date()): Resu
     hechas: citas.filter((cita) => cita.estado === 'COMPLETADA').length,
     porAtender: citas.filter((cita) => esActiva(cita) && Date.parse(cita.terminaEn) > instante)
       .length,
+    ausentes: citas.filter((cita) => cita.estado === 'AUSENTE').length,
     // AGE-11: citas que ya debían cerrarse (RN-20).
     sinCerrar: citas.filter((cita) => cita.pendienteDeCierre).length,
   };

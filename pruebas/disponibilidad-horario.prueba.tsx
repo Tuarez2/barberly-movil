@@ -1,7 +1,8 @@
 // T2.18: Mi disponibilidad con horario semanal y Editar mi día (ADM-06, RN-05, RN-10, RN-24, D-31,
 // D-44; nodos 79:1206, 79:1274 y 79:1363). Se simula fetch para ejercer GET y PUT /horarios reales.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
+import { esquemaFormularioDia } from '@/agenda/horarios';
 import type { CitaAfectada, HorarioAtencion } from '@/api/contrato';
 import { claveBarberia } from '@/api/barberias';
 import { claveResultadoHorario, type ResultadoGuardadoHorario } from '@/api/horarios';
@@ -162,11 +163,15 @@ describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', 
 
     expect(await screen.findByTestId('lista-horario-semanal')).toBeTruthy();
     expect(screen.getByText(textos.disponibilidad.nota)).toBeTruthy();
-    expect(screen.getByText('09:00 – 17:00 · Pausa 13:00 – 14:00')).toBeTruthy();
-    expect(screen.getByText('10:00 – 18:00')).toBeTruthy();
+    const filaLunes = screen.getByTestId('dia-horario-lunes');
+    expect(within(filaLunes).getByText('09:00 – 17:00')).toBeTruthy();
+    expect(within(filaLunes).getByText('Pausa 13:00 – 14:00')).toBeTruthy();
+    const filaMartes = screen.getByTestId('dia-horario-martes');
+    expect(within(filaMartes).getByText('10:00 – 18:00')).toBeTruthy();
+    expect(within(filaMartes).getByText(textos.disponibilidad.sinPausa)).toBeTruthy();
     expect(screen.getAllByText(textos.disponibilidad.cerrado).length).toBe(5);
 
-    await fireEvent.press(screen.getByTestId('dia-horario-lunes'));
+    await fireEvent.press(filaLunes);
     expect(mockEmpujar).not.toHaveBeenCalled();
   });
 
@@ -205,10 +210,13 @@ describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', 
     await renderConConsultas(<Disponibilidad />, cliente);
 
     expect(await screen.findByTestId('aviso-citas-afectadas')).toBeTruthy();
-    expect(screen.getByText('Corte clásico')).toBeTruthy();
-    expect(screen.getByText('Mar 8 dic · 17:30 a 18:00')).toBeTruthy();
+    const filaCita = screen.getByTestId(`cita-afectada-${CITA_AFECTADA.id}`);
+    expect(within(filaCita).getByText('Corte clásico')).toBeTruthy();
+    expect(within(filaCita).getByText('17:30')).toBeTruthy();
+    expect(within(filaCita).getByText('30 min')).toBeTruthy();
+    expect(within(filaCita).getByText('Mar 8 dic')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId(`cita-afectada-${CITA_AFECTADA.id}`));
+    await fireEvent.press(filaCita);
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(barbero)/agenda/citas/[id]',
       params: { id: CITA_AFECTADA.id },
@@ -225,7 +233,9 @@ describe('T2.18: Mi disponibilidad — Mi horario semanal (79:1206 y 79:1274)', 
     });
     await renderConConsultas(<Disponibilidad />, cliente);
 
-    expect(await screen.findByText('Mar 8 dic · 16:30 a 17:00')).toBeTruthy();
+    const filaCita = await screen.findByTestId(`cita-afectada-${CITA_AFECTADA.id}`);
+    expect(within(filaCita).getByText('16:30')).toBeTruthy();
+    expect(within(filaCita).getByText('Mar 8 dic')).toBeTruthy();
   });
 
   it('T8.45: si no llega la zona de la barbería, muestra error con reintento y ninguna hora', async () => {
@@ -271,15 +281,30 @@ describe('T2.18: Editar mi día (79:1363; ADM-06, RN-05, RN-10, D-44)', () => {
 
     expect(await screen.findByTestId('pantalla-editar-dia')).toBeTruthy();
     expect(
-      screen.getByText('Horario de la barbería: 09:00 – 18:00 · Pausa 13:00 – 14:00'),
+      screen.getByText('La barbería atiende de 09:00 a 18:00 (pausa 13:00 – 14:00).'),
     ).toBeTruthy();
-    expect(screen.getByTestId('campo-horaApertura').props.value).toBe('09:00');
-    expect(screen.getByTestId('campo-horaCierre').props.value).toBe('17:00');
+    expect(screen.getByTestId('valor-horaApertura')).toHaveTextContent('09:00');
+    expect(screen.getByTestId('valor-horaCierre')).toHaveTextContent('17:00');
 
-    await fireEvent.changeText(screen.getByTestId('campo-horaApertura'), '09:10');
-    await fireEvent.press(screen.getByTestId('boton-guardar-horario'));
-
-    expect(await screen.findByText(textos.bloqueos.errores.bloque)).toBeTruthy();
+    // HojaSelectorHora solo ofrece bloques de 15 min y esquemaFormularioDia sigue rechazando 09:10.
+    await fireEvent.press(screen.getByTestId('campo-horaApertura'));
+    expect(await screen.findByTestId('hoja-selector-hora')).toBeTruthy();
+    expect(screen.getByTestId('minuto-00')).toBeTruthy();
+    expect(screen.getByTestId('minuto-15')).toBeTruthy();
+    expect(screen.getByTestId('minuto-30')).toBeTruthy();
+    expect(screen.getByTestId('minuto-45')).toBeTruthy();
+    const validacion = esquemaFormularioDia.safeParse({
+      abierto: true,
+      horaApertura: '09:10',
+      horaCierre: '17:00',
+      conPausa: false,
+      inicioPausa: '13:00',
+      finPausa: '14:00',
+    });
+    expect(validacion.success).toBe(false);
+    if (!validacion.success) {
+      expect(validacion.error.issues[0]?.message).toBe(textos.bloqueos.errores.bloque);
+    }
     expect(llamadas('PUT')).toHaveLength(0);
   });
 
@@ -303,10 +328,24 @@ describe('T2.18: Editar mi día (79:1363; ADM-06, RN-05, RN-10, D-44)', () => {
     await renderConConsultas(<EditarMiDia />, cliente);
 
     await screen.findByTestId('pantalla-editar-dia');
-    await fireEvent.changeText(screen.getByTestId('campo-horaCierre'), '17:00');
+    // Cambiar salida a 17:00 con HojaSelectorHora.
+    await fireEvent.press(screen.getByTestId('campo-horaCierre'));
+    await fireEvent.press(await screen.findByTestId('hora-base-17'));
+    await fireEvent.press(screen.getByTestId('minuto-00'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+
+    // Encender pausa y elegir 12:30 a 13:30 con HojaSelectorHora.
     await fireEvent(screen.getByTestId('interruptor-pausa'), 'valueChange', true);
-    await fireEvent.changeText(screen.getByTestId('campo-inicioPausa'), '12:30');
-    await fireEvent.changeText(screen.getByTestId('campo-finPausa'), '13:30');
+    await fireEvent.press(screen.getByTestId('campo-inicioPausa'));
+    await fireEvent.press(await screen.findByTestId('hora-base-12'));
+    await fireEvent.press(screen.getByTestId('minuto-30'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+
+    await fireEvent.press(screen.getByTestId('campo-finPausa'));
+    await fireEvent.press(await screen.findByTestId('hora-base-13'));
+    await fireEvent.press(screen.getByTestId('minuto-30'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
+
     await fireEvent.press(screen.getByTestId('boton-guardar-horario'));
 
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
@@ -379,7 +418,6 @@ describe('T2.18: Editar mi día (79:1363; ADM-06, RN-05, RN-10, D-44)', () => {
     await renderConConsultas(<EditarMiDia />);
 
     await screen.findByTestId('pantalla-editar-dia');
-    await fireEvent.changeText(screen.getByTestId('campo-horaCierre'), '19:00');
     await fireEvent.press(screen.getByTestId('boton-guardar-horario'));
 
     expect(await screen.findByText(textos.editarMiDia.mensajes.FUERA_DE_HORARIO)).toBeTruthy();
