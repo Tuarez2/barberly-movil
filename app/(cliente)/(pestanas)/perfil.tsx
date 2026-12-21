@@ -261,8 +261,15 @@ export default function Perfil() {
                     testID="boton-abrir-mi-enlace"
                   />
                 ) : null}
+                {/* D-113 (T10.143): acceso a Mi disponibilidad desde el perfil del barbero. */}
                 <FilaOpcion
                   primera={!activa?.barberoId}
+                  icono="calendario"
+                  etiqueta={t.miDisponibilidad}
+                  alPresionar={() => router.push('/(barbero)/agenda/disponibilidad')}
+                  testID="boton-abrir-mi-disponibilidad"
+                />
+                <FilaOpcion
                   icono="imagen"
                   etiqueta={textos.portafolio.perfilFila}
                   alPresionar={() => router.push('/(barbero)/agenda/perfil/trabajos')}
