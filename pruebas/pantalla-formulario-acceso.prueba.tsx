@@ -5,10 +5,12 @@ import { fireEvent, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
-import { colores, tipografia } from '@/tema';
+import { espacioParaRequisitos } from '@/componentes/requisitos-clave';
+import { colores, espacios, tipografia } from '@/tema';
 import { textos } from '@/textos';
 
 import IniciarSesion from '../app/(autenticacion)/iniciar-sesion';
+import Registro from '../app/(autenticacion)/registro';
 import RecuperarClave from '../app/(autenticacion)/recuperar-clave';
 import { renderConConsultas } from './utilidades';
 
@@ -48,6 +50,26 @@ jest.mock('@/firebase/usar-acceso', () => ({
   }),
 }));
 
+// `bottomOffset` del KeyboardAwareScrollView de la pantalla, leído del árbol renderizado.
+function separacionSobreTeclado(): number | undefined {
+  const buscar = (nodo: unknown): number | undefined => {
+    if (!nodo || typeof nodo !== 'object') return undefined;
+    if (Array.isArray(nodo)) {
+      for (const hijo of nodo) {
+        const hallado = buscar(hijo);
+        if (hallado !== undefined) return hallado;
+      }
+      return undefined;
+    }
+    const registro = nodo as { props?: Record<string, unknown>; children?: unknown };
+    if (registro.props?.keyboardDismissMode === 'on-drag') {
+      return registro.props.bottomOffset as number | undefined;
+    }
+    return buscar(registro.children);
+  };
+  return buscar(screen.toJSON());
+}
+
 describe('D-117: encabezado premium en las pantallas de acceso', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -78,6 +100,33 @@ describe('D-117: encabezado premium en las pantallas de acceso', () => {
     await fireEvent.press(volver);
     expect(mockVolver).toHaveBeenCalledTimes(1);
     expect(mockReemplazar).not.toHaveBeenCalled();
+  });
+
+  it('separa del teclado el campo enfocado: 32 por defecto y lo que se pida (requisitos de la contraseña)', async () => {
+    const separacion = () => separacionSobreTeclado();
+    const { rerender } = await renderConConsultas(
+      <PantallaFormulario titulo={['Hola ', 'nuevo']}>
+        <Text>Campos</Text>
+      </PantallaFormulario>,
+    );
+    expect(separacion()).toBe(espacios.espacio6);
+
+    await rerender(
+      <PantallaFormulario titulo={['Hola ', 'nuevo']} espacioSobreTeclado={100}>
+        <Text>Campos</Text>
+      </PantallaFormulario>,
+    );
+    expect(separacion()).toBe(100);
+  });
+
+  it('Registro deja a la vista los requisitos de la contraseña sobre el teclado', async () => {
+    await renderConConsultas(<Registro />);
+    const separacion = separacionSobreTeclado();
+
+    // Los dos requisitos (20 cada uno, 8 entre ellos) y la separación de 16 del formulario, además de
+    // los 32 de siempre: así el check de «Una letra y un número» no queda tapado.
+    expect(separacion).toBe(espacios.espacio6 + espacioParaRequisitos(2));
+    expect(separacion).toBeGreaterThanOrEqual(espacios.espacio6 + 16 + 20 + 8 + 20);
   });
 
   it('el respaldo solo se usa si no hay pantalla anterior', async () => {

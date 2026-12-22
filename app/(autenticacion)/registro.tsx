@@ -16,12 +16,13 @@ import { CampoTexto } from '@/componentes/campo-texto';
 import { CasillaTerminos } from '@/componentes/casilla-terminos';
 import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
-import { RequisitosClave } from '@/componentes/requisitos-clave';
+import { espacioParaRequisitos, RequisitosClave } from '@/componentes/requisitos-clave';
 import { registrarConCorreo } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
 import { listaRequisitosClave, requisitosDeClave } from '@/perfil/clave-nueva';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
+import { espacios } from '@/tema';
 import { filtrarNombre } from '@/utilidades/campos-acceso';
 
 const esquemaFormulario = z.object({
@@ -44,6 +45,7 @@ export default function Registro() {
     defaultValues: { nombre: '', correo: '', clave: '', aceptarTerminos: false },
   });
   const claveEscrita = useWatch({ control, name: 'clave' });
+  const requisitos = listaRequisitosClave(requisitosDeClave(claveEscrita));
   const correoRef = useRef<ComponentRef<typeof TextInput>>(null);
   const claveRef = useRef<ComponentRef<typeof TextInput>>(null);
 
@@ -73,6 +75,8 @@ export default function Registro() {
       titulo={textos.registro.tituloPremium}
       subtitulo={textos.registro.subtitulo}
       respaldoVolver="/bienvenida"
+      // Con el teclado abierto, los requisitos de la contraseña (justo debajo del campo) siguen a la vista.
+      espacioSobreTeclado={espacios.espacio6 + espacioParaRequisitos(requisitos.length)}
     >
       {errorGeneral ? (
         <Aviso
@@ -154,7 +158,7 @@ export default function Registro() {
           />
         )}
       />
-      <RequisitosClave requisitos={listaRequisitosClave(requisitosDeClave(claveEscrita))} />
+      <RequisitosClave requisitos={requisitos} />
       <Controller
         control={control}
         name="aceptarTerminos"

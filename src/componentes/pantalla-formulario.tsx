@@ -19,6 +19,9 @@ interface PropiedadesPantallaFormulario {
   respaldoVolver?: Href;
   // Pantallas de acceso a las que no se vuelve (D-117).
   ocultarVolver?: boolean;
+  // Espacio que se deja entre el campo enfocado y el teclado; sube cuando algo importante va justo
+  // debajo del campo (p. ej. los requisitos de la contraseña).
+  espacioSobreTeclado?: number;
   children: ReactNode;
 }
 
@@ -31,6 +34,7 @@ export function PantallaFormulario({
   accionDerecha,
   respaldoVolver,
   ocultarVolver,
+  espacioSobreTeclado = espacios.espacio6,
   children,
 }: PropiedadesPantallaFormulario) {
   const { colores } = useTema();
@@ -40,7 +44,7 @@ export function PantallaFormulario({
     <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
       <FondoBarraEstado />
       <KeyboardAwareScrollView
-        bottomOffset={espacios.espacio6}
+        bottomOffset={espacioSobreTeclado}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[
