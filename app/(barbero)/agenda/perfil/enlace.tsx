@@ -12,7 +12,6 @@ export default function EnlaceBarbero() {
   const { activa } = useSesion();
   return (
     <PantallaFormulario
-      encabezado="premium"
       titulo={t.tituloPantalla}
       subtitulo={t.descripcion}
       respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"

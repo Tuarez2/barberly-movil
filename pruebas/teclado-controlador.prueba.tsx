@@ -81,7 +81,7 @@ describe('E4D.AC (D-111): teclado unificado con react-native-keyboard-controller
   it('PantallaFormulario incluye FondoBarraEstado y muestra su contenido', async () => {
     await render(
       <ProveedorTema>
-        <PantallaFormulario titulo="Crear cuenta" subtitulo="Completa tus datos">
+        <PantallaFormulario titulo={['Crear ', { texto: 'cuenta' }]} subtitulo="Completa tus datos">
           <Text>Campo de prueba</Text>
         </PantallaFormulario>
       </ProveedorTema>,

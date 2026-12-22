@@ -89,7 +89,11 @@ export default function VerificarCorreo() {
   ) : null;
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo(correo ?? '')}>
+    <PantallaFormulario
+      titulo={t.tituloPremium}
+      subtitulo={t.subtitulo(correo ?? '')}
+      respaldoVolver="/bienvenida"
+    >
       <Text
         style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
         testID="nota-correo-mas-reciente"

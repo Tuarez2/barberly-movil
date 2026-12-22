@@ -4,18 +4,19 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRouter, useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { EnlaceFormulario } from '@/componentes/enlace-formulario';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { RequisitosClave } from '@/componentes/requisitos-clave';
 import { cambiarClaveConCorreo, recuperarClave, tieneProveedorCorreo } from '@/firebase/acceso';
 import { useSesion } from '@/sesion/proveedor-sesion';
-import { espacios, tipografia, useTema } from '@/tema';
+import { espacios } from '@/tema';
 import { textos } from '@/textos';
 import { esCodigo, mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
@@ -24,8 +25,6 @@ import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion'
 import { listaRequisitosClave, revisarClaveNueva } from './clave-nueva';
 
 const t = textos.cambiarClave;
-
-const AREA_TACTIL_MINIMA = 44;
 
 interface ErroresCampoClave {
   actual?: string;
@@ -37,7 +36,6 @@ export default function PantallaCambiarClave() {
   const router = useRouter();
   const segmentos = useSegments();
   const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
-  const { colores } = useTema();
   const { perfil } = useSesion();
   const avisoBreve = useAvisoBreve();
 
@@ -158,11 +156,7 @@ export default function PantallaCambiarClave() {
   };
 
   return (
-    <PantallaFormulario
-      encabezado="premium"
-      titulo={t.tituloPantalla}
-      respaldoVolver={respaldoVolver}
-    >
+    <PantallaFormulario titulo={t.tituloPantalla} respaldoVolver={respaldoVolver}>
       {!conCorreo ? (
         <Aviso tipo="informacion" mensaje={t.soloCorreo} testID="aviso-solo-correo" />
       ) : (
@@ -185,25 +179,13 @@ export default function PantallaCambiarClave() {
               error={erroresCampo.actual}
               testID="campo-clave-actual"
             />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={etiquetaOlvide}
-              accessibilityState={{
-                disabled: recuperacion.isPending || guardando,
-                busy: recuperacion.isPending,
-              }}
-              disabled={recuperacion.isPending || guardando}
-              onPress={solicitarEnlace}
-              style={({ pressed }) => [
-                estilos.botonOlvide,
-                (recuperacion.isPending || (pressed && !guardando)) && estilos.presionado,
-              ]}
+            <EnlaceFormulario
+              etiqueta={etiquetaOlvide}
+              deshabilitado={recuperacion.isPending || guardando}
+              ocupado={recuperacion.isPending}
+              alPresionar={solicitarEnlace}
               testID="boton-olvide-clave"
-            >
-              <Text style={[tipografia.enlace, estilos.textoOlvide, { color: colores.colorTinta }]}>
-                {etiquetaOlvide}
-              </Text>
-            </Pressable>
+            />
             {enlaceEnviado ? (
               <Aviso tipo="informacion" mensaje={t.enlaceEnviado} testID="aviso-enlace-recuperar" />
             ) : null}
@@ -259,11 +241,4 @@ export default function PantallaCambiarClave() {
 const estilos = StyleSheet.create({
   bloque: { gap: espacios.espacio4 },
   grupoActual: { gap: espacios.espacio2 },
-  botonOlvide: {
-    alignSelf: 'flex-end',
-    justifyContent: 'center',
-    minHeight: AREA_TACTIL_MINIMA,
-  },
-  presionado: { opacity: 0.72 },
-  textoOlvide: { textDecorationLine: 'underline' },
 });

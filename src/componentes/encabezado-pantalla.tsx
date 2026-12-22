@@ -18,7 +18,10 @@ export interface PropiedadesEncabezadoPantalla {
   tramos: readonly TramoTitulo[];
   subtitulo?: string;
   accionDerecha?: ReactNode;
-  respaldoVolver: Href;
+  // Se usa solo si no hay pantalla anterior; con `ocultarVolver` no hace falta (D-117).
+  respaldoVolver?: Href;
+  // Pantallas de acceso a las que no se vuelve (Aceptar términos, Completa tu perfil, ¿Cómo usarás?).
+  ocultarVolver?: boolean;
 }
 
 const TAMANO_ATRAS = 44;
@@ -28,7 +31,8 @@ export function EncabezadoPantalla({
   tramos,
   subtitulo,
   accionDerecha,
-  respaldoVolver,
+  respaldoVolver = '/',
+  ocultarVolver = false,
 }: PropiedadesEncabezadoPantalla) {
   const router = useRouter();
   const { colores } = useTema();
@@ -40,18 +44,22 @@ export function EncabezadoPantalla({
 
   return (
     <View style={estilos.encabezado}>
-      <View style={estilos.barraSuperior}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.volver}
-          onPress={volver}
-          style={[estilos.botonAtras, { backgroundColor: colores.colorSuperficie }]}
-          testID="boton-volver"
-        >
-          <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-        </Pressable>
-        {accionDerecha ?? null}
-      </View>
+      {ocultarVolver && !accionDerecha ? null : (
+        <View style={estilos.barraSuperior}>
+          {ocultarVolver ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={textos.volver}
+              onPress={volver}
+              style={[estilos.botonAtras, { backgroundColor: colores.colorSuperficie }]}
+              testID="boton-volver"
+            >
+              <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+            </Pressable>
+          )}
+          {accionDerecha ?? null}
+        </View>
+      )}
       <View style={estilos.bloqueTitulo}>
         <Entrada indice={0}>
           <TituloDestacado

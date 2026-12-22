@@ -309,6 +309,10 @@ describe('T8.8: Aceptar términos vigentes (reaceptación)', () => {
     });
     await renderConConsultas(<AceptarTerminos />);
 
+    // D-117: encabezado premium sin flecha (a esta pantalla no se vuelve).
+    expect(screen.getByRole('header', { name: 'Actualizamos nuestros términos' })).toBeTruthy();
+    expect(screen.queryByTestId('boton-volver')).toBeNull();
+
     await fireEvent.press(screen.getByTestId('boton-aceptar-terminos'));
     expect(aceptarTerminos).not.toHaveBeenCalled();
 

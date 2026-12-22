@@ -215,10 +215,9 @@ describe('E4D.AF (T10.144, D-114): EncabezadoPantalla, icono ajustes y variante 
     expect(screen.getByTestId('icono-ajustes', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('PantallaFormulario con encabezado="premium" usa paddingTop espacio5, margen espacio5 y separación de 28', async () => {
+  it('PantallaFormulario usa paddingTop espacio5, margen espacio5 y separación de 28', async () => {
     await renderConConsultas(
       <PantallaFormulario
-        encabezado="premium"
         titulo={['Mis ', { texto: 'redes.' }]}
         subtitulo="Descripción breve."
         respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"

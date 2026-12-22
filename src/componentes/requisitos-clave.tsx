@@ -26,6 +26,12 @@ interface PropiedadesRequisitosClave {
 const TAMANO_INDICADOR = 20;
 const TAMANO_CHECK = 12;
 
+// Espacio que hay que dejar entre el campo enfocado y el teclado para que la lista de requisitos, que va
+// justo debajo del campo, se vea completa mientras se escribe (la separación del formulario más las filas).
+export function espacioParaRequisitos(cantidad: number): number {
+  return espacios.espacio4 + cantidad * TAMANO_INDICADOR + (cantidad - 1) * espacios.espacio2;
+}
+
 const textoEstado = (requisito: RequisitoClave) =>
   requisito.cumplido
     ? textos.cambiarClave.requisitos.cumplido(requisito.texto)

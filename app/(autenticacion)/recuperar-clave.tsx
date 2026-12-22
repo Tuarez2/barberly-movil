@@ -38,8 +38,9 @@ export default function RecuperarClave() {
 
   return (
     <PantallaFormulario
-      titulo={textos.recuperarClave.titulo}
+      titulo={textos.recuperarClave.tituloPremium}
       subtitulo={textos.recuperarClave.subtitulo}
+      respaldoVolver="/bienvenida"
     >
       {mutacion.isError ? (
         <Aviso
@@ -64,7 +65,9 @@ export default function RecuperarClave() {
             icono="correo"
             autoCapitalize="none"
             autoComplete="email"
+            autoCorrect={false}
             keyboardType="email-address"
+            spellCheck={false}
             textContentType="emailAddress"
             placeholder={textos.inicioSesion.pistaCorreo}
             value={field.value}

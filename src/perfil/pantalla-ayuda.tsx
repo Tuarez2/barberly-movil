@@ -100,11 +100,7 @@ export default function PantallaAyuda() {
   };
 
   return (
-    <PantallaFormulario
-      encabezado="premium"
-      titulo={t.titulo}
-      respaldoVolver={respaldoPerfilDeGrupo(segmentos)}
-    >
+    <PantallaFormulario titulo={t.titulo} respaldoVolver={respaldoPerfilDeGrupo(segmentos)}>
       <View>
         {preguntas.map(({ pregunta, respuesta }, indice) => {
           const expandida = abierta === indice;

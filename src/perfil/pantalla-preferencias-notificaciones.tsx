@@ -260,7 +260,6 @@ export default function PantallaPreferenciasNotificaciones() {
 
   return (
     <PantallaFormulario
-      encabezado="premium"
       titulo={t.tituloPantalla}
       subtitulo={t.subtitulo}
       respaldoVolver={respaldoVolver}

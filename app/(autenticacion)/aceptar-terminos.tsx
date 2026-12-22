@@ -56,7 +56,7 @@ export default function AceptarTerminos() {
   };
 
   return (
-    <PantallaFormulario titulo={t.tituloPantalla} subtitulo={t.subtituloPantalla} ocultarVolver>
+    <PantallaFormulario titulo={t.tituloPremium} subtitulo={t.subtituloPantalla} ocultarVolver>
       {mutacion.isError ? (
         <Aviso mensaje={mensajeDeError(mutacion.error)} testID="aviso-aceptar-terminos" />
       ) : null}
