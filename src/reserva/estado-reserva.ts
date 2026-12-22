@@ -34,6 +34,9 @@ export interface EstadoReserva {
   barberoFijo?: boolean;
   // T10.87: desde una reseña se puede seguir con Cualquiera disponible si cambió el catálogo.
   desdeResena?: boolean;
+  // D-124: llegó desde «Reservar ese turno» del detalle; Fecha y hora comprueba esa hora antes de dejar
+  // continuar. Quien llega con `iniciaEn` desde el Resumen, reprogramar o un aviso no lo trae.
+  desdeTurno?: boolean;
 }
 
 export function progresoPaso(
@@ -89,6 +92,7 @@ export function useEstadoReserva(): EstadoReserva {
     sinPasoServicio?: string;
     barberoFijo?: string;
     desdeResena?: string;
+    desdeTurno?: string;
   }>();
   const estiloCrudo = unico(parametros.estilo);
   const cambiarCrudo = unico(parametros.cambiar);
@@ -106,6 +110,7 @@ export function useEstadoReserva(): EstadoReserva {
     sinPasoServicio: !barberoFijo && unico(parametros.sinPasoServicio) === '1',
     barberoFijo,
     desdeResena: !barberoFijo && unico(parametros.desdeResena) === '1',
+    desdeTurno: !barberoFijo && unico(parametros.desdeTurno) === '1',
   };
 }
 
@@ -125,6 +130,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
     sinPasoServicio?: '1';
     barberoFijo?: '1';
     desdeResena?: '1';
+    desdeTurno?: '1';
     aviso?: AvisoReserva;
   } = { id: estado.barberiaId };
   if (estado.servicioId) params.servicioId = estado.servicioId;
@@ -143,6 +149,7 @@ export function rutaPaso(paso: PasoReserva, estado: EstadoReserva, aviso?: Aviso
   if (estado.barberoFijo) params.barberoFijo = '1';
   else if (estado.sinPasoServicio && paso !== 'servicio') params.sinPasoServicio = '1';
   if (estado.desdeResena && paso === 'fecha-hora') params.desdeResena = '1';
+  if (estado.desdeTurno && paso === 'fecha-hora') params.desdeTurno = '1';
   if (aviso) params.aviso = aviso;
   return { pathname: RUTAS[paso], params };
 }

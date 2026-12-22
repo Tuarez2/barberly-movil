@@ -296,10 +296,16 @@ export const textos = {
     telefono: (telefono: string) => `Teléfono ${telefono}`,
     // diaSemana: 0 = domingo a 6 = sábado (busqueda.md, Modelo).
     dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
-    rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+    rango: (desde: string, hasta: string) => `${desde} a ${hasta}`,
     diasAgrupados: (desde: string, hasta: string) => `${desde} a ${hasta.toLowerCase()}`,
     pausa: (desde: string, hasta: string) => `pausa ${desde} a ${hasta}`,
-    pausaHabitual: (desde: string, hasta: string) => `Pausa habitual de ${desde} a ${hasta}`,
+    // D-124: fila final de la tabla cuando la pausa es común a más de la mitad de los días abiertos.
+    pausaComun: 'Pausa',
+    diaHoy: (dia: string) => `${dia} (hoy)`,
+    cierreEspecial: 'Cerrado · cierre especial',
+    etiquetaDiaHoy: (dia: string) => `${dia}, hoy`,
+    etiquetaCierreEspecial: 'cerrado por un cierre especial',
+    etiquetaPausaComun: (desde: string, hasta: string) => `Pausa de ${desde} a ${hasta}`,
     sinPausa: 'sin pausa',
     cerradoDia: 'Cerrado',
     etiquetaDiaCerrado: (dia: string) => `${dia}, cerrado`,
@@ -384,6 +390,13 @@ export const textos = {
     turnoManana: (hora: string) => `Mañana ${hora}`,
     turnoDia: (dia: string, hora: string) => `${dia} ${hora}`,
     sinTurnos: 'Sin turnos en 7 días',
+    // D-124: línea sobre la tabla del Horario; la hora va en minúscula tras los dos puntos.
+    primerTurno: (turno: string) =>
+      `Primer turno: ${turno.charAt(0).toLowerCase()}${turno.slice(1)}`,
+    buscandoPrimerTurno: 'Buscando el primer turno',
+    reservarEseTurno: 'Reservar ese turno',
+    anuncioReservaTurno: (nombre: string, turno: string) =>
+      `${nombre}, ${turno}. Reservar ese turno.`,
     buscandoTurno: 'Buscando el próximo turno',
     noOfrece: (servicio: string) => `No ofrece ${servicio}`,
     pistaBarbero: 'Toca para elegir a este barbero',

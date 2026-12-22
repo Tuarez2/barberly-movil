@@ -26,6 +26,13 @@ export function etiquetaTurno(iso: string, zona: string, ahora: Date): string {
   return t.turnoDia(partesFecha(dia).diaSemanaLargo, hora);
 }
 
+// D-124: primer turno de la pestaña Horario; `iso` sirve para reservarlo.
+export type PrimerTurno =
+  | { tipo: 'cargando' }
+  | { tipo: 'turno'; iso: string; etiqueta: string }
+  | { tipo: 'sin-turnos' }
+  | { tipo: 'oculto' };
+
 interface OpcionesTurnos {
   barberiaId: string;
   // Servicio marcado: los turnos se calculan con su duración. null = el servicio más corto de cada uno.
@@ -89,5 +96,25 @@ export function useTurnosBarberos({
     return { tipo: 'turno', etiqueta: etiquetaTurno(fila.proximoTurno, zona, ahora) };
   };
 
-  return { estadoDe, refrescar: () => (habilitado ? refetch() : Promise.resolve()) };
+  // Con barbero marcado, el suyo; sin barbero, el más temprano entre los que tienen un turno todavía
+  // vigente (si el más temprano ya venció, el siguiente vigente mientras se recarga).
+  const primerTurno = (barberoId: string | null): PrimerTurno => {
+    if (!habilitado || isError) return { tipo: 'oculto' };
+    if (isPlaceholderData) return { tipo: 'cargando' };
+    if (!data) return fetchStatus === 'paused' ? { tipo: 'oculto' } : { tipo: 'cargando' };
+    const filas = barberoId ? data.filter((fila) => fila.barberoId === barberoId) : data;
+    if (barberoId && filas.length === 0) return { tipo: 'oculto' };
+    const conTurno = filas.flatMap((fila) => (fila.proximoTurno ? [fila.proximoTurno] : []));
+    const vigentes = conTurno
+      .filter((iso) => new Date(iso).getTime() > instante)
+      .sort((a, b) => Date.parse(a) - Date.parse(b));
+    const primero = vigentes[0];
+    if (primero) {
+      return { tipo: 'turno', iso: primero, etiqueta: etiquetaTurno(primero, zona, ahora) };
+    }
+    if (conTurno.length > 0) return isFetching ? { tipo: 'cargando' } : { tipo: 'oculto' };
+    return { tipo: 'sin-turnos' };
+  };
+
+  return { estadoDe, primerTurno, refrescar: () => (habilitado ? refetch() : Promise.resolve()) };
 }
