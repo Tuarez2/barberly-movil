@@ -3,7 +3,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import type { BarberoBarberia } from '@/api/contrato';
-import { resumenCalificacion } from '@/api/resenas';
+import { resumenCalificacionBarbero } from '@/api/resenas';
 import { espacios } from '@/tema';
 
 import { OpcionTarjeta } from './opcion-tarjeta';
@@ -27,7 +27,9 @@ export function ListaOpcionesBarbero({
         <OpcionTarjeta
           key={opcion.id}
           titulo={opcion.nombreVisible}
-          detalle={resumenCalificacion(opcion.calificacionPromedio, opcion.totalResenas).texto}
+          detalle={
+            resumenCalificacionBarbero(opcion.calificacionPromedio, opcion.totalResenas).texto
+          }
           seleccionada={opcion.id === seleccionadoId}
           deshabilitada={deshabilitado}
           alPresionar={() => alElegir(opcion)}

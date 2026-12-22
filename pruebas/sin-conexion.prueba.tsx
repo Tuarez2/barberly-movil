@@ -527,7 +527,7 @@ describe('D-73 (T10.18): cachePolicy en imágenes públicas y privadas', () => {
     const { unmount } = await render(
       <>
         <TarjetaBarberia barberia={barberiaPublica} alPresionar={jest.fn()} />
-        <FilaBarbero barbero={BARBERO} servicios={['Corte clásico']} />
+        <FilaBarbero barbero={BARBERO} />
       </>,
     );
     expect(screen.getByTestId('portada-barberia').props.cachePolicy).toBe('disk');

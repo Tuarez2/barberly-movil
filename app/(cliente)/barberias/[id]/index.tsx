@@ -42,6 +42,7 @@ import type {
   ServicioBarberia,
 } from '@/api/contrato';
 import { formatearPromedioCorto, resumenCalificacion, useResenasBarberia } from '@/api/resenas';
+import { type TurnoBarbero, useTurnosBarberos } from '@/barberos/proximos-turnos';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -154,6 +155,32 @@ function EstadoDetalle() {
       }),
     );
   };
+  // D-123: con barbero elegido y sin servicio abre el paso Servicio con solo los servicios de ese barbero
+  // (modo D-109); con servicio y barbero va directo a Fecha y hora sin paso Servicio.
+  const reservarBarbero = (barberoId: string) => {
+    if (pedirCuenta('reservar')) return;
+    if (!enLinea) return;
+    router.push(
+      rutaPaso('servicio', {
+        barberiaId: id,
+        servicioId: null,
+        barberoId,
+        barberoFijo: true,
+      }),
+    );
+  };
+  const reservarServicioBarbero = (servicioId: string, barberoId: string) => {
+    if (pedirCuenta('reservar')) return;
+    if (!enLinea) return;
+    router.push(
+      rutaPaso('fecha-hora', {
+        barberiaId: id,
+        servicioId,
+        barberoId,
+        sinPasoServicio: true,
+      }),
+    );
+  };
   const reservarResena = (resena: Resena) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
@@ -253,6 +280,8 @@ function EstadoDetalle() {
       alVolver={volver}
       alReservar={reservar}
       alReservarServicio={reservarServicio}
+      alReservarBarbero={reservarBarbero}
+      alReservarServicioBarbero={reservarServicioBarbero}
       alReservarResena={reservarResena}
       alAbrirAsesor={abrirAsesor}
       alVerTrabajos={(barbero) =>
@@ -278,6 +307,8 @@ interface PropiedadesPantallaDetalle {
   alVolver: () => void;
   alReservar: () => void;
   alReservarServicio: (servicioId: string) => void;
+  alReservarBarbero: (barberoId: string) => void;
+  alReservarServicioBarbero: (servicioId: string, barberoId: string) => void;
   alReservarResena: (resena: Resena) => void;
   alAbrirAsesor: () => void;
   alVerTrabajos: (barbero: BarberoBarberia) => void;
@@ -296,6 +327,8 @@ function PantallaDetalle({
   alVolver,
   alReservar,
   alReservarServicio,
+  alReservarBarbero,
+  alReservarServicioBarbero,
   alReservarResena,
   alAbrirAsesor,
   alVerTrabajos,
@@ -310,6 +343,8 @@ function PantallaDetalle({
   // Servicio marcado en la lista (D-122): vive aquí para conservarse al cambiar de pestaña y al volver
   // desde elegir barbero.
   const [servicioElegidoId, setServicioElegidoId] = useState<string | null>(null);
+  // Barbero marcado en la pestaña Barberos (D-123): se conserva igual que el servicio.
+  const [barberoElegidoId, setBarberoElegidoId] = useState<string | null>(null);
   const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
   const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const resenaElegida =
@@ -325,21 +360,53 @@ function PantallaDetalle({
           precio: t.precio(servicioElegido.precio),
         }
       : null;
-  // Prioridad de la barra: corte elegido en Reseñas, servicio elegido y «Desde $X».
+  // Prioridad de la barra: corte elegido en Reseñas, servicio y barbero, solo servicio, solo barbero y
+  // «Desde $X».
   const servicioMarcado = barberia.visibleParaClientes
     ? servicios.find((servicio) => servicio.id === servicioElegidoId)
     : undefined;
+  const barberoMarcado = barberia.visibleParaClientes
+    ? barberos.find((barbero) => barbero.id === barberoElegidoId)
+    : undefined;
+  const corteConBarbero =
+    servicioMarcado && barberoMarcado
+      ? {
+          nombre: t.corteResena(servicioMarcado.nombre, barberoMarcado.nombreVisible),
+          precio: t.precio(servicioMarcado.precio),
+        }
+      : null;
   const idSeleccionBarra = corteElegido
     ? `corte:${corteElegido.resena.id}`
-    : servicioMarcado
-      ? `servicio:${servicioMarcado.id}`
-      : null;
+    : corteConBarbero && servicioMarcado && barberoMarcado
+      ? `servicio-barbero:${servicioMarcado.id}:${barberoMarcado.id}`
+      : servicioMarcado
+        ? `servicio:${servicioMarcado.id}`
+        : barberoMarcado
+          ? `barbero:${barberoMarcado.id}`
+          : null;
   const anuncioBarra = corteElegido
     ? t.anuncioReservaResena(corteElegido.nombre, corteElegido.precio)
-    : servicioMarcado
-      ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
-      : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
+    : corteConBarbero
+      ? t.anuncioReservaServicio(corteConBarbero.nombre, corteConBarbero.precio)
+      : servicioMarcado
+        ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
+        : barberoMarcado
+          ? t.anuncioReservaBarbero(barberoMarcado.nombreVisible)
+          : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
   const seleccionAnterior = useRef<string | null>(null);
+  // Al quitar al barbero porque no ofrece el servicio nuevo se anuncia todo junto, una sola vez.
+  const anuncioPropio = useRef(false);
+  const turnos = useTurnosBarberos({
+    barberiaId: barberia.id,
+    servicioId: servicioMarcado?.id ?? null,
+    habilitado: pestana === 'barberos' && barberia.visibleParaClientes,
+    enfocada,
+    zona: barberia.zonaHoraria,
+  });
+  const refrescar = () => {
+    alRefrescar();
+    void turnos.refrescar();
+  };
 
   useEffect(() => {
     if (enfocada) return () => setResenaElegidaId(null);
@@ -348,12 +415,23 @@ function PantallaDetalle({
   useEffect(() => {
     const cambio = seleccionAnterior.current !== idSeleccionBarra;
     seleccionAnterior.current = idSeleccionBarra;
-    if (enfocada && cambio) AccessibilityInfo.announceForAccessibility(anuncioBarra);
+    if (!cambio) return;
+    if (anuncioPropio.current) {
+      anuncioPropio.current = false;
+      return;
+    }
+    if (enfocada) AccessibilityInfo.announceForAccessibility(anuncioBarra);
   }, [anuncioBarra, enfocada, idSeleccionBarra]);
 
   // Si el servicio elegido deja de existir tras una recarga, la selección se descarta.
   const existeServicioElegido = servicios.some((servicio) => servicio.id === servicioElegidoId);
   if (servicioElegidoId && !existeServicioElegido) setServicioElegidoId(null);
+  // Lo mismo con el barbero, y si tras una recarga ya no ofrece el servicio marcado.
+  const existeBarberoElegido = barberos.some((barbero) => barbero.id === barberoElegidoId);
+  if (barberoElegidoId && !existeBarberoElegido) setBarberoElegidoId(null);
+  if (barberoMarcado && servicioMarcado && !barberoMarcado.servicios.includes(servicioMarcado.id)) {
+    setBarberoElegidoId(null);
+  }
 
   const elegirPestana = (siguiente: Pestana) => {
     if (siguiente !== 'resenas') setResenaElegidaId(null);
@@ -361,7 +439,20 @@ function PantallaDetalle({
   };
   // La fila ya da el toque háptico (FilaPresionable): aquí no se repite.
   const elegirServicio = (id: string) => {
-    setServicioElegidoId((actual) => (actual === id ? null : id));
+    const siguiente = servicioElegidoId === id ? null : id;
+    setServicioElegidoId(siguiente);
+    const nuevo = siguiente ? servicios.find((servicio) => servicio.id === siguiente) : undefined;
+    // D-123: un barbero marcado que no ofrece el servicio nuevo se desmarca y se anuncia.
+    if (nuevo && barberoMarcado && !barberoMarcado.servicios.includes(nuevo.id)) {
+      setBarberoElegidoId(null);
+      anuncioPropio.current = true;
+      AccessibilityInfo.announceForAccessibility(
+        `${t.anuncioBarberoQuitado(barberoMarcado.nombreVisible, nuevo.nombre)} ${t.anuncioReservaServicio(nuevo.nombre, t.precio(nuevo.precio))}`,
+      );
+    }
+  };
+  const elegirBarbero = (id: string) => {
+    setBarberoElegidoId((actual) => (actual === id ? null : id));
   };
   const elegirResena = (id: string) => {
     haptica.toque();
@@ -417,7 +508,7 @@ function PantallaDetalle({
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
-            onRefresh={alRefrescar}
+            onRefresh={refrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
@@ -441,6 +532,10 @@ function PantallaDetalle({
           alElegirResena={elegirResena}
           idServicioElegido={servicioElegidoId}
           alElegirServicio={elegirServicio}
+          servicioMarcado={servicioMarcado}
+          idBarberoElegido={barberoMarcado?.id ?? null}
+          alElegirBarbero={elegirBarbero}
+          estadoTurno={turnos.estadoDe}
           alMedirPestanas={alMedirPestanas}
           altoPortada={altoPortada}
           alMedirPortada={alMedirPortada}
@@ -501,15 +596,21 @@ function PantallaDetalle({
           compacta
           testID="barra-reserva-barberia"
           etiqueta={
-            corteElegido?.nombre ?? servicioMarcado?.nombre ?? (desde ? t.desde : undefined)
+            corteElegido?.nombre ??
+            corteConBarbero?.nombre ??
+            servicioMarcado?.nombre ??
+            (barberoMarcado ? t.con : desde ? t.desde : undefined)
           }
           valor={
             corteElegido?.precio ??
+            corteConBarbero?.precio ??
             (servicioMarcado
               ? t.precio(servicioMarcado.precio)
-              : desde
-                ? t.precio(desde)
-                : undefined)
+              : barberoMarcado
+                ? barberoMarcado.nombreVisible
+                : desde
+                  ? t.precio(desde)
+                  : undefined)
           }
           lineasEtiqueta={corteElegido || servicioMarcado ? 2 : undefined}
           nota={!enLinea ? <NotaSinConexion /> : undefined}
@@ -520,9 +621,13 @@ function PantallaDetalle({
             alPresionar={
               corteElegido
                 ? () => alReservarResena(corteElegido.resena)
-                : servicioMarcado
-                  ? () => alReservarServicio(servicioMarcado.id)
-                  : alReservar
+                : servicioMarcado && barberoMarcado
+                  ? () => alReservarServicioBarbero(servicioMarcado.id, barberoMarcado.id)
+                  : servicioMarcado
+                    ? () => alReservarServicio(servicioMarcado.id)
+                    : barberoMarcado
+                      ? () => alReservarBarbero(barberoMarcado.id)
+                      : alReservar
             }
             testID="boton-reservar"
           />
@@ -586,6 +691,11 @@ interface PropiedadesContenido {
   alElegirResena: (id: string) => void;
   idServicioElegido: string | null;
   alElegirServicio: (id: string) => void;
+  // Servicio marcado (nulo con la barbería pausada): los barberos que no lo ofrecen salen atenuados.
+  servicioMarcado: ServicioBarberia | undefined;
+  idBarberoElegido: string | null;
+  alElegirBarbero: (id: string) => void;
+  estadoTurno: (barberoId: string) => TurnoBarbero;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
   altoPortada: number;
   alMedirPortada: (evento: LayoutChangeEvent) => void;
@@ -609,6 +719,10 @@ function Contenido({
   alElegirResena,
   idServicioElegido,
   alElegirServicio,
+  servicioMarcado,
+  idBarberoElegido,
+  alElegirBarbero,
+  estadoTurno,
   alMedirPestanas,
   altoPortada,
   alMedirPortada,
@@ -957,23 +1071,28 @@ function Contenido({
               {!pausada ? <TarjetaAsesor origen="barberia" alAbrir={alAbrirAsesor} /> : null}
             </View>
           ) : pestana === 'barberos' ? (
-            <Lista testID="seccion-barberos">
+            <View style={{ gap: espacios.espacio3 }} testID="seccion-barberos">
               {barberos.length === 0 ? (
                 <Vacio texto={t.sinBarberos} />
               ) : (
                 barberos.map((barbero) => (
-                  <Separada key={barbero.id}>
-                    <FilaBarbero
-                      barbero={barbero}
-                      servicios={barbero.servicios
-                        .map((servicioId) => nombresServicios.get(servicioId))
-                        .filter((nombre): nombre is string => nombre !== undefined)}
-                      alVerTrabajos={() => alVerTrabajos(barbero)}
-                    />
-                  </Separada>
+                  <FilaBarbero
+                    key={barbero.id}
+                    barbero={barbero}
+                    turno={pausada ? undefined : estadoTurno(barbero.id)}
+                    elegido={idBarberoElegido === barbero.id}
+                    noOfrece={
+                      servicioMarcado && !barbero.servicios.includes(servicioMarcado.id)
+                        ? servicioMarcado.nombre
+                        : null
+                    }
+                    pista={pausada ? undefined : t.pistaBarbero}
+                    alElegir={pausada ? undefined : () => alElegirBarbero(barbero.id)}
+                    alVerTrabajos={() => alVerTrabajos(barbero)}
+                  />
                 ))
               )}
-            </Lista>
+            </View>
           ) : pestana === 'resenas' ? (
             <View style={estilos.resenas} testID="seccion-resenas">
               {totalResumen > 0 ? (

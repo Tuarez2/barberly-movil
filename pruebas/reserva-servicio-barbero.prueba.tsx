@@ -536,6 +536,29 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     expect(filaMario.props.accessibilityLabel).toBe('Mario, Nuevo');
   });
 
+  it.each([
+    [0, 'Nuevo'],
+    [1, '1 reseña'],
+    [2, '2 reseñas'],
+    [3, '★ 4.8 (3)'],
+  ])('D-123: en el carrusel un barbero con %i reseñas dice «%s»', async (total, texto) => {
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    api();
+    const respuestaOriginal = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      if (new URL(url).pathname === `/api/v1/barberias/${ID}/barberos`) {
+        return respuesta(200, {
+          datos: [{ ...LUIS, calificacionPromedio: total ? '4.80' : '0.00', totalResenas: total }],
+        });
+      }
+      return respuestaOriginal!(url, opciones);
+    });
+    await renderConConsultas(<ReservaBarbero />);
+
+    const fila = await screen.findByTestId(`fila-barbero-${LUIS.id}`);
+    expect(within(fila).getByTestId('calificacion-barbero')).toHaveTextContent(texto);
+  });
+
   it('RES-02: se elige un barbero y Continuar abre el paso 3 con servicio y barbero', async () => {
     mockParametros = { id: ID, servicioId: CORTE.id };
     api();

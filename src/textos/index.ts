@@ -370,8 +370,27 @@ export const textos = {
       `${promedio} de 5 estrellas, ${total === 1 ? '1 reseña' : `${total} reseñas`}`,
     nueva: 'Nueva',
     barberoNuevo: 'Nuevo',
-    etiquetaBarbero: (nombre: string, servicios: string, calificacion?: string) =>
-      [nombre, calificacion, servicios].filter(Boolean).join(', '),
+    // D-123: fila de barbero (nombre, calificación, especialidad, próximo turno y, si no ofrece el
+    // servicio marcado, el motivo).
+    etiquetaBarbero: (nombre: string, ...partes: (string | null | undefined)[]) =>
+      [nombre, ...partes].filter(Boolean).join(', '),
+    especialidad: (nombres: string[]) => {
+      const [primero, segundo] = nombres;
+      if (!primero) return '';
+      if (!segundo) return primero;
+      return `${primero} y ${segundo.charAt(0).toLowerCase()}${segundo.slice(1)}`;
+    },
+    turnoHoy: (hora: string) => `Hoy ${hora}`,
+    turnoManana: (hora: string) => `Mañana ${hora}`,
+    turnoDia: (dia: string, hora: string) => `${dia} ${hora}`,
+    sinTurnos: 'Sin turnos en 7 días',
+    buscandoTurno: 'Buscando el próximo turno',
+    noOfrece: (servicio: string) => `No ofrece ${servicio}`,
+    pistaBarbero: 'Toca para elegir a este barbero',
+    con: 'Con',
+    anuncioReservaBarbero: (nombre: string) => `Con ${nombre}. Reservar.`,
+    anuncioBarberoQuitado: (barbero: string, servicio: string) =>
+      `${barbero} no ofrece ${servicio}. Quitamos tu elección de barbero.`,
     reservar: 'Reservar',
     pistaServicio: 'Toca para elegir este servicio y reservar',
     noDisponibleTitulo: 'Esta barbería no está disponible',
@@ -776,9 +795,11 @@ export const textos = {
       etiquetaServicio: (nombre: string, minutos: number) =>
         `Servicio: ${nombre}, ${minutos === 1 ? '1 minuto' : `${minutos} minutos`}`,
       etiquetaTeAtiende: (nombre: string, promedio?: string | null, totalResenas?: number) => {
-        if (!promedio || !totalResenas) return `Te atiende: ${nombre}`;
-        const calificacion = promedio.replace('.', ',');
+        if (!totalResenas) return `Te atiende: ${nombre}, nuevo`;
         const resenas = totalResenas === 1 ? '1 reseña' : `${totalResenas} reseñas`;
+        // D-123: con menos de 3 reseñas no hay promedio que anunciar.
+        if (!promedio) return `Te atiende: ${nombre}, ${resenas}`;
+        const calificacion = promedio.replace('.', ',');
         return `Te atiende: ${nombre}, ${calificacion} estrellas, ${resenas}`;
       },
       etiquetaTeAtiendeCualquiera: 'Te atiende: te asignamos uno al confirmar',
