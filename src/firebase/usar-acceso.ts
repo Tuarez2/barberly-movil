@@ -12,6 +12,9 @@ import { CODIGOS_ACCESO, type ResultadoAcceso } from './acceso';
 interface OpcionesAcceso {
   // En Verifica tu correo, un nuevo CORREO_NO_VERIFICADO se queda en la pantalla.
   alFaltarVerificacion?: (correo: string) => void;
+  // D-116: desde la hoja del invitado, la pantalla en que está (la barbería) decide a dónde seguir;
+  // con false no se navega a «/» tras entrar.
+  irAlInicio?: boolean;
 }
 
 export function useAcceso<Variables = void>(
@@ -33,7 +36,7 @@ export function useAcceso<Variables = void>(
       }
       haptica.exito();
       await entrar(resultado.datos);
-      router.replace('/');
+      if (opciones.irAlInicio !== false) router.replace('/');
     },
     onError: (error) => {
       // Cancelar en la ventana de Google no es un error de la persona.

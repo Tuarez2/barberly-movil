@@ -27,6 +27,16 @@ const PERFIL_ID = '22222222-2222-4222-8222-222222222222';
 const mockAlmacen = new Map<string, string>();
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
+const mockReiniciar = jest.fn();
+const mockTerminarInvitado = jest.fn();
+const mockEntrar = jest.fn(async () => undefined);
+// Pila raíz simulada: lo que `getState` devuelve decide si hay un grupo de (cliente) montado.
+let mockRutasRaiz: { name: string }[] = [{ name: '(cliente)' }];
+const mockRaiz = {
+  getState: () => ({ index: mockRutasRaiz.length - 1, routes: mockRutasRaiz }),
+  reset: mockReiniciar,
+  addListener: jest.fn(() => jest.fn()),
+};
 let mockRuta = '/explorar';
 let mockSegmentos: string[] = ['(cliente)', '(pestanas)', 'explorar'];
 let mockAlInvalidar: (() => void) | undefined;
@@ -60,6 +70,8 @@ jest.mock('expo-router', () => {
     useSegments: () => mockSegmentos,
     useIsFocused: () => true,
     useFocusEffect: jest.fn(),
+    // useNavigation() es el del layout (la pila raíz) y su getParent() también.
+    useNavigation: () => ({ ...mockRaiz, getParent: () => mockRaiz }),
     useRouter: () => ({ push: mockEmpujar, replace: mockReemplazar, back: jest.fn() }),
   };
 });
@@ -67,6 +79,9 @@ jest.mock('@/firebase/acceso', () => ({
   CODIGOS_ACCESO: { googleCancelado: 'google/cancelado' },
   entrarConGoogle: jest.fn(),
 }));
+const { entrarConGoogle: mockEntrarConGoogle } = jest.requireMock('@/firebase/acceso') as {
+  entrarConGoogle: jest.Mock;
+};
 jest.mock('@/notificaciones/push', () => ({
   olvidarDispositivo: jest.fn(async () => undefined),
   registrarDispositivo: jest.fn(async () => undefined),
@@ -248,6 +263,8 @@ jest.mock('@/sesion/proveedor-sesion', () => {
             perfil: undefined,
             invitado: mockInvitado,
             entrarComoInvitado: mockEntrarComoInvitado,
+            terminarInvitado: mockTerminarInvitado,
+            entrar: mockEntrar,
           }),
     }),
   };
@@ -273,7 +290,7 @@ describe('D-115: guardia del layout del cliente', () => {
     `/barberias/${ID}/barberos/${PERFIL_ID}`,
   ])('el invitado entra a %s', async (ruta) => {
     mockRuta = ruta;
-    await render(<LayoutCliente />);
+    await renderConConsultas(<LayoutCliente />);
 
     expect(screen.getByText('pila')).toBeTruthy();
   });
@@ -286,7 +303,7 @@ describe('D-115: guardia del layout del cliente', () => {
     '/perfil/favoritas',
   ])('el invitado que abre %s por enlace directo va a la Bienvenida', async (ruta) => {
     mockRuta = ruta;
-    await render(<LayoutCliente />);
+    await renderConConsultas(<LayoutCliente />);
 
     expect(screen.getByText('redirige a /bienvenida')).toBeTruthy();
     expect(screen.queryByText('pila')).toBeNull();
@@ -295,7 +312,7 @@ describe('D-115: guardia del layout del cliente', () => {
   it('con la hoja abierta sobre Registro (ruta fuera de (cliente)) el Stack del invitado se queda', async () => {
     mockRuta = '/registro';
     mockSegmentos = ['(autenticacion)', 'registro'];
-    await render(<LayoutCliente />);
+    await renderConConsultas(<LayoutCliente />);
 
     expect(screen.getByText('pila')).toBeTruthy();
     expect(screen.queryByText(/redirige a/)).toBeNull();
@@ -305,7 +322,7 @@ describe('D-115: guardia del layout del cliente', () => {
   it('sin invitado y sin sesión sigue yendo a la Bienvenida y guarda el enlace', async () => {
     mockInvitado = false;
     mockRuta = `/barberias/${ID}`;
-    await render(<LayoutCliente />);
+    await renderConConsultas(<LayoutCliente />);
 
     expect(screen.getByText('redirige a /bienvenida')).toBeTruthy();
     expect(verDestinoPendiente()).toBe(`/barberias/${ID}`);
@@ -317,8 +334,12 @@ function PedirDesde({ accion }: { accion: Parameters<ReturnType<typeof usePedirC
   return <Pressable testID="pedir" onPress={() => pedir(accion)} />;
 }
 
-describe('D-115: HojaPedirCuenta', () => {
-  beforeEach(() => jest.clearAllMocks());
+describe('D-115, D-116: HojaPedirCuenta', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockUsarReal = false;
+    mockRutasRaiz = [{ name: '(cliente)' }];
+  });
 
   it.each([
     ['reservar', 'Crea tu cuenta para reservar'],
@@ -327,8 +348,8 @@ describe('D-115: HojaPedirCuenta', () => {
     ['citas', 'Crea tu cuenta para ver tus citas'],
     ['perfil', 'Crea tu cuenta para tener tu perfil'],
   ] as const)('para %s el título es «%s»', async (accion, titulo) => {
-    await render(
-      <ProveedorPedirCuenta>
+    await renderConConsultas(
+      <ProveedorPedirCuenta activo>
         <PedirDesde accion={accion} />
       </ProveedorPedirCuenta>,
     );
@@ -339,30 +360,217 @@ describe('D-115: HojaPedirCuenta', () => {
     expect(screen.getByText(textos.invitado.texto)).toBeTruthy();
   });
 
-  it('Crear cuenta e Iniciar sesión llevan a su pantalla; Ahora no solo cierra', async () => {
+  it('el orden es: Crear cuenta, Continuar con Google y el enlace de dos tonos; sin «Ahora no»', async () => {
+    await renderConConsultas(
+      <ProveedorPedirCuenta activo>
+        <PedirDesde accion="reservar" />
+      </ProveedorPedirCuenta>,
+    );
+    await fireEvent.press(screen.getByTestId('pedir'));
+
+    const arbol = JSON.stringify(screen.toJSON());
+    const posicion = (id: string) => arbol.indexOf(`"testID":"${id}"`);
+    const orden = [
+      'hoja-pedir-cuenta-titulo',
+      'hoja-pedir-cuenta-texto',
+      'hoja-pedir-cuenta-crear-cuenta',
+      'hoja-pedir-cuenta-google',
+      'hoja-pedir-cuenta-iniciar-sesion',
+    ].map(posicion);
+    expect(orden.every((p) => p >= 0)).toBe(true);
+    expect([...orden].sort((x, y) => x - y)).toEqual(orden);
+    expect(screen.getByText(textos.bienvenida.google)).toBeTruthy();
+    expect(screen.queryByTestId('hoja-pedir-cuenta-ahora-no')).toBeNull();
+    expect(screen.queryByText('Ahora no')).toBeNull();
+  });
+
+  it('Crear cuenta e Iniciar sesión rearman la pila raíz en una sola acción: Bienvenida y la pantalla', async () => {
     mockRuta = '/explorar';
-    await render(
-      <ProveedorPedirCuenta>
+    await renderConConsultas(
+      <ProveedorPedirCuenta activo>
         <PedirDesde accion="reservar" />
       </ProveedorPedirCuenta>,
     );
     await fireEvent.press(screen.getByTestId('pedir'));
     await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-crear-cuenta'));
-    expect(mockEmpujar).toHaveBeenCalledWith('/registro');
+    expect(mockReiniciar).toHaveBeenCalledTimes(1);
+    expect(mockReiniciar.mock.calls[0]?.[0]).toMatchObject({
+      routes: [
+        {
+          name: '(autenticacion)',
+          state: { index: 1, routes: [{ name: 'bienvenida' }, { name: 'registro' }] },
+        },
+      ],
+    });
+    expect(mockEmpujar).not.toHaveBeenCalled();
     expect(verDestinoPendiente()).toBeNull();
-    expect(mockEmpujar).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await new Promise((resolver) => setTimeout(resolver, 700));
     });
     await fireEvent.press(screen.getByTestId('pedir'));
     await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-iniciar-sesion'));
-    expect(mockEmpujar).toHaveBeenLastCalledWith('/iniciar-sesion');
-
-    await fireEvent.press(screen.getByTestId('pedir'));
-    mockEmpujar.mockClear();
-    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
+    expect(mockReiniciar).toHaveBeenCalledTimes(2);
+    expect(mockReiniciar.mock.calls[1]?.[0]).toMatchObject({
+      routes: [
+        {
+          name: '(autenticacion)',
+          state: { routes: [{ name: 'bienvenida' }, { name: 'iniciar-sesion' }] },
+        },
+      ],
+    });
     expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('la hoja se cierra tocando fuera, con atrás de Android y con el cierre accesible, sin navegar', async () => {
+    await renderConConsultas(
+      <ProveedorPedirCuenta activo>
+        <PedirDesde accion="reservar" />
+      </ProveedorPedirCuenta>,
+    );
+    // La hoja sigue montada mientras dura la animación de salida: se espera a que termine.
+    const abierta = () =>
+      (screen.queryByTestId('hoja-pedir-cuenta')?.props.visible as boolean | undefined) ?? false;
+
+    // Tocar fuera: el velo es un botón con la etiqueta de cierre accesible.
+    await fireEvent.press(screen.getByTestId('pedir'));
+    expect(abierta()).toBe(true);
+    const velo = screen.getByTestId('hoja-pedir-cuenta-velo');
+    expect(velo.props.accessibilityLabel).toBe(textos.invitado.cerrar);
+    await fireEvent.press(velo);
+    await waitFor(() => expect(abierta()).toBe(false));
+
+    // Atrás de Android: el Modal llama a onRequestClose.
+    await fireEvent.press(screen.getByTestId('pedir'));
+    expect(abierta()).toBe(true);
+    await act(async () => {
+      screen.getByTestId('hoja-pedir-cuenta').props.onRequestClose();
+    });
+    await waitFor(() => expect(abierta()).toBe(false));
+
+    // Gesto de escape de VoiceOver sobre el contenido.
+    await fireEvent.press(screen.getByTestId('pedir'));
+    await act(async () => {
+      screen.getByTestId('hoja-pedir-cuenta-contenido').props.onAccessibilityEscape();
+    });
+    await waitFor(() => expect(abierta()).toBe(false));
+    expect(mockReiniciar).not.toHaveBeenCalled();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  describe('Continuar con Google desde la hoja', () => {
+    const sesionGoogle = {
+      tipo: 'sesion' as const,
+      datos: { usuario: { id: 'u1' }, tokenAcceso: 'a', tokenRenovacion: 'r' },
+    };
+
+    async function abrirHoja(ruta = `/barberias/${ID}`) {
+      mockRuta = ruta;
+      limpiarDestinoPendiente();
+      mockEntrarConGoogle.mockReset();
+      await renderConConsultas(
+        <ProveedorPedirCuenta activo>
+          <PedirDesde accion="reservar" />
+        </ProveedorPedirCuenta>,
+      );
+      await fireEvent.press(screen.getByTestId('pedir'));
+    }
+    const visible = () => screen.getByTestId('hoja-pedir-cuenta').props.visible as boolean;
+
+    it('guarda el destino como Crear cuenta y, si entra, no navega a «/»: decide la barbería', async () => {
+      await abrirHoja();
+      mockEntrarConGoogle.mockResolvedValueOnce(sesionGoogle);
+
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+      expect(verDestinoPendiente()).toBe(`/barberias/${ID}`);
+
+      await waitFor(() => expect(mockEntrar).toHaveBeenCalledWith(sesionGoogle.datos));
+      expect(mockReemplazar).not.toHaveBeenCalled();
+      expect(mockReiniciar).not.toHaveBeenCalled();
+    });
+
+    it('desde Explorar no deja destino guardado', async () => {
+      await abrirHoja('/explorar');
+      mockEntrarConGoogle.mockResolvedValueOnce(sesionGoogle);
+
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+      expect(verDestinoPendiente()).toBeNull();
+    });
+
+    it('mientras carga, la hoja no se cierra y las otras acciones quedan deshabilitadas', async () => {
+      await abrirHoja();
+      mockEntrarConGoogle.mockReturnValueOnce(new Promise(() => undefined));
+
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+      await waitFor(() =>
+        expect(
+          screen.getByTestId('hoja-pedir-cuenta-crear-cuenta').props.accessibilityState?.disabled,
+        ).toBe(true),
+      );
+      expect(
+        screen.getByTestId('hoja-pedir-cuenta-iniciar-sesion').props.accessibilityState?.disabled,
+      ).toBe(true);
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-velo'));
+      await act(async () => {
+        screen.getByTestId('hoja-pedir-cuenta').props.onRequestClose();
+      });
+      expect(visible()).toBe(true);
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-crear-cuenta'));
+      expect(mockReiniciar).not.toHaveBeenCalled();
+    });
+
+    it('si se cancela, sigue la hoja abierta, sin aviso y sin destino guardado', async () => {
+      await abrirHoja();
+      mockEntrarConGoogle.mockRejectedValueOnce(
+        Object.assign(new Error('google/cancelado'), { code: 'google/cancelado' }),
+      );
+
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+      await waitFor(() => expect(verDestinoPendiente()).toBeNull());
+      expect(visible()).toBe(true);
+      expect(screen.queryByTestId('hoja-pedir-cuenta-aviso-google')).toBeNull();
+      expect(mockEntrar).not.toHaveBeenCalled();
+    });
+
+    it('si falla, muestra el aviso dentro de la hoja y lo borra al cerrar y reabrir', async () => {
+      await abrirHoja();
+      mockEntrarConGoogle.mockRejectedValueOnce(
+        Object.assign(new Error('x'), { code: 'auth/network-request-failed' }),
+      );
+
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+      const aviso = await screen.findByTestId('hoja-pedir-cuenta-aviso-google');
+      expect(aviso).toBeTruthy();
+      expect(screen.getByText(/conexión/i)).toBeTruthy();
+      expect(verDestinoPendiente()).toBeNull();
+      expect(visible()).toBe(true);
+
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-velo'));
+      await fireEvent.press(screen.getByTestId('pedir'));
+      expect(screen.queryByTestId('hoja-pedir-cuenta-aviso-google')).toBeNull();
+    });
+
+    it('inactivo (con sesión) el proveedor no abre la hoja ni responde true', async () => {
+      let resultado: boolean | undefined;
+      function Sonda() {
+        const pedir = usePedirCuenta();
+        return <Pressable testID="sonda" onPress={() => (resultado = pedir('reservar'))} />;
+      }
+      await renderConConsultas(
+        <ProveedorPedirCuenta activo={false}>
+          <Sonda />
+        </ProveedorPedirCuenta>,
+      );
+
+      await fireEvent.press(screen.getByTestId('sonda'));
+
+      expect(resultado).toBe(false);
+      expect(screen.queryByTestId('hoja-pedir-cuenta')).toBeNull();
+    });
   });
 
   it.each([
@@ -384,8 +592,8 @@ describe('D-115: HojaPedirCuenta', () => {
     async (_n, ruta, destino) => {
       mockRuta = ruta;
       guardarDestinoPendiente(`/barberias/${PERFIL_ID}`);
-      await render(
-        <ProveedorPedirCuenta>
+      await renderConConsultas(
+        <ProveedorPedirCuenta activo>
           <PedirDesde accion="reservar" />
         </ProveedorPedirCuenta>,
       );
@@ -407,7 +615,7 @@ describe('D-115: HojaPedirCuenta', () => {
       const pedir = usePedirCuenta();
       return <Pressable testID="sonda" onPress={() => (resultado = pedir('reservar'))} />;
     }
-    await render(<Sonda />);
+    await renderConConsultas(<Sonda />);
 
     await fireEvent.press(screen.getByTestId('sonda'));
 
@@ -437,7 +645,7 @@ describe('D-115: Explorar sin cuenta', () => {
 
   function renderExplorar() {
     return renderConConsultas(
-      <ProveedorPedirCuenta>
+      <ProveedorPedirCuenta activo>
         <Explorar />
       </ProveedorPedirCuenta>,
     );
@@ -463,7 +671,7 @@ describe('D-115: Explorar sin cuenta', () => {
 
     await fireEvent.press(screen.getByTestId('chip-favoritas'));
     expect(screen.getByLabelText('Crea tu cuenta para guardar favoritas')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-velo'));
 
     await fireEvent.press(screen.getByTestId('tarjeta-asesor'));
     expect(screen.getByLabelText('Crea tu cuenta para usar el asesor')).toBeTruthy();
@@ -472,10 +680,11 @@ describe('D-115: Explorar sin cuenta', () => {
   });
 });
 
-describe('D-115: Bienvenida → Explorar sin cuenta', () => {
+describe('D-115, D-116: Bienvenida → Explorar sin cuenta', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUsarReal = false;
+    mockRutasRaiz = [{ name: '(autenticacion)' }];
     limpiarDestinoPendiente();
   });
 
@@ -486,16 +695,61 @@ describe('D-115: Bienvenida → Explorar sin cuenta', () => {
 
     expect(mockEntrarComoInvitado).toHaveBeenCalledTimes(1);
     expect(mockReemplazar).toHaveBeenCalledWith('/explorar');
+    expect(mockReiniciar).not.toHaveBeenCalled();
   });
 
-  it('con un destino pendiente por enlace o QR abre ese destino y lo consume', async () => {
+  it('con un destino pendiente abre ese destino con Explorar debajo, en una sola acción, y lo consume', async () => {
     guardarDestinoPendiente(`/barberias/${ID}/barberos/${PERFIL_ID}`);
     await renderConConsultas(<Bienvenida />);
 
     await fireEvent.press(screen.getByTestId('boton-explorar-sin-cuenta'));
 
-    expect(mockReemplazar).toHaveBeenCalledWith(`/barberias/${ID}/barberos/${PERFIL_ID}`);
+    expect(mockReiniciar).toHaveBeenCalledTimes(1);
+    expect(mockReiniciar.mock.calls[0]?.[0]).toMatchObject({
+      routes: [
+        {
+          name: '(cliente)',
+          state: {
+            index: 1,
+            routes: [
+              { name: '(pestanas)' },
+              {
+                name: 'barberias/[id]/barberos/[perfilId]/index',
+                params: { id: ID, perfilId: PERFIL_ID },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    expect(mockReemplazar).not.toHaveBeenCalled();
     expect(verDestinoPendiente()).toBeNull();
+  });
+
+  it('si el reset no se puede hacer, cae a un replace al destino', async () => {
+    guardarDestinoPendiente(`/barberias/${ID}`);
+    mockRaiz.reset.mockImplementationOnce(() => undefined);
+    const original = mockRaiz.getState;
+    mockRaiz.getState = () => undefined as never;
+    await renderConConsultas(<Bienvenida />);
+
+    await fireEvent.press(screen.getByTestId('boton-explorar-sin-cuenta'));
+    mockRaiz.getState = original;
+
+    expect(mockReemplazar).toHaveBeenCalledWith(`/barberias/${ID}`);
+  });
+
+  it('al llegar termina el modo invitado cuando (cliente) ya no está en la pila', async () => {
+    await renderConConsultas(<Bienvenida />);
+
+    expect(mockTerminarInvitado).toHaveBeenCalled();
+  });
+
+  it('mientras (cliente) siga en la pila no termina el modo invitado (evita otra redirección)', async () => {
+    mockRutasRaiz = [{ name: '(cliente)' }, { name: '(autenticacion)' }];
+    await renderConConsultas(<Bienvenida />);
+
+    expect(mockTerminarInvitado).not.toHaveBeenCalled();
   });
 
   it('el enlace es discreto: color secundario y al menos 44 de alto', async () => {

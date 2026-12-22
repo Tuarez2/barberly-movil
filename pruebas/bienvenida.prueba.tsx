@@ -12,6 +12,7 @@ const mockEnfocada = jest.fn(() => true);
 jest.mock('expo-router', () => ({
   useIsFocused: () => mockEnfocada(),
   useRouter: () => ({ push: mockEmpujar }),
+  useNavigation: () => undefined,
 }));
 jest.mock('expo-status-bar', () => {
   const { Text } = jest.requireActual('react-native');
@@ -26,7 +27,13 @@ jest.mock('@/firebase/acceso', () => ({
   CODIGOS_ACCESO: { googleCancelado: 'google/cancelado' },
   entrarConGoogle: jest.fn(),
 }));
-jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ entrar: jest.fn() }) }));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  useSesion: () => ({
+    entrar: jest.fn(),
+    terminarInvitado: jest.fn(),
+    entrarComoInvitado: jest.fn(),
+  }),
+}));
 
 describe('Fase 0: Bienvenida', () => {
   beforeEach(() => {

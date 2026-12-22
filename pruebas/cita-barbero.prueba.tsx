@@ -324,6 +324,18 @@ describe('T5.6: ficha de estilo (AGE-12, IA-06, HU-IA-03, RES-14, D-38, D-43)', 
     expect(screen.queryByTestId('error-ficha')).toBeNull();
   });
 
+  it('D-116: un cliente sin teléfono muestra «Sin teléfono», sin «null» ni botones de llamar o WhatsApp', async () => {
+    citaServidor = cita('CONFIRMADA', {
+      cliente: { nombre: 'Carlos Mendoza', telefono: null },
+    } as never);
+    await abrirDetalle();
+
+    expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('Sin teléfono');
+    expect(screen.queryByText(/null/)).toBeNull();
+    expect(screen.queryByTestId('boton-llamar')).toBeNull();
+    expect(screen.queryByTestId('boton-whatsapp')).toBeNull();
+  });
+
   it('mientras carga la ficha, el resto del detalle ya se ve', async () => {
     fetchSimulado.mockImplementation(async (url, opciones) => {
       const ruta = new URL(url).pathname;

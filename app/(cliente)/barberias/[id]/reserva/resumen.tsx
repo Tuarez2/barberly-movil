@@ -6,18 +6,22 @@
 // «Para tu barbero» con notas (96 dp, contador 0/200) y foto de referencia discontinua (D-72,
 // CU-07 A6). Notas, foto pendiente y clave de idempotencia (D2) viven en borrador-reserva.ts para
 // sobrevivir a «Cambiar» y renovarse solo cuando cambian servicio, barbero u hora.
+// D-116: si el cliente aún no tiene teléfono, un bloque «Tu teléfono» (decidido al montar o al
+// responder la API TELEFONO_REQUERIDO) se valida al confirmar: primero PATCH /usuarios/yo y luego
+// POST /citas con la misma clave de idempotencia; si la cita falla, el reintento no vuelve a guardarlo.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useNavigation, useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, type TextInput, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import type { z } from 'zod';
 
 import { reiniciarOfertaDeBarbero, useBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, useCrearCita, useSubirFotoReferencia } from '@/api/citas';
+import { CLAVE_PERFIL } from '@/api/claves-sesion';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import {
@@ -26,9 +30,11 @@ import {
   type BarberoBarberia,
   type DetalleBarberia,
   type EntradaCrearCita,
+  type PerfilUsuario,
   type ServicioBarberia,
 } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
+import { editarPerfil } from '@/api/usuarios';
 import {
   descartarFotoPruebateloReserva,
   fotoPruebateloReserva,
@@ -77,6 +83,7 @@ import {
   partesFecha,
   sumarDias,
 } from '@/utilidades/fechas';
+import { esquemaTelefonoEcuador, filtrarTelefonoEcuador } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.reserva.resumen;
@@ -119,6 +126,8 @@ function salidaDe(error: unknown, conBarbero: boolean): Salida {
   if (codigo === 'LIMITE_DE_CITAS') return 'explorar';
   if (CODIGOS_SELECCION.has(codigo)) return conBarbero ? 'barbero' : 'servicio';
   if (codigo === 'DATOS_INVALIDOS') return erroresPorCampo(error).notas ? null : 'otra-hora';
+  // D-116: se corrige en el bloque «Tu teléfono» y se reintenta con la misma clave.
+  if (codigo === 'TELEFONO_REQUERIDO') return null;
   return CODIGOS_RECHAZO.has(codigo) ? 'otra-hora' : null;
 }
 
@@ -223,6 +232,22 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const [errorFoto, setErrorFoto] = useState<string | null>(null);
   const mutacion = useCrearCita();
   const subirFoto = useSubirFotoReferencia();
+  // D-116: se decide al montar con el perfil que ya hay en caché (sin esperarlo: sin perfil o sin
+  // conexión la pantalla queda como siempre y la API decide). Una vez visible no se oculta.
+  const [pedirTelefono, setPedirTelefono] = useState(() => {
+    const perfil = clienteConsultas.getQueryData<PerfilUsuario>(CLAVE_PERFIL);
+    return perfil !== undefined && !perfil.telefono;
+  });
+  const [telefono, setTelefono] = useState('');
+  const [telefonoGuardado, setTelefonoGuardado] = useState(false);
+  const [errorTelefono, setErrorTelefono] = useState<string | undefined>();
+  const campoTelefono = useRef<ComponentRef<typeof TextInput>>(null);
+  // Cuenta las veces que hay que llevar el foco (y el desplazamiento) al campo del teléfono.
+  const [enfoqueTelefono, setEnfoqueTelefono] = useState(0);
+  useEffect(() => {
+    if (enfoqueTelefono > 0) campoTelefono.current?.focus();
+  }, [enfoqueTelefono]);
+  const guardarTelefono = useMutation({ mutationFn: editarPerfil, gcTime: 0 });
   const fotoBorrador = useFotoBorrador(estado.barberiaId);
   const fotoPruebatelo = useFotoPruebateloReserva(estado.consultaEstiloId);
 
@@ -233,7 +258,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const notas = useWatch({ control, name: 'notas' }) ?? '';
 
   const uriFoto = fotoBorrador?.uri ?? fotoPruebatelo?.dataUri ?? null;
-  const ocupado = mutacion.isPending || preparandoFoto || subirFoto.isPending;
+  const ocupado =
+    mutacion.isPending || preparandoFoto || subirFoto.isPending || guardarTelefono.isPending;
   const edicionBloqueada = ocupado || notasBloqueadas || mutacion.isSuccess;
 
   const elegirFoto = async () => {
@@ -321,9 +347,31 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     );
   };
 
-  const enviar = (datos: SalidaNotas) => {
+  const enviar = async (datos: SalidaNotas) => {
     if (enviando.current) return;
     enviando.current = true;
+    // D-116: valida y guarda el teléfono antes de crear la cita; sin él no se envía nada.
+    if (pedirTelefono && !telefonoGuardado) {
+      const analisis = esquemaTelefonoEcuador.safeParse(telefono);
+      if (!analisis.success) {
+        enviando.current = false;
+        haptica.error();
+        setErrorTelefono(analisis.error.issues[0]?.message ?? t.telefonoInvalido);
+        setEnfoqueTelefono((veces) => veces + 1);
+        return;
+      }
+      try {
+        await guardarTelefono.mutateAsync({ telefono: analisis.data });
+        setTelefonoGuardado(true);
+        void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+      } catch (fallo) {
+        enviando.current = false;
+        haptica.error();
+        setErrorTelefono(erroresPorCampo(fallo).telefono ?? mensajeDeError(fallo));
+        setEnfoqueTelefono((veces) => veces + 1);
+        return;
+      }
+    }
     // D2 y D-110: misma clave mientras servicio, barbero y hora no cambien; clave nueva si
     // cualquiera cambió al volver de «Cambiar».
     const claveIdempotencia = obtenerClaveIdempotenciaBorrador(
@@ -389,6 +437,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       onError: (error) => {
         enviando.current = false;
         haptica.error();
+        if (error instanceof ErrorApi && error.codigo === 'TELEFONO_REQUERIDO') {
+          // La API manda: el perfil en caché estaba desactualizado. Se muestra el bloque y se enfoca.
+          setPedirTelefono(true);
+          setTelefonoGuardado(false);
+          setErrorTelefono(mensajeDeError(error));
+          setEnfoqueTelefono((veces) => veces + 1);
+          return;
+        }
         if (esIncierto(error)) setNotasBloqueadas(true);
         if (error instanceof ErrorApi && error.codigo === 'HORARIO_OCUPADO') {
           // Variante 69:432: el paso 3 muestra el aviso y recarga la disponibilidad.
@@ -419,7 +475,11 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const salida = estado.barberoFijo && salidaNormal === 'barbero' ? 'servicio' : salidaNormal;
   const enNotas = !!erroresPorCampo(error).notas;
   const mostrarAviso =
-    mutacion.isError && codigo !== 'HORARIO_OCUPADO' && codigo !== 'CRUCE_DEL_CLIENTE' && !enNotas;
+    mutacion.isError &&
+    codigo !== 'HORARIO_OCUPADO' &&
+    codigo !== 'CRUCE_DEL_CLIENTE' &&
+    codigo !== 'TELEFONO_REQUERIDO' &&
+    !enNotas;
   // IA-05, D-37: NO_ENCONTRADO puede venir de un consultaEstiloId que ya no vale; la salida la
   // descarta para que el siguiente intento vaya sin ella y el error no se repita.
   const estadoSalida = codigo === 'NO_ENCONTRADO' ? { ...estado, consultaEstiloId: null } : estado;
@@ -736,6 +796,37 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         </View>
       </View>
 
+      {pedirTelefono ? (
+        <View style={estilos.bloqueTelefono} testID="bloque-telefono-reserva">
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+          >
+            {t.tuTelefono}
+          </Text>
+          <CampoTexto
+            ref={campoTelefono}
+            etiqueta={t.telefonoEtiqueta}
+            icono="telefono"
+            prefijo="+593"
+            ayuda={t.telefonoAyuda}
+            autoComplete="tel"
+            keyboardType="number-pad"
+            maxLength={10}
+            textContentType="telephoneNumber"
+            placeholder={textos.registro.pistaTelefono}
+            editable={!telefonoGuardado && !ocupado}
+            value={telefono}
+            onChangeText={(texto) => {
+              setTelefono(filtrarTelefonoEcuador(texto));
+              setErrorTelefono(undefined);
+            }}
+            error={errorTelefono}
+            testID="campo-telefono-reserva"
+          />
+        </View>
+      ) : null}
+
       <View style={estilos.paraTuBarbero}>
         <View style={estilos.cabeceraParaBarbero}>
           <Text
@@ -851,6 +942,7 @@ function EnlaceCambiar({
 }
 
 const estilos = StyleSheet.create({
+  bloqueTelefono: { gap: espacios.espacio3 },
   ticket: {
     borderRadius: radios.radioTicket,
     borderWidth: 1,

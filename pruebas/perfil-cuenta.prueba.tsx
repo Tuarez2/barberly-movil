@@ -740,3 +740,51 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     });
   });
 });
+
+describe('D-116: cuenta sin teléfono', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPerfil = crearPerfil({ telefono: null, perfilCompleto: false });
+  });
+
+  it('Editar perfil: sin teléfono puede guardar solo el nombre, sin escribir el teléfono', async () => {
+    jest.mocked(editarPerfil).mockResolvedValueOnce(mockPerfil as never);
+    await renderConConsultas(<EditarPerfil />);
+
+    await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'Ana María Pérez');
+    await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
+
+    await waitFor(() => expect(editarPerfil).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toEqual({ nombre: 'Ana María Pérez' });
+  });
+
+  it('Editar perfil: sin teléfono puede guardar uno válido', async () => {
+    jest.mocked(editarPerfil).mockResolvedValueOnce(mockPerfil as never);
+    await renderConConsultas(<EditarPerfil />);
+
+    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
+    await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
+
+    await waitFor(() => expect(editarPerfil).toHaveBeenCalledTimes(1));
+    expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toMatchObject({
+      telefono: '+593991234567',
+    });
+  });
+
+  it('Editar perfil: con teléfono guardado no se puede dejar vacío', async () => {
+    mockPerfil = crearPerfil();
+    await renderConConsultas(<EditarPerfil />);
+
+    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '');
+    await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
+
+    expect(await screen.findByText(/Escribe 9 dígitos|obligatorio/)).toBeTruthy();
+    expect(editarPerfil).not.toHaveBeenCalled();
+  });
+
+  it('Perfil no muestra «null» ni «undefined» si no hay teléfono', async () => {
+    await renderConConsultas(<Perfil />);
+
+    expect(screen.queryByText(/null|undefined/)).toBeNull();
+  });
+});

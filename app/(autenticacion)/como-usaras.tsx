@@ -11,7 +11,7 @@ import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { limpiarDestinoPendiente } from '@/sesion/destino-pendiente';
-import { hayPilaAjena, rearmarPilaRaiz } from '@/sesion/pila-raiz';
+import { rearmarPilaRaiz } from '@/sesion/pila-raiz';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -93,8 +93,9 @@ export default function ComoUsaras() {
     }
     // «Soy barbero» no usa ese destino: no debe abrirse más tarde.
     limpiarDestinoPendiente();
+    // D-116: siempre [Explorar, Invitaciones] (atrás va a Explorar), aunque (cliente) ya no esté
+    // debajo; si el reset falla, un replace normal.
     if (
-      hayPilaAjena(navegacionRaiz) &&
       rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
         { name: '(pestanas)' },
         { name: 'perfil/invitaciones' },

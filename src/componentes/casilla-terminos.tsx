@@ -35,7 +35,7 @@ export function CuadroCasilla({ marcado, error = false }: { marcado: boolean; er
             ? colores.colorError
             : marcado
               ? colores.colorTinta
-              : colores.colorBorde,
+              : colores.colorBordeSecundario,
         },
       ]}
     >
@@ -61,14 +61,27 @@ export function CasillaTerminos({
     alCambiar(!marcado);
   };
 
+  // Los enlaces abren su documento sin marcar la casilla; la pantalla de Registro sigue montada
+  // debajo, así que al volver se conserva lo escrito.
   const abrirLegal = (documento: 'terminos' | 'privacidad') => {
     haptica.toque();
     router.push(`/legal/${documento}` as Href);
   };
 
+  const estiloTexto = [tipografia.textoChico, { color: colores.colorTextoSecundario }];
+  const estiloEnlace = [tipografia.textoChicoFuerte, estilos.enlace, { color: colores.colorTinta }];
+
   return (
     <View style={estilos.contenedor}>
-      <View style={estilos.fila}>
+      {/* La fila entera marca la casilla (toda ella es área táctil de 44 puntos como mínimo). La
+          casilla y cada enlace son elementos aparte para el lector de pantalla. */}
+      <Pressable
+        accessible={false}
+        disabled={deshabilitado}
+        onPress={alternar}
+        style={estilos.fila}
+        testID={`${testID}-fila`}
+      >
         <Pressable
           accessibilityRole="checkbox"
           accessibilityLabel={t.etiquetaCasilla}
@@ -81,59 +94,29 @@ export function CasillaTerminos({
         >
           <CuadroCasilla marcado={marcado} error={Boolean(error)} />
         </Pressable>
-        <View style={estilos.textoContenedor}>
-          <Pressable
-            accessibilityRole="checkbox"
-            accessibilityLabel={t.etiquetaCasilla}
-            accessibilityState={{ checked: marcado, disabled: deshabilitado }}
-            disabled={deshabilitado}
-            onPress={alternar}
+        <Text style={[estilos.frase, estiloTexto]} testID="frase-terminos">
+          {t.prefijo}
+          <Text
+            accessibilityRole="link"
+            accessibilityLabel={t.enlaceTerminos}
+            onPress={() => abrirLegal('terminos')}
+            style={estiloEnlace}
+            testID="enlace-terminos"
           >
-            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-              {t.etiquetaCasilla}
-            </Text>
-          </Pressable>
-          <View style={estilos.enlaces} testID="enlaces-legales">
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={t.enlaceTerminos}
-              hitSlop={6}
-              onPress={() => abrirLegal('terminos')}
-              style={estilos.enlace}
-              testID="enlace-terminos"
-            >
-              <Text
-                style={[
-                  tipografia.textoChico,
-                  estilos.textoEnlace,
-                  { color: colores.colorTextoPrimario },
-                ]}
-              >
-                {t.enlaceTerminos}
-              </Text>
-            </Pressable>
-            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>·</Text>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={t.enlacePrivacidad}
-              hitSlop={6}
-              onPress={() => abrirLegal('privacidad')}
-              style={estilos.enlace}
-              testID="enlace-privacidad"
-            >
-              <Text
-                style={[
-                  tipografia.textoChico,
-                  estilos.textoEnlace,
-                  { color: colores.colorTextoPrimario },
-                ]}
-              >
-                {t.enlacePrivacidad}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
+            {t.enlaceTerminos}
+          </Text>
+          {t.conjuncion}
+          <Text
+            accessibilityRole="link"
+            accessibilityLabel={t.enlacePrivacidad}
+            onPress={() => abrirLegal('privacidad')}
+            style={estiloEnlace}
+            testID="enlace-privacidad"
+          >
+            {t.enlacePrivacidad}
+          </Text>
+        </Text>
+      </Pressable>
       {error ? (
         <View accessibilityLiveRegion="polite" style={estilos.errorFila}>
           <Icono nombre="alerta" color={colores.colorError} tamano={TAMANO_ALERTA} />
@@ -148,15 +131,8 @@ export function CasillaTerminos({
 
 const estilos = StyleSheet.create({
   contenedor: { gap: espacios.espacioIcono },
-  fila: { alignItems: 'flex-start', flexDirection: 'row', gap: espacios.espacio2 },
-  areaCasilla: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 44,
-    minWidth: 44,
-    marginLeft: -espacios.espacio2,
-    marginTop: -espacios.espacio2,
-  },
+  fila: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2, minHeight: 44 },
+  areaCasilla: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 32 },
   cuadro: {
     alignItems: 'center',
     borderRadius: radios.radioChico,
@@ -165,10 +141,8 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_CUADRO,
   },
-  textoContenedor: { flex: 1, gap: espacios.espacioIcono },
-  enlaces: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
-  enlace: { justifyContent: 'center', minHeight: 36 },
-  textoEnlace: { fontWeight: '600', textDecorationLine: 'underline' },
+  frase: { flex: 1, paddingVertical: espacios.espacio1 },
+  enlace: { textDecorationLine: 'underline' },
   errorFila: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   errorTexto: { flexShrink: 1 },
 });

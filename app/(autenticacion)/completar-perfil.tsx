@@ -1,9 +1,8 @@
-// Completa tu perfil (D-40, D-53, HU-AUT-02). Una cuenta creada con Firebase no tiene teléfono
-// (perfilCompleto falso). Si terminosVigentes es falso, exige la casilla y llama PRIMERO a
-// POST /usuarios/yo/aceptar-terminos y DESPUÉS a PATCH /usuarios/yo (RN-CTA-A). Tras completar el
-// primer registro muestra "¿Cómo usarás Barlis?" hasta que el usuario elige (por usuarioId).
-// T8.31: un nombre por defecto ("Cliente" o "Usuario") no se precarga: el campo empieza vacío y es
-// obligatorio.
+// Completa tu perfil (D-40, D-53, D-116, HU-AUT-02). Se muestra solo lo que falta: el nombre si es
+// vacío o por defecto ("Cliente" o "Usuario", T8.31, sin precargar) y, solo en cuentas con alguna
+// membresía, el teléfono. Si terminosVigentes es falso, exige la casilla y llama PRIMERO a
+// POST /usuarios/yo/aceptar-terminos y DESPUÉS a PATCH /usuarios/yo (RN-CTA-A). Al terminar vuelve a
+// la entrada, que decide el destino (¿Cómo usarás Barlis?, destino guardado o el inicio del rol).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Redirect, useRouter } from 'expo-router';
@@ -11,9 +10,13 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import { almacenSesion } from '@/api/almacen-sesion';
 import { ErrorApi } from '@/api/cliente';
-import { esquemaNombre, NOMBRE_MAXIMO, VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
+import {
+  type EntradaEdicionPerfil,
+  esquemaNombre,
+  NOMBRE_MAXIMO,
+  VERSION_TERMINOS_VIGENTE,
+} from '@/api/contrato';
 import { aceptarTerminos, editarPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -21,7 +24,8 @@ import { CampoTexto } from '@/componentes/campo-texto';
 import { CasillaTerminos } from '@/componentes/casilla-terminos';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
-import { olvidarRegistroPendiente, telefonoPendiente } from '@/firebase/acceso';
+import { olvidarRegistroPendiente } from '@/firebase/acceso';
+import { datosFaltantesDelPerfil, type DatosFaltantes } from '@/sesion/perfil-requerido';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
@@ -35,12 +39,13 @@ import {
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.completarPerfil;
+// El teléfono es opcional en el esquema: solo se exige cuando la cuenta lo necesita (membresía).
 const esquemaFormulario = z.object({
   nombre: z
     .string()
     .refine((valor) => valor.trim() !== '', t.nombreObligatorio)
     .pipe(esquemaNombre),
-  telefono: esquemaTelefonoEcuador,
+  telefono: z.string(),
 });
 type Entrada = z.input<typeof esquemaFormulario>;
 type Salida = z.output<typeof esquemaFormulario>;
@@ -53,9 +58,10 @@ export default function CompletarPerfil() {
   if (!perfil) return <PantallaCarga />;
   return (
     <Formulario
-      usuarioId={perfil.id}
+      key={perfil.id}
       nombre={filtrarNombre(nombreInicialPerfil(perfil.nombre))}
-      telefono={digitosTelefonoEcuador(perfil.telefono ?? telefonoPendiente(perfil.correo))}
+      telefono={digitosTelefonoEcuador(perfil.telefono)}
+      faltan={datosFaltantesDelPerfil(perfil)}
       requiereTerminos={!perfil.terminosVigentes}
       versionTerminos={perfil.versionTerminosVigente ?? VERSION_TERMINOS_VIGENTE}
     />
@@ -63,22 +69,25 @@ export default function CompletarPerfil() {
 }
 
 interface PropiedadesFormulario {
-  usuarioId: string;
   nombre: string;
   telefono: string;
+  faltan: DatosFaltantes;
   requiereTerminos: boolean;
   versionTerminos: string;
 }
 
 function Formulario({
-  usuarioId,
   nombre,
   telefono,
+  faltan: faltanAhora,
   requiereTerminos,
   versionTerminos,
 }: PropiedadesFormulario) {
   const router = useRouter();
-  const { salir, iniciarEleccionUso } = useSesion();
+  const { salir } = useSesion();
+  // Lo que falta se decide al abrir: al guardar, el perfil se actualiza y los campos no desaparecen
+  // a mitad de la acción.
+  const [faltan] = useState(faltanAhora);
   const [terminosMarcados, setTerminosMarcados] = useState(false);
   const [errorTerminos, setErrorTerminos] = useState<string | undefined>();
 
@@ -93,11 +102,7 @@ function Formulario({
   });
 
   const mutacion = useMutation({
-    mutationFn: async (datos: Salida) => {
-      // D-53: antes de guardar, para que cerrar la app en cualquier punto retome la elección.
-      if (!(await almacenSesion.bienvenidaUsoVista(usuarioId))) {
-        await iniciarEleccionUso(usuarioId);
-      }
+    mutationFn: async (datos: EntradaEdicionPerfil) => {
       // D-53, RN-CTA-A: PATCH /usuarios/yo no esta en la lista blanca de TERMINOS_PENDIENTES;
       // se llama primero a POST /usuarios/yo/aceptar-terminos y luego a PATCH /usuarios/yo.
       if (requiereTerminos) {
@@ -109,8 +114,8 @@ function Formulario({
       haptica.exito();
       olvidarRegistroPendiente();
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
-      const yaVista = await almacenSesion.bienvenidaUsoVista(usuarioId);
-      router.replace(yaVista ? '/' : '/como-usaras');
+      // La entrada decide: ¿Cómo usarás Barlis? (una sola vez), el destino guardado o el inicio.
+      router.replace('/');
     },
     onError: (error) => {
       haptica.error();
@@ -126,58 +131,87 @@ function Formulario({
     Object.keys(erroresPorCampo(mutacion.error)).some((campo) => CAMPOS.includes(campo as Campo));
   const errorGeneral = mutacion.isError && !porCampo ? mensajeDeError(mutacion.error) : null;
   const enviar = handleSubmit((datos) => {
+    // Solo se envía lo que faltaba: lo demás del perfil no se toca.
+    const entrada: EntradaEdicionPerfil = {};
+    let hayErrores = false;
+    if (faltan.nombre) entrada.nombre = datos.nombre;
+    if (faltan.telefono) {
+      const telefonoValido = esquemaTelefonoEcuador.safeParse(datos.telefono);
+      if (telefonoValido.success) {
+        entrada.telefono = telefonoValido.data;
+      } else {
+        setError('telefono', { message: telefonoValido.error.issues[0]?.message });
+        hayErrores = true;
+      }
+    }
     if (requiereTerminos && !terminosMarcados) {
       setErrorTerminos(textos.terminos.obligatorio);
-      return;
+      hayErrores = true;
+    } else {
+      setErrorTerminos(undefined);
     }
-    setErrorTerminos(undefined);
-    mutacion.mutate(datos);
+    if (hayErrores) return;
+    mutacion.mutate(entrada);
   });
 
+  // Sin nada que pedir (ni campos ni términos) no hay formulario: la entrada decide.
+  if (!faltan.nombre && !faltan.telefono && !requiereTerminos) return <Redirect href="/" />;
+
+  const subtitulo =
+    faltan.nombre && faltan.telefono
+      ? t.subtitulo
+      : faltan.telefono
+        ? t.subtituloTelefono
+        : t.subtituloNombre;
+
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo} ocultarVolver>
+    <PantallaFormulario titulo={t.titulo} subtitulo={subtitulo} ocultarVolver>
       {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-completar-perfil" /> : null}
-      <Controller
-        control={control}
-        name="nombre"
-        render={({ field, fieldState }) => (
-          <CampoTexto
-            etiqueta={t.nombre}
-            icono="usuario"
-            autoCapitalize="words"
-            autoComplete="name"
-            maxLength={NOMBRE_MAXIMO}
-            textContentType="name"
-            value={field.value}
-            onChangeText={(texto) => field.onChange(filtrarNombre(texto))}
-            onBlur={field.onBlur}
-            error={fieldState.error?.message}
-            testID="campo-nombre"
-          />
-        )}
-      />
-      <Controller
-        control={control}
-        name="telefono"
-        render={({ field, fieldState }) => (
-          <CampoTexto
-            etiqueta={t.telefono}
-            icono="telefono"
-            prefijo="+593"
-            autoComplete="tel"
-            keyboardType="number-pad"
-            maxLength={10}
-            textContentType="telephoneNumber"
-            placeholder={textos.registro.pistaTelefono}
-            value={field.value}
-            onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
-            onBlur={field.onBlur}
-            onSubmitEditing={() => enviar()}
-            error={fieldState.error?.message}
-            testID="campo-telefono"
-          />
-        )}
-      />
+      {faltan.nombre ? (
+        <Controller
+          control={control}
+          name="nombre"
+          render={({ field, fieldState }) => (
+            <CampoTexto
+              etiqueta={t.nombre}
+              icono="usuario"
+              autoCapitalize="words"
+              autoComplete="name"
+              maxLength={NOMBRE_MAXIMO}
+              textContentType="name"
+              value={field.value}
+              onChangeText={(texto) => field.onChange(filtrarNombre(texto))}
+              onBlur={field.onBlur}
+              error={fieldState.error?.message}
+              testID="campo-nombre"
+            />
+          )}
+        />
+      ) : null}
+      {faltan.telefono ? (
+        <Controller
+          control={control}
+          name="telefono"
+          render={({ field, fieldState }) => (
+            <CampoTexto
+              etiqueta={t.telefono}
+              icono="telefono"
+              prefijo="+593"
+              autoComplete="tel"
+              keyboardType="number-pad"
+              maxLength={10}
+              textContentType="telephoneNumber"
+              placeholder={textos.registro.pistaTelefono}
+              value={field.value}
+              onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
+              onBlur={field.onBlur}
+              onSubmitEditing={() => enviar()}
+              error={fieldState.error?.message}
+              testID="campo-telefono"
+            />
+          )}
+        />
+      ) : null}
       {requiereTerminos ? (
         <CasillaTerminos
           marcado={terminosMarcados}

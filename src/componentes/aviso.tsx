@@ -5,7 +5,7 @@ import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/te
 
 import { Icono, type NombreIcono } from './icono';
 
-type TipoAviso = 'error' | 'informacion' | 'espera';
+export type TipoAviso = 'error' | 'informacion' | 'espera';
 
 interface PropiedadesAviso {
   mensaje: string;

@@ -54,7 +54,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('@/firebase/acceso', () => ({
   CODIGOS_ACCESO: { googleCancelado: 'google/cancelado' },
   registrarConCorreo: jest.fn(),
-  telefonoPendiente: () => undefined,
+  entrarConGoogle: jest.fn(),
   olvidarRegistroPendiente: jest.fn(),
 }));
 jest.mock('@/api/usuarios', () => ({
@@ -67,9 +67,7 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
     entrar: mockEntrar,
     salir: mockSalir,
     ...mockSesion,
-    // D-53: como el proveedor real, guardan la elección de uso en expo-secure-store.
-    iniciarEleccionUso: (id: string) =>
-      jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarEleccionUsoPendiente(id),
+    // D-53: como el proveedor real, guarda la elección de uso en expo-secure-store.
     terminarEleccionUso: (id: string) =>
       jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarBienvenidaUsoVista(id),
   }),
@@ -109,19 +107,16 @@ afterAll(() => {
 });
 
 describe('T8.8: Registro 2.0 (D-53)', () => {
-  it('filtra nombre, quita el 0 inicial en +593, alterna ojo y exige casilla de términos', async () => {
+  it('filtra nombre, alterna ojo y exige casilla de términos (sin teléfono, D-116)', async () => {
     await renderConConsultas(<Registro />);
 
-    // Prefijo +593 e iconos dentro de los campos.
-    expect(screen.getByTestId('campo-telefono-prefijo')).toBeTruthy();
+    // Iconos dentro de los campos; el teléfono ya no se pide al crear la cuenta.
     expect(screen.getByTestId('icono-usuario', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-correo', { includeHiddenElements: true })).toBeTruthy();
-    expect(screen.getByTestId('icono-telefono', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-candado', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByTestId('icono-ojo', { includeHiddenElements: true })).toBeTruthy();
-    expect(
-      screen.getByTestId('icono-correo-registro', { includeHiddenElements: true }),
-    ).toBeTruthy();
+    expect(screen.queryByTestId('campo-telefono')).toBeNull();
+    expect(screen.queryByTestId('campo-telefono-prefijo')).toBeNull();
 
     // Filtro de nombre (D-75): normaliza NFD a NFC, convierte ’ a ', conserva letras, tildes, ñ,
     // espacios (reducidos a uno), apóstrofo y guion.
@@ -130,10 +125,6 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
       'Jose\u0301 123   O\u2019Connor-Ñáñez!',
     );
     expect(screen.getByTestId('campo-nombre').props.value).toBe("José O'Connor-Ñáñez");
-
-    // Teléfono: al escribir 0991234567 quita el 0 inicial y deja los 9 dígitos.
-    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
-    expect(screen.getByTestId('campo-telefono').props.value).toBe('991234567');
 
     // Botón ojo alterna visibilidad de contraseña.
     expect(screen.getByTestId('campo-clave').props.secureTextEntry).toBe(true);
@@ -159,7 +150,6 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
 
     await fireEvent.changeText(screen.getByTestId('campo-nombre'), 'A'.repeat(21));
     await fireEvent.changeText(screen.getByTestId('campo-correo'), 'ana@barberly.test');
-    await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
     await fireEvent.changeText(screen.getByTestId('campo-clave'), 'Barberly2026');
     await fireEvent.press(screen.getByTestId('casilla-terminos'));
     await fireEvent.press(screen.getByTestId('boton-registro'));
@@ -187,7 +177,7 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
     delete process.env.EXPO_PUBLIC_URL_PANEL;
     await renderConConsultas(<Registro />);
 
-    expect(screen.getByTestId('enlaces-legales')).toBeTruthy();
+    expect(screen.getByTestId('frase-terminos')).toBeTruthy();
     expect(screen.getByTestId('enlace-terminos')).toBeTruthy();
     expect(screen.getByTestId('enlace-privacidad')).toBeTruthy();
     expect(screen.getByTestId('casilla-terminos')).toBeTruthy();
@@ -210,6 +200,7 @@ describe('T8.8: Completa tu perfil con términos pendientes (orden estricto)', (
       return { ...PERFIL_BASE, ...datos };
     });
 
+    // D-116: con una membresía y sin teléfono, Completa tu perfil pide el teléfono.
     mockSesion = {
       estado: 'con-sesion',
       perfil: {
@@ -218,6 +209,15 @@ describe('T8.8: Completa tu perfil con términos pendientes (orden estricto)', (
         urlFoto: null,
         perfilCompleto: false,
         terminosVigentes: false,
+        membresias: [
+          {
+            id: 'm1',
+            rol: 'BARBERO',
+            barberoId: 'b1',
+            puedeEditarHorario: false,
+            barberia: { id: 'bar1', nombre: 'La Navaja' },
+          },
+        ],
       },
     };
     await renderConConsultas(<CompletarPerfil />);
@@ -237,12 +237,9 @@ describe('T8.8: Completa tu perfil con términos pendientes (orden estricto)', (
     await fireEvent.press(screen.getByTestId('casilla-terminos'));
     await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
 
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/como-usaras'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
     expect(orden).toEqual([`aceptar-terminos:${VERSION_TERMINOS_VIGENTE}`, 'editar-perfil']);
-    expect(editarPerfil).toHaveBeenCalledWith({
-      nombre: 'Ana Pérez',
-      telefono: '+593987654321',
-    });
+    expect(editarPerfil).toHaveBeenCalledWith({ telefono: '+593987654321' });
   });
 });
 
@@ -256,7 +253,7 @@ describe('T8.31: Completa tu perfil con nombre por defecto (AUT-05, D-40)', () =
       await renderConConsultas(<CompletarPerfil />);
 
       expect(screen.getByTestId('campo-nombre').props.value).toBe('');
-      await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0987654321');
+      expect(screen.queryByTestId('campo-telefono')).toBeNull();
       await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
 
       expect(await screen.findByText('Escribe tu nombre')).toBeTruthy();
@@ -264,11 +261,27 @@ describe('T8.31: Completa tu perfil con nombre por defecto (AUT-05, D-40)', () =
     },
   );
 
-  it('un nombre real se mantiene en el campo', async () => {
-    mockSesion = { estado: 'con-sesion', perfil: { ...incompleto, nombre: 'Clientela Ruiz' } };
+  it('un nombre real no se vuelve a pedir (D-116: solo lo que falta)', async () => {
+    mockSesion = {
+      estado: 'con-sesion',
+      perfil: {
+        ...incompleto,
+        nombre: 'Clientela Ruiz',
+        membresias: [
+          {
+            id: 'm1',
+            rol: 'BARBERO',
+            barberoId: 'b1',
+            puedeEditarHorario: false,
+            barberia: { id: 'bar1', nombre: 'La Navaja' },
+          },
+        ],
+      },
+    };
     await renderConConsultas(<CompletarPerfil />);
 
-    expect(screen.getByTestId('campo-nombre').props.value).toBe('Clientela Ruiz');
+    expect(screen.queryByTestId('campo-nombre')).toBeNull();
+    expect(screen.getByTestId('campo-telefono')).toBeTruthy();
   });
 });
 

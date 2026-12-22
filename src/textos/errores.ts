@@ -24,6 +24,7 @@ const MENSAJES: Record<string, string> = {
   FUERA_DE_HORARIO: 'La barbería no atiende a esa hora. Elige otro horario.',
   BARBERO_NO_DISPONIBLE: 'El barbero no atiende en ese horario. Elige otro.',
   CRUCE_DEL_CLIENTE: 'Ya tienes una cita a esa hora. Elige otro horario.',
+  TELEFONO_REQUERIDO: 'Agrega tu teléfono para confirmar la cita.',
   LIMITE_DE_CITAS: 'Ya tienes el máximo de citas activas. Cancela una para reservar otra.',
   RECURSO_INACTIVO: 'Este servicio o barbero ya no está disponible.',
   SERVICIO_NO_OFRECIDO: 'Ese barbero no ofrece este servicio.',

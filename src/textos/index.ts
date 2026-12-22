@@ -53,8 +53,8 @@ export const textos = {
     },
     texto: 'Es gratis y toma menos de un minuto.',
     crearCuenta: 'Crear cuenta',
-    iniciarSesion: 'Ya tengo cuenta',
-    ahoraNo: 'Ahora no',
+    // Lo lee el lector de pantalla en el velo: la hoja se cierra tocando fuera, con atrás o con este cierre.
+    cerrar: 'Cerrar',
   },
   inicioSesion: {
     titulo: 'Hola de nuevo',
@@ -100,24 +100,33 @@ export const textos = {
   completarPerfil: {
     titulo: 'Completa tu perfil',
     subtitulo: 'Tu barbero usa tu nombre y teléfono para confirmar tus citas.',
+    // D-116: solo se pide lo que falta.
+    subtituloNombre: 'Tu barbero usa tu nombre para reconocerte cuando llegues a tu cita.',
+    subtituloTelefono:
+      'Tu barbería usa tu teléfono para contactarte si hay un cambio en tus citas.',
     nombre: 'Nombre',
     nombreObligatorio: 'Escribe tu nombre',
     telefono: 'Teléfono',
     guardar: 'Continuar',
     salir: 'Cerrar sesión',
   },
+  // D-116: sin teléfono; el teléfono se pide al confirmar la primera cita.
   registro: {
     titulo: 'Crea tu cuenta',
+    // «cuenta» va en cursiva.
+    tituloPremium: ['Crea tu ', { texto: 'cuenta', cursiva: true }] as const,
     subtitulo: 'Reserva sin escribir por WhatsApp y recibe recordatorios de tus citas.',
     nombre: 'Nombre',
-    pistaNombre: 'Tu nombre completo',
+    pistaNombre: 'Tu nombre',
     correo: 'Correo',
     telefono: 'Teléfono',
     pistaTelefono: '991234567',
     clave: 'Contraseña',
-    ayudaClave: 'Mínimo 8 caracteres, con al menos una letra y un número.',
+    pistaClave: 'Crea una contraseña',
     crear: 'Crear cuenta',
-    conCuenta: '¿Ya tienes cuenta? Iniciar sesión',
+    conCuentaPrefijo: '¿Ya tienes cuenta? ',
+    conCuentaAccion: 'Inicia sesión',
+    conCuenta: '¿Ya tienes cuenta? Inicia sesión',
   },
   terminos: {
     etiquetaCasilla: 'Acepto los Términos de uso y la Política de privacidad',
@@ -737,6 +746,11 @@ export const textos = {
       rangoHora: (desde: string, hasta: string) => `${desde} – ${hasta}`,
       hastaHora: (hora: string) => `hasta ${hora}`,
       cambiar: 'Cambiar',
+      // D-116: el teléfono se pide aquí si falta; no se mencionan recordatorios (llegan como avisos).
+      tuTelefono: 'Tu teléfono',
+      telefonoEtiqueta: 'Teléfono',
+      telefonoAyuda: 'Para que la barbería pueda contactarte si hay un cambio en tu cita.',
+      telefonoInvalido: 'Escribe 9 dígitos empezando por 9 (sin el 0 inicial)',
       etiquetaCambiarHora: 'Cambiar fecha y hora',
       etiquetaCambiarServicio: 'Cambiar servicio',
       etiquetaCambiarBarbero: 'Cambiar barbero',
@@ -2057,7 +2071,7 @@ export const textos = {
     soloCorreo:
       'Tu sesión actual no usa contraseña de correo. Si entraste con Google, administra tu clave desde tu cuenta de Google.',
     requisitos: {
-      minimoCaracteres: 'Al menos 8 caracteres',
+      minimoCaracteres: '8 caracteres o más',
       letraYNumero: 'Una letra y un número',
       coinciden: 'Las dos coinciden',
       cumplido: (texto: string) => `Cumplido: ${texto}`,

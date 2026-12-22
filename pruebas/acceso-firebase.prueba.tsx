@@ -19,7 +19,6 @@ import {
   recuperarClave,
   reenviarVerificacion,
   registrarConCorreo,
-  telefonoPendiente,
   tieneProveedorCorreo,
 } from '@/firebase/acceso';
 
@@ -221,7 +220,6 @@ describe('T1.28: canje del ID token', () => {
       await registrarConCorreo({
         nombre: 'Luis',
         correo: 'nuevo+demo@barberly.test',
-        telefono: '+593991234567',
         clave: 'Clave2026',
       });
       expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(1);
@@ -285,7 +283,7 @@ describe('T1.28: canje del ID token', () => {
     expect(auth.signOut).toHaveBeenCalled();
   });
 
-  it('AUT-01: el registro guarda el nombre en Firebase y recuerda el teléfono para el perfil', async () => {
+  it('AUT-01, D-116: el registro guarda el nombre en Firebase y no pide ni recuerda un teléfono', async () => {
     const usuario = usuarioFalso('nuevo@barberly.test');
     auth.createUserWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
     jest
@@ -295,10 +293,10 @@ describe('T1.28: canje del ID token', () => {
     const resultado = await registrarConCorreo({
       nombre: 'Luis',
       correo: 'nuevo@barberly.test',
-      telefono: '+593991234567',
       clave: 'Clave2026',
     });
 
+    expect(auth.updateProfile).toHaveBeenCalledTimes(1);
     expect(auth.updateProfile).toHaveBeenCalledWith(usuario, { displayName: 'Luis' });
     expect(canjearFirebase).toHaveBeenCalledWith({
       idToken: 'id-token',
@@ -306,11 +304,52 @@ describe('T1.28: canje del ID token', () => {
       aceptarTerminos: true,
     });
     expect(resultado.tipo).toBe('verificar-correo');
-    expect(telefonoPendiente('nuevo@barberly.test')).toBe('+593991234567');
-    expect(telefonoPendiente('otro@barberly.test')).toBeUndefined();
-
     olvidarRegistroPendiente();
-    expect(telefonoPendiente('nuevo@barberly.test')).toBeUndefined();
+  });
+
+  it('D-116: si updateProfile falló al registrarse, «Ya verifiqué» guarda el nombre ANTES del canje', async () => {
+    const usuario = usuarioFalso('nuevo@barberly.test');
+    auth.createUserWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+    auth.updateProfile.mockRejectedValueOnce(new Error('sin red'));
+    jest
+      .mocked(canjearFirebase)
+      .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+    await registrarConCorreo({ nombre: 'Luis', correo: 'nuevo@barberly.test', clave: 'Clave2026' });
+    expect(auth.updateProfile).toHaveBeenCalledTimes(1);
+
+    mockAuth.currentUser = usuario;
+    const orden: string[] = [];
+    auth.updateProfile.mockImplementationOnce(async () => {
+      orden.push('nombre');
+    });
+    jest.mocked(canjearFirebase).mockImplementationOnce(async () => {
+      orden.push('canje');
+      return datos;
+    });
+
+    const resultado = await comprobarVerificacion();
+
+    expect(resultado.tipo).toBe('sesion');
+    expect(auth.updateProfile).toHaveBeenCalledTimes(2);
+    expect(auth.updateProfile).toHaveBeenLastCalledWith(usuario, { displayName: 'Luis' });
+    expect(orden).toEqual(['nombre', 'canje']);
+    olvidarRegistroPendiente();
+  });
+
+  it('D-116: si el nombre se guardó al registrarse, «Ya verifiqué» no lo guarda otra vez', async () => {
+    const usuario = usuarioFalso('nuevo@barberly.test');
+    auth.createUserWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+    jest
+      .mocked(canjearFirebase)
+      .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+    await registrarConCorreo({ nombre: 'Luis', correo: 'nuevo@barberly.test', clave: 'Clave2026' });
+    mockAuth.currentUser = usuario;
+    jest.mocked(canjearFirebase).mockResolvedValueOnce(datos);
+
+    await comprobarVerificacion();
+
+    expect(auth.updateProfile).toHaveBeenCalledTimes(1);
+    olvidarRegistroPendiente();
   });
 });
 

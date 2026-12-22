@@ -220,7 +220,7 @@ describe('T10.148: Contraseña Premium', () => {
     await renderConConsultas(<PantallaCambiarClave />);
 
     expect(screen.getByTestId('requisito-clave-minimo').props.accessibilityLabel).toBe(
-      'Pendiente: Al menos 8 caracteres',
+      'Pendiente: 8 caracteres o más',
     );
     expect(screen.getByTestId('requisito-clave-formato').props.accessibilityLabel).toBe(
       'Pendiente: Una letra y un número',
@@ -249,7 +249,7 @@ describe('T10.148: Contraseña Premium', () => {
     // Completar 8 caracteres -> 1 anuncio más.
     await fireEvent.changeText(screen.getByTestId('campo-clave-nueva'), 'a1234567');
     expect(spyAnunciar).toHaveBeenCalledTimes(2);
-    expect(spyAnunciar).toHaveBeenLastCalledWith('Cumplido: Al menos 8 caracteres');
+    expect(spyAnunciar).toHaveBeenLastCalledWith('Cumplido: 8 caracteres o más');
 
     // Igualar confirmación -> 1 anuncio más.
     await fireEvent.changeText(screen.getByTestId('campo-clave-confirmar'), 'a1234567');
@@ -652,7 +652,7 @@ describe('T10.148: Editar perfil Premium', () => {
         aplanarEstilos(
           screen.getByText(textos.cambiarClave.requisitos.minimoCaracteres).props.style,
         ).color,
-      ).toBe(colores.claro.colorTinta);
+      ).toBe(colores.claro.colorExito);
       expect(
         aplanarEstilos(screen.getByText(textos.cambiarClave.requisitos.coinciden).props.style)
           .color,
@@ -673,7 +673,7 @@ describe('T10.148: Editar perfil Premium', () => {
         aplanarEstilos(
           screen.getByText(textos.cambiarClave.requisitos.minimoCaracteres).props.style,
         ).color,
-      ).toBe(colores.oscuro.colorTinta);
+      ).toBe(colores.oscuro.colorExito);
       expect(
         aplanarEstilos(screen.getByText(textos.cambiarClave.requisitos.coinciden).props.style)
           .color,

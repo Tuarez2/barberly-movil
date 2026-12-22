@@ -16,6 +16,7 @@ import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
 import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
 import { limpiarDestinoPendiente } from './destino-pendiente';
+import { debeElegirUso } from './perfil-requerido';
 import { CLAVE_PERFIL } from '@/api/claves-sesion';
 import {
   ErrorApi,
@@ -50,6 +51,8 @@ interface Sesion {
   // Bienvenida. Es verdadero solo sin sesión; entrar, salir o invalidarse la sesión lo limpian.
   invitado: boolean;
   entrarComoInvitado: () => void;
+  // D-116: al llegar a la Bienvenida termina el modo invitado (cuando (cliente) ya no está montado).
+  terminarInvitado: () => void;
   // AUT-09: undefined mientras carga; null = rol cliente; si no, la membresía BARBERO elegida.
   activa: MembresiaActiva | undefined;
   // D-44, ADM-12: verdadero solo si la membresía BARBERO activa puede editar su horario.
@@ -57,7 +60,6 @@ interface Sesion {
   // D-53: verdadero mientras el primer registro en este teléfono no elige en "¿Cómo usarás
   // Barlis?" y la cuenta no tiene membresías; Inicio la retoma al reabrir la app.
   eleccionUsoPendiente: boolean;
-  iniciarEleccionUso: (usuarioId: string) => Promise<void>;
   terminarEleccionUso: (usuarioId: string) => Promise<void>;
   elegirActiva: (membresiaId: string | null) => Promise<void>;
   entrar: (datos: DatosSesion) => Promise<void>;
@@ -242,21 +244,22 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     void almacenSesion.guardarUsuarioId(usuarioId).catch(() => undefined);
   }, [usuarioId]);
 
-  // D-53: con el perfil se lee si este usuario dejó pendiente la elección de uso.
-  const [usoPendiente, setUsoPendiente] = useState<
-    { usuarioId: string; pendiente: boolean } | undefined
-  >(undefined);
+  // D-53, D-116: con el perfil se lee si este usuario ya vio «¿Cómo usarás Barlis?». La marca se
+  // guarda en el teléfono al elegir, así que sigue pendiente aunque se cierre la app.
+  const [usoVisto, setUsoVisto] = useState<{ usuarioId: string; visto: boolean } | undefined>(
+    undefined,
+  );
   useEffect(() => {
     if (!usuarioId) return;
     let activo = true;
     almacenSesion
-      .eleccionUsoPendiente(usuarioId)
+      .bienvenidaUsoVista(usuarioId)
       .catch(() => false)
-      .then((pendiente) => {
-        // Si mientras tanto se inició o terminó la elección de este usuario, gana ese valor.
+      .then((visto) => {
+        // Si mientras tanto terminó la elección de este usuario, gana ese valor.
         if (activo) {
-          setUsoPendiente((actual) =>
-            actual?.usuarioId === usuarioId ? actual : { usuarioId, pendiente },
+          setUsoVisto((actual) =>
+            actual?.usuarioId === usuarioId ? actual : { usuarioId, visto },
           );
         }
       });
@@ -264,9 +267,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       activo = false;
     };
   }, [usuarioId]);
-  const usoLeido = usoPendiente?.usuarioId === usuarioId ? usoPendiente?.pendiente : undefined;
-  // Con una membresía (aceptó una invitación o administra una barbería) ya no hay nada que elegir.
-  const eleccionUsoPendiente = usoLeido === true && perfil?.membresias.length === 0;
+  const usoLeido = usoVisto?.usuarioId === usuarioId ? usoVisto?.visto : undefined;
+  // Sin membresías ni teléfono (cuenta nueva) y sin haberla visto; las cuentas antiguas con
+  // teléfono y quien tiene una membresía (aceptó una invitación) no ven nada que elegir.
+  const eleccionUsoPendiente =
+    perfil !== undefined && usoLeido !== undefined && debeElegirUso(perfil, usoLeido);
 
   // Se recalcula con cada GET /usuarios/yo: si la guardada ya no aparece, se usa el respaldo.
   // Espera también a saber si la elección de uso sigue pendiente, para no entrar antes de tiempo.
@@ -280,14 +285,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   // D-44, ADM-12: el permiso viene de GET /usuarios/yo en la membresía BARBERO activa.
   const puedeEditarHorario = activa?.puedeEditarHorario === true;
 
-  const iniciarEleccionUso = useCallback(async (id: string) => {
-    await almacenSesion.marcarEleccionUsoPendiente(id);
-    setUsoPendiente({ usuarioId: id, pendiente: true });
-  }, []);
-
   const terminarEleccionUso = useCallback(async (id: string) => {
     await almacenSesion.marcarBienvenidaUsoVista(id);
-    setUsoPendiente({ usuarioId: id, pendiente: false });
+    setUsoVisto({ usuarioId: id, visto: true });
   }, []);
 
   const elegirActiva = useCallback(async (membresiaId: string | null) => {
@@ -304,8 +304,12 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         fijarUsuarioCache(null);
         await borrarCacheUsuario(anterior);
       }
+      // D-116: quien entra desde «Explorar sin cuenta» (sin usuario anterior) solo trae datos públicos
+      // en la caché. Se marcan vencidos y se piden de nuevo con la sesión, sin vaciarla: la barbería
+      // que está viendo no vuelve al esqueleto ni parpadea.
+      const desdeInvitado = anterior === null;
       if (anterior !== datos.usuario.id) {
-        clienteConsultas.clear();
+        if (!desdeInvitado) clienteConsultas.clear();
         descartarFlujoAsesor();
       }
       // AUT-09: la eleccion guardada puede ser de otra cuenta; esta empieza por la automatica.
@@ -316,6 +320,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       renovacionPendienteRef.current = false;
       fijarRenovacionPendiente(false);
       marcarEnLinea();
+      if (desdeInvitado) {
+        void clienteConsultas.invalidateQueries({
+          predicate: (consulta) => consulta.queryKey[0] !== CLAVE_PERFIL[0],
+        });
+      }
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
       setInvitadoActivo(false);
       setEstado('con-sesion');
@@ -350,6 +359,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     setInvitadoActivo(true);
   }, []);
 
+  const terminarInvitado = useCallback(() => {
+    setInvitadoActivo(false);
+  }, []);
+
   const reintentar = useCallback(() => {
     setEstado('cargando');
     setIntento((valor) => valor + 1);
@@ -362,10 +375,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       errorPerfil: consultaPerfil.error,
       invitado: invitadoActivo && estado === 'sin-sesion',
       entrarComoInvitado,
+      terminarInvitado,
       activa,
       puedeEditarHorario,
       eleccionUsoPendiente,
-      iniciarEleccionUso,
       terminarEleccionUso,
       elegirActiva,
       entrar,
@@ -378,10 +391,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       consultaPerfil.error,
       invitadoActivo,
       entrarComoInvitado,
+      terminarInvitado,
       activa,
       puedeEditarHorario,
       eleccionUsoPendiente,
-      iniciarEleccionUso,
       terminarEleccionUso,
       elegirActiva,
       entrar,

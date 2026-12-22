@@ -1,6 +1,5 @@
-// Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Una cuenta
-// sin teléfono pasa antes por Completa tu perfil (D-40) y un primer registro que no eligió en
-// "¿Cómo usarás Barlis?" vuelve a esa pantalla (D-53).
+// Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Antes pasa
+// por Completa tu perfil solo si falta algo (D-116) y por "¿Cómo usarás Barlis?" una sola vez (D-53).
 import { type Href, Redirect, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -12,12 +11,12 @@ import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import type { MembresiaActiva } from '@/sesion/barberia-activa';
 import {
   consumirDestinoPendiente,
-  esRutaBarberiaDeepLink,
   esRutaPerfilBarberoDeepLink,
   limpiarDestinoPendiente,
   verDestinoPendiente,
 } from '@/sesion/destino-pendiente';
-import { hayPilaAjena, rearmarPilaRaiz } from '@/sesion/pila-raiz';
+import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
+import { hayPilaAjena, rearmarPilaRaiz, rutaDeDestino } from '@/sesion/pila-raiz';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { rutaInicial } from '@/sesion/rol';
 import { textos } from '@/textos';
@@ -31,7 +30,7 @@ export default function Inicio() {
   const { splashActivo } = useInicio();
 
   if (estado === 'sin-sesion') return <Redirect href="/bienvenida" />;
-  if (estado === 'con-sesion' && perfil && !perfil.perfilCompleto) {
+  if (estado === 'con-sesion' && perfil && perfilNecesitaCompletar(perfil)) {
     return <Redirect href="/completar-perfil" />;
   }
   if (estado === 'con-sesion' && perfil && !perfil.terminosVigentes) {
@@ -77,24 +76,29 @@ export default function Inicio() {
 // D-82, D-109: el enlace de perfil abre la vista de cliente aunque la cuenta sea de un barbero.
 // D-115: si quien entra venía de explorar sin cuenta, la pila raíz aún trae sus pantallas (y la de
 // acceso). En ese caso se rearma en una sola acción atómica: para un cliente, Explorar y encima el
-// destino (atrás lleva a Explorar); para un barbero, su inicio. Sin pila ajena, un Redirect como hoy.
+// destino (atrás lleva a Explorar); para un barbero, su inicio. D-116: un cliente con destino
+// siempre arma [Explorar, destino], aunque (cliente) ya no esté debajo; sin nada que armar, un
+// Redirect como hoy.
 function EntrarAlDestino({ activa }: { activa: MembresiaActiva }) {
   const { colores } = useTema();
   const navegacion = useNavigation() as unknown as NavegadorConReset | undefined;
   const router = useRouter();
   // La decisión se toma una sola vez, al montar: consumir el destino dos veces lo perdería.
-  const [{ destino, pilaAjena }] = useState(() => {
+  const [{ destino, armar }] = useState(() => {
     const usaDestino = activa === null || esRutaPerfilBarberoDeepLink(verDestinoPendiente());
     const guardado = usaDestino ? consumirDestinoPendiente() : null;
     // Un destino que no se usa no se queda guardado para abrirse más tarde.
     if (!usaDestino) limpiarDestinoPendiente();
-    return { destino: guardado, pilaAjena: hayPilaAjena(navegacion) };
+    // D-116: el cliente con destino siempre arma [Explorar, destino] (atrás va a Explorar), aunque
+    // (cliente) ya no esté debajo; sin destino o como barbero, solo si hay una pila ajena que limpiar.
+    const armar = hayPilaAjena(navegacion) || guardado !== null;
+    return { destino: guardado, armar };
   });
   // El enlace de perfil de barbero abre la vista de cliente aunque la cuenta sea de un barbero.
   const comoCliente = activa === null || destino !== null;
 
   useEffect(() => {
-    if (!pilaAjena) return;
+    if (!armar) return;
     const hijos = comoCliente
       ? [{ name: '(pestanas)' }, ...(destino ? [rutaDeDestino(destino)] : [])]
       : [{ name: 'agenda/(pestanas)' }];
@@ -107,22 +111,10 @@ function EntrarAlDestino({ activa }: { activa: MembresiaActiva }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!pilaAjena) {
+  if (!armar) {
     return <Redirect href={(destino ?? rutaInicial(activa)) as Href} />;
   }
   return <View style={[estilos.espera, { backgroundColor: colores.colorFondo }]} />;
-}
-
-// Nombre real de la ruta dentro del Stack de (cliente) para un destino guardado.
-function rutaDeDestino(destino: string) {
-  const partes = destino.split('/').filter(Boolean);
-  if (esRutaBarberiaDeepLink(destino)) {
-    return { name: 'barberias/[id]/index', params: { id: partes[1] } };
-  }
-  return {
-    name: 'barberias/[id]/barberos/[perfilId]/index',
-    params: { id: partes[1], perfilId: partes[3] },
-  };
 }
 
 const estilos = StyleSheet.create({

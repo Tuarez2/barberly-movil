@@ -1,6 +1,7 @@
 // Validación única de la nueva contraseña en Perfil → Contraseña (E4D.AF, T10.148, D-114).
 // Se apoya en esquemaClave del contrato común para que la lista en vivo y el envío nunca difieran.
 import { esquemaClave } from '@/api/contrato';
+import type { RequisitoClave } from '@/componentes/requisitos-clave';
 import { textos } from '@/textos';
 
 const t = textos.cambiarClave;
@@ -52,31 +53,24 @@ export function revisarClaveNueva(claveNueva: string, confirmacion: string): Rev
   };
 }
 
-export function anuncioCambioRequisitos(
-  anterior: RequisitosClaveNueva,
-  actual: RequisitosClaveNueva,
-): string | null {
-  const cambios: string[] = [];
-  if (anterior.minimoCaracteres !== actual.minimoCaracteres) {
-    cambios.push(
-      actual.minimoCaracteres
-        ? t.requisitos.cumplido(t.requisitos.minimoCaracteres)
-        : t.requisitos.pendiente(t.requisitos.minimoCaracteres),
-    );
+// Requisitos de una contraseña sola (Registro, D-116) con el mismo criterio que revisarClaveNueva.
+export function requisitosDeClave(clave: string): Omit<RequisitosClaveNueva, 'coinciden'> {
+  return {
+    minimoCaracteres: clave.length >= LARGO_MINIMO,
+    letraYNumero: TIENE_LETRA.test(clave) && TIENE_NUMERO.test(clave),
+  };
+}
+
+// Lista para <RequisitosClave>: los dos requisitos de la contraseña y, si se pide, que coincidan.
+export function listaRequisitosClave(
+  requisitos: Omit<RequisitosClaveNueva, 'coinciden'> & { coinciden?: boolean },
+): RequisitoClave[] {
+  const lista: RequisitoClave[] = [
+    { id: 'minimo', texto: t.requisitos.minimoCaracteres, cumplido: requisitos.minimoCaracteres },
+    { id: 'formato', texto: t.requisitos.letraYNumero, cumplido: requisitos.letraYNumero },
+  ];
+  if (requisitos.coinciden !== undefined) {
+    lista.push({ id: 'coinciden', texto: t.requisitos.coinciden, cumplido: requisitos.coinciden });
   }
-  if (anterior.letraYNumero !== actual.letraYNumero) {
-    cambios.push(
-      actual.letraYNumero
-        ? t.requisitos.cumplido(t.requisitos.letraYNumero)
-        : t.requisitos.pendiente(t.requisitos.letraYNumero),
-    );
-  }
-  if (anterior.coinciden !== actual.coinciden) {
-    cambios.push(
-      actual.coinciden
-        ? t.requisitos.cumplido(t.requisitos.coinciden)
-        : t.requisitos.pendiente(t.requisitos.coinciden),
-    );
-  }
-  return cambios.length > 0 ? cambios.join('. ') : null;
+  return lista;
 }

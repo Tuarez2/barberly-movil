@@ -23,6 +23,7 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   usePathname: () => `/barberias/${ID}`,
   usePreventRemove: jest.fn(),
+  useNavigation: () => undefined,
   useLocalSearchParams: () => ({ id: ID, aviso: mockAviso }),
   useRouter: () => ({
     push: mockEmpujar,
@@ -30,6 +31,10 @@ jest.mock('expo-router', () => ({
     replace: jest.fn(),
     canGoBack: () => true,
   }),
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
+  useSesion: () => ({ entrar: jest.fn(), perfil: undefined, invitado: true }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -500,7 +505,7 @@ describe('D-115: Detalle de barbería sin cuenta', () => {
 
   const renderComoInvitado = () =>
     renderConConsultas(
-      <ProveedorPedirCuenta>
+      <ProveedorPedirCuenta activo>
         <Detalle />
       </ProveedorPedirCuenta>,
     );
@@ -513,11 +518,11 @@ describe('D-115: Detalle de barbería sin cuenta', () => {
 
     await fireEvent.press(screen.getByTestId('boton-reservar'));
     expect(screen.getByLabelText('Crea tu cuenta para reservar')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-velo'));
 
     await fireEvent.press(screen.getByTestId('boton-abrir-asesor'));
     expect(screen.getByLabelText('Crea tu cuenta para usar el asesor')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-velo'));
 
     await fireEvent.press(screen.getByTestId('boton-favorita'));
     expect(screen.getByLabelText('Crea tu cuenta para guardar favoritas')).toBeTruthy();
