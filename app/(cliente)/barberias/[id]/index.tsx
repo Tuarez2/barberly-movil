@@ -135,7 +135,8 @@ function EstadoDetalle() {
     reintentarConRed(() => Promise.all(consultas.map((c) => c.refetch()))),
   );
 
-  // BUS-10 (T3.7): Reservar abre el paso 1; un servicio abre directo el paso 2 con él elegido.
+  // BUS-10 (T3.7, D-122): «Reservar» sin servicio elegido abre el paso 1; con un servicio elegido en la
+  // lista abre directo el paso 2 con él (tocar un servicio solo lo marca).
   const reservar = () => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
@@ -358,8 +359,8 @@ function PantallaDetalle({
     if (siguiente !== 'resenas') setResenaElegidaId(null);
     setPestana(siguiente);
   };
+  // La fila ya da el toque háptico (FilaPresionable): aquí no se repite.
   const elegirServicio = (id: string) => {
-    haptica.toque();
     setServicioElegidoId((actual) => (actual === id ? null : id));
   };
   const elegirResena = (id: string) => {

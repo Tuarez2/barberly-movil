@@ -9,6 +9,7 @@ import type { BarberoBarberia, DetalleBarberia, Resena, ServicioBarberia } from 
 import { FilaServicio, algunServicioConFoto } from '@/componentes/fila-servicio';
 import { ProveedorPedirCuenta } from '@/sesion/pedir-cuenta';
 import { colores, ForzarModo, type ModoTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
 import { OpcionServicioReserva } from '../src/reserva/opcion-servicio-reserva';
@@ -212,7 +213,7 @@ describe('Fila de servicio única (D-122)', () => {
   afterEach(() => restaurarEspias());
 
   it.each(['claro', 'oscuro'] as const)(
-    'seleccionada lleva borde de tinta y fondo de superficie con el mismo grosor que sin elegir (%s)',
+    'seleccionada lleva borde de tinta y fondo de superficie (%s)',
     async (modo) => {
       conEscala(1);
       await conModo(
@@ -229,11 +230,31 @@ describe('Fila de servicio única (D-122)', () => {
         borderColor: colores[modo].colorTinta,
         backgroundColor: colores[modo].colorSuperficie,
         minHeight: 96,
-        padding: 12,
       });
       expect(libre.borderColor).toBe(colores[modo].colorBorde);
-      expect(elegida.borderWidth).toBe(libre.borderWidth);
-      expect(elegida.padding).toBe(libre.padding);
+    },
+  );
+
+  it.each(['claro', 'oscuro'] as const)(
+    'borde de 1 en reposo y de 2 al elegirla; borde más relleno suman igual (%s)',
+    async (modo) => {
+      conEscala(1);
+      await conModo(
+        modo,
+        <>
+          <FilaServicio servicio={CORTE} seleccionada alPresionar={jest.fn()} />
+          <FilaServicio servicio={BARBA} seleccionada={false} alPresionar={jest.fn()} />
+        </>,
+      );
+      const elegida = plano(`fila-servicio-${CORTE.id}`);
+      const reposo = plano(`fila-servicio-${BARBA.id}`);
+
+      expect(reposo).toMatchObject({ borderWidth: 1, borderColor: colores[modo].colorBorde });
+      expect(elegida).toMatchObject({ borderWidth: 2, borderColor: colores[modo].colorTinta });
+      expect((reposo.borderWidth as number) + (reposo.padding as number)).toBe(
+        (elegida.borderWidth as number) + (elegida.padding as number),
+      );
+      expect(elegida.minHeight).toBe(reposo.minHeight);
     },
   );
 
@@ -404,6 +425,17 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
     expect(barra().getByText('Desde')).toBeTruthy();
     expect(barra().getByText('$5.00')).toBeTruthy();
     expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('un toque en un servicio da una sola vibración, al marcar y al desmarcar', async () => {
+    await abrir();
+    jest.mocked(haptica.toque).mockClear();
+
+    await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_CORTE }));
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_CORTE }));
+    expect(haptica.toque).toHaveBeenCalledTimes(2);
   });
 
   it('«Reservar» con servicio va directo a elegir barbero con ese servicio', async () => {

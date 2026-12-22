@@ -11,7 +11,10 @@ export const TAMANO_MINIATURA_SERVICIO = 72;
 export const ALTO_MINIMO_FILA_SERVICIO = 96;
 // Desde esta escala de letra el precio baja junto a la duración y la fila no se aprieta (D-122).
 export const ESCALA_LETRA_GRANDE = 1.3;
-const GROSOR_BORDE = 2;
+// Borde de 1 en reposo y de 2 al elegirla; el relleno compensa el pixel para que la fila mida lo mismo
+// y su contenido no se mueva al marcarla (D-122).
+const BORDE_REPOSO = 1;
+const BORDE_ELEGIDA = 2;
 
 // La lista lleva columna de fotos solo si al menos un servicio tiene `urlMiniatura` (D-122).
 export function algunServicioConFoto(servicios: readonly Pick<ServicioBarberia, 'urlMiniatura'>[]) {
@@ -63,8 +66,9 @@ export function FilaServicio({
         estilos.tarjeta,
         {
           backgroundColor: colores.colorSuperficie,
-          // El grosor es siempre el mismo: al marcarla solo cambia el color y la fila no salta.
           borderColor: elegida ? colores.colorTinta : colores.colorBorde,
+          borderWidth: elegida ? BORDE_ELEGIDA : BORDE_REPOSO,
+          padding: espacios.espacio3 + (elegida ? 0 : BORDE_ELEGIDA - BORDE_REPOSO),
         },
       ]}
     >
@@ -141,11 +145,9 @@ const estilos = StyleSheet.create({
   tarjeta: {
     alignItems: 'center',
     borderRadius: radios.radioOpcion,
-    borderWidth: GROSOR_BORDE,
     flexDirection: 'row',
     gap: espacios.espacio3,
     minHeight: ALTO_MINIMO_FILA_SERVICIO,
-    padding: espacios.espacio3,
   },
   miniatura: {
     aspectRatio: 1,
