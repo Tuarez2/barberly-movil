@@ -1,8 +1,8 @@
 // Mis citas (App 2.0: Próximas 71:509, Historial 71:567 y sin citas 71:657; T3.9; RES-07, RES-08,
-// HU-RES-03, D-26). Próximas: la más cercana destacada y las demás en "Más adelante"; Historial:
+// HU-RES-03, D-26, D-120). Próximas: la más cercana destacada, «Ese mismo día» y «Más adelante»; Historial:
 // filtros por estado y agrupado por mes. Cada cita abre su detalle (/citas/<id>).
 // La tarjeta destacada usa la portada real y las fechas, la zona horaria de la barbería (D-59).
-// "Reservar otra vez" revisa lo que sigue disponible antes de abrir Fecha y hora.
+// "Reservar de nuevo" revisa lo que sigue disponible antes de abrir Fecha y hora.
 import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -31,6 +31,7 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal } from '@/utilidades/fechas';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 
 const t = textos.misCitas;
 
@@ -69,15 +70,36 @@ type Elemento =
   | { tipo: 'mes'; clave: string; texto: string }
   | { tipo: 'cita'; clave: string; cita: CitaResumida; conHora: boolean };
 
+// Fecha local AAAA-MM-DD de una cita en la zona de su propia barbería (D-120).
+function fechaLocalDeCita(cita: CitaResumida): string {
+  return fechaCita(cita, cita.barberia.zonaHoraria).fecha;
+}
+
+// La más cercana va destacada; las que caen el mismo día local que ella, en «Ese mismo día», y las
+// demás, en «Más adelante». Se recalcula con todas las páginas cargadas, así que el reparto es el mismo
+// al traer más citas y no hay secciones vacías (D-120).
 function elementosProximas(citas: CitaResumida[]): Elemento[] {
   const [primera, ...resto] = citas;
   if (!primera) return [];
+  const diaDestacada = fechaLocalDeCita(primera);
+  const mismoDia = resto.filter((cita) => fechaLocalDeCita(cita) === diaDestacada);
+  const despues = resto.filter((cita) => fechaLocalDeCita(cita) !== diaDestacada);
+  const filas = (lista: CitaResumida[]) =>
+    lista.map((cita) => ({ tipo: 'cita', clave: cita.id, cita, conHora: true }) as const);
   return [
     { tipo: 'destacada', clave: primera.id, cita: primera },
-    ...(resto.length > 0
-      ? [{ tipo: 'seccion', clave: 'mas-adelante', texto: t.masAdelante } as const]
+    ...(mismoDia.length > 0
+      ? [
+          { tipo: 'seccion', clave: 'ese-mismo-dia', texto: t.eseMismoDia } as const,
+          ...filas(mismoDia),
+        ]
       : []),
-    ...resto.map((cita) => ({ tipo: 'cita', clave: cita.id, cita, conHora: true }) as const),
+    ...(despues.length > 0
+      ? [
+          { tipo: 'seccion', clave: 'mas-adelante', texto: t.masAdelante } as const,
+          ...filas(despues),
+        ]
+      : []),
   ];
 }
 
@@ -115,6 +137,7 @@ export default function MisCitas() {
       : { estados: ESTADOS_FILTRO[filtro] },
   );
 
+  const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const citas = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const elementos = enProximas ? elementosProximas(citas) : elementosHistorial(citas);
 
@@ -215,6 +238,19 @@ export default function MisCitas() {
         </View>
       );
     }
+    // Al final de Próximas, cuando ya se vio todo: seguir reservando (D-120).
+    if (enProximas && citas.length > 0 && !consulta.hasNextPage && !consulta.isError) {
+      return (
+        <View style={estilos.reservarOtra}>
+          <Boton
+            etiqueta={t.reservarOtraCita}
+            tipo="secundario"
+            alPresionar={() => router.replace('/explorar')}
+            testID="boton-reservar-otra-cita"
+          />
+        </View>
+      );
+    }
     return null;
   };
 
@@ -300,8 +336,8 @@ export default function MisCitas() {
               cita={item.cita}
               conHora={item.conHora}
               alPresionar={() => abrir(item.cita)}
-              alReservarOtraVez={
-                enLinea && item.cita.estado === 'COMPLETADA'
+              alReservarDeNuevo={
+                enLinea && (item.cita.estado === 'COMPLETADA' || item.cita.estado === 'CANCELADA')
                   ? () => void reserva.reservar(item.cita)
                   : undefined
               }
@@ -334,8 +370,8 @@ export default function MisCitas() {
         onEndReachedThreshold={0.5}
         refreshControl={
           <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
@@ -366,6 +402,7 @@ const estilos = StyleSheet.create({
   chips: { gap: espacios.espacio2, paddingHorizontal: espacios.espacio5 },
   lista: { gap: espacios.espacioCompacto },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5 },
+  reservarOtra: { paddingTop: espacios.espacio3 },
   mes: {
     alignItems: 'center',
     flexDirection: 'row',

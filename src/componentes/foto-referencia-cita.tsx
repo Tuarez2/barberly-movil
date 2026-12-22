@@ -371,6 +371,9 @@ export function FotoReferenciaGuardada({
   // Freno síncrono: la galería abierta o la subida en curso no admiten otro toque.
   const eligiendo = useRef(false);
   const ocupada = subir.isPending || enCamino ? 'subiendo' : quitar.isPending ? 'quitando' : null;
+  // Sin foto (quitada) o mientras sube otra, el visor se da por cerrado: así no se abre solo cuando la
+  // foto nueva llega (D-120). Se ajusta durante el render, que es lo que React recomienda para esto.
+  if (viendoCompleta && (!url || ocupada)) setViendoCompleta(false);
 
   const elegir = async () => {
     if (ocupada || eligiendo.current) return;

@@ -164,7 +164,7 @@ describe('T3.9: Mis citas', () => {
     expect(screen.getByText('Octubre')).toBeTruthy();
     expect(screen.queryByTestId(`cita-destacada-${PROXIMA.id}`)).toBeNull();
 
-    await fireEvent.press(screen.getByTestId(`reservar-otra-vez-${COMPLETADA.id}`));
+    await fireEvent.press(screen.getByTestId(`reservar-de-nuevo-${COMPLETADA.id}`));
     await waitFor(() =>
       expect(mockEmpujar).toHaveBeenLastCalledWith({
         pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
@@ -176,7 +176,9 @@ describe('T3.9: Mis citas', () => {
         },
       }),
     );
-    expect(screen.queryByTestId(`reservar-otra-vez-${CANCELADA.id}`)).toBeNull();
+    // D-120: también en las canceladas, nunca en las ausencias.
+    expect(screen.getByTestId(`reservar-de-nuevo-${CANCELADA.id}`)).toBeTruthy();
+    expect(screen.queryByTestId(`reservar-de-nuevo-${AUSENTE.id}`)).toBeNull();
 
     await fireEvent.press(screen.getByTestId('chip-canceladas'));
     expect(await screen.findByTestId(`cita-${CANCELADA.id}`)).toBeTruthy();
@@ -198,9 +200,9 @@ describe('T3.9: Mis citas', () => {
     });
     await renderConConsultas(<MisCitas />);
     await fireEvent.press(await screen.findByTestId('pestana-historial'));
-    await screen.findByTestId(`reservar-otra-vez-${COMPLETADA.id}`);
+    await screen.findByTestId(`reservar-de-nuevo-${COMPLETADA.id}`);
 
-    await fireEvent.press(screen.getByTestId(`reservar-otra-vez-${COMPLETADA.id}`));
+    await fireEvent.press(screen.getByTestId(`reservar-de-nuevo-${COMPLETADA.id}`));
     expect(await screen.findByTestId(`cargando-reservar-${COMPLETADA.id}`)).toBeTruthy();
     expect(screen.queryByTestId(`cargando-reservar-${OTRA.id}`)).toBeNull();
   });
