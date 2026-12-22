@@ -21,6 +21,7 @@ export const ZONA_CITAS = 'America/Guayaquil';
 const ANCHO_FECHA = 54;
 const ALTO_FECHA = 60;
 const TAMANO_FLECHA = 18;
+const TAMANO_ESTRELLA = 14;
 // Mínimo táctil de «Reservar de nuevo» y de los enlaces de reseña (D-120).
 const ALTO_ACCION = 44;
 
@@ -77,6 +78,9 @@ interface PropiedadesFilaCita {
   reservando?: boolean;
   // E4B.F: abre la pantalla de reseñar/ver reseña cuando aplica (`puedeResenar` o `tieneResena`).
   alResenar?: () => void;
+  // Historial con un filtro por estado (D-121): el estado ya lo dice el filtro, así que no se dibuja
+  // la etiqueta; el lector de pantalla lo sigue oyendo en la etiqueta accesible de la fila.
+  ocultarEstado?: boolean;
 }
 
 // Una cita en la lista (App 2.0, 71:532 y 71:588; RES-07, RES-08): fecha en bloque, barbería,
@@ -90,12 +94,18 @@ export function FilaCita({
   alReservarDeNuevo,
   reservando = false,
   alResenar,
+  ocultarEstado = false,
 }: PropiedadesFilaCita) {
   const { colores } = useTema();
   const fecha = fechaCita(cita, zona);
   const estado = tReserva.estados[cita.estado];
   const conBarbero = t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible);
-  const detalle = conHora ? t.conHora(conBarbero, fecha.hora) : conBarbero;
+  // D-121: la completada termina con lo que costó; las demás no llevan precio.
+  const conPrecio =
+    cita.estado === 'COMPLETADA'
+      ? t.conPrecio(conBarbero, textos.detalleBarberia.precio(cita.precioReserva))
+      : conBarbero;
+  const detalle = conHora ? t.conHora(conPrecio, fecha.hora) : conPrecio;
   const mostrarResena = Boolean(alResenar && (cita.puedeResenar || cita.tieneResena));
   const hayAcciones = Boolean(alReservarDeNuevo) || mostrarResena;
 
@@ -107,7 +117,7 @@ export function FilaCita({
       ]}
     >
       <FilaPresionable
-        etiqueta={t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, conBarbero)}
+        etiqueta={t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, conPrecio)}
         pista={t.pistaCita}
         alPresionar={alPresionar}
         testID={`cita-${cita.id}`}
@@ -129,12 +139,14 @@ export function FilaCita({
           <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
             {detalle}
           </Text>
-          <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
+          {ocultarEstado ? null : (
+            <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
+          )}
         </View>
         <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={TAMANO_FLECHA} />
       </FilaPresionable>
       {hayAcciones ? (
-        <View style={estilos.acciones}>
+        <View style={estilos.acciones} testID={`acciones-cita-${cita.id}`}>
           {alReservarDeNuevo ? (
             <Pressable
               accessibilityRole="button"
@@ -178,6 +190,15 @@ export function FilaCita({
               style={estilos.accion}
               testID={cita.tieneResena ? `ver-resena-${cita.id}` : `calificar-cita-${cita.id}`}
             >
+              {cita.tieneResena ? null : (
+                <Icono
+                  nombre="estrella"
+                  color={colores.colorAcentoTexto}
+                  relleno={colores.colorAcentoTexto}
+                  tamano={TAMANO_ESTRELLA}
+                  testID={`estrella-calificar-${cita.id}`}
+                />
+              )}
               <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoSecundario }]}>
                 {cita.tieneResena ? t.verTuResena : t.calificaTuVisita}
               </Text>
@@ -214,10 +235,19 @@ const estilos = StyleSheet.create({
     columnGap: espacios.espacio4,
     flexDirection: 'row',
     flexWrap: 'wrap',
+    // «Reservar de nuevo» a la izquierda y la reseña a la derecha; si no caben, la segunda pasa a otra
+    // línea y queda a la izquierda, y si solo hay una, va a la izquierda (D-121).
+    justifyContent: 'space-between',
     marginLeft: espacios.espacio3 + ANCHO_FECHA + espacios.espacioOpcion,
     marginTop: -espacios.espacio2,
     paddingBottom: espacios.espacio1,
     paddingRight: espacios.espacio3,
   },
-  accion: { justifyContent: 'center', minHeight: ALTO_ACCION },
+  accion: {
+    alignItems: 'center',
+    columnGap: espacios.espacio1,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    minHeight: ALTO_ACCION,
+  },
 });
