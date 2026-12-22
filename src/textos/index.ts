@@ -908,6 +908,8 @@ export const textos = {
     faltan: (dias: number) => (dias <= 0 ? 'Hoy' : dias === 1 ? 'Mañana' : `En ${dias} días`),
     conBarbero: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
     conHora: (texto: string, hora: string) => `${texto} · ${hora}`,
+    // Historial, cita completada (D-121): «Fade alto + diseño con Kevin C. · $9.00».
+    conPrecio: (texto: string, precio: string) => `${texto} · ${precio}`,
     enBarberia: (barberia: string, texto: string) => `${barberia} · ${texto}`,
     etiquetaCita: (estado: string, cuando: string, barberia: string, detalle: string) =>
       `${estado}, ${cuando}, ${barberia}, ${detalle}`,

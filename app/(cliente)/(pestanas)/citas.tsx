@@ -341,6 +341,7 @@ export default function MisCitas() {
                   ? () => void reserva.reservar(item.cita)
                   : undefined
               }
+              ocultarEstado={!enProximas && filtro !== 'todas'}
               reservando={reserva.cargandoId === item.cita.id}
               alResenar={
                 item.cita.puedeResenar || item.cita.tieneResena
