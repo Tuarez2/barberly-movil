@@ -22,6 +22,7 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { volverORespaldo } from '@/utilidades/navegacion';
 import { useValorConRetardo } from '@/utilidades/retardo';
 
 const RETARDO_BUSQUEDA = 300;
@@ -37,6 +38,8 @@ export default function VerTodasBarberias() {
   const consulta = useBarberias(aConsulta(filtros, busqueda));
   const favorita = useAlternarFavorita();
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const mostrarErrorRefresco =
+    barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
 
   const alternarFavorita = (barberia: BarberiaListada) =>
@@ -121,10 +124,13 @@ export default function VerTodasBarberias() {
             <BotonCircular
               icono="atras"
               etiqueta={textos.verTodas.atras}
-              alPresionar={() => router.back()}
+              alPresionar={() => volverORespaldo(router, '/explorar')}
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
+            {mostrarErrorRefresco ? (
+              <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
+            ) : null}
             {favorita.isError ? (
               <Aviso
                 mensaje={mensajeDeError(favorita.error, { NO_ENCONTRADO: t.errorFavorita })}

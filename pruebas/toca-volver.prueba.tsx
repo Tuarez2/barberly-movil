@@ -34,7 +34,8 @@ const mockPerfil: PerfilUsuario = {
 };
 
 jest.mock('expo-router', () => ({
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
   useSegments: () => (mockActiva ? ['(barbero)', 'agenda'] : ['(cliente)', 'explorar']),
   useRouter: () => ({
     push: mockPush,

@@ -1,6 +1,6 @@
 // E4D.AF (T10.144, D-114): EncabezadoPantalla, icono ajustes, variante premium de
 // PantallaFormulario y migración de Mis redes, Mi enlace y Eliminar mi cuenta.
-import { fireEvent, screen } from '@testing-library/react-native';
+import { act, fireEvent, screen } from '@testing-library/react-native';
 import { StyleSheet, Text, View } from 'react-native';
 import { withTiming } from 'react-native-reanimated';
 
@@ -17,7 +17,7 @@ import { textosRedesSociales } from '@/textos/redes-sociales';
 
 import EnlaceBarbero from '../app/(barbero)/agenda/perfil/enlace';
 import RedesBarbero from '../app/(barbero)/agenda/perfil/redes';
-import { renderConConsultas } from './utilidades';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 let mockReducir = false;
 
@@ -290,4 +290,23 @@ describe('E4D.AF (T10.144, D-114): EncabezadoPantalla, icono ajustes y variante 
     await fireEvent.press(screen.getByTestId('boton-volver'));
     expect(mockReemplazar).toHaveBeenCalledWith('/(barbero)/agenda/(pestanas)/perfil');
   });
+});
+
+it('T10.152: Mis redes conserva la edición al fallar el refresco', async () => {
+  const cliente = crearClienteConsultas();
+  jest.mocked(pedir).mockResolvedValueOnce({
+    datos: { enlaces: { instagram: '', facebook: '', tiktok: '' }, publicar: true },
+  });
+  await renderConConsultas(<RedesBarbero />, cliente);
+  const enlace = 'https://www.instagram.com/barberia-editada';
+  await fireEvent.changeText(await screen.findByLabelText('Instagram'), enlace);
+
+  jest.mocked(pedir).mockRejectedValueOnce(new Error('Sin conexión'));
+  await act(async () => {
+    await cliente.invalidateQueries({ queryKey: ['mis-redes'] });
+  });
+
+  expect(await screen.findByTestId('error-refresco-redes')).toBeTruthy();
+  expect(screen.getByLabelText('Instagram')).toHaveDisplayValue(enlace);
+  expect(screen.getByRole('button', { name: textosRedesSociales.guardar })).toBeEnabled();
 });

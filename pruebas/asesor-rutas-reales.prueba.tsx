@@ -4,7 +4,14 @@
 import 'react-native-gesture-handler/jestSetup';
 
 import { notifyManager } from '@tanstack/react-query';
-import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import {
+  act,
+  fireEvent,
+  renderRouter,
+  screen,
+  testRouter,
+  waitFor,
+} from 'expo-router/testing-library';
 
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
 import { camara, reiniciarCamaraSimulada } from './camara-simulada';
@@ -487,5 +494,76 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     await fireEvent.press(await screen.findByTestId('boton-volver-recomendaciones'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor'));
     expect(fotoPruebateloReserva()).toBeNull();
+  });
+});
+
+describe('T10.152 (D-114, RN-27): salir de Dónde hacértelo a Explorar', () => {
+  function comprobarPilaExplorar(app: Awaited<ReturnType<typeof renderRouter>>) {
+    const rutas = app.getRouterState()?.routes[0]?.state?.routes[0]?.state?.routes;
+    expect(rutas?.map((ruta) => ruta.name)).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+    expect(fotoPruebateloReserva()).toBeNull();
+  }
+
+  it('con recomendaciones previas descarta la foto y deja una sola ruta de pestañas', async () => {
+    const responder = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      if (ruta === '/api/v1/asesor-estilo/pruebatelo') {
+        return respuesta(200, {
+          datos: {
+            imagen: 'U0lNVUxBREE=',
+            tipoMime: 'image/jpeg',
+            pruebasRestantes: 1,
+            renuevaEn: '2026-12-07T05:00:00.000Z',
+          },
+        });
+      }
+      if (ruta === '/api/v1/asesor-estilo/barberias' || ruta === '/api/v1/barberias') {
+        return respuesta(200, { datos: [], meta: { pagina: 1, limite: 10, total: 0 } });
+      }
+      return responder(url, opciones);
+    });
+    const app = await renderRouter('./app', { initialUrl: '/asesor' });
+    desmontarActual = app.unmount;
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+    await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
+    await screen.findByTestId('pruebatelo-resultado-fade-bajo');
+    await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
+    const explorar = await screen.findByTestId('boton-explorar-barberias');
+    expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
+    const evento = {
+      nativeEvent: {},
+      currentTarget: explorar,
+      target: explorar,
+      stopPropagation() {},
+    };
+    await act(async () => {
+      explorar.props.onClick(evento);
+      explorar.props.onClick(evento);
+    });
+    await waitFor(() => {
+      expect(app.getPathname()).toBe('/explorar');
+      comprobarPilaExplorar(app);
+    });
+  });
+
+  it('sin historial ni estilo el botón abre Explorar sin duplicar pestañas', async () => {
+    const app = await renderRouter('./app', { initialUrl: '/asesor/donde-hacertelo' });
+    desmontarActual = app.unmount;
+    await act(async () => {
+      jest.runOnlyPendingTimers();
+    });
+    jest.useRealTimers();
+    await fireEvent.press(await screen.findByRole('button', { name: 'Explorar barberías' }));
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    comprobarPilaExplorar(app);
   });
 });

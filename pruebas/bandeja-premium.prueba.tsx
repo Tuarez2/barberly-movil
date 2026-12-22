@@ -3,7 +3,7 @@
 // Reservar de nuevo, vacío por rol y 360 con letra 1,3.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
-import { StyleSheet } from 'react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
 
 import type { MembresiaUsuario, NotificacionUsuario, PerfilUsuario } from '@/api/contrato';
 import { presentacionIconoAviso } from '@/notificaciones/fila-notificacion';
@@ -38,7 +38,14 @@ const MEMBRESIA_BARBERO: MembresiaUsuario = {
   barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' },
 };
 
+let mockPerderFoco: (() => void) | undefined;
 jest.mock('expo-router', () => ({
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(() => {
+      const limpiar = efecto();
+      mockPerderFoco = () => limpiar?.();
+      return limpiar;
+    }, [efecto]),
   useRouter: () => ({
     push: mockPush,
     navigate: mockNavigate,
@@ -631,3 +638,67 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     expect(screen.queryByText(/horarios/i)).toBeNull();
   });
 });
+
+it.each([
+  ['cita', 200],
+  ['cita', 404],
+  ['reserva', 200],
+  ['reserva', 404],
+] as const)(
+  'T10.152: una respuesta de %s (%s) pierde vigencia al salir de la Bandeja',
+  async (accion, estado) => {
+    const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
+    const datos =
+      accion === 'reserva'
+        ? {
+            tipo: 'TOCA_VOLVER',
+            barberiaId: BARBERIA_ID,
+            servicioId: SERVICIO_ID,
+            barberoId: BARBERO_ID,
+          }
+        : { tipo: 'CITA_CANCELADA', citaId: CITA_ID };
+    const aviso = crearAviso('salida', { datos, leidaEn: new Date().toISOString() });
+    const rutaPendiente =
+      accion === 'reserva' ? `/api/v1/barberias/${BARBERIA_ID}` : `/api/v1/citas/${CITA_ID}`;
+    let resolver!: (valor: Response) => void;
+    const pendiente = new Promise<Response>((resolve) => {
+      resolver = resolve;
+    });
+    fetchSimulado.mockImplementation(async (url) => {
+      const ruta = new URL(url).pathname;
+      if (ruta === rutaPendiente) return pendiente;
+      if (ruta.endsWith('/notificaciones')) {
+        return respuesta(200, { datos: [aviso], meta: { noLeidas: 0, siguienteCursor: null } });
+      }
+      return respuesta(200, { datos: [], meta: {} });
+    });
+
+    try {
+      const { cliente } = await renderConCliente(<PantallaNotificaciones />);
+      await fireEvent.press(await screen.findByTestId('notificacion-salida'));
+      await waitFor(() =>
+        expect(
+          fetchSimulado.mock.calls.some(([url]) => new URL(url).pathname === rutaPendiente),
+        ).toBe(true),
+      );
+      await act(async () => {
+        mockPerderFoco?.();
+        resolver(
+          respuesta(
+            estado,
+            estado === 200
+              ? { datos: { id: CITA_ID } }
+              : { error: { codigo: 'NO_ENCONTRADO', mensaje: 'No existe' } },
+          ),
+        );
+      });
+      await waitFor(() => expect(cliente.isFetching()).toBe(0));
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(mockNavigate).not.toHaveBeenCalled();
+      expect(anunciar).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('error-reservar-de-nuevo')).toBeNull();
+    } finally {
+      anunciar.mockRestore();
+    }
+  },
+);

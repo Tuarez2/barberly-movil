@@ -6,7 +6,7 @@
 // Comparte implementación entre (cliente)/perfil/eliminar-cuenta y
 // (barbero)/agenda/perfil/eliminar-cuenta.
 import { useSegments } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { CONFIRMACION_ELIMINAR_CUENTA } from '@/api/contrato';
@@ -38,6 +38,7 @@ export default function PantallaEliminarCuenta() {
   const { perfil, salir } = useSesion();
   const { colores } = useTema();
   const eliminacion = useEliminarCuenta();
+  const eliminandoRef = useRef(false);
   const [confirmacion, setConfirmacion] = useState('');
   const [clave, setClave] = useState('');
   const [errorConfirmacion, setErrorConfirmacion] = useState<string | undefined>();
@@ -65,7 +66,8 @@ export default function PantallaEliminarCuenta() {
     modo: 'correo' | 'google',
     reautenticar: () => Promise<ReautenticacionEliminar>,
   ) => {
-    if (ocupado) return;
+    if (ocupado || eliminandoRef.current) return;
+    eliminandoRef.current = true;
     setErrorGeneral(null);
     setProcesando(modo);
     let sesionFirebase: ReautenticacionEliminar | null = null;
@@ -91,6 +93,7 @@ export default function PantallaEliminarCuenta() {
       haptica.error();
       setErrorGeneral(mensajeDeError(error));
     } finally {
+      eliminandoRef.current = false;
       setProcesando(null);
     }
   };

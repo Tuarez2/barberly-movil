@@ -228,6 +228,12 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
 
     const avatar = screen.getByTestId('avatar-perfil-iniciales');
     expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 80, height: 80 });
+    expect(avatar.props).toMatchObject({
+      accessible: true,
+      accessibilityLabel: 'Foto de perfil de Andrés Molina',
+    });
+    expect(screen.queryByText('AM')).toBeNull();
+    expect(screen.getByText('AM', { includeHiddenElements: true }).props.accessible).toBe(false);
 
     const nombre = screen.getByTestId('nombre-perfil');
     expect(nombre.props.accessibilityRole).toBe('header');

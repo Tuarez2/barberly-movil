@@ -30,7 +30,8 @@ let mockActiva: { barberia: { id: string; nombre: string } } | null = null;
 let mockEstadoSesion: 'con-sesion' | 'sin-sesion' = 'con-sesion';
 
 jest.mock('expo-router', () => ({
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
   useSegments: () => (mockActiva ? ['(barbero)', 'agenda'] : ['(cliente)', 'explorar']),
   useRouter: () => ({
     push: mockPush,

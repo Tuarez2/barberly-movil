@@ -548,3 +548,39 @@ describe('T10.149: Lista de espera Premium', () => {
     }
   });
 });
+
+it('T10.152: Ver todas conserva la tarjeta y distingue el error de refresco del de paginación', async () => {
+  fetchSimulado.mockResolvedValueOnce(
+    respuesta(200, {
+      datos: [barberia(BARBERIA_1, 'Barbería Central')],
+      meta: { pagina: 1, limite: 1, total: 2 },
+    }),
+  );
+  await renderConConsultas(<VerTodasBarberias />);
+  expect(await screen.findByTestId(`tarjeta-barberia-${BARBERIA_1}`)).toBeTruthy();
+
+  const fallo = respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'Error' } });
+  fetchSimulado.mockResolvedValueOnce(fallo);
+  await act(async () => {
+    screen.getByTestId('todas-barberias').props.refreshControl.props.onRefresh();
+  });
+  expect(await screen.findByTestId('error-refresco')).toBeTruthy();
+  expect(screen.getByTestId(`tarjeta-barberia-${BARBERIA_1}`)).toBeTruthy();
+  expect(screen.queryByTestId('error-todas')).toBeNull();
+  expect(screen.queryByTestId('error-mas')).toBeNull();
+
+  fetchSimulado.mockResolvedValueOnce(fallo);
+  await fireEvent(screen.getByTestId('todas-barberias'), 'endReached');
+  expect(await screen.findByTestId('error-mas')).toBeTruthy();
+  expect(screen.queryByTestId('error-refresco')).toBeNull();
+});
+
+it('T10.152: sin filas Ver todas muestra solo el error de lista vacía', async () => {
+  fetchSimulado.mockResolvedValueOnce(
+    respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'Error' } }),
+  );
+  await renderConConsultas(<VerTodasBarberias />);
+  expect(await screen.findByTestId('error-todas')).toBeTruthy();
+  expect(screen.queryByTestId('error-refresco')).toBeNull();
+  expect(screen.queryByTestId('error-mas')).toBeNull();
+});
