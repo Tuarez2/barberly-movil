@@ -2,7 +2,7 @@
 // cambiar contraseña solo con correo, preferencias NOT-07, Ayuda y Eliminar mi cuenta.
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Linking } from 'react-native';
+import { AccessibilityInfo, Linking } from 'react-native';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
@@ -288,27 +288,36 @@ describe('T8.14 (E4B.E): Cambiar contraseña', () => {
   });
 
   it('actualiza la contraseña con Firebase y permite enviar enlace de recuperación', async () => {
+    const spyAnunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce(undefined);
     jest.mocked(recuperarClave).mockResolvedValueOnce(undefined);
 
-    await renderConConsultas(<PantallaCambiarClave />);
-    await fireEvent.changeText(screen.getByTestId('campo-clave-actual'), 'ClaveVieja1');
-    await fireEvent.changeText(screen.getByTestId('campo-clave-nueva'), 'ClaveNueva2');
-    await fireEvent.changeText(screen.getByTestId('campo-clave-confirmar'), 'ClaveNueva2');
-    await fireEvent.press(screen.getByTestId('boton-guardar-clave'));
+    try {
+      await renderConConsultas(<PantallaCambiarClave />);
 
-    await waitFor(() => expect(cambiarClaveConCorreo).toHaveBeenCalled());
-    expect(jest.mocked(cambiarClaveConCorreo).mock.calls[0]?.[0]).toEqual({
-      correo: 'ana@barberly.test',
-      claveActual: 'ClaveVieja1',
-      claveNueva: 'ClaveNueva2',
-    });
-    expect(await screen.findByTestId('aviso-clave-actualizada')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId('boton-olvide-clave'));
+      await waitFor(() => expect(recuperarClave).toHaveBeenCalled());
+      expect(jest.mocked(recuperarClave).mock.calls[0]?.[0]).toBe('ana@barberly.test');
+      expect(await screen.findByTestId('aviso-enlace-recuperar')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId('boton-olvide-clave'));
-    await waitFor(() => expect(recuperarClave).toHaveBeenCalled());
-    expect(jest.mocked(recuperarClave).mock.calls[0]?.[0]).toBe('ana@barberly.test');
-    expect(await screen.findByTestId('aviso-enlace-recuperar')).toBeTruthy();
+      await fireEvent.changeText(screen.getByTestId('campo-clave-actual'), 'ClaveVieja1');
+      await fireEvent.changeText(screen.getByTestId('campo-clave-nueva'), 'ClaveNueva2');
+      await fireEvent.changeText(screen.getByTestId('campo-clave-confirmar'), 'ClaveNueva2');
+      await fireEvent.press(screen.getByTestId('boton-guardar-clave'));
+
+      await waitFor(() => expect(cambiarClaveConCorreo).toHaveBeenCalled());
+      expect(jest.mocked(cambiarClaveConCorreo).mock.calls[0]?.[0]).toEqual({
+        correo: 'ana@barberly.test',
+        claveActual: 'ClaveVieja1',
+        claveNueva: 'ClaveNueva2',
+      });
+      await waitFor(() => expect(mockVolver).toHaveBeenCalledTimes(1));
+      expect(spyAnunciar).toHaveBeenCalledWith('Listo. Tu contraseña se actualizó.');
+    } finally {
+      spyAnunciar.mockRestore();
+    }
   });
 
   it('muestra aviso informativo si la sesión no usa proveedor de correo', async () => {

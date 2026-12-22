@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { volverORespaldo } from '@/utilidades/navegacion';
 
 import { Entrada } from './entrada';
 import { Icono } from './icono';
@@ -36,11 +37,7 @@ export function EncabezadoPantalla({
 
   const volver = () => {
     haptica.toque();
-    if (router.canGoBack()) {
-      router.back();
-    } else {
-      router.replace(respaldoVolver);
-    }
+    volverORespaldo(router, respaldoVolver);
   };
 
   return (
