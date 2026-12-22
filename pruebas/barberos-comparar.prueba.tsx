@@ -113,11 +113,11 @@ const BARBERIA: DetalleBarberia = {
   cierres: [],
 };
 
-const base = {
+const base: Pick<BarberoBarberia, 'urlFoto' | 'totalTrabajos' | 'miniaturasPortafolio'> = {
   urlFoto: null,
   totalTrabajos: 0,
   miniaturasPortafolio: [],
-} as const;
+};
 const LUIS: BarberoBarberia = {
   ...base,
   id: '33333333-3333-4333-8333-333333333333',
