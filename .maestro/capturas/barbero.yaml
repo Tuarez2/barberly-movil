@@ -98,7 +98,8 @@ appId: app.barlis
     timeout: 5000
 - takeScreenshot: 'barbero-03-acciones-agenda'
 # D-107 (T10.106): «Registrar cita» abre el flujo en pasos desde la hoja de Agenda.
-- tapOn: 'Registrar cita'
+- tapOn:
+    id: 'accion-agenda-registrar-cita'
 - extendedWaitUntil:
     visible:
       id: 'registrar-cita-servicio'
@@ -112,7 +113,8 @@ appId: app.barlis
     visible:
       id: 'hoja-acciones-agenda'
     timeout: 5000
-- tapOn: 'Bloquear horario'
+- tapOn:
+    id: 'accion-agenda-bloquear-horario'
 - extendedWaitUntil:
     visible:
       id: 'pestanas-modo'
@@ -146,6 +148,55 @@ appId: app.barlis
     timeout: 10000
 - takeScreenshot: 'barbero-06-perfil'
 
+- tapOn:
+    id: 'boton-notificaciones'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-notificaciones'
+    timeout: 10000
+- takeScreenshot: 'barbero-07-bandeja'
+- tapOn:
+    id: 'boton-ajustes-avisos'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-avisos'
+    timeout: 10000
+- takeScreenshot: 'barbero-07-avisos'
+- tapOn:
+    id: 'boton-volver'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-editar-perfil'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-editar-perfil'
+- extendedWaitUntil:
+    visible:
+      id: 'seccion-foto-perfil'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-editar'
+- tapOn:
+    id: 'boton-volver'
+
+- runFlow:
+    when:
+      visible:
+        id: 'boton-abrir-cambiar-rol'
+    commands:
+      - tapOn:
+          id: 'boton-abrir-cambiar-rol'
+      - extendedWaitUntil:
+          visible:
+            id: 'opcion-rol-cliente'
+          timeout: 10000
+      - takeScreenshot: 'barbero-perfil-cambiar-rol'
+      - tapOn:
+          id: 'boton-volver'
+
 - scrollUntilVisible:
     element:
       id: 'boton-abrir-mi-disponibilidad'
@@ -161,7 +212,8 @@ appId: app.barlis
 # D-113 (T10.140): Editar mi día solo si el barbero tiene permiso para editar su horario.
 - runFlow:
     when:
-      visible: 'Tienes permiso para editar tu horario semanal.'
+      visible:
+        id: 'disponibilidad-edicion-permitida'
     commands:
       - tapOn:
           id: 'dia-horario-lunes'
@@ -172,3 +224,123 @@ appId: app.barlis
       - takeScreenshot: 'barbero-06b-editar-dia'
       - back
 - back
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-mi-enlace'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-mi-enlace'
+- extendedWaitUntil:
+    visible:
+      id: 'tarjeta-enlace-barbero'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-mi-enlace'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-mis-trabajos'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-mis-trabajos'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-mis-trabajos'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-mis-trabajos'
+- tapOn:
+    id: 'boton-volver-mis-trabajos'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-mis-redes'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-mis-redes'
+- extendedWaitUntil:
+    visible:
+      id: 'titulo-pantalla'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-mis-redes'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-preferencias-notificaciones'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-preferencias-notificaciones'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-avisos'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-avisos'
+- tapOn:
+    id: 'boton-volver'
+
+- runFlow:
+    when:
+      visible:
+        id: 'boton-abrir-cambiar-clave'
+    commands:
+      - tapOn:
+          id: 'boton-abrir-cambiar-clave'
+      - extendedWaitUntil:
+          visible:
+            id: 'pantalla-cambiar-clave'
+          timeout: 10000
+      - takeScreenshot: 'barbero-perfil-contrasena'
+      - tapOn:
+          id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-invitaciones'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-invitaciones'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-invitaciones'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-invitaciones'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-ayuda'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-ayuda'
+- extendedWaitUntil:
+    visible:
+      id: 'faq-pregunta-0'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-ayuda'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-eliminar-cuenta'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-eliminar-cuenta'
+- extendedWaitUntil:
+    visible:
+      id: 'campo-confirmacion-eliminar'
+    timeout: 10000
+- takeScreenshot: 'barbero-perfil-eliminar-cuenta'
+- tapOn:
+    id: 'boton-volver'
