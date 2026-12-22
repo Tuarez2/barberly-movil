@@ -1,8 +1,16 @@
 // T8.14 (E4B.E, AUT-05, NOT-07, RNF-22, D-55, D-56): Perfil 2.0, foto de perfil privada,
 // cambiar contraseña solo con correo, preferencias NOT-07, Ayuda y Eliminar mi cuenta.
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { AccessibilityInfo, Linking } from 'react-native';
+import {
+  AccessibilityInfo,
+  AppState,
+  type AppStateStatus,
+  Dimensions,
+  Linking,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
@@ -24,6 +32,8 @@ import PantallaAyuda from '@/perfil/pantalla-ayuda';
 import PantallaCambiarClave from '@/perfil/pantalla-cambiar-clave';
 import PantallaEliminarCuenta from '@/perfil/pantalla-eliminar-cuenta';
 import PantallaPreferenciasNotificaciones from '@/perfil/pantalla-preferencias-notificaciones';
+
+import { colores, ForzarModo } from '@/tema';
 
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import EditarPerfil from '../app/(cliente)/perfil/editar';
@@ -368,6 +378,7 @@ describe('T8.14 (E4B.E): Ayuda', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockSegmentos = ['(cliente)', 'perfil', 'ayuda'];
     delete process.env.EXPO_PUBLIC_SOPORTE_CORREO;
     delete process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP;
   });
@@ -379,30 +390,246 @@ describe('T8.14 (E4B.E): Ayuda', () => {
     else process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = whatsappOriginal;
   });
 
-  it('oculta contacto cuando faltan variables de entorno y alterna las preguntas frecuentes', async () => {
-    await renderConConsultas(<PantallaAyuda />);
-    expect(screen.queryByTestId('seccion-contacto-ayuda')).toBeNull();
-    expect(screen.getByTestId('faq-respuesta-0')).toBeTruthy();
-
-    await fireEvent.press(screen.getByTestId('faq-pregunta-1'));
-    expect(screen.getByTestId('faq-respuesta-1')).toBeTruthy();
-    expect(screen.queryByTestId('faq-respuesta-0')).toBeNull();
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
   });
 
-  it('muestra y abre los canales de contacto cuando las variables están configuradas', async () => {
-    const spyOpenUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
-    process.env.EXPO_PUBLIC_SOPORTE_CORREO = 'soporte@barberly.ec';
-    process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = '+593 99 123 4567';
+  it.each([
+    [
+      '(cliente)',
+      [
+        '¿Cómo cancelo o cambio una cita?',
+        '¿Cómo funciona la lista de espera?',
+        '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
+        '¿Cómo recibo una invitación para trabajar como barbero?',
+        '¿Cómo elimino mi cuenta?',
+      ],
+    ],
+    [
+      '(barbero)',
+      [
+        '¿Cómo bloqueo un horario?',
+        '¿Por qué no puedo editar mi horario?',
+        '¿Cómo comparto mi enlace para reservar?',
+        '¿Cómo reservo una cita para mí?',
+        '¿Cómo elimino mi cuenta?',
+      ],
+    ],
+  ] as const)(
+    'muestra las preguntas accesibles de %s con una sola respuesta abierta',
+    async (grupo, preguntas) => {
+      mockSegmentos = [grupo, 'perfil', 'ayuda'];
+      const { unmount } = await renderConConsultas(<PantallaAyuda />);
+      expect(screen.getByRole('header', { name: '¿En qué te ayudamos?' })).toBeTruthy();
+      expect(screen.queryByTestId('seccion-contacto-ayuda')).toBeNull();
 
+      for (const [indice, pregunta] of preguntas.entries()) {
+        const boton = screen.getByRole('button', { name: pregunta, expanded: indice === 0 });
+        expect(boton).toHaveProp('testID', `faq-pregunta-${indice}`);
+      }
+      expect(screen.getAllByTestId(/^faq-respuesta-/)).toHaveLength(1);
+
+      await fireEvent.press(screen.getByTestId('faq-pregunta-1'));
+      expect(screen.getByRole('button', { name: preguntas[1], expanded: true })).toBeTruthy();
+      expect(screen.getByTestId('faq-respuesta-1')).toBeTruthy();
+      expect(screen.queryByTestId('faq-respuesta-0')).toBeNull();
+
+      await unmount();
+      await renderConConsultas(<PantallaAyuda />);
+      expect(screen.getByRole('button', { name: preguntas[0], expanded: true })).toBeTruthy();
+      expect(screen.getAllByTestId(/^faq-respuesta-/)).toHaveLength(1);
+    },
+  );
+
+  it('explica el envío a Google, el descarte de fotos y que no se usan para entrenar', async () => {
     await renderConConsultas(<PantallaAyuda />);
-    expect(screen.getByTestId('seccion-contacto-ayuda')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-soporte-correo'));
-    expect(spyOpenUrl).toHaveBeenCalledWith(
-      'mailto:soporte%40barberly.ec?subject=Soporte%20Barlis',
+    await fireEvent.press(
+      screen.getByRole('button', {
+        name: '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
+      }),
     );
-    await fireEvent.press(screen.getByTestId('boton-soporte-whatsapp'));
-    expect(spyOpenUrl).toHaveBeenCalledWith('https://wa.me/593991234567');
-    spyOpenUrl.mockRestore();
+    const respuesta = screen.getByTestId('faq-respuesta-2');
+    expect(respuesta).toHaveTextContent(/Las fotos del asesor se envían a Google para analizarlas/);
+    expect(respuesta).toHaveTextContent(/No las guardamos ni se usan para entrenar a la IA\./);
+  });
+
+  it.each([
+    [undefined, undefined, false, false],
+    ['soporte@example.com', 'inválido', true, false],
+    ['inválido', '0991234567', false, true],
+    ['soporte@example.com', '+593 99 123 4567', true, true],
+  ])(
+    'muestra únicamente los canales válidos (%s, %s)',
+    async (correo, whatsapp, conCorreo, conWhatsapp) => {
+      if (correo) process.env.EXPO_PUBLIC_SOPORTE_CORREO = correo;
+      if (whatsapp) process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = whatsapp;
+      await renderConConsultas(<PantallaAyuda />);
+      expect(Boolean(screen.queryByTestId('seccion-contacto-ayuda'))).toBe(
+        conCorreo || conWhatsapp,
+      );
+      expect(Boolean(screen.queryByTestId('boton-soporte-correo'))).toBe(conCorreo);
+      expect(Boolean(screen.queryByTestId('boton-soporte-whatsapp'))).toBe(conWhatsapp);
+    },
+  );
+
+  it.each(['claro', 'oscuro'] as const)(
+    'apila los contactos y deja crecer la pregunta a 360 con letra 1,3 en %s',
+    async (modo) => {
+      jest
+        .spyOn(Dimensions, 'get')
+        .mockReturnValue({ width: 360, height: 640, scale: 2, fontScale: 1.3 });
+      process.env.EXPO_PUBLIC_SOPORTE_CORREO = 'soporte@example.com';
+      process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = '0991234567';
+      await renderConConsultas(
+        <ForzarModo modo={modo}>
+          <PantallaAyuda />
+        </ForzarModo>,
+      );
+
+      expect(
+        StyleSheet.flatten(screen.getByTestId('canales-soporte').props.style).flexDirection,
+      ).not.toBe('row');
+      const pregunta = screen.getByTestId('faq-pregunta-2');
+      expect(StyleSheet.flatten(pregunta.props.style).minHeight).toBe(52);
+      const texto = screen.getByText('¿Quién puede ver mi foto de perfil o mis fotos del asesor?');
+      expect(texto.props.numberOfLines).toBeUndefined();
+      expect(StyleSheet.flatten(texto.props.style)).toMatchObject({
+        flex: 1,
+        color: colores[modo].colorTinta,
+      });
+    },
+  );
+
+  it.each([
+    [390, 'row'],
+    [280, undefined],
+  ])('distribuye los botones según el ancho disponible %s', async (width, direccion) => {
+    jest.spyOn(Dimensions, 'get').mockReturnValue({ width, height: 700, scale: 2, fontScale: 1 });
+    process.env.EXPO_PUBLIC_SOPORTE_CORREO = 'soporte@example.com';
+    process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = '0991234567';
+    await renderConConsultas(<PantallaAyuda />);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('canales-soporte').props.style).flexDirection,
+    ).toBe(direccion);
+  });
+
+  it.each(['correo', 'whatsapp'] as const)(
+    'si falla %s conserva su contacto seleccionable y deja reintentar',
+    async (canal) => {
+      const correo = 'soporte@example.com';
+      const whatsapp = 'https://whatsapp.com/contact/' + 'x'.repeat(96);
+      process.env.EXPO_PUBLIC_SOPORTE_CORREO = correo;
+      process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = whatsapp;
+      const abrir = jest
+        .spyOn(Linking, 'openURL')
+        .mockRejectedValueOnce(new Error('No se puede abrir'))
+        .mockResolvedValueOnce(undefined);
+      const comprobar = jest.spyOn(Linking, 'canOpenURL');
+      await renderConConsultas(<PantallaAyuda />);
+      const boton = screen.getByTestId(`boton-soporte-${canal}`);
+      await fireEvent.press(boton);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'No pudimos abrir este canal de soporte.',
+      );
+      expect(screen.getAllByRole('alert')).toHaveLength(1);
+      const contacto = screen.getByText(canal === 'correo' ? correo : whatsapp);
+      expect(contacto.props.selectable).toBe(true);
+      expect(contacto.props.numberOfLines).toBeUndefined();
+      expect(screen.queryByText(canal === 'correo' ? whatsapp : correo)).toBeNull();
+      expect(comprobar).not.toHaveBeenCalled();
+
+      await fireEvent.press(boton);
+      expect(screen.queryByTestId('error-soporte')).toBeNull();
+      expect(abrir).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it('anuncia una vez el error de apertura en VoiceOver', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    process.env.EXPO_PUBLIC_SOPORTE_CORREO = 'soporte@example.com';
+    jest.spyOn(Linking, 'openURL').mockRejectedValueOnce(new Error('Sin aplicación'));
+    const anunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {});
+    await renderConConsultas(<PantallaAyuda />);
+    await fireEvent.press(screen.getByTestId('boton-soporte-correo'));
+    expect(anunciar).toHaveBeenCalledTimes(1);
+    expect(anunciar).toHaveBeenCalledWith('No pudimos abrir este canal de soporte.');
+  });
+
+  it('bloquea ambos canales desde el primer toque hasta un segundo después de abrir', async () => {
+    jest.useFakeTimers();
+    process.env.EXPO_PUBLIC_SOPORTE_CORREO = 'soporte@example.com';
+    process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = '0991234567';
+    let completar!: () => void;
+    const abrir = jest
+      .spyOn(Linking, 'openURL')
+      .mockReturnValueOnce(
+        new Promise<void>((resolver) => {
+          completar = resolver;
+        }),
+      )
+      .mockResolvedValueOnce(undefined);
+    await renderConConsultas(<PantallaAyuda />);
+    const correo = screen.getByTestId('boton-soporte-correo');
+    const whatsapp = screen.getByTestId('boton-soporte-whatsapp');
+
+    await act(async () => {
+      const evento = { nativeEvent: {}, stopPropagation() {} };
+      correo.props.onClick({ ...evento, currentTarget: correo, target: correo });
+      whatsapp.props.onClick({ ...evento, currentTarget: whatsapp, target: whatsapp });
+    });
+    expect(abrir).toHaveBeenCalledTimes(1);
+    expect(abrir).toHaveBeenCalledWith('mailto:soporte%40example.com?subject=Soporte%20Barlis');
+    expect(correo.props.accessibilityState.busy).toBe(true);
+    expect(whatsapp).toBeDisabled();
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(whatsapp).toBeDisabled();
+
+    await act(async () => {
+      completar();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(999);
+    });
+    expect(whatsapp).toBeDisabled();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    await fireEvent.press(whatsapp);
+    expect(abrir).toHaveBeenLastCalledWith('https://wa.me/593991234567');
+  });
+
+  it('libera antes del temporizador al volver a primer plano y limpia el listener al salir', async () => {
+    jest.useFakeTimers();
+    process.env.EXPO_PUBLIC_SOPORTE_WHATSAPP = '0991234567';
+    let cambiarEstado!: (estado: AppStateStatus) => void;
+    const remove = jest.fn();
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_evento, alCambiar) => {
+      cambiarEstado = alCambiar;
+      return { remove };
+    });
+    const abrir = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    const { unmount } = await renderConConsultas(<PantallaAyuda />);
+    const boton = screen.getByTestId('boton-soporte-whatsapp');
+    await fireEvent.press(boton);
+    expect(boton).toBeDisabled();
+    await act(async () => {
+      cambiarEstado('background');
+      cambiarEstado('active');
+    });
+    expect(boton).toBeEnabled();
+    await fireEvent.press(boton);
+    expect(abrir).toHaveBeenCalledTimes(2);
+    await unmount();
+    expect(remove).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
   });
 });
 
