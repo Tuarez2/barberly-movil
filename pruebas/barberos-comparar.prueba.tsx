@@ -765,18 +765,18 @@ describe('Elegir barbero en el detalle (D-123)', () => {
     });
   });
 
-  it('el corte elegido en Reseñas manda sobre servicio y barbero', async () => {
+  it('la barra de Reseñas conserva el barbero marcado y las reseñas no la cambian (D-125)', async () => {
     await abrir();
     await fireEvent.press(fila(LUIS));
     await fireEvent.press(screen.getByRole('tab', { name: 'Reseñas' }));
-    await fireEvent.press(
-      await screen.findByRole('button', {
-        name: 'Reseña de Mateo V., 5 estrellas, Barba con Luis. Toca para elegir este corte',
-      }),
-    );
+    await screen.findByText('Buenísimo');
 
-    expect(barra().getByText('Barba con Luis')).toBeTruthy();
-    expect(barra().getByRole('button', { name: 'Reservar este corte' })).toBeTruthy();
+    expect(barra().getByText('Con')).toBeTruthy();
+    expect(barra().getByText('Luis')).toBeTruthy();
+    expect(barra().getByRole('button', { name: 'Reservar' })).toBeTruthy();
+    expect(barra().queryByText('Reservar este corte')).toBeNull();
+    await fireEvent.press(screen.getByText('Buenísimo'));
+    expect(barra().getByText('Luis')).toBeTruthy();
   });
 
   it('con un servicio marcado, los barberos que no lo ofrecen salen atenuados con «No ofrece …» y no se eligen', async () => {

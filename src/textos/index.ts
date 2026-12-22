@@ -359,13 +359,7 @@ export const textos = {
     cargandoResenas: 'Cargando reseñas',
     cargarMasResenas: 'Cargar más',
     tuResena: 'Tu reseña',
-    guiaElegirResena: 'Toca una reseña para reservar el mismo corte',
-    reservarEsteCorte: 'Reservar este corte',
     corteResena: (servicio: string, barbero: string) => `${servicio} con ${barbero}`,
-    etiquetaElegirResena: (autor: string, estrellas: number, servicio: string, barbero: string) =>
-      `Reseña de ${autor}, ${estrellas === 1 ? '1 estrella' : `${estrellas} estrellas`}, ${servicio} con ${barbero}. Toca para elegir este corte`,
-    anuncioReservaResena: (corte: string, precio: string) =>
-      `${corte}, ${precio}. Reservar este corte.`,
     anuncioReservaServicio: (servicio: string, precio: string) =>
       `${servicio}, ${precio}. Reservar.`,
     anuncioReservaNormal: (precio?: string) =>
@@ -2264,6 +2258,53 @@ export const textos = {
     botonGoogle: 'Confirmar con Google y eliminar',
     separadorGoogle: 'O si entraste con Google',
     cargando: 'Eliminando tu cuenta…',
+  },
+  // Pestaña Reseñas del detalle de la barbería (E4D.AQ, D-125).
+  resenasDetalle: {
+    hoy: 'Hoy',
+    ayer: 'Ayer',
+    haceDias: (dias: number) => `hace ${dias} días`,
+    // Así llama la API al autor de una cuenta eliminada.
+    autorEliminado: 'Cliente de Barlis',
+    verificadas: 'Todas son de citas completadas en Barlis',
+    filaDistribucion: (estrellas: number, cantidad: number) =>
+      `${estrellas === 1 ? '1 estrella' : `${estrellas} estrellas`}, ${cantidad === 1 ? '1 reseña' : `${cantidad} reseñas`}`,
+    filtroEtiqueta: 'Filtrar reseñas por barbero',
+    filtroTodas: 'Todas',
+    sinResenasFiltro: 'Este barbero aún no tiene reseñas.',
+    reservarEsteCorte: 'Reservar este corte',
+    etiquetaReservar: (servicio: string, barbero: string) =>
+      `Reservar este corte, ${servicio} con ${barbero}`,
+    etiquetaResena: (
+      autor: string,
+      estrellas: number,
+      servicio: string,
+      barbero: string,
+      fecha: string,
+      propia: boolean,
+      comentario: string | null,
+    ) =>
+      [
+        `Reseña de ${autor}`,
+        estrellas === 1 ? '1 estrella' : `${estrellas} estrellas`,
+        `${servicio} con ${barbero}`,
+        fecha,
+        propia ? 'Tu reseña' : null,
+        comentario,
+      ]
+        .filter(Boolean)
+        .join(', '),
+    opciones: 'Opciones de tu reseña',
+    editar: 'Editar reseña',
+    eliminar: 'Eliminar reseña',
+    cerrarOpciones: 'Cerrar',
+    hojaEliminar: {
+      titulo: ['Eliminar ', 'tu reseña.'] as const,
+      texto: 'Se borrará de la barbería y no se puede deshacer.',
+      confirmar: 'Eliminar reseña',
+      cancelar: 'Mantener reseña',
+    },
+    eliminada: 'Reseña eliminada.',
   },
   // Reseñas (E4B.F, T8.16, D-57, RN-RES-A a RN-RES-C).
   resenar: {

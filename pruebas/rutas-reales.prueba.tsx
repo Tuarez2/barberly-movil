@@ -868,13 +868,12 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}`);
   });
 
-  it('D-110: Cambiar servicio desde «Quiero este corte» deja Atrás saliendo al detalle sin volver a Fecha y hora', async () => {
+  it('D-110: Cambiar servicio desde «Reservar este corte» deja Atrás saliendo al detalle sin volver a Fecha y hora', async () => {
     const router = await montarApp(`/barberias/${BARBERIA_ID}`);
 
-    // Pestaña Reseñas → seleccionar reseña → «Reservar este corte» salta Servicio y Barbero.
+    // Pestaña Reseñas → «Reservar este corte» de la reseña salta Servicio y Barbero (D-125).
     await fireEvent.press(await screen.findByText('Reseñas'));
-    await fireEvent.press(await screen.findByText(RESENA_CORTE.comentario!));
-    await fireEvent.press(await screen.findByTestId('boton-reservar'));
+    await fireEvent.press(await screen.findByTestId(`reservar-resena-${RESENA_CORTE.id}`));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
     );
@@ -1068,7 +1067,7 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
     expect(enviados[0]).toMatchObject({ servicioId: SERVICIO_ID, barberoId: BARBERO_ID });
   });
 
-  it('D-110: reserva completa desde «Quiero este corte» confirma con el servicio y barbero de la reseña', async () => {
+  it('D-110: reserva completa desde «Reservar este corte» confirma con el servicio y barbero de la reseña', async () => {
     const enviados: Record<string, unknown>[] = [];
     configurarApi(CITA_DETALLE, (cuerpo) => {
       enviados.push(cuerpo);
@@ -1077,8 +1076,7 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
 
     const router = await montarApp(`/barberias/${BARBERIA_ID}`);
     await fireEvent.press(await screen.findByText('Reseñas'));
-    await fireEvent.press(await screen.findByText(RESENA_CORTE.comentario!));
-    await fireEvent.press(await screen.findByTestId('boton-reservar'));
+    await fireEvent.press(await screen.findByTestId(`reservar-resena-${RESENA_CORTE.id}`));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
     );

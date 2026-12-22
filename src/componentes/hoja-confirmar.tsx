@@ -30,6 +30,8 @@ interface PropiedadesHojaConfirmar {
   // Devuelve la promesa de la acción (mutateAsync) para que el botón no admita otro toque hasta que termine.
   alConfirmar: () => unknown;
   alCerrar: () => void;
+  // Cuando la hoja ya terminó de bajar.
+  alCerrada?: () => void;
   // Solo si la acción borra o pierde algo.
   destructiva?: boolean;
   cargando?: boolean;
@@ -50,6 +52,7 @@ export function HojaConfirmar({
   etiquetaCancelar,
   alConfirmar,
   alCerrar,
+  alCerrada,
   destructiva = false,
   cargando = false,
   deshabilitado = false,
@@ -88,6 +91,7 @@ export function HojaConfirmar({
     <HojaInferior
       visible={visible}
       alCerrar={cerrar}
+      alCerrada={alCerrada}
       etiquetaCerrar={etiquetaCancelar}
       desplazable={desplazable}
       testID={testID}

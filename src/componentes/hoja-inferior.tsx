@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
   Modal,
@@ -25,6 +25,8 @@ interface PropiedadesHojaInferior {
   visible: boolean;
   // Velo, botón atrás de Android y gesto de escape de VoiceOver.
   alCerrar: () => void;
+  // Se avisa cuando la hoja ya terminó de bajar y se desmontó (no al pedir cerrarla).
+  alCerrada?: () => void;
   // Lo que lee el lector de pantalla en el velo ("Mantener cita", "Cerrar").
   etiquetaCerrar: string;
   // Permite desplazar el contenido cuando la hoja tiene campos y el teclado reduce el alto útil.
@@ -44,6 +46,7 @@ const ASA = { ancho: 40, alto: 5, radio: 3 } as const;
 export function HojaInferior({
   visible,
   alCerrar,
+  alCerrada,
   etiquetaCerrar,
   desplazable = false,
   children,
@@ -58,9 +61,24 @@ export function HojaInferior({
   if (!reducir && visible && !montada) setMontada(true);
   const progreso = useSharedValue(0);
   const alto = useSharedValue(altoVentana);
+  // Siempre la última función: la animación no se reinicia si el padre pasa una nueva en cada render.
+  const alCerradaActual = useRef(alCerrada);
+  useEffect(() => {
+    alCerradaActual.current = alCerrada;
+  });
+  const visibleAntes = useRef(visible);
+  const terminarSalida = useCallback(() => {
+    setMontada(false);
+    alCerradaActual.current?.();
+  }, []);
 
   useEffect(() => {
-    if (reducir) return;
+    const seCerro = visibleAntes.current && !visible;
+    visibleAntes.current = visible;
+    if (reducir) {
+      if (seCerro) alCerradaActual.current?.();
+      return;
+    }
     if (visible) {
       progreso.set(withSpring(1, movimiento.resorteSuave));
       return;
@@ -73,11 +91,11 @@ export function HojaInferior({
           easing: movimiento.curvaSalida,
         },
         (terminado) => {
-          if (terminado) scheduleOnRN(setMontada, false);
+          if (terminado) scheduleOnRN(terminarSalida);
         },
       ),
     );
-  }, [progreso, reducir, visible]);
+  }, [progreso, reducir, terminarSalida, visible]);
 
   const estiloVelo = useAnimatedStyle(() => ({
     opacity: reducir ? 1 : Math.min(progreso.get(), 1),
