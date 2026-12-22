@@ -58,6 +58,7 @@ export const textos = {
   },
   inicioSesion: {
     titulo: 'Hola de nuevo',
+    tituloPremium: ['Hola de ', { texto: 'nuevo', cursiva: true }] as const,
     subtitulo: 'Entra para ver tus citas y reservar en segundos.',
     correo: 'Correo',
     pistaCorreo: 'tu@correo.com',
@@ -73,6 +74,7 @@ export const textos = {
   // AUT-07 con Firebase (D-40): enlace por correo, sin código.
   recuperarClave: {
     titulo: 'Recupera tu contraseña',
+    tituloPremium: ['Recupera tu ', { texto: 'contraseña', cursiva: true }] as const,
     subtitulo: 'Escribe el correo de tu cuenta y te enviaremos un enlace para crear una nueva.',
     correo: 'Correo',
     enviar: 'Enviar enlace',
@@ -84,6 +86,7 @@ export const textos = {
   // D-40: el canje responde CORREO_NO_VERIFICADO hasta que la persona abra el enlace.
   verificarCorreo: {
     titulo: 'Verifica tu correo',
+    tituloPremium: ['Verifica tu ', { texto: 'correo', cursiva: true }] as const,
     subtitulo: (correo: string) =>
       correo
         ? `Te enviamos un enlace a ${correo}. Ábrelo y vuelve aquí para entrar.`
@@ -99,6 +102,7 @@ export const textos = {
   // D-40: una cuenta creada con Firebase no tiene teléfono hasta completar su perfil.
   completarPerfil: {
     titulo: 'Completa tu perfil',
+    tituloPremium: ['Completa tu ', { texto: 'perfil', cursiva: true }] as const,
     subtitulo: 'Tu barbero usa tu nombre y teléfono para confirmar tus citas.',
     // D-116: solo se pide lo que falta.
     subtituloNombre: 'Tu barbero usa tu nombre para reconocerte cuando llegues a tu cita.',
@@ -136,6 +140,7 @@ export const textos = {
     enlacePrivacidad: 'Política de privacidad',
     obligatorio: 'Debes aceptar los Términos de uso y la Política de privacidad para continuar.',
     tituloPantalla: 'Actualizamos nuestros términos',
+    tituloPremium: ['Actualizamos nuestros ', { texto: 'términos', cursiva: true }] as const,
     subtituloPantalla:
       'Para seguir usando Barlis, revisa y acepta la versión vigente de nuestros Términos de uso y Política de privacidad.',
     versionVigente: (version: string) => `Versión vigente: ${version}`,
@@ -143,6 +148,7 @@ export const textos = {
   },
   comoUsaras: {
     titulo: '¿Cómo usarás Barlis?',
+    tituloPremium: ['¿Cómo usarás ', { texto: 'Barlis?', cursiva: true }] as const,
     subtitulo: 'Cuéntanos qué quieres hacer primero. Siempre podrás cambiarlo desde tu perfil.',
     reservarTitulo: 'Quiero reservar',
     reservarDescripcion: 'Descubre barberías cerca de ti y agenda tu próximo corte.',

@@ -215,11 +215,9 @@ export default function Bienvenida() {
             },
           ]}
         >
-          {google.isError ? (
+          {google.isError && !cancelado ? (
             <Aviso
-              tipo={
-                cancelado ? 'informacion' : esDemasiadosIntentos(google.error) ? 'espera' : 'error'
-              }
+              tipo={esDemasiadosIntentos(google.error) ? 'espera' : 'error'}
               mensaje={mensajeDeError(google.error, MENSAJES_ACCESO)}
               testID="aviso-google"
             />

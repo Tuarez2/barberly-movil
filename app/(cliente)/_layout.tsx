@@ -16,7 +16,7 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 // Rutas protegidas (AUT-08): sin sesión, a la Bienvenida; si falta algo del perfil, a Completa tu perfil (D-40, D-116).
 // D-82, D-109: guarda un destino válido cuando el acceso interrumpe un enlace directo.
 export default function LayoutCliente() {
-  const { estado, perfil, invitado, activa, eleccionUsoPendiente } = useSesion();
+  const { estado, perfil, invitado, activa, eleccionUsoPendiente, errorPerfil } = useSesion();
   const rutaActual = usePathname();
   const segmentos: string[] = useSegments();
   const reducir = useReducedMotion();
@@ -75,7 +75,17 @@ export default function LayoutCliente() {
     guardarDestinoPendiente(rutaActual);
     return <Redirect href="/bienvenida" />;
   }
-  if (!perfil) return veniaDeInvitado ? pila : <PantallaCarga />;
+  if (!perfil) {
+    // D-117: si el perfil no carga (p. ej. tras entrar con Google desde la hoja), «/» ya muestra el
+    // error con «Reintentar» y se queda quieto hasta que la persona lo toque; el destino sigue
+    // guardado (la hoja lo guardó antes de empezar) y, con el perfil, se abre con Explorar debajo.
+    // Este layout se desmonta al ir a «/», así que no vuelve a redirigir en bucle.
+    if (errorPerfil) {
+      if (!veniaDeInvitado) guardarDestinoPendiente(rutaActual);
+      return <Redirect href="/" />;
+    }
+    return veniaDeInvitado ? pila : <PantallaCarga />;
+  }
   const faltaPerfil = perfilNecesitaCompletar(perfil);
   if (faltaPerfil || !perfil.terminosVigentes) {
     guardarDestinoPendiente(rutaActual);

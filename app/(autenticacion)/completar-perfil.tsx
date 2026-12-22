@@ -165,7 +165,7 @@ function Formulario({
         : t.subtituloNombre;
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={subtitulo} ocultarVolver>
+    <PantallaFormulario titulo={t.tituloPremium} subtitulo={subtitulo} ocultarVolver>
       {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-completar-perfil" /> : null}
       {faltan.nombre ? (
         <Controller

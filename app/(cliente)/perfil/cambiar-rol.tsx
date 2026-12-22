@@ -73,12 +73,7 @@ export default function CambiarRol() {
   const estiloTitulo = [tipografia.tituloSeccion, { color: colores.colorTinta }];
 
   return (
-    <PantallaFormulario
-      encabezado="premium"
-      titulo={t.titulo}
-      subtitulo={t.subtitulo}
-      respaldoVolver={respaldo}
-    >
+    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo} respaldoVolver={respaldo}>
       {esPropietario(perfil) ? (
         <Aviso tipo="informacion" mensaje={textos.avisoPanel} testID="aviso-panel" />
       ) : null}

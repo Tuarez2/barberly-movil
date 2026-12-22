@@ -120,6 +120,9 @@ describe('D-53, D-116: retomar ¿Cómo usarás Barlis? tras cerrar la app', () =
   it('al elegir "Quiero reservar", las siguientes aperturas van directo a Explorar', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(PERFIL_SIN_TELEFONO);
     const eleccion = await abrirApp(<ComoUsaras />);
+    // D-117: encabezado premium sin flecha (a esta pantalla no se vuelve).
+    expect(screen.getByRole('header', { name: '¿Cómo usarás Barlis?' })).toBeTruthy();
+    expect(screen.queryByTestId('boton-volver')).toBeNull();
     await fireEvent.press(await screen.findByTestId('opcion-quiero-reservar'));
     // D-115: pasa por la entrada, que abre el destino guardado y deja la pila sin pantallas ajenas.
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));

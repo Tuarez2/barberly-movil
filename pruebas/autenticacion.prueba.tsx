@@ -1,11 +1,12 @@
 // HU-AUT-01, HU-AUT-02 y AUT-07 en la app con Firebase (T1.28, D-40). El acceso a Firebase
 // (src/firebase/acceso.ts) se simula; sus detalles se prueban en acceso-firebase.prueba.tsx.
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
-import { AppState, type AppStateStatus } from 'react-native';
+import { AppState, type AppStateStatus, StyleSheet, TextInput } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
+import { colores } from '@/tema';
 import {
   comprobarVerificacion,
   entrarConCorreo,
@@ -219,14 +220,140 @@ describe('T1.28: Inicio de sesión con Firebase', () => {
     expect(mockEntrar).toHaveBeenCalledWith(sesion);
   });
 
-  it('D-40: cancelar Google en "Qué bueno verte" muestra un aviso informativo', async () => {
+  it('D-117: cancelar Google en "Hola de nuevo" no muestra aviso', async () => {
     jest.mocked(entrarConGoogle).mockRejectedValueOnce(errorFirebase('google/cancelado'));
     await renderConConsultas(<IniciarSesion />);
 
     await fireEvent.press(screen.getByTestId('boton-google'));
 
-    expect(await screen.findByText(/Cancelaste el acceso con Google/)).toBeTruthy();
+    await waitFor(() => expect(entrarConGoogle).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Cancelaste el acceso con Google/)).toBeNull();
+    expect(screen.queryByTestId('aviso-google')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByTestId('boton-google')).not.toBeDisabled();
+  });
+
+  it('D-117: un error real de Google sí se muestra', async () => {
+    jest
+      .mocked(entrarConGoogle)
+      .mockRejectedValueOnce(errorFirebase('auth/network-request-failed'));
+    await renderConConsultas(<IniciarSesion />);
+
+    await fireEvent.press(screen.getByTestId('boton-google'));
+
+    expect(await screen.findByTestId('aviso-google')).toBeTruthy();
+    expect(
+      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
+    ).toBeTruthy();
+  });
+});
+
+describe('D-117: Iniciar sesión, contraseña y teclado', () => {
+  async function intentar(correo = 'ana@barberly.test', clave = 'Barberly2026') {
+    await renderConConsultas(<IniciarSesion />);
+    await escribir('campo-correo', correo);
+    await escribir('campo-clave', clave);
+    await fireEvent.press(screen.getByTestId('boton-iniciar-sesion'));
+  }
+
+  it.each(['auth/invalid-credential', 'auth/wrong-password', 'auth/user-not-found'])(
+    '%s conserva el correo, vacía solo la contraseña, la enfoca y deja el aviso',
+    async (codigo) => {
+      const enfocar = jest.spyOn(TextInput.prototype, 'focus');
+      jest.mocked(entrarConCorreo).mockRejectedValueOnce(errorFirebase(codigo));
+      await intentar();
+
+      expect(await screen.findByText('Correo o contraseña incorrectos.')).toBeTruthy();
+      await waitFor(() => expect(screen.getByTestId('campo-clave').props.value).toBe(''));
+      expect(screen.getByTestId('campo-correo').props.value).toBe('ana@barberly.test');
+      // Vaciar la contraseña no dispara la regla «Escribe tu contraseña».
+      expect(screen.queryByText('Escribe tu contraseña')).toBeNull();
+      expect(enfocar).toHaveBeenCalled();
+      enfocar.mockRestore();
+    },
+  );
+
+  it('el aviso de credenciales incorrectas sigue hasta que la persona vuelva a escribir', async () => {
+    jest.mocked(entrarConCorreo).mockRejectedValueOnce(errorFirebase('auth/invalid-credential'));
+    await intentar();
+    expect(await screen.findByText('Correo o contraseña incorrectos.')).toBeTruthy();
+
+    // Otro toque sin escribir: la contraseña vacía pide escribirla, y el aviso no desaparece.
+    await fireEvent.press(screen.getByTestId('boton-iniciar-sesion'));
+    expect(await screen.findByText('Escribe tu contraseña')).toBeTruthy();
+    expect(screen.getByText('Correo o contraseña incorrectos.')).toBeTruthy();
+
+    await escribir('campo-clave', 'o');
+    await waitFor(() => expect(screen.queryByText('Correo o contraseña incorrectos.')).toBeNull());
+  });
+
+  it.each([
+    ['auth/network-request-failed', 'No hay conexión. Revisa tu internet e intenta de nuevo.'],
+    ['auth/too-many-requests', 'Demasiados intentos. Espera unos minutos e intenta de nuevo.'],
+    ['auth/internal-error', undefined],
+  ])('%s conserva la contraseña escrita', async (codigo, mensaje) => {
+    jest.mocked(entrarConCorreo).mockRejectedValueOnce(errorFirebase(codigo));
+    await intentar();
+
+    await waitFor(() => expect(entrarConCorreo).toHaveBeenCalledTimes(1));
+    if (mensaje) expect(await screen.findByText(mensaje)).toBeTruthy();
+    else expect(await screen.findByTestId('aviso-inicio-sesion')).toBeTruthy();
+    expect(screen.getByTestId('campo-clave').props.value).toBe('Barberly2026');
+    expect(screen.getByTestId('campo-correo').props.value).toBe('ana@barberly.test');
+  });
+
+  it('«Siguiente» pasa de Correo a Contraseña y «Listo» envía', async () => {
+    const enfocar = jest.spyOn(TextInput.prototype, 'focus');
+    jest.mocked(entrarConCorreo).mockResolvedValueOnce({ tipo: 'sesion', datos: sesion });
+    await renderConConsultas(<IniciarSesion />);
+    const correo = screen.getByTestId('campo-correo');
+    const clave = screen.getByTestId('campo-clave');
+    expect(correo.props.returnKeyType).toBe('next');
+    expect(correo.props.submitBehavior).toBe('submit');
+    expect(clave.props.returnKeyType).toBe('done');
+
+    await escribir('campo-correo', 'ana@barberly.test');
+    await fireEvent(correo, 'submitEditing');
+    expect(enfocar).toHaveBeenCalled();
+    expect(entrarConCorreo).not.toHaveBeenCalled();
+
+    await escribir('campo-clave', 'Barberly2026');
+    await fireEvent(clave, 'submitEditing');
+    await waitFor(() => expect(entrarConCorreo).toHaveBeenCalledTimes(1));
+    enfocar.mockRestore();
+  });
+
+  it('«¿Olvidaste tu contraseña?» es un enlace de tinta, subrayado y de 44 puntos que lleva el correo', async () => {
+    await renderConConsultas(<IniciarSesion />);
+    await escribir('campo-correo', 'ana@barberly.test');
+
+    const enlace = screen.getByTestId('boton-olvide-clave');
+    expect(enlace.props.accessibilityLabel).toBe('¿Olvidaste tu contraseña?');
+    expect(StyleSheet.flatten(enlace.props.style)).toMatchObject({ minHeight: 44 });
+    const texto = screen.getByText('¿Olvidaste tu contraseña?');
+    expect(StyleSheet.flatten(texto.props.style)).toMatchObject({
+      color: colores.claro.colorTinta,
+      textDecorationLine: 'underline',
+    });
+
+    await fireEvent.press(enlace);
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/recuperar-clave',
+      params: { correo: 'ana@barberly.test' },
+    });
+  });
+
+  it.each([
+    ['Iniciar sesión', () => <IniciarSesion />],
+    ['Registro', () => <Registro />],
+    ['Recuperar contraseña', () => <RecuperarClave />],
+  ])('%s: el campo de correo no corrige ni revisa la ortografía', async (_nombre, crear) => {
+    await renderConConsultas(crear());
+
+    const correo = screen.getByTestId('campo-correo');
+    expect(correo.props.autoCorrect).toBe(false);
+    expect(correo.props.spellCheck).toBe(false);
+    expect(correo.props.accessibilityLabel).toBe('Correo');
   });
 });
 
@@ -309,14 +436,27 @@ describe('T1.28: Continuar con Google en Bienvenida', () => {
     expect(mockEntrar).toHaveBeenCalledWith(sesion);
   });
 
-  it('cancelar Google muestra un aviso informativo, no un error', async () => {
+  it('D-117: cancelar Google no muestra aviso en la Bienvenida', async () => {
     jest.mocked(entrarConGoogle).mockRejectedValueOnce(errorFirebase('google/cancelado'));
     await renderConConsultas(<Bienvenida />);
 
     await fireEvent.press(screen.getByTestId('boton-google'));
 
-    expect(await screen.findByText(/Cancelaste el acceso con Google/)).toBeTruthy();
+    await waitFor(() => expect(entrarConGoogle).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(/Cancelaste el acceso con Google/)).toBeNull();
+    expect(screen.queryByTestId('aviso-google')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('D-117: un error real de Google sí se muestra en la Bienvenida', async () => {
+    jest
+      .mocked(entrarConGoogle)
+      .mockRejectedValueOnce(errorFirebase('auth/network-request-failed'));
+    await renderConConsultas(<Bienvenida />);
+
+    await fireEvent.press(screen.getByTestId('boton-google'));
+
+    expect(await screen.findByTestId('aviso-google')).toBeTruthy();
   });
 });
 
@@ -497,6 +637,9 @@ describe('T1.28, D-116: Completa tu perfil solo si falta algo', () => {
     jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });
     await renderConConsultas(<CompletarPerfil />);
 
+    // D-117: encabezado premium sin flecha (a esta pantalla no se vuelve).
+    expect(screen.getByRole('header', { name: 'Completa tu perfil' })).toBeTruthy();
+    expect(screen.queryByTestId('boton-volver')).toBeNull();
     expect(screen.queryByTestId('campo-telefono')).toBeNull();
     expect(screen.getByTestId('campo-nombre').props.value).toBe('');
     await fireEvent.press(screen.getByTestId('boton-completar-perfil'));

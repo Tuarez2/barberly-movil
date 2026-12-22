@@ -107,7 +107,7 @@ export default function ComoUsaras() {
   };
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo} ocultarVolver>
+    <PantallaFormulario titulo={t.tituloPremium} subtitulo={t.subtitulo} ocultarVolver>
       <OpcionUso
         icono="calendario"
         titulo={t.reservarTitulo}

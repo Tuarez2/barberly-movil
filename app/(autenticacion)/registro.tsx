@@ -70,7 +70,6 @@ export default function Registro() {
 
   return (
     <PantallaFormulario
-      encabezado="premium"
       titulo={textos.registro.tituloPremium}
       subtitulo={textos.registro.subtitulo}
       respaldoVolver="/bienvenida"
@@ -115,9 +114,11 @@ export default function Registro() {
             icono="correo"
             autoCapitalize="none"
             autoComplete="email"
+            autoCorrect={false}
             keyboardType="email-address"
             maxLength={120}
             returnKeyType="next"
+            spellCheck={false}
             submitBehavior="submit"
             textContentType="emailAddress"
             placeholder={textos.inicioSesion.pistaCorreo}

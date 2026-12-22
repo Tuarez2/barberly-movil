@@ -14,6 +14,7 @@ import {
   type ResultadoAcceso,
 } from '@/firebase/acceso';
 import { reiniciarEstadoUsuarioCache } from '@/api/persistencia-cache';
+import { textos } from '@/textos';
 import {
   guardarDestinoPendiente,
   limpiarDestinoPendiente,
@@ -129,6 +130,8 @@ jest.mock('@/api/cliente-consultas', () => {
 });
 // Cuenta cuántas veces se monta el detalle de la barbería: si entrar con Google lo remontara, subiría.
 let mockMontajesDetalle = 0;
+// D-117: cuántas lecturas de GET /usuarios/yo deben fallar antes de responder bien.
+let mockFallosPerfil = 0;
 jest.mock('@/componentes/barra-inferior', () => {
   const real = jest.requireActual<typeof import('@/componentes/barra-inferior')>(
     '@/componentes/barra-inferior',
@@ -232,6 +235,7 @@ beforeEach(() => {
   mockPerfil = crearPerfil();
   mockInvitaciones = [];
   mockMontajesDetalle = 0;
+  mockFallosPerfil = 0;
   mockRedirecciones.length = 0;
   limpiarDestinoPendiente();
   mockAlmacen.clear();
@@ -255,7 +259,15 @@ beforeEach(() => {
         },
       });
     }
-    if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });
+    if (ruta === '/api/v1/usuarios/yo') {
+      if (mockFallosPerfil > 0) {
+        mockFallosPerfil -= 1;
+        return respuesta(500, {
+          error: { codigo: 'ERROR_INTERNO', mensaje: 'Error del servidor' },
+        });
+      }
+      return respuesta(200, { datos: mockPerfil });
+    }
     if (ruta === '/api/v1/invitaciones/mias') return respuesta(200, { datos: mockInvitaciones });
     if (ruta === `/api/v1/invitaciones/${INVITACION_ID}`) {
       mockInvitaciones = [];
@@ -676,5 +688,69 @@ describe('D-116 con rutas reales: cliente sin teléfono que acepta una invitaci�
       redireccionesAntes,
     );
     expect(mockRedirecciones.filter((ruta) => ruta === '/completar-perfil').length).toBeLessThan(3);
+  });
+});
+
+describe('D-117 con rutas reales: el perfil falla tras entrar con Google desde la hoja', () => {
+  const lecturasDePerfil = () =>
+    fetchSimulado.mock.calls.filter(
+      ([url, init]) =>
+        new URL(url).pathname === '/api/v1/usuarios/yo' && (init?.method ?? 'GET') === 'GET',
+    ).length;
+
+  it('va a «/», se queda quieta con «Reintentar» tras dos fallos seguidos y, al acertar, abre la barbería con Explorar debajo', async () => {
+    mockPerfil = crearPerfil();
+    mockFallosPerfil = 2;
+    jest.mocked(entrarConGoogle).mockResolvedValue(sesionNueva());
+    const app = await montarApp('/');
+    await abrirLaHojaDesdeUnaBarberia(app);
+    expect(lecturasDePerfil()).toBe(0);
+
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+    // Primer fallo: la pantalla de error con «Reintentar» en «/», y el destino sigue guardado.
+    expect(await screen.findByText(textos.sinConexion.reintentar)).toBeTruthy();
+    expect(app.getPathname()).toBe('/');
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+    expect(lecturasDePerfil()).toBe(1);
+
+    // Quieta: sin reintentos ni redirecciones por su cuenta mientras nadie la toca.
+    const redirecciones = mockRedirecciones.length;
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(screen.getByText(textos.sinConexion.reintentar)).toBeTruthy();
+    expect(app.getPathname()).toBe('/');
+    expect(lecturasDePerfil()).toBe(1);
+    expect(mockRedirecciones.length).toBe(redirecciones);
+
+    // Segundo fallo, tras tocar «Reintentar»: sigue en la misma pantalla.
+    await fireEvent.press(screen.getByText(textos.sinConexion.reintentar));
+    await waitFor(() => expect(lecturasDePerfil()).toBe(2));
+    expect(await screen.findByText(textos.sinConexion.reintentar)).toBeTruthy();
+    expect(app.getPathname()).toBe('/');
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+    const redireccionesTrasSegundo = mockRedirecciones.length;
+    await act(async () => {
+      jest.advanceTimersByTime(10_000);
+    });
+    expect(lecturasDePerfil()).toBe(2);
+    expect(app.getPathname()).toBe('/');
+    expect(mockRedirecciones.length).toBe(redireccionesTrasSegundo);
+
+    // Éxito al tercer intento: esa barbería, con Explorar debajo, y el destino consumido.
+    await fireEvent.press(screen.getByText(textos.sinConexion.reintentar));
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(lecturasDePerfil()).toBe(3);
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    expect(verDestinoPendiente()).toBeNull();
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
   });
 });

@@ -46,7 +46,6 @@ export default function RedesBarbero() {
 
   return (
     <PantallaFormulario
-      encabezado="premium"
       titulo={t.tituloPantalla}
       subtitulo={t.descripcion}
       respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"

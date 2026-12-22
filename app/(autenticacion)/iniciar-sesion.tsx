@@ -1,9 +1,12 @@
 // HU-AUT-02 (AUT-02, D-40): correo y contraseña en Firebase y canje del ID token. Estados:
 // credenciales inválidas (67:201) y demasiados intentos (67:251, de Firebase o del canje).
+// D-117: encabezado premium; con credenciales incorrectas se conserva el correo y se vacía y enfoca
+// solo la contraseña; el aviso queda hasta que la persona escriba de nuevo; Google cancelado no avisa.
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { type ComponentRef, useEffect, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, type TextInput, View } from 'react-native';
 import { z } from 'zod';
 
 import { esquemaCorreo } from '@/api/contrato';
@@ -11,6 +14,7 @@ import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
+import { EnlaceFormulario } from '@/componentes/enlace-formulario';
 import { IconoGoogle } from '@/componentes/icono-google';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { SeparadorTexto } from '@/componentes/separador-texto';
@@ -18,8 +22,7 @@ import { CODIGOS_ACCESO, entrarConCorreo, entrarConGoogle } from '@/firebase/acc
 import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
-import { espacios, tipografia, useTema } from '@/tema';
-import { haptica } from '@/utilidades/haptica';
+import { espacios } from '@/tema';
 
 const esquemaFormulario = z.object({
   correo: esquemaCorreo,
@@ -28,14 +31,26 @@ const esquemaFormulario = z.object({
 type Entrada = z.input<typeof esquemaFormulario>;
 type Salida = z.output<typeof esquemaFormulario>;
 
+// Firebase responde lo mismo para una cuenta inexistente y para una contraseña equivocada.
+const CREDENCIALES_INCORRECTAS = [
+  'auth/invalid-credential',
+  'auth/wrong-password',
+  'auth/user-not-found',
+] as const;
+
 export default function IniciarSesion() {
   const router = useRouter();
-  const { colores } = useTema();
   const parametros = useLocalSearchParams<{ correo?: string }>();
-  const { control, handleSubmit, setError, getValues } = useForm<Entrada, unknown, Salida>({
+  const { control, handleSubmit, setError, setValue, clearErrors, getValues } = useForm<
+    Entrada,
+    unknown,
+    Salida
+  >({
     resolver: zodResolver(esquemaFormulario),
     defaultValues: { correo: parametros.correo ?? '', clave: '' },
   });
+
+  const claveRef = useRef<ComponentRef<typeof TextInput>>(null);
 
   const mutacion = useAcceso(entrarConCorreo);
   const google = useAcceso(entrarConGoogle);
@@ -43,8 +58,17 @@ export default function IniciarSesion() {
   const error = mutacion.error;
   const correoInvalido = esCodigo(error, 'auth/invalid-email');
   const enEspera = esDemasiadosIntentos(error);
+  const credencialesIncorrectas = esCodigo(error, ...CREDENCIALES_INCORRECTAS);
   const errorGeneral =
     mutacion.isError && !correoInvalido ? mensajeDeError(error, MENSAJES_ACCESO) : null;
+
+  // Solo la contraseña: el correo queda y la regla «Escribe tu contraseña» no se dispara.
+  useEffect(() => {
+    if (!esCodigo(error, ...CREDENCIALES_INCORRECTAS)) return;
+    setValue('clave', '', { shouldValidate: false });
+    clearErrors('clave');
+    claveRef.current?.focus();
+  }, [error, setValue, clearErrors]);
 
   const enviar = handleSubmit((datos) =>
     mutacion.mutate(datos, {
@@ -55,16 +79,17 @@ export default function IniciarSesion() {
       },
     }),
   );
-  // Tras el aviso de espera, escribir de nuevo habilita el botón.
+  // Tras el aviso de espera o de credenciales incorrectas, escribir de nuevo lo retira.
   const alEscribir = (cambiar: (valor: string) => void) => (valor: string) => {
-    if (enEspera) mutacion.reset();
+    if (enEspera || credencialesIncorrectas) mutacion.reset();
     cambiar(valor);
   };
 
   return (
     <PantallaFormulario
-      titulo={textos.inicioSesion.titulo}
+      titulo={textos.inicioSesion.tituloPremium}
       subtitulo={textos.inicioSesion.subtitulo}
+      respaldoVolver="/bienvenida"
     >
       {errorGeneral ? (
         <Aviso
@@ -82,12 +107,17 @@ export default function IniciarSesion() {
             icono="correo"
             autoCapitalize="none"
             autoComplete="email"
+            autoCorrect={false}
             keyboardType="email-address"
+            returnKeyType="next"
+            spellCheck={false}
+            submitBehavior="submit"
             textContentType="emailAddress"
             placeholder={textos.inicioSesion.pistaCorreo}
             value={field.value}
             onChangeText={alEscribir(field.onChange)}
             onBlur={field.onBlur}
+            onSubmitEditing={() => claveRef.current?.focus()}
             error={fieldState.error?.message}
             testID="campo-correo"
           />
@@ -99,10 +129,12 @@ export default function IniciarSesion() {
           name="clave"
           render={({ field, fieldState }) => (
             <CampoTexto
+              ref={claveRef}
               etiqueta={textos.inicioSesion.clave}
               icono="candado"
               esClave
               autoComplete="current-password"
+              returnKeyType="done"
               textContentType="password"
               placeholder={textos.inicioSesion.pistaClave}
               value={field.value}
@@ -114,26 +146,16 @@ export default function IniciarSesion() {
             />
           )}
         />
-        <View style={estilos.olvideContenedor}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={textos.inicioSesion.olvideClave}
-            hitSlop={espacios.espacio2}
-            onPress={() => {
-              haptica.toque();
-              router.push({
-                pathname: '/recuperar-clave',
-                params: { correo: getValues('correo') },
-              });
-            }}
-            style={estilos.olvideEnlace}
-            testID="boton-olvide-clave"
-          >
-            <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
-              {textos.inicioSesion.olvideClave}
-            </Text>
-          </Pressable>
-        </View>
+        <EnlaceFormulario
+          etiqueta={textos.inicioSesion.olvideClave}
+          alPresionar={() =>
+            router.push({
+              pathname: '/recuperar-clave',
+              params: { correo: getValues('correo') },
+            })
+          }
+          testID="boton-olvide-clave"
+        />
       </View>
       <Boton
         etiqueta={textos.inicioSesion.entrar}
@@ -143,15 +165,9 @@ export default function IniciarSesion() {
         testID="boton-iniciar-sesion"
       />
       <SeparadorTexto texto={textos.inicioSesion.separadorGoogle} />
-      {google.isError ? (
+      {google.isError && !googleCancelado ? (
         <Aviso
-          tipo={
-            googleCancelado
-              ? 'informacion'
-              : esDemasiadosIntentos(google.error)
-                ? 'espera'
-                : 'error'
-          }
+          tipo={esDemasiadosIntentos(google.error) ? 'espera' : 'error'}
           mensaje={mensajeDeError(google.error, MENSAJES_ACCESO)}
           testID="aviso-google"
         />
@@ -178,6 +194,4 @@ export default function IniciarSesion() {
 
 const estilos = StyleSheet.create({
   bloqueClave: { gap: espacios.espacio1 },
-  olvideContenedor: { alignItems: 'flex-end' },
-  olvideEnlace: { justifyContent: 'center', minHeight: 36, paddingVertical: espacios.espacio1 },
 });

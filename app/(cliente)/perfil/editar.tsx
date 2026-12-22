@@ -247,11 +247,7 @@ function Formulario({
   };
 
   return (
-    <PantallaFormulario
-      encabezado="premium"
-      titulo={t.tituloPantalla}
-      respaldoVolver={respaldoVolver}
-    >
+    <PantallaFormulario titulo={t.tituloPantalla} respaldoVolver={respaldoVolver}>
       {/* Foto de perfil privada (AUT-05, D-56, D-114): avatar 112 + insignia de cámara 40 */}
       <View style={estilos.bloqueFoto} testID="seccion-foto-perfil">
         <Pressable
