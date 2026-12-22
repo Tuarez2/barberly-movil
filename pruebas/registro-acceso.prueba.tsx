@@ -363,13 +363,14 @@ describe('T8.8: ¿Cómo usarás Barlis? e Invitaciones vacías (D-53)', () => {
     await renderConConsultas(<Invitaciones />);
 
     expect(
-      await screen.findByText('Pide a tu barbería que te invite con este correo.'),
+      await screen.findByText('Para que una barbería te sume a su equipo, dale este correo:'),
     ).toBeTruthy();
     expect(screen.getByText('ana@barberly.test')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-copiar-correo'));
 
-    await waitFor(() => expect(screen.getByText('Correo copiado.')).toBeTruthy());
+    await waitFor(() => expect(shareSpy).toHaveBeenCalledWith({ message: 'ana@barberly.test' }));
+    expect(screen.queryByText('Copiado')).toBeNull();
     shareSpy.mockRestore();
   });
 });

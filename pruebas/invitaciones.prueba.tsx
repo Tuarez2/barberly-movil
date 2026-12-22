@@ -2,9 +2,14 @@
 // Se simula fetch para ejercer GET /invitaciones/mias y PATCH /invitaciones/:id reales.
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { Dimensions, StyleSheet } from 'react-native';
+
 import type { Invitacion, PerfilUsuario } from '@/api/contrato';
+import { DURACION_AVISO_BREVE_MS, ProveedorAvisoBreve } from '@/componentes/aviso-breve';
 import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
+import { colores, ForzarModo } from '@/tema';
 import { textos } from '@/textos';
+import { copiarTexto } from '@/utilidades/copiar';
 import { haptica } from '@/utilidades/haptica';
 
 import InvitacionesBarbero from '../app/(barbero)/agenda/perfil/invitaciones';
@@ -61,6 +66,7 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+jest.mock('@/utilidades/copiar', () => ({ copiarTexto: jest.fn() }));
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
@@ -199,7 +205,7 @@ describe('T2.17: pantalla de Invitaciones (CU-20, D-06, D-44)', () => {
     await fireEvent.press(await screen.findByTestId(`boton-aceptar-${INV_CENTRO.id}`));
 
     expect(await screen.findByTestId('aviso-resultado-invitacion')).toBeTruthy();
-    expect(screen.getByText(t.aceptada('Barbería Centro'))).toBeTruthy();
+    expect(screen.getByText(t.porRol.BARBERO.aceptada('Barbería Centro'))).toBeTruthy();
     expect(screen.queryByTestId(`invitacion-${INV_CENTRO.id}`)).toBeNull();
     expect(screen.getByTestId(`invitacion-${INV_NORTE.id}`)).toBeTruthy();
 
@@ -217,7 +223,12 @@ describe('T2.17: pantalla de Invitaciones (CU-20, D-06, D-44)', () => {
   it('CU-20, D-06: rechazar envía PATCH RECHAZAR, quita la invitación y no invalida el perfil', async () => {
     const cliente = crearClienteConsultas();
     const invalidar = jest.spyOn(cliente, 'invalidateQueries');
-    await renderConConsultas(<Invitaciones />, cliente);
+    await renderConConsultas(
+      <ProveedorAvisoBreve>
+        <Invitaciones />
+      </ProveedorAvisoBreve>,
+      cliente,
+    );
 
     await fireEvent.press(await screen.findByTestId(`boton-rechazar-${INV_NORTE.id}`));
     // T10.98: rechazar se confirma; abrir la hoja y volver no envía nada.
@@ -229,7 +240,8 @@ describe('T2.17: pantalla de Invitaciones (CU-20, D-06, D-44)', () => {
     await fireEvent.press(screen.getByTestId(`boton-rechazar-${INV_NORTE.id}`));
     await fireEvent.press(screen.getByTestId('hoja-rechazar-invitacion-confirmar'));
 
-    expect(await screen.findByTestId('aviso-resultado-invitacion')).toBeTruthy();
+    expect(await screen.findByTestId('aviso-breve')).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('hoja-rechazar-invitacion')).toBeNull());
     expect(screen.getByText(t.rechazada('Barbería Norte'))).toBeTruthy();
     expect(screen.queryByTestId('boton-ir-cambiar-rol')).toBeNull();
     expect(screen.queryByTestId(`invitacion-${INV_NORTE.id}`)).toBeNull();
@@ -246,7 +258,15 @@ describe('T2.17: pantalla de Invitaciones (CU-20, D-06, D-44)', () => {
     await renderConConsultas(<Invitaciones />);
     const boton = await screen.findByTestId(`boton-aceptar-${INV_CENTRO.id}`);
 
-    await dobleToque(boton);
+    const liberar = pausarRespuestas(fetchSimulado);
+    try {
+      await dobleToque(boton);
+      await waitFor(() =>
+        expect(screen.getByTestId(`boton-aceptar-${INV_CENTRO.id}`)).toBeDisabled(),
+      );
+    } finally {
+      await liberar();
+    }
 
     await waitFor(() => expect(screen.getByTestId('aviso-resultado-invitacion')).toBeTruthy());
     expect(llamadas('PATCH')).toHaveLength(1);
@@ -278,5 +298,124 @@ describe('T2.17: pantalla de Invitaciones (CU-20, D-06, D-44)', () => {
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
     expect(screen.getByTestId(`invitacion-${INV_CENTRO.id}`)).toBeTruthy();
+  });
+});
+
+describe('T10.150 (D-114): Invitaciones Premium', () => {
+  it.each(['claro', 'oscuro'] as const)(
+    'agrupa la información y deja acciones accesibles a 360 y 1,3 en %s',
+    async (modo) => {
+      const dimensiones = jest.spyOn(Dimensions, 'get').mockImplementation(() => ({
+        width: 360,
+        height: 640,
+        scale: 2,
+        fontScale: 1.3,
+      }));
+      try {
+        await renderConConsultas(
+          <ForzarModo modo={modo}>
+            <Invitaciones />
+          </ForzarModo>,
+        );
+        expect(await screen.findByRole('header', { name: 'Tus invitaciones.' })).toBeTruthy();
+        const explicacion =
+          'Al aceptar verás tu agenda y podrás recibir citas en esta barbería. Tu cuenta de cliente sigue igual.';
+        const informacion = await screen.findByLabelText(
+          `Te invitan como barbero en Barbería Centro. ${explicacion}`,
+        );
+        expect(informacion.props.accessible).toBe(true);
+        expect(
+          screen.getByRole('button', { name: 'Aceptar invitación de Barbería Centro' }),
+        ).toBeTruthy();
+        expect(
+          screen.getByRole('button', { name: 'Rechazar invitación de Barbería Centro' }),
+        ).toBeTruthy();
+        expect(
+          StyleSheet.flatten(screen.getAllByText('Te invitan como barbero')[0]?.props.style).color,
+        ).toBe(colores[modo].colorAcentoTexto);
+        expect(screen.getAllByText(explicacion)[0]?.props.numberOfLines).toBeUndefined();
+      } finally {
+        dimensiones.mockRestore();
+      }
+    },
+  );
+
+  it('al aceptar una invitación de propietario indica el panel web sin ofrecer cambiar rol', async () => {
+    invitacionesEnServidor = [{ ...INV_CENTRO, rol: 'PROPIETARIO' }];
+    await renderConConsultas(<Invitaciones />);
+    expect(await screen.findByText('Te invitan como propietario')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Al aceptar podrás administrar esta barbería desde el panel web. Tu cuenta de cliente sigue igual.',
+      ),
+    ).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Aceptar invitación de Barbería Centro' }),
+    );
+    expect(
+      await screen.findByText('Ya eres parte de Barbería Centro. Adminístrala desde el panel web.'),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('boton-ir-cambiar-rol')).toBeNull();
+  });
+
+  it.each(['copiado', 'compartido', 'error'] as const)(
+    'correo seleccionable y respuesta de copia: %s',
+    async (resultado) => {
+      invitacionesEnServidor = [];
+      if (resultado === 'error')
+        jest.mocked(copiarTexto).mockRejectedValueOnce(new Error('Compartir'));
+      else jest.mocked(copiarTexto).mockResolvedValueOnce(resultado);
+      await renderConConsultas(
+        <ProveedorAvisoBreve>
+          <Invitaciones />
+        </ProveedorAvisoBreve>,
+      );
+      const correo = await screen.findByText(PERFIL_CLIENTE.correo);
+      expect(correo.props.selectable).toBe(true);
+      expect(correo.props.numberOfLines).toBeUndefined();
+      jest.useFakeTimers();
+      try {
+        await fireEvent.press(screen.getByRole('button', { name: 'Copiar' }));
+        expect(copiarTexto).toHaveBeenCalledWith(PERFIL_CLIENTE.correo);
+        if (resultado === 'copiado') {
+          expect(screen.getByRole('button', { name: 'Copiado' })).toBeTruthy();
+          await act(async () => {
+            jest.advanceTimersByTime(DURACION_AVISO_BREVE_MS);
+          });
+        }
+        expect(screen.getByRole('button', { name: 'Copiar' })).toBeTruthy();
+        if (resultado === 'error')
+          expect(screen.getByText('No pudimos copiar el correo.')).toBeTruthy();
+        else expect(screen.queryByTestId('aviso-breve')).toBeNull();
+      } finally {
+        jest.useRealTimers();
+      }
+    },
+  );
+
+  it('rechazar bloquea un doble toque, conserva el error en la hoja y permite reintentar', async () => {
+    await renderConConsultas(
+      <ProveedorAvisoBreve>
+        <Invitaciones />
+      </ProveedorAvisoBreve>,
+    );
+    await fireEvent.press(await screen.findByTestId(`boton-rechazar-${INV_CENTRO.id}`));
+    respuestaPatch = { status: 500, cuerpo: { error: { codigo: 'INTERNO' } } };
+    const liberar = pausarRespuestas(fetchSimulado);
+    await dobleToque(screen.getByTestId('hoja-rechazar-invitacion-confirmar'));
+    await waitFor(() => expect(llamadas('PATCH')).toHaveLength(1));
+    expect(
+      screen.getByTestId(`boton-aceptar-${INV_NORTE.id}`, { includeHiddenElements: true }),
+    ).toBeDisabled();
+    await liberar();
+    expect(await screen.findByTestId('hoja-rechazar-invitacion-error')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-breve')).toBeNull();
+    respuestaPatch = null;
+    await fireEvent.press(screen.getByTestId('hoja-rechazar-invitacion-confirmar'));
+    expect(await screen.findByTestId('aviso-breve')).toHaveTextContent(
+      'Rechazaste la invitación de Barbería Centro.',
+    );
+    await waitFor(() => expect(screen.queryByTestId('hoja-rechazar-invitacion')).toBeNull());
+    expect(llamadas('PATCH')).toHaveLength(2);
   });
 });

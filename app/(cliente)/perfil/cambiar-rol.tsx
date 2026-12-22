@@ -1,41 +1,40 @@
-// Cambiar de barbería o rol (nodo 22:1886, AUT-09, D-10). Se reutiliza en (barbero)/perfil (§10.5).
-// La API no guarda la barbería activa: la elección se recuerda en el teléfono (expo-secure-store).
-// El propietario no se elige aquí (no tiene pantallas en la app): ve el aviso del panel web.
+// AUT-09, D-114: el modo de la pantalla pertenece al grupo de navegación. La elección
+// activa se guarda en el teléfono y se valida con el perfil actualizado.
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useNavigation, useRouter, useSegments } from 'expo-router';
+import { useEffect, useRef } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
 import type { PerfilUsuario } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { Icono } from '@/componentes/icono';
+import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { ELECCION_CLIENTE, membresiasElegibles, resolverActiva } from '@/sesion/barberia-activa';
+import { abrirInicioDelRol } from '@/sesion/navegacion-rol';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
-import { esPropietario, rutaInicial } from '@/sesion/rol';
+import { esPropietario } from '@/sesion/rol';
+import { espacios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion';
 
-interface Opcion {
-  clave: string;
-  membresiaId: string | null; // null = rol cliente
-  titulo: string;
-  detalle: string;
-}
-
-const ALTURA_OPCION = 64;
+const t = textos.cambiarRol;
 
 export default function CambiarRol() {
   const { perfil, activa, elegirActiva } = useSesion();
   const clienteConsultas = useQueryClient();
   const router = useRouter();
+  const navegacion = useNavigation() as unknown as NavegadorConReset | undefined;
+  const segmentos = useSegments();
+  const desdeBarbero = segmentos[0] === '(barbero)';
+  const respaldo = respaldoPerfilDeGrupo(segmentos);
   const { colores } = useTema();
-  const reducir = useReducedMotion();
+  const enviando = useRef(false);
 
-  // AUT-09: se vuelve a pedir GET /usuarios/yo para listar solo las membresías vigentes.
   useEffect(() => {
     void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
   }, [clienteConsultas]);
@@ -44,94 +43,107 @@ export default function CambiarRol() {
     mutationFn: elegirActiva,
     onSuccess: (_resultado, membresiaId) => {
       haptica.exito();
-      // Con el GET /usuarios/yo recién pedido: si la elegida ya no está, va al respaldo (AUT-09).
       const reciente = clienteConsultas.getQueryData<PerfilUsuario>(CLAVE_PERFIL) ?? perfil;
       if (!reciente) return;
-      router.replace(rutaInicial(resolverActiva(reciente, membresiaId ?? ELECCION_CLIENTE)));
+      const resuelta = resolverActiva(reciente, membresiaId ?? ELECCION_CLIENTE);
+      abrirInicioDelRol(resuelta, desdeBarbero, navegacion, router);
     },
     onError: () => haptica.error(),
+    onSettled: () => {
+      enviando.current = false;
+    },
   });
 
   if (!perfil || activa === undefined) return <PantallaCarga />;
 
-  const opciones: Opcion[] = [
-    ...membresiasElegibles(perfil).map((membresia) => ({
-      clave: membresia.id,
-      membresiaId: membresia.id,
-      titulo: membresia.barberia.nombre,
-      detalle: textos.cambiarRol.comoBarbero,
-    })),
-    {
-      clave: 'cliente',
-      membresiaId: null,
-      titulo: textos.cambiarRol.cliente,
-      detalle: textos.cambiarRol.clienteDescripcion,
-    },
-  ];
+  const membresias = membresiasElegibles(perfil);
   const idActiva = activa?.id ?? null;
+  const clienteSeleccionado = idActiva === null;
+  const elegir = (membresiaId: string | null) => {
+    if (enviando.current) return;
+    if (membresiaId === idActiva) {
+      if (Boolean(activa) === desdeBarbero) volverORespaldo(router, respaldo);
+      else abrirInicioDelRol(activa, desdeBarbero, navegacion, router);
+      return;
+    }
+    enviando.current = true;
+    eleccion.mutate(membresiaId);
+  };
+
+  const estiloTitulo = [tipografia.tituloSeccion, { color: colores.colorTinta }];
 
   return (
-    <PantallaFormulario titulo={textos.cambiarRol.titulo} subtitulo={textos.cambiarRol.subtitulo}>
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.titulo}
+      subtitulo={t.subtitulo}
+      respaldoVolver={respaldo}
+    >
       {esPropietario(perfil) ? (
         <Aviso tipo="informacion" mensaje={textos.avisoPanel} testID="aviso-panel" />
       ) : null}
       {eleccion.isError ? (
         <Aviso mensaje={mensajeDeError(eleccion.error)} testID="aviso-cambiar-rol" />
       ) : null}
-      <View accessibilityRole="radiogroup" style={estilos.lista}>
-        {opciones.map((opcion) => {
-          const elegida = opcion.membresiaId === idActiva;
-          return (
-            <Pressable
-              key={opcion.clave}
-              accessibilityRole="radio"
-              accessibilityLabel={textos.cambiarRol.etiquetaOpcion(opcion.titulo, opcion.detalle)}
-              accessibilityState={{ checked: elegida, disabled: eleccion.isPending }}
-              disabled={eleccion.isPending}
-              onPressIn={() => haptica.toque()}
-              onPress={() => eleccion.mutate(opcion.membresiaId)}
-              testID={`opcion-rol-${opcion.clave}`}
-              style={({ pressed }) => [
-                estilos.opcion,
-                {
-                  backgroundColor: colores.colorSuperficie,
-                  borderColor: elegida ? colores.colorPrimario : colores.colorBorde,
-                  transform: [{ scale: pressed && !reducir ? movimiento.escalaPresionado : 1 }],
-                },
-              ]}
-            >
-              <View style={estilos.textosOpcion}>
-                <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-                  {opcion.titulo}
-                </Text>
-                <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-                  {opcion.detalle}
-                </Text>
+      <View accessibilityRole="radiogroup" accessibilityLabel={t.grupo} style={estilos.grupo}>
+        {membresias.length > 0 ? (
+          <View style={estilos.seccion}>
+            <Text accessibilityRole="header" style={estiloTitulo}>
+              {t.trabajar}
+            </Text>
+            {membresias.map(({ id, barberia }) => (
+              <OpcionTarjeta
+                key={id}
+                titulo={barberia.nombre}
+                inicial={barberia.nombre.trim().charAt(0).toLocaleUpperCase('es')}
+                detalle={t.comoBarbero}
+                estiloVisual="barbero"
+                seleccionada={id === idActiva}
+                deshabilitada={eleccion.isPending}
+                alPresionar={() => elegir(id)}
+                testID={`opcion-rol-${id}`}
+              />
+            ))}
+          </View>
+        ) : null}
+        <View style={estilos.seccion}>
+          <Text accessibilityRole="header" style={estiloTitulo}>
+            {t.reservar}
+          </Text>
+          <OpcionTarjeta
+            titulo={t.cliente}
+            avatar={
+              <View
+                style={[
+                  estilos.avatar,
+                  {
+                    backgroundColor: clienteSeleccionado
+                      ? colores.colorPrimario
+                      : colores.colorFondo,
+                  },
+                ]}
+              >
+                <Icono
+                  nombre="usuario"
+                  color={clienteSeleccionado ? colores.colorSobrePrimario : colores.colorTinta}
+                />
               </View>
-              {elegida ? (
-                <Text style={[tipografia.etiqueta, { color: colores.colorTextoPrimario }]}>
-                  {textos.cambiarRol.activa}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        })}
+            }
+            detalle={t.clienteDescripcion}
+            estiloVisual="barbero"
+            seleccionada={clienteSeleccionado}
+            deshabilitada={eleccion.isPending}
+            alPresionar={() => elegir(null)}
+            testID="opcion-rol-cliente"
+          />
+        </View>
       </View>
     </PantallaFormulario>
   );
 }
 
 const estilos = StyleSheet.create({
-  lista: { gap: espacios.espacio3 },
-  opcion: {
-    alignItems: 'center',
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    minHeight: ALTURA_OPCION,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacio3,
-  },
-  textosOpcion: { flex: 1, gap: espacios.espacio1 },
+  grupo: { gap: espacios.espacio5 },
+  seccion: { gap: espacios.espacio3 },
+  avatar: { alignItems: 'center', flex: 1, justifyContent: 'center' },
 });

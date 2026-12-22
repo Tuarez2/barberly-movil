@@ -44,6 +44,7 @@ jest.mock('expo-router', () => {
     Stack: () => <TextoMock>pila</TextoMock>,
     useRouter: () => ({ push: mockEmpujar, replace: mockReemplazar, back: jest.fn() }),
     useSegments: () => mockSegmentos,
+    useNavigation: () => undefined, // Este montaje ejerce el respaldo sin un Stack disponible.
     useFocusEffect: jest.fn(),
   };
 });
