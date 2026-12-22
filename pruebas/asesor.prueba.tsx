@@ -45,6 +45,7 @@ jest.mock('expo-router', () => ({
   }),
   useLocalSearchParams: () => ({ id: 'b1' }),
   useSegments: () => ['(cliente)', 'perfil'],
+  useFocusEffect: jest.fn(),
 }));
 // La cámara, la galería y la compresión se prueban en asesor-captura.prueba.tsx (T5.4).
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
