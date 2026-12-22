@@ -1913,22 +1913,28 @@ export const textos = {
       cerrar: 'Cerrar sin responder',
     },
   },
-  // Lista de espera del cliente (NOT-04, D-52, T4.13).
+  // Lista de espera del cliente (NOT-04, D-52, D-114, T4.13, T10.149).
   listaEspera: {
-    // "Mi lista de *espera.*"
-    titulo: ['Mi lista de ', 'espera.'] as const,
-    subtitulo: 'Te avisaremos si se libera un horario. El aviso no reserva automáticamente.',
+    // "Tu lista de *espera.*"
+    titulo: ['Tu lista de ', 'espera.'] as const,
+    subtitulo: 'Te avisamos si se libera un horario. El aviso no reserva por ti.',
     cargando: 'Cargando tu lista de espera',
     reintentar: 'Reintentar',
     conBarbero: (servicio: string, barbero: string) => `${servicio} · con ${barbero}`,
+    conBarberoLinea: (barbero: string) => `con ${barbero}`,
+    conCualquieraLinea: 'con cualquiera disponible',
     etiquetaInscripcion: (barberia: string, servicio: string, barbero: string, fecha: string) =>
       `${barberia}, ${servicio} con ${barbero}, ${fecha}`,
-    salir: 'Salir',
+    salir: 'Salir de la lista',
+    verHorarios: 'Ver horarios',
     etiquetaSalir: (barberia: string, fecha: string) =>
       `Salir de la lista de espera en ${barberia} para el ${fecha}`,
+    etiquetaVerHorarios: (barberia: string, fecha: string) =>
+      `Ver horarios en ${barberia} para el ${fecha}`,
     vacioTitulo: 'No estás en ninguna lista de espera',
     vacioTexto:
       'Cuando un día no tenga horarios libres, podrás pedir que te avisemos si se libera uno.',
+    explorar: 'Explorar barberías',
     salio: (barberia: string) => `Saliste de la lista de espera de ${barberia}.`,
     // D-105: salir pierde el lugar en la lista, así que se confirma.
     hojaSalir: {

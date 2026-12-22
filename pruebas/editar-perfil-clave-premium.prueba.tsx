@@ -418,7 +418,7 @@ describe('T10.148: Contraseña Premium', () => {
     await fireEvent.press(boton);
     await fireEvent.press(boton);
     expect(recuperarClave).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(textos.cambiarClave.enviandoEnlace)).toBeTruthy();
+    expect(await screen.findByText(textos.cambiarClave.enviandoEnlace)).toBeTruthy();
     expect(screen.getByTestId('boton-olvide-clave').props.accessibilityLabel).toBe(
       textos.cambiarClave.enviandoEnlace,
     );

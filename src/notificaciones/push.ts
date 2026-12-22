@@ -8,8 +8,9 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
+import { rutaFechaHora } from '@/reserva/ruta-fecha-hora';
 import { textos } from '@/textos';
-import { esFechaLocalValida, fechaLocal } from '@/utilidades/fechas';
+import { esFechaLocalValida, fechaLocal, zonaLocalDispositivo } from '@/utilidades/fechas';
 
 // Datos que la API pone en cada aviso:
 // - Citas (NOT-01, NOT-02, D-51): solo `tipo` y `citaId`.
@@ -238,14 +239,6 @@ export interface OpcionesAccionAviso {
   zona?: string;
 }
 
-function zonaLocalDispositivo(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Guayaquil';
-  } catch {
-    return 'America/Guayaquil';
-  }
-}
-
 // E4D.AF (D-114): texto de acción dentro de la fila de la bandeja, solo en modo cliente y con
 // datos válidos (reutiliza esDatosAviso sin duplicar validaciones). Para HORARIO_LIBERADO compara
 // contra el día local del dispositivo usando fechaLocal de @/utilidades/fechas (nunca UTC).
@@ -299,34 +292,22 @@ export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | nul
     return '/agenda/hoy';
   }
   if (datos.tipo === 'HORARIO_LIBERADO') {
-    const params: {
-      id: string;
-      servicioId: string;
-      fecha: string;
-      barberoId?: string;
-    } = {
-      id: datos.barberiaId,
+    return rutaFechaHora({
+      barberiaId: datos.barberiaId,
       servicioId: datos.servicioId,
       fecha: datos.fecha,
-    };
-    if (datos.barberoId) params.barberoId = datos.barberoId;
-    return {
-      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-      params,
-    };
+      barberoId: datos.barberoId,
+    });
   }
   if (datos.tipo === 'RESENA_SOLICITADA') {
     return `/citas/${encodeURIComponent(datos.citaId)}/resenar`;
   }
   if (datos.tipo === 'TOCA_VOLVER') {
-    return {
-      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-      params: {
-        id: datos.barberiaId,
-        servicioId: datos.servicioId,
-        barberoId: datos.barberoId,
-      },
-    };
+    return rutaFechaHora({
+      barberiaId: datos.barberiaId,
+      servicioId: datos.servicioId,
+      barberoId: datos.barberoId,
+    });
   }
   return 'citaId' in datos ? `/citas/${encodeURIComponent(datos.citaId)}` : null;
 }

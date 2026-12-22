@@ -13,6 +13,8 @@ const mockEmpujar = jest.fn();
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
+  useFocusEffect: jest.fn(),
+  useNavigation: () => ({ getState: () => undefined }),
   usePreventRemove: jest.fn(),
   useLocalSearchParams: () => ({ id: '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90' }),
   useRouter: () => ({
