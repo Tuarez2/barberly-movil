@@ -3,6 +3,7 @@
 // deja la pila raíz sin pantallas del invitado ni de acceso, el destino pendiente y la sesión vencida.
 import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { BackHandler, Keyboard } from 'react-native';
 import { renderRouter, testRouter } from 'expo-router/testing-library';
 
 import type { BarberiaListada, MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
@@ -348,7 +349,7 @@ async function entrarConCorreoDesdeAcceso() {
 }
 
 describe('D-115 con rutas reales: la hoja de crear cuenta', () => {
-  it('invitado en una barbería → Reservar → Crear cuenta → atrás: sigue en esa barbería sin desmontarse', async () => {
+  it('invitado en una barbería → Reservar → Crear cuenta: la pila raíz es solo (autenticacion) [bienvenida, registro]', async () => {
     const app = await montarApp('/');
     await entrarComoInvitado();
     await abrirBarberiaComoInvitado(app);
@@ -357,17 +358,16 @@ describe('D-115 con rutas reales: la hoja de crear cuenta', () => {
     await fireEvent.press(screen.getByTestId('boton-reservar'));
     expect(await screen.findByTestId('hoja-pedir-cuenta')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-crear-cuenta'));
-    await waitFor(() => expect(app.getPathname()).toBe('/registro'));
-    // Con la hoja ya cerrada y Registro encima, el invitado sigue montado: nada lo manda a la Bienvenida.
-    expect(app.getPathname()).not.toBe('/bienvenida');
-    expect(mockMontajesDetalle).toBe(1);
 
-    await act(async () => {
-      testRouter.back();
-    });
-    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
-    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
-    expect(mockMontajesDetalle).toBe(1);
+    await waitFor(() => expect(app.getPathname()).toBe('/registro'));
+    // Una sola acción atómica: (cliente) ya no queda debajo y el destino queda guardado.
+    expect(gruposRaiz(app).map((ruta) => ruta.name)).toEqual(['(autenticacion)']);
+    expect(gruposRaiz(app)[0]?.state?.routes.map((ruta) => ruta.name)).toEqual([
+      'bienvenida',
+      'registro',
+    ]);
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+    expect(screen.queryByTestId('hoja-pedir-cuenta-crear-cuenta')).toBeNull();
   });
 
   it('la pestaña Perfil abre la hoja «tener tu perfil» sin cambiar de pestaña', async () => {
@@ -478,6 +478,204 @@ describe('D-115 con rutas reales: sesión vencida', () => {
     await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
     expect(await screen.findByTestId('boton-explorar-sin-cuenta')).toBeTruthy();
     expect(screen.queryByTestId('explorar')).toBeNull();
+  });
+});
+
+// Atrás de Android como lo despacha el sistema: del último manejador registrado al primero, hasta que
+// uno responde true. Si ninguno lo hace, la app se cerraría.
+type ManejadorAtras = Parameters<typeof BackHandler.addEventListener>[1];
+const manejadoresAtras: ManejadorAtras[] = [];
+function atrasDeAndroid(): boolean {
+  for (let i = manejadoresAtras.length - 1; i >= 0; i -= 1) {
+    if (manejadoresAtras[i]?.({ type: 'hardwareBackPress', timeStamp: 0 })) return true;
+  }
+  return false;
+}
+function registrarAtras() {
+  manejadoresAtras.length = 0;
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((evento, manejador) => {
+    if (evento === 'hardwareBackPress') manejadoresAtras.push(manejador);
+    return {
+      remove: () => {
+        const indice = manejadoresAtras.indexOf(manejador);
+        if (indice >= 0) manejadoresAtras.splice(indice, 1);
+      },
+    };
+  });
+}
+
+describe('D-116 con rutas reales: atrás desde Registro e Iniciar sesión lleva a la Bienvenida', () => {
+  beforeEach(registrarAtras);
+  afterEach(() => jest.restoreAllMocks());
+
+  async function abrirRegistroDesdeLaBarberia(app: AppMontada, destino: 'crear' | 'iniciar') {
+    await entrarComoInvitado();
+    await abrirBarberiaComoInvitado(app);
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    await fireEvent.press(
+      await screen.findByTestId(
+        destino === 'crear' ? 'hoja-pedir-cuenta-crear-cuenta' : 'hoja-pedir-cuenta-iniciar-sesion',
+      ),
+    );
+    await waitFor(() =>
+      expect(app.getPathname()).toBe(destino === 'crear' ? '/registro' : '/iniciar-sesion'),
+    );
+  }
+
+  async function volverALaBienvenidaYExplorar(app: AppMontada) {
+    await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
+    // El destino guardado se conserva al volver a la Bienvenida.
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+    await fireEvent.press(await screen.findByTestId('boton-explorar-sin-cuenta'));
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    expect(verDestinoPendiente()).toBeNull();
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+  }
+
+  it('barbería → Crear cuenta → atrás: Bienvenida; luego «Explorar sin cuenta» abre esa barbería con Explorar debajo', async () => {
+    const app = await montarApp('/');
+    await abrirRegistroDesdeLaBarberia(app, 'crear');
+
+    await act(async () => {
+      testRouter.back();
+    });
+
+    await volverALaBienvenidaYExplorar(app);
+  });
+
+  it('con el botón atrás de Android pasa lo mismo: Bienvenida', async () => {
+    const app = await montarApp('/');
+    await abrirRegistroDesdeLaBarberia(app, 'crear');
+
+    await act(async () => {
+      expect(atrasDeAndroid()).toBe(true);
+    });
+
+    await volverALaBienvenidaYExplorar(app);
+  });
+
+  it('barbería → Inicia sesión → atrás: Bienvenida; luego «Explorar sin cuenta» abre esa barbería', async () => {
+    const app = await montarApp('/');
+    await abrirRegistroDesdeLaBarberia(app, 'iniciar');
+
+    await act(async () => {
+      testRouter.back();
+    });
+
+    await volverALaBienvenidaYExplorar(app);
+  });
+
+  it('cambiar entre Registro e Iniciar sesión usa replace: atrás siempre es la Bienvenida', async () => {
+    const app = await montarApp('/');
+    await abrirRegistroDesdeLaBarberia(app, 'crear');
+
+    await fireEvent.press(await screen.findByTestId('enlace-ir-iniciar-sesion'));
+    await waitFor(() => expect(app.getPathname()).toBe('/iniciar-sesion'));
+    await fireEvent.press(await screen.findByTestId('boton-ir-registro'));
+    await waitFor(() => expect(app.getPathname()).toBe('/registro'));
+    expect(gruposRaiz(app)[0]?.state?.routes.map((ruta) => ruta.name)).toEqual([
+      'bienvenida',
+      'registro',
+    ]);
+
+    await act(async () => {
+      testRouter.back();
+    });
+
+    await volverALaBienvenidaYExplorar(app);
+  });
+
+  it('barbería → Crear cuenta → atrás → Iniciar sesión → sesión: esa barbería una sola vez y atrás va a Explorar', async () => {
+    const app = await montarApp('/');
+    await abrirRegistroDesdeLaBarberia(app, 'crear');
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
+
+    await fireEvent.press(await screen.findByTestId('boton-ir-iniciar-sesion'));
+    await entrarConCorreoDesdeAcceso();
+
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    expect(verDestinoPendiente()).toBeNull();
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+});
+
+describe('D-116 con rutas reales: atrás de Android en Explorar y en la barbería', () => {
+  beforeEach(registrarAtras);
+  afterEach(() => jest.restoreAllMocks());
+
+  it('Explorar como invitado → atrás de Android: Bienvenida, y termina el modo invitado', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+
+    await act(async () => {
+      expect(atrasDeAndroid()).toBe(true);
+    });
+
+    await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
+    expect(await screen.findByTestId('boton-explorar-sin-cuenta')).toBeTruthy();
+    expect(screen.queryByTestId('explorar')).toBeNull();
+    // Con el modo invitado terminado, abrir Explorar sin cuenta lo activa de nuevo.
+    await fireEvent.press(screen.getByTestId('boton-explorar-sin-cuenta'));
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+  });
+
+  it('Explorar como invitado con el teclado visible: atrás cierra primero el teclado', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+    const visible = jest.spyOn(Keyboard, 'isVisible').mockReturnValue(true);
+    const cerrar = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => undefined);
+
+    await act(async () => {
+      expect(atrasDeAndroid()).toBe(true);
+    });
+
+    expect(cerrar).toHaveBeenCalled();
+    expect(app.getPathname()).toBe('/explorar');
+    visible.mockRestore();
+  });
+
+  it('barbería de invitado → atrás de Android: Explorar (no la Bienvenida)', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+    await abrirBarberiaComoInvitado(app);
+
+    await act(async () => {
+      expect(atrasDeAndroid()).toBe(true);
+    });
+
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+  });
+
+  it('con sesión iniciada, atrás en Explorar no hace nada propio (la app se cerraría)', async () => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+
+    await act(async () => {
+      expect(atrasDeAndroid()).toBe(false);
+    });
+
+    expect(app.getPathname()).toBe('/explorar');
   });
 });
 

@@ -2,8 +2,11 @@
 // (reservar, guardar favoritas, usar el asesor o ver sus citas). Reutiliza la hoja inferior.
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Aviso, type TipoAviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
 import { HojaInferior } from '@/componentes/hoja-inferior';
+import { IconoGoogle } from '@/componentes/icono-google';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
@@ -16,15 +19,26 @@ interface PropiedadesHojaPedirCuenta {
   accion: AccionInvitado;
   alCrearCuenta: () => void;
   alIniciarSesion: () => void;
+  alGoogle: () => void;
+  // Google en curso: la hoja no se cierra y las otras acciones quedan deshabilitadas.
+  cargandoGoogle?: boolean;
+  // Fallo de Google, dentro de la hoja (la cancelación no deja aviso).
+  avisoGoogle?: { tipo: TipoAviso; mensaje: string } | null;
   alCerrar: () => void;
   testID?: string;
 }
 
+// Orden (D-116): título y texto, «Crear cuenta» primario, «Continuar con Google» secundario y el
+// enlace de dos tonos «¿Ya tienes cuenta? Inicia sesión». Sin «Ahora no»: se cierra tocando fuera,
+// con atrás de Android o con el cierre accesible de HojaInferior.
 export function HojaPedirCuenta({
   visible,
   accion,
   alCrearCuenta,
   alIniciarSesion,
+  alGoogle,
+  cargandoGoogle = false,
+  avisoGoogle = null,
   alCerrar,
   testID = 'hoja-pedir-cuenta',
 }: PropiedadesHojaPedirCuenta) {
@@ -33,7 +47,12 @@ export function HojaPedirCuenta({
   const [inicio, destacado] = t.titulos[accion];
 
   return (
-    <HojaInferior visible={visible} alCerrar={alCerrar} etiquetaCerrar={t.ahoraNo} testID={testID}>
+    <HojaInferior
+      visible={visible}
+      alCerrar={cargandoGoogle ? () => undefined : alCerrar}
+      etiquetaCerrar={t.cerrar}
+      testID={testID}
+    >
       <View style={estilos.contenido}>
         <TituloDestacado
           tramos={[inicio, { texto: destacado }]}
@@ -46,22 +65,33 @@ export function HojaPedirCuenta({
         >
           {t.texto}
         </Text>
+        {avisoGoogle ? (
+          <Aviso
+            tipo={avisoGoogle.tipo}
+            mensaje={avisoGoogle.mensaje}
+            testID={`${testID}-aviso-google`}
+          />
+        ) : null}
         <Boton
           etiqueta={t.crearCuenta}
+          deshabilitado={cargandoGoogle}
           alPresionar={alCrearCuenta}
           testID={`${testID}-crear-cuenta`}
         />
         <Boton
-          etiqueta={t.iniciarSesion}
+          etiqueta={textos.bienvenida.google}
           tipo="secundario"
+          iconoIzquierdo={<IconoGoogle />}
+          cargando={cargandoGoogle}
+          alPresionar={alGoogle}
+          testID={`${testID}-google`}
+        />
+        <EnlaceDosTonos
+          pregunta={textos.registro.conCuentaPrefijo}
+          accion={textos.registro.conCuentaAccion}
+          deshabilitado={cargandoGoogle}
           alPresionar={alIniciarSesion}
           testID={`${testID}-iniciar-sesion`}
-        />
-        <Boton
-          etiqueta={t.ahoraNo}
-          tipo="texto"
-          alPresionar={alCerrar}
-          testID={`${testID}-ahora-no`}
         />
       </View>
     </HojaInferior>

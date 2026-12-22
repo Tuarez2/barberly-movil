@@ -51,6 +51,8 @@ interface Sesion {
   // Bienvenida. Es verdadero solo sin sesión; entrar, salir o invalidarse la sesión lo limpian.
   invitado: boolean;
   entrarComoInvitado: () => void;
+  // D-116: al llegar a la Bienvenida termina el modo invitado (cuando (cliente) ya no está montado).
+  terminarInvitado: () => void;
   // AUT-09: undefined mientras carga; null = rol cliente; si no, la membresía BARBERO elegida.
   activa: MembresiaActiva | undefined;
   // D-44, ADM-12: verdadero solo si la membresía BARBERO activa puede editar su horario.
@@ -302,8 +304,12 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         fijarUsuarioCache(null);
         await borrarCacheUsuario(anterior);
       }
+      // D-116: quien entra desde «Explorar sin cuenta» (sin usuario anterior) solo trae datos públicos
+      // en la caché. Se marcan vencidos y se piden de nuevo con la sesión, sin vaciarla: la barbería
+      // que está viendo no vuelve al esqueleto ni parpadea.
+      const desdeInvitado = anterior === null;
       if (anterior !== datos.usuario.id) {
-        clienteConsultas.clear();
+        if (!desdeInvitado) clienteConsultas.clear();
         descartarFlujoAsesor();
       }
       // AUT-09: la eleccion guardada puede ser de otra cuenta; esta empieza por la automatica.
@@ -314,6 +320,11 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       renovacionPendienteRef.current = false;
       fijarRenovacionPendiente(false);
       marcarEnLinea();
+      if (desdeInvitado) {
+        void clienteConsultas.invalidateQueries({
+          predicate: (consulta) => consulta.queryKey[0] !== CLAVE_PERFIL[0],
+        });
+      }
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
       setInvitadoActivo(false);
       setEstado('con-sesion');
@@ -348,6 +359,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     setInvitadoActivo(true);
   }, []);
 
+  const terminarInvitado = useCallback(() => {
+    setInvitadoActivo(false);
+  }, []);
+
   const reintentar = useCallback(() => {
     setEstado('cargando');
     setIntento((valor) => valor + 1);
@@ -360,6 +375,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       errorPerfil: consultaPerfil.error,
       invitado: invitadoActivo && estado === 'sin-sesion',
       entrarComoInvitado,
+      terminarInvitado,
       activa,
       puedeEditarHorario,
       eleccionUsoPendiente,
@@ -375,6 +391,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       consultaPerfil.error,
       invitadoActivo,
       entrarComoInvitado,
+      terminarInvitado,
       activa,
       puedeEditarHorario,
       eleccionUsoPendiente,

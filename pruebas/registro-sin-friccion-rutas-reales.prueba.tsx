@@ -4,7 +4,7 @@
 // en la elección y cliente que acepta una invitación sin teléfono.
 import { notifyManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { renderRouter } from 'expo-router/testing-library';
+import { renderRouter, testRouter } from 'expo-router/testing-library';
 
 import type { BarberiaListada, MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
 import {
@@ -127,6 +127,24 @@ jest.mock('@/api/cliente-consultas', () => {
       }),
   };
 });
+// Cuenta cuántas veces se monta el detalle de la barbería: si entrar con Google lo remontara, subiría.
+let mockMontajesDetalle = 0;
+jest.mock('@/componentes/barra-inferior', () => {
+  const real = jest.requireActual<typeof import('@/componentes/barra-inferior')>(
+    '@/componentes/barra-inferior',
+  );
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...real,
+    BarraInferior: (props: React.ComponentProps<typeof real.BarraInferior>) => {
+      useEffect(() => {
+        mockMontajesDetalle += 1;
+      }, []);
+      return real.BarraInferior(props);
+    },
+  };
+});
+
 const MEMBRESIA_BARBERO: MembresiaUsuario = {
   id: 'm-barbero-1',
   rol: 'BARBERO',
@@ -213,6 +231,7 @@ beforeEach(() => {
   USUARIO_ID = `00000000-0000-4000-8000-${String(contadorUsuarios).padStart(12, '0')}`;
   mockPerfil = crearPerfil();
   mockInvitaciones = [];
+  mockMontajesDetalle = 0;
   mockRedirecciones.length = 0;
   limpiarDestinoPendiente();
   mockAlmacen.clear();
@@ -399,31 +418,132 @@ function hayPantalla(titulo: string) {
   return screen.queryByText(titulo) !== null;
 }
 
-describe('D-116 con rutas reales: registro con Google', () => {
-  it('invitado en una barbería → Crear cuenta → Google → términos → ¿Cómo usarás? → esa barbería, sin Completa tu perfil', async () => {
-    cuentaNueva({ terminosVigentes: false });
-    jest.mocked(entrarConGoogle).mockResolvedValue(sesionNueva());
+async function abrirLaHojaDesdeUnaBarberia(app: AppMontada) {
+  await entrarComoInvitado();
+  await abrirBarberiaComoInvitado(app);
+  await fireEvent.press(screen.getByTestId('boton-reservar'));
+  expect(await screen.findByTestId('hoja-pedir-cuenta')).toBeTruthy();
+}
+
+describe('D-116 con rutas reales: Registro ya no ofrece Google', () => {
+  it('el Registro no muestra Continuar con Google ni «o con tu correo»', async () => {
+    cuentaNueva();
     const app = await montarApp('/');
     await abrirRegistroDesdeUnaBarberia(app);
 
-    await fireEvent.press(screen.getByTestId('boton-google'));
+    expect(screen.queryByTestId('boton-google')).toBeNull();
+    expect(screen.queryByText('Continuar con Google')).toBeNull();
+    expect(screen.queryByText('o con tu correo', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByTestId('campo-nombre')).toBeTruthy();
+    expect(screen.getByTestId('boton-registro')).toBeTruthy();
+  });
+});
+
+describe('D-116 con rutas reales: Google desde la hoja del invitado', () => {
+  it('cuenta nueva: Reservar → Google → términos → ¿Cómo usarás? → esa barbería una sola vez, y atrás va a Explorar', async () => {
+    cuentaNueva({ terminosVigentes: false });
+    jest.mocked(entrarConGoogle).mockResolvedValue(sesionNueva());
+    const app = await montarApp('/');
+    await abrirLaHojaDesdeUnaBarberia(app);
+    expect(mockMontajesDetalle).toBe(1);
+
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+    // El destino se guarda antes de empezar, igual que con Crear cuenta.
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+
     await waitFor(() => expect(app.getPathname()).toBe('/aceptar-terminos'));
     await fireEvent.press(await screen.findByTestId('casilla-terminos'));
     await fireEvent.press(screen.getByTestId('boton-aceptar-terminos'));
 
     await waitFor(() => expect(app.getPathname()).toBe('/como-usaras'));
-    // Antes de elegir no se ve Explorar ni la barbería: el destino sigue guardado.
     expect(screen.queryByTestId('explorar')).toBeNull();
     expect(screen.queryByTestId('boton-reservar')).toBeNull();
     expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+    const montajesAntes = mockMontajesDetalle;
 
     await fireEvent.press(await screen.findByTestId('opcion-quiero-reservar'));
     await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
     expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
     expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    // La barbería se abre una sola vez tras elegir.
+    expect(mockMontajesDetalle - montajesAntes).toBe(1);
     expect(verDestinoPendiente()).toBeNull();
     expect(mockRedirecciones).not.toContain('/completar-perfil');
     expect(fetchSimulado.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('cuenta antigua: Reservar → Google → directo a esa barbería, sin remontarla ni pasar por «/»', async () => {
+    mockPerfil = crearPerfil();
+    jest.mocked(entrarConGoogle).mockResolvedValue(sesionNueva());
+    const app = await montarApp('/');
+    await abrirLaHojaDesdeUnaBarberia(app);
+    expect(mockMontajesDetalle).toBe(1);
+    mockRedirecciones.length = 0;
+
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+    // La hoja se va cuando termina la entrada y la barbería sigue donde estaba.
+    await waitFor(() => expect(screen.queryByTestId('hoja-pedir-cuenta')).toBeNull());
+    await waitFor(() => expect(verDestinoPendiente()).toBeNull());
+    expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`);
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    expect(mockMontajesDetalle).toBe(1);
+    expect(mockRedirecciones).toEqual([]);
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('cancelar: sigue en la barbería con la hoja abierta, sin aviso y sin destino guardado', async () => {
+    jest
+      .mocked(entrarConGoogle)
+      .mockRejectedValue(
+        Object.assign(new Error('google/cancelado'), { code: 'google/cancelado' }),
+      );
+    const app = await montarApp('/');
+    await abrirLaHojaDesdeUnaBarberia(app);
+
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+    await waitFor(() => expect(verDestinoPendiente()).toBeNull());
+    expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`);
+    expect(screen.getByTestId('hoja-pedir-cuenta').props.visible).toBe(true);
+    expect(screen.queryByTestId('hoja-pedir-cuenta-aviso-google')).toBeNull();
+    expect(
+      screen.getByTestId('hoja-pedir-cuenta-google').props.accessibilityState?.disabled,
+    ).toBeFalsy();
+    expect(mockMontajesDetalle).toBe(1);
+  });
+
+  it('error: aviso visible dentro de la hoja, que se borra al cerrarla y reabrirla', async () => {
+    jest
+      .mocked(entrarConGoogle)
+      .mockRejectedValue(Object.assign(new Error('x'), { code: 'auth/network-request-failed' }));
+    const app = await montarApp('/');
+    await abrirLaHojaDesdeUnaBarberia(app);
+
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-google'));
+
+    expect(await screen.findByTestId('hoja-pedir-cuenta-aviso-google')).toBeTruthy();
+    expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`);
+    expect(verDestinoPendiente()).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-velo'));
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    expect(await screen.findByTestId('hoja-pedir-cuenta')).toBeTruthy();
+    expect(screen.queryByTestId('hoja-pedir-cuenta-aviso-google')).toBeNull();
   });
 });
 

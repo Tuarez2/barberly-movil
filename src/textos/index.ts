@@ -53,8 +53,8 @@ export const textos = {
     },
     texto: 'Es gratis y toma menos de un minuto.',
     crearCuenta: 'Crear cuenta',
-    iniciarSesion: 'Ya tengo cuenta',
-    ahoraNo: 'Ahora no',
+    // Lo lee el lector de pantalla en el velo: la hoja se cierra tocando fuera, con atrás o con este cierre.
+    cerrar: 'Cerrar',
   },
   inicioSesion: {
     titulo: 'Hola de nuevo',
@@ -116,7 +116,6 @@ export const textos = {
     // «cuenta» va en cursiva.
     tituloPremium: ['Crea tu ', { texto: 'cuenta', cursiva: true }] as const,
     subtitulo: 'Reserva sin escribir por WhatsApp y recibe recordatorios de tus citas.',
-    separadorCorreo: 'o con tu correo',
     nombre: 'Nombre',
     pistaNombre: 'Tu nombre',
     correo: 'Correo',

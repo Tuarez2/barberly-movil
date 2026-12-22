@@ -2,10 +2,12 @@
 // la próxima cita, accesos rápidos (cerca de ti, abierta ahora, libre hoy, mejor valoradas y
 // favoritas), hoja de filtros, tarjeta del asesor y carrusel con corazón de favorita, estrellas,
 // distancia y "Libre hoy" (BUS-01, BUS-02, BUS-03, BUS-04, BUS-09, RN-BUS-A, D-26, D-58).
-import { useRouter } from 'expo-router';
-import { type ComponentRef, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { type ComponentRef, useCallback, useRef, useState } from 'react';
 import {
+  BackHandler,
   FlatList,
+  Keyboard,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -98,6 +100,28 @@ export default function Explorar() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const filtros = useFiltrosExplorar();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
+
+  // D-116: como invitado, atrás de Android en Explorar lleva a la Bienvenida en vez de cerrar la app.
+  // Solo con Explorar enfocada (en una barbería, un perfil o Ver todas atrás funciona como siempre) y
+  // si hay una hoja abierta o el teclado visible, primero se cierran. Con sesión no cambia nada.
+  useFocusEffect(
+    useCallback(() => {
+      if (!invitado) return undefined;
+      const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (filtrosAbiertos) {
+          setFiltrosAbiertos(false);
+          return true;
+        }
+        if (Keyboard.isVisible()) {
+          Keyboard.dismiss();
+          return true;
+        }
+        router.replace('/bienvenida');
+        return true;
+      });
+      return () => suscripcion.remove();
+    }, [filtrosAbiertos, invitado, router]),
+  );
   const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
   const buscandoRef = useRef(false);
   const solicitudUbicacion = useRef(0);

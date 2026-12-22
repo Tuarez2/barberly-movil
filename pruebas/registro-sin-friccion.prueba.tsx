@@ -1,10 +1,10 @@
 // E4D.AH (D-116): Registro sin fricción. Orden de la pantalla, un solo botón principal, sin teléfono,
 // requisitos de la contraseña en vivo, Google (éxito, cancelado, error), la casilla de términos como
 // una fila con enlaces aparte, y la regla única de «Completa tu perfil».
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import type { PerfilUsuario } from '@/api/contrato';
-import { entrarConGoogle, registrarConCorreo } from '@/firebase/acceso';
+import { entrarConGoogle } from '@/firebase/acceso';
 import {
   datosFaltantesDelPerfil,
   debeElegirUso,
@@ -44,8 +44,6 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   useSesion: () => ({ entrar: mockEntrar }),
 }));
 
-const errorFirebase = (code: string) => Object.assign(new Error(code), { code });
-
 const BASE: PerfilUsuario = {
   id: 'u1',
   nombre: 'Ana Pérez',
@@ -74,21 +72,25 @@ beforeEach(() => {
 });
 
 describe('D-116: pantalla de Registro', () => {
-  it('muestra Google, el separador, nombre, correo, contraseña, términos y un solo botón principal, sin teléfono', async () => {
+  it('muestra nombre, correo, contraseña, términos y un solo botón principal, sin Google ni teléfono', async () => {
     await renderConConsultas(<Registro />);
 
     expect(screen.getByText('Crea tu cuenta')).toBeTruthy();
+    // D-116: Google ya no está en el Registro (queda en Bienvenida, Iniciar sesión y la hoja).
+    expect(screen.queryByTestId('boton-google')).toBeNull();
+    expect(screen.queryByTestId('aviso-google')).toBeNull();
+    expect(screen.queryByText('Continuar con Google')).toBeNull();
+    expect(screen.queryByText('o con tu correo', { includeHiddenElements: true })).toBeNull();
     expect(screen.queryByTestId('campo-telefono')).toBeNull();
     expect(screen.queryByTestId('icono-correo-registro')).toBeNull();
-    expect(screen.getByText('o con tu correo', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getAllByTestId('boton-registro')).toHaveLength(1);
     expect(screen.getByTestId('enlace-ir-iniciar-sesion')).toBeTruthy();
+    expect(entrarConGoogle).not.toHaveBeenCalled();
 
-    // El orden en pantalla: Google, separador, campos, términos, botón, enlace.
+    // El orden en pantalla: campos, términos, botón, enlace.
     const arbol = JSON.stringify(screen.toJSON());
     const posicion = (id: string) => arbol.indexOf(`"testID":"${id}"`);
     const orden = [
-      'boton-google',
       'campo-nombre',
       'campo-correo',
       'campo-clave',
@@ -128,41 +130,6 @@ describe('D-116: pantalla de Registro', () => {
     expect(screen.getByTestId('requisito-clave-formato').props.accessibilityLabel).toMatch(
       /^Cumplido/,
     );
-  });
-
-  it('un acceso en curso deshabilita el otro: con Google en curso no se crea la cuenta', async () => {
-    jest.mocked(entrarConGoogle).mockReturnValue(new Promise(() => undefined));
-    await renderConConsultas(<Registro />);
-    await fireEvent.press(screen.getByTestId('boton-google'));
-
-    await waitFor(() =>
-      expect(screen.getByTestId('boton-registro').props.accessibilityState?.disabled).toBe(true),
-    );
-  });
-
-  it('Google correcto entra con la sesión; sin tocar el formulario', async () => {
-    const datos = { usuario: { id: 'u1' }, tokenAcceso: 'a', tokenRenovacion: 'r' };
-    jest.mocked(entrarConGoogle).mockResolvedValueOnce({ tipo: 'sesion', datos } as never);
-    await renderConConsultas(<Registro />);
-
-    await fireEvent.press(screen.getByTestId('boton-google'));
-
-    await waitFor(() => expect(mockEntrar).toHaveBeenCalled());
-    expect(registrarConCorreo).not.toHaveBeenCalled();
-  });
-
-  it('Google cancelado avisa sin alarma; un error de red se muestra como error', async () => {
-    jest.mocked(entrarConGoogle).mockRejectedValueOnce(errorFirebase('google/cancelado'));
-    await renderConConsultas(<Registro />);
-    await fireEvent.press(screen.getByTestId('boton-google'));
-    expect(await screen.findByText(/Cancelaste el acceso con Google/)).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
-
-    jest
-      .mocked(entrarConGoogle)
-      .mockRejectedValueOnce(errorFirebase('auth/network-request-failed'));
-    await fireEvent.press(screen.getByTestId('boton-google'));
-    expect(await screen.findByRole('alert')).toBeTruthy();
   });
 });
 

@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
 import LayoutCliente from '../app/(cliente)/_layout';
+import { renderConConsultas } from './utilidades';
 import Inicio from '../app/index';
 import { MarcaClienteChip } from '@/componentes/marca-cliente';
 import {
@@ -31,7 +32,8 @@ jest.mock('expo-router', () => ({
   usePathname: () => mockRuta,
   useSegments: () => ['(cliente)'],
   useNavigation: () => undefined,
-  useRouter: () => ({ replace: jest.fn() }),
+  // Un replace al destino cuenta como la navegación a él (el reset de la pila no existe aquí).
+  useRouter: () => ({ replace: (ruta: string) => void mockRedirecciones.push(ruta) }),
 }));
 
 jest.mock('@/sesion/proveedor-sesion', () => ({
@@ -107,7 +109,7 @@ describe('T10.115 (D-109): retorno al perfil de barbero', () => {
       mockEstadoSesion = estado;
       mockPerfilCompleto = !incompleto;
       mockTerminosVigentes = terminos;
-      await render(<LayoutCliente />);
+      await renderConConsultas(<LayoutCliente />);
       expect(mockRedirecciones).toEqual([destino]);
       expect(verDestinoPendiente()).toBe(RUTA_PERFIL);
 
@@ -122,7 +124,7 @@ describe('T10.115 (D-109): retorno al perfil de barbero', () => {
   );
 
   it('entra con sesión vigente y descarta destinos que no sean rutas internas exactas', async () => {
-    await render(<LayoutCliente />);
+    await renderConConsultas(<LayoutCliente />);
     expect(mockRedirecciones).toEqual([]);
     for (const ruta of [
       `https://ajeno.example${RUTA_PERFIL}`,
@@ -163,7 +165,7 @@ describe('T10.30 (D-82): deep link barlis://barberias/:id sin sesión', () => {
     mockRuta = `/barberias/${ID_BARBERIA}`;
     mockEstadoSesion = 'sin-sesion';
 
-    await render(<LayoutCliente />);
+    await renderConConsultas(<LayoutCliente />);
     expect(mockRedirecciones).toEqual(['/bienvenida']);
     expect(verDestinoPendiente()).toBe(`/barberias/${ID_BARBERIA}`);
 

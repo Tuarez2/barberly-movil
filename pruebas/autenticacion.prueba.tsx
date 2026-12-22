@@ -44,6 +44,7 @@ jest.mock('expo-web-browser', () => ({
 }));
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
+  useNavigation: () => undefined,
   useRouter: () => ({
     replace: mockReemplazar,
     back: mockVolver,
@@ -76,6 +77,8 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({
     entrar: mockEntrar,
+    terminarInvitado: jest.fn(),
+    entrarComoInvitado: jest.fn(),
     ...mockSesion,
     // D-53: como el proveedor real, guarda la elección de uso en expo-secure-store.
     terminarEleccionUso: (id: string) =>

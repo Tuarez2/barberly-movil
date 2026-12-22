@@ -1,5 +1,5 @@
 // Bienvenida (54:18, T10.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
-import { type Href, useIsFocused, useRouter } from 'expo-router';
+import { type Href, useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -24,7 +24,9 @@ import { useInicio } from '@/componentes/inicio/contexto-inicio';
 import { LogoBarberly } from '@/componentes/logo-barberly';
 import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
+import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { consumirDestinoPendiente } from '@/sesion/destino-pendiente';
+import { hayPilaAjena, rearmarPilaRaiz, rutaDeDestino } from '@/sesion/pila-raiz';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
@@ -41,7 +43,11 @@ export default function Bienvenida() {
   const router = useRouter();
   const { colores } = useTema();
   const enfocada = useIsFocused();
-  const { entrarComoInvitado } = useSesion();
+  const { entrarComoInvitado, terminarInvitado } = useSesion();
+  // La pila raíz es la del padre del Stack de (autenticacion).
+  const navegacion = useNavigation();
+  const navegacionRaiz = navegacion?.getParent?.() as unknown as NavegadorConReset | undefined;
+  const saliendoAExplorar = useRef(false);
   const margenes = useSafeAreaInsets();
   const { width: ancho } = useWindowDimensions();
   const google = useAcceso(entrarConGoogle);
@@ -76,12 +82,38 @@ export default function Bienvenida() {
 
   const altoVeloSuperior = margenes.top + espacios.espacio5;
 
-  // D-115: «Explorar sin cuenta» abre Explorar o, si un enlace o QR (D-82, D-109) esperaba, ese destino.
+  // D-116: al llegar a la Bienvenida termina el modo invitado, pero solo cuando (cliente) ya no está
+  // montado en la pila raíz: si no, la redirección de su layout provocaría otra navegación.
+  useEffect(() => {
+    const intentar = () => {
+      if (saliendoAExplorar.current || hayPilaAjena(navegacionRaiz)) return;
+      terminarInvitado();
+    };
+    intentar();
+    const cancelar = (
+      navegacionRaiz as unknown as {
+        addListener?: (evento: 'state', alCambiar: () => void) => () => void;
+      }
+    )?.addListener?.('state', intentar);
+    return cancelar;
+  }, [navegacionRaiz, terminarInvitado]);
+
+  // D-115: «Explorar sin cuenta» abre Explorar o, si un enlace o QR (D-82, D-109) esperaba, ese destino
+  // con Explorar debajo (atrás desde la barbería va a Explorar).
   const explorarSinCuenta = () => {
     haptica.toque();
+    saliendoAExplorar.current = true;
     const pendiente = consumirDestinoPendiente();
     entrarComoInvitado();
-    router.replace((pendiente ?? '/explorar') as Href);
+    if (pendiente === null) {
+      router.replace('/explorar');
+      return;
+    }
+    const armada = rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
+      { name: '(pestanas)' },
+      rutaDeDestino(pendiente),
+    ]);
+    if (!armada) router.replace(pendiente as Href);
   };
 
   const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
