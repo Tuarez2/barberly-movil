@@ -167,6 +167,45 @@ export function proximaAperturaBarberia(
   return textos.detalleBarberia.cerradaAbreDia(nombreDia, horaCorta);
 }
 
+// D-124: lo que la tabla de la semana dice de hoy. Reutiliza `jornada`, el mismo cálculo del estado y de
+// la próxima apertura, y compara con la jornada sin cierres: un cierre fuera de la jornada o dentro
+// de la pausa no la cambia, y entonces se muestra el horario normal aunque ya haya pasado.
+export type HorarioDeHoy =
+  | { tipo: 'normal' }
+  | { tipo: 'tramos'; tramos: [string, string][] }
+  | { tipo: 'cierre-especial' }
+  | { tipo: 'sin-horario' };
+
+export function horarioDeHoy(
+  barberia: Pick<DatosAperturaBarberia, 'horarios' | 'cierres' | 'zonaHoraria'>,
+  ahora: Date,
+): { diaSemana: number; fecha: string; detalle: HorarioDeHoy } {
+  const zona = barberia.zonaHoraria || 'America/Guayaquil';
+  const fecha = fechaLocal(ahora, zona);
+  const diaSemana = diaSemanaDeFecha(fecha);
+  const cierres = intervalosDeCierre(barberia.cierres);
+  const ordenar = (a: Intervalo, b: Intervalo) => a[0] - b[0];
+  const delDia = barberia.horarios.filter((h) => h.diaSemana === diaSemana);
+  const normales = delDia.flatMap((h) => jornada(h, fecha, zona, []).tramos).sort(ordenar);
+  if (normales.length === 0) return { diaSemana, fecha, detalle: { tipo: 'sin-horario' } };
+
+  const vigentes = delDia.flatMap((h) => jornada(h, fecha, zona, cierres).tramos).sort(ordenar);
+  const igual =
+    vigentes.length === normales.length &&
+    vigentes.every((tramo, i) => tramo[0] === normales[i]?.[0] && tramo[1] === normales[i]?.[1]);
+  if (igual) return { diaSemana, fecha, detalle: { tipo: 'normal' } };
+  if (vigentes.length === 0) return { diaSemana, fecha, detalle: { tipo: 'cierre-especial' } };
+  const hora = (instante: number) => horaLocal(new Date(instante).toISOString(), zona);
+  return {
+    diaSemana,
+    fecha,
+    detalle: {
+      tipo: 'tramos',
+      tramos: vigentes.map(([i, f]): [string, string] => [hora(i), hora(f)]),
+    },
+  };
+}
+
 export function estadoHorarioBarberia(
   barberia: DatosAperturaBarberia,
   ahora: Date,

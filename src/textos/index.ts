@@ -296,10 +296,16 @@ export const textos = {
     telefono: (telefono: string) => `Teléfono ${telefono}`,
     // diaSemana: 0 = domingo a 6 = sábado (busqueda.md, Modelo).
     dias: ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'],
-    rango: (desde: string, hasta: string) => `${desde} – ${hasta}`,
+    rango: (desde: string, hasta: string) => `${desde} a ${hasta}`,
     diasAgrupados: (desde: string, hasta: string) => `${desde} a ${hasta.toLowerCase()}`,
     pausa: (desde: string, hasta: string) => `pausa ${desde} a ${hasta}`,
-    pausaHabitual: (desde: string, hasta: string) => `Pausa habitual de ${desde} a ${hasta}`,
+    // D-124: fila final de la tabla cuando la pausa es común a más de la mitad de los días abiertos.
+    pausaComun: 'Pausa',
+    diaHoy: (dia: string) => `${dia} (hoy)`,
+    cierreEspecial: 'Cerrado · cierre especial',
+    etiquetaDiaHoy: (dia: string) => `${dia}, hoy`,
+    etiquetaCierreEspecial: 'cerrado por un cierre especial',
+    etiquetaPausaComun: (desde: string, hasta: string) => `Pausa de ${desde} a ${hasta}`,
     sinPausa: 'sin pausa',
     cerradoDia: 'Cerrado',
     etiquetaDiaCerrado: (dia: string) => `${dia}, cerrado`,

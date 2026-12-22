@@ -224,16 +224,15 @@ describe('T2.13: Detalle de barbería', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     const lunes = within(screen.getByTestId('horario-1'));
-    expect(lunes.getByText('Lunes')).toBeTruthy();
-    expect(lunes.getByText('09:00 – 18:00')).toBeTruthy();
+    expect(lunes.getByText('Lunes (hoy)')).toBeTruthy();
+    expect(lunes.getByText('09:00 a 18:00')).toBeTruthy();
     expect(lunes.getByText('pausa 13:00 a 14:00')).toBeTruthy();
-    expect(
-      within(screen.getByTestId('horario-hoy')).getByText('En pausa · Vuelve a las 14:00'),
-    ).toBeTruthy();
+    // D-124: ya no hay tarjeta «Hoy» aparte.
+    expect(screen.queryByTestId('horario-hoy')).toBeNull();
 
     const sabado = within(screen.getByTestId('horario-6'));
     expect(sabado.getByText('Sábado')).toBeTruthy();
-    expect(sabado.getByText('10:00 – 14:00')).toBeTruthy();
+    expect(sabado.getByText('10:00 a 14:00')).toBeTruthy();
     expect(sabado.queryByText(/pausa/i)).toBeNull();
 
     expect(within(screen.getByTestId('horario-0')).getByText('Cerrado')).toBeTruthy();
@@ -260,7 +259,11 @@ describe('T2.13: Detalle de barbería', () => {
     await screen.findByText('Clásica Norte');
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
-    expect(screen.getAllByText('Pausa habitual de 13:00 a 14:00')).toHaveLength(1);
+    // D-124: la pausa común es la última fila de la tabla, sin la palabra «habitual».
+    expect(screen.queryByText(/habitual/i)).toBeNull();
+    const pausaComun = within(screen.getByTestId('horario-pausa'));
+    expect(pausaComun.getByText('Pausa')).toBeTruthy();
+    expect(pausaComun.getByText('13:00 a 14:00')).toBeTruthy();
     expect(within(screen.getByTestId('horario-1')).queryByText(/pausa/i)).toBeNull();
     expect(within(screen.getByTestId('horario-2')).queryByText(/pausa/i)).toBeNull();
     expect(within(screen.getByTestId('horario-4')).getByText('pausa 13:00 a 15:00')).toBeTruthy();
@@ -443,12 +446,15 @@ describe('T2.13: Detalle de barbería', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Horario' }));
 
     expect(screen.getByTestId('horario-1').props.accessibilityLabel).toBe(
-      'Hoy, Lunes, de 09:00 a 18:00, pausa de 13:00 a 14:00',
+      'Lunes, hoy, de 09:00 a 18:00, pausa de 13:00 a 14:00',
     );
     expect(screen.getByTestId('horario-6').props.accessibilityLabel).toBe(
       'Sábado, de 10:00 a 14:00',
     );
     expect(screen.getByTestId('horario-0').props.accessibilityLabel).toBe('Domingo, cerrado');
+    expect(screen.getByTestId('horario-2').props.accessibilityLabel).toBe(
+      'Martes a viernes, cerrado',
+    );
   });
 
   it('T3.7: los cierres se muestran en la zona horaria de la barbería', async () => {

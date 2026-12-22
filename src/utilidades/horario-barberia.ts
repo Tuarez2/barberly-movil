@@ -8,6 +8,8 @@ type Pausa = [inicio: string, fin: string];
 interface GrupoHorario {
   dias: [number, ...number[]];
   horarios: HorarioBarberia[];
+  // D-124: el día de hoy va en su propia fila y ningún grupo lo cruza.
+  esHoy: boolean;
 }
 
 function pausaHorario(horario: HorarioBarberia): Pausa | undefined {
@@ -46,7 +48,37 @@ function horariosIguales(anterior: HorarioBarberia[], actual: HorarioBarberia[])
   );
 }
 
-export function agruparHorarioSemanal(horarios: readonly HorarioBarberia[]): {
+// Con `diaHoy` (0 = domingo, en la zona de la barbería) el grupo que lo contiene se parte en el
+// tramo anterior, el propio día y el tramo posterior, en su lugar de la semana.
+function separarHoy(grupos: GrupoHorario[], diaHoy: number | undefined): GrupoHorario[] {
+  if (diaHoy === undefined) return grupos;
+  return grupos.flatMap((grupo): GrupoHorario[] => {
+    const posicion = grupo.dias.indexOf(diaHoy);
+    if (posicion === -1) return [grupo];
+    const antes = grupo.dias.slice(0, posicion);
+    const despues = grupo.dias.slice(posicion + 1);
+    const partes: GrupoHorario[] = [];
+    const [primeroAntes, ...restoAntes] = antes;
+    if (primeroAntes !== undefined) {
+      partes.push({ dias: [primeroAntes, ...restoAntes], horarios: grupo.horarios, esHoy: false });
+    }
+    partes.push({ dias: [diaHoy], horarios: grupo.horarios, esHoy: true });
+    const [primeroDespues, ...restoDespues] = despues;
+    if (primeroDespues !== undefined) {
+      partes.push({
+        dias: [primeroDespues, ...restoDespues],
+        horarios: grupo.horarios,
+        esHoy: false,
+      });
+    }
+    return partes;
+  });
+}
+
+export function agruparHorarioSemanal(
+  horarios: readonly HorarioBarberia[],
+  diaHoy?: number,
+): {
   grupos: GrupoHorario[];
   pausaHabitual: Pausa | undefined;
 } {
@@ -58,7 +90,7 @@ export function agruparHorarioSemanal(horarios: readonly HorarioBarberia[]): {
     if (anterior && horariosIguales(anterior.horarios, horarioDia)) {
       anterior.dias.push(dia);
     } else {
-      grupos.push({ dias: [dia], horarios: horarioDia });
+      grupos.push({ dias: [dia], horarios: horarioDia, esHoy: false });
     }
   }
 
@@ -78,5 +110,5 @@ export function agruparHorarioSemanal(horarios: readonly HorarioBarberia[]): {
   }
 
   const habitual = [...frecuencias.values()].find(({ dias }) => dias > diasAbiertos / 2);
-  return { grupos, pausaHabitual: habitual?.pausa };
+  return { grupos: separarHoy(grupos, diaHoy), pausaHabitual: habitual?.pausa };
 }
