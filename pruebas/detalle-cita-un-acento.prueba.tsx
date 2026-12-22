@@ -375,14 +375,14 @@ describe('Ticket del detalle: fecha, sello y resplandor (D-119)', () => {
     expect(estilo('sello-cita').borderColor).toBe(colores[modo][token]);
   });
 
-  it('«Cita lista» lleva «RESERVADO» con el color de estado y conserva el resplandor de latón', async () => {
+  it('«Cita lista» conserva el sello RESERVADO en rojo de marca y el resplandor de latón', async () => {
     await conModo(
       'claro',
       <TicketConfirmado cita={cita('CONFIRMADA') as CitaEnCache} zona={zona} variante="exito" />,
     );
 
-    expect(estilo('sello-cita').borderColor).toBe(colores.claro.colorExito);
-    expect(screen.getByText('RESERVADO')).toBeTruthy();
+    expect(estilo('sello-cita').borderColor).toBe(colores.claro.colorPrimario);
+    expect(screen.getByText('RESERVADO')).toHaveStyle({ color: colores.claro.colorTextoPrimario });
     expect(screen.getByTestId('resplandor-ticket')).toBeTruthy();
   });
 

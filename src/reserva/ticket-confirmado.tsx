@@ -139,8 +139,12 @@ export function TicketConfirmado({
   const estado = t.estados[cita.estado];
   const pago = enDetalle ? filasPago(cita) : [];
   const etiqueta = t.etiquetaTicket(estado, t.cuando(fecha, hora), detalle);
-  // Sello: el color de estado de la tabla única (D-120), en el detalle y en «Cita lista».
-  const colorEstado = colorDeTono(tonoEstadoCita(cita.estado), colores);
+  // Detalle: el sello es el estado y usa la tabla única (D-120). «Cita lista»: RESERVADO es el sello de
+  // la reserva, no un estado, y conserva el rojo de marca.
+  const colorSello = enDetalle
+    ? colorDeTono(tonoEstadoCita(cita.estado), colores)
+    : colores.colorPrimario;
+  const colorTextoSello = enDetalle ? colorSello : colores.colorTextoPrimario;
   const tachada = enDetalle && cita.estado === 'CANCELADA';
   const colorFecha = tachada ? colores.colorTextoSecundario : colores.colorTinta;
 
@@ -276,10 +280,10 @@ export function TicketConfirmado({
           {confirmado || enDetalle ? (
             <Animated.View
               accessible={false}
-              style={[estilos.sello, estiloSello, { borderColor: colorEstado }]}
+              style={[estilos.sello, estiloSello, { borderColor: colorSello }]}
               testID="sello-cita"
             >
-              <Text style={[tipografia.etiqueta, { color: colorEstado }]}>
+              <Text style={[tipografia.etiqueta, { color: colorTextoSello }]}>
                 {enDetalle ? estado : t.sello}
               </Text>
             </Animated.View>

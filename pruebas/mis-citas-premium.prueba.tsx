@@ -133,7 +133,7 @@ describe('Un solo sistema de estados (D-120)', () => {
   );
 
   it.each(['claro', 'oscuro'] as const)(
-    '«Cita lista»: el sello RESERVADO usa el color de la tabla (%s)',
+    '«Cita lista» (%s): RESERVADO no es un estado y conserva el rojo de marca, no la tabla',
     async (modo) => {
       await conModo(
         modo,
@@ -143,8 +143,11 @@ describe('Un solo sistema de estados (D-120)', () => {
         />,
       );
 
-      expect(plano('sello-cita').borderColor).toBe(colores[modo].colorExito);
-      expect(screen.getByText('RESERVADO')).toHaveStyle({ color: colores[modo].colorExito });
+      expect(plano('sello-cita').borderColor).toBe(colores[modo].colorPrimario);
+      expect(plano('sello-cita').borderColor).not.toBe(colores[modo].colorExito);
+      expect(screen.getByText('RESERVADO')).toHaveStyle({
+        color: colores[modo].colorTextoPrimario,
+      });
     },
   );
 });
