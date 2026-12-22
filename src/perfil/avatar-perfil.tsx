@@ -76,8 +76,8 @@ export function AvatarPerfil({
     >
       <Text
         accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
+        accessibilityElementsHidden={!decorativo}
+        importantForAccessibility={decorativo ? undefined : 'no-hide-descendants'}
         maxFontSizeMultiplier={1.4}
         style={[
           estilos.textoIniciales,
