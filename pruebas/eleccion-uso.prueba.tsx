@@ -11,11 +11,9 @@ import {
   type MembresiaUsuario,
   type PerfilUsuario,
 } from '@/api/contrato';
-import { editarPerfil } from '@/api/usuarios';
 import { ProveedorSesion } from '@/sesion/proveedor-sesion';
 
 import ComoUsaras from '../app/(autenticacion)/como-usaras';
-import CompletarPerfil from '../app/(autenticacion)/completar-perfil';
 import Inicio from '../app/index';
 
 const mockAlmacen = new Map<string, string>();
@@ -36,10 +34,7 @@ jest.mock('@/notificaciones/push', () => ({
   registrarDispositivo: jest.fn(async () => undefined),
   olvidarDispositivo: jest.fn(async () => undefined),
 }));
-jest.mock('@/firebase/acceso', () => ({
-  telefonoPendiente: () => undefined,
-  olvidarRegistroPendiente: jest.fn(),
-}));
+jest.mock('@/firebase/acceso', () => ({ olvidarRegistroPendiente: jest.fn() }));
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -81,6 +76,7 @@ function perfil(cambios: Partial<PerfilUsuario> = {}): PerfilUsuario {
   };
 }
 
+// D-116: un cliente nuevo no tiene teléfono ni membresías (el registro ya no lo pide).
 const PERFIL_SIN_TELEFONO = perfil({ telefono: null, perfilCompleto: false });
 
 // Cada llamada es una apertura nueva de la app: otro cliente de consultas y otro proveedor.
@@ -101,19 +97,15 @@ beforeEach(() => {
   mockAlmacen.set('barberly.tokenRenovacion', 'renovacion');
 });
 
-describe('D-53: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
-  it('registro con Google: si cierra la app en la elección de uso, al volver la retoma', async () => {
+describe('D-53, D-116: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
+  it('cuenta nueva: si cierra la app en la elección de uso, al volver la retoma las veces que haga falta', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(PERFIL_SIN_TELEFONO);
-    jest.mocked(editarPerfil).mockResolvedValue(perfil());
-    const primera = await abrirApp(<CompletarPerfil />);
-
-    await fireEvent.changeText(await screen.findByTestId('campo-telefono'), '991234567');
-    await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/como-usaras'));
+    const primera = await abrirApp(<Inicio />);
+    expect(await screen.findByText('redirige a /como-usaras')).toBeTruthy();
+    expect(screen.queryByText('redirige a /explorar')).toBeNull();
     // Cierra la app sin elegir.
     await primera.unmount();
 
-    jest.mocked(consultarPerfil).mockResolvedValue(perfil());
     const segunda = await abrirApp(<Inicio />);
     expect(await screen.findByText('redirige a /como-usaras')).toBeTruthy();
     expect(screen.queryByText('redirige a /explorar')).toBeNull();
@@ -127,14 +119,6 @@ describe('D-53: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
 
   it('al elegir "Quiero reservar", las siguientes aperturas van directo a Explorar', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(PERFIL_SIN_TELEFONO);
-    jest.mocked(editarPerfil).mockResolvedValue(perfil());
-    const registro = await abrirApp(<CompletarPerfil />);
-    await fireEvent.changeText(await screen.findByTestId('campo-telefono'), '991234567');
-    await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/como-usaras'));
-    await registro.unmount();
-
-    jest.mocked(consultarPerfil).mockResolvedValue(perfil());
     const eleccion = await abrirApp(<ComoUsaras />);
     await fireEvent.press(await screen.findByTestId('opcion-quiero-reservar'));
     // D-115: pasa por la entrada, que abre el destino guardado y deja la pila sin pantallas ajenas.
@@ -147,8 +131,7 @@ describe('D-53: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
   });
 
   it('tras elegir, volver a / en la misma sesión no muestra otra vez la elección', async () => {
-    mockAlmacen.set('barberly.eleccionUsoPendiente.u-google', '1');
-    jest.mocked(consultarPerfil).mockResolvedValue(perfil());
+    jest.mocked(consultarPerfil).mockResolvedValue(PERFIL_SIN_TELEFONO);
     await abrirApp(
       <>
         <ComoUsaras />
@@ -163,30 +146,38 @@ describe('D-53: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
     expect(screen.queryByText('redirige a /como-usaras')).toBeNull();
   });
 
-  it('una cuenta que ya existía (sin registro a medias en este teléfono) entra directo', async () => {
+  it('una cuenta antigua con teléfono entra directo a su inicio, sin la elección', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(perfil());
     await abrirApp(<Inicio />);
-    expect(await screen.findByText('redirige a /explorar')).toBeTruthy();
-  });
-
-  it('la elección pendiente de una cuenta no afecta a otra en el mismo teléfono', async () => {
-    mockAlmacen.set('barberly.eleccionUsoPendiente.u-google', '1');
-    jest.mocked(consultarPerfil).mockResolvedValue(perfil({ id: 'u-otra' }));
-    const otra = await abrirApp(<Inicio />);
     expect(await screen.findByText('redirige a /explorar')).toBeTruthy();
     expect(screen.queryByText('redirige a /como-usaras')).toBeNull();
-    await otra.unmount();
-
-    // La cuenta que dejó el registro a medias sigue retomándolo en ese teléfono.
-    jest.mocked(consultarPerfil).mockResolvedValue(perfil());
-    await abrirApp(<Inicio />);
-    expect(await screen.findByText('redirige a /como-usaras')).toBeTruthy();
   });
 
-  it('si ya tiene una membresía (aceptó una invitación) no vuelve a la elección', async () => {
-    mockAlmacen.set('barberly.eleccionUsoPendiente.u-google', '1');
+  it('la elección de una cuenta no afecta a otra en el mismo teléfono', async () => {
+    mockAlmacen.set('barberly.bienvenidaUso.u-google', '1');
+    jest.mocked(consultarPerfil).mockResolvedValue(perfil({ id: 'u-otra', telefono: null }));
+    const otra = await abrirApp(<Inicio />);
+    expect(await screen.findByText('redirige a /como-usaras')).toBeTruthy();
+    await otra.unmount();
+
+    // La cuenta que ya eligió en ese teléfono entra directo.
+    jest.mocked(consultarPerfil).mockResolvedValue(perfil({ telefono: null }));
+    await abrirApp(<Inicio />);
+    expect(await screen.findByText('redirige a /explorar')).toBeTruthy();
+  });
+
+  it('si tiene una membresía (aceptó una invitación) no ve la elección ni vuelve a ella', async () => {
     jest.mocked(consultarPerfil).mockResolvedValue(perfil({ membresias: [BARBERO] }));
     await abrirApp(<Inicio />);
     expect(await screen.findByText('redirige a /agenda/hoy')).toBeTruthy();
+  });
+
+  it('un cliente sin teléfono que acepta una invitación pasa por Completa tu perfil, sin la elección', async () => {
+    jest
+      .mocked(consultarPerfil)
+      .mockResolvedValue(perfil({ telefono: null, perfilCompleto: false, membresias: [BARBERO] }));
+    await abrirApp(<Inicio />);
+    expect(await screen.findByText('redirige a /completar-perfil')).toBeTruthy();
+    expect(screen.queryByText('redirige a /como-usaras')).toBeNull();
   });
 });

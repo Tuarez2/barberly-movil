@@ -6,7 +6,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter, useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, type Resolver, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
@@ -38,13 +38,19 @@ import {
 import { haptica } from '@/utilidades/haptica';
 import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion';
 
-const esquemaFormularioPerfil = z.object({
-  nombre: esquemaNombre,
-  telefono: esquemaTelefonoEcuador,
-});
+// D-116: quien aún no tiene teléfono puede guardar su nombre sin escribirlo; si ya tiene uno, no
+// puede dejarlo vacío.
+function crearEsquemaPerfil(telefonoOpcional: boolean) {
+  return z.object({
+    nombre: esquemaNombre,
+    telefono: telefonoOpcional
+      ? z.union([z.literal(''), esquemaTelefonoEcuador])
+      : esquemaTelefonoEcuador,
+  });
+}
 
-type Entrada = z.input<typeof esquemaFormularioPerfil>;
-type Salida = z.output<typeof esquemaFormularioPerfil>;
+type Entrada = { nombre: string; telefono: string };
+type Salida = { nombre: string; telefono: string };
 type Campo = 'nombre' | 'telefono';
 const CAMPOS: Campo[] = ['nombre', 'telefono'];
 const t = textos.editarPerfil;
@@ -101,7 +107,11 @@ function Formulario({
     setError,
     formState: { isDirty },
   } = useForm<Entrada, unknown, Salida>({
-    resolver: zodResolver(esquemaFormularioPerfil),
+    resolver: zodResolver(crearEsquemaPerfil(telefono === '')) as unknown as Resolver<
+      Entrada,
+      unknown,
+      Salida
+    >,
     defaultValues: { nombre, telefono },
   });
 
@@ -215,7 +225,9 @@ function Formulario({
     enviandoRef.current = true;
     void handleSubmit(
       (datos) => {
-        mutacion.mutate(datos, {
+        // Sin teléfono escrito solo se envía el nombre.
+        const entrada = datos.telefono === '' ? { nombre: datos.nombre } : datos;
+        mutacion.mutate(entrada, {
           onSuccess: () => {
             volverORespaldo(router, respaldoVolver);
           },

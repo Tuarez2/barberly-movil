@@ -2,6 +2,7 @@ import { Redirect, Stack } from 'expo-router';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
 import { useSesion } from '@/sesion/proveedor-sesion';
 
 // Solo con una membresía BARBERO activa y elegida (AUT-08, AUT-09, SEG-03): quien no es barbero
@@ -12,7 +13,7 @@ export default function LayoutBarbero() {
   if (estado === 'cargando') return <PantallaCarga />;
   if (estado !== 'con-sesion') return <Redirect href="/bienvenida" />;
   if (!perfil) return <PantallaCarga />;
-  if (!perfil.perfilCompleto) return <Redirect href="/completar-perfil" />;
+  if (perfilNecesitaCompletar(perfil)) return <Redirect href="/completar-perfil" />;
   if (!perfil.terminosVigentes) return <Redirect href="/aceptar-terminos" />;
   if (activa === undefined) return <PantallaCarga />;
   if (!activa) return <Redirect href="/explorar" />;

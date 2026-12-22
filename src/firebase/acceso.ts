@@ -65,15 +65,17 @@ function obtenerAuth(): Auth {
   return auth;
 }
 
-// Teléfono escrito en el Registro y si aceptó los términos allí: se usa en Verifica tu correo y
-// Completa tu perfil de esa cuenta. Solo en memoria; nunca se guarda en el teléfono.
-let registroPendiente: { correo: string; telefono: string; aceptarTerminos: boolean } | null = null;
+// Lo escrito en el Registro que hace falta tras verificar el correo (D-116: sin teléfono): si aceptó
+// los términos allí y el nombre, por si Firebase no lo guardó al crear la cuenta. Solo en memoria;
+// nunca se guarda en el teléfono.
+let registroPendiente: {
+  correo: string;
+  nombre: string;
+  nombreSinGuardar: boolean;
+  aceptarTerminos: boolean;
+} | null = null;
 
-export function telefonoPendiente(correo: string): string | undefined {
-  return registroPendiente?.correo === correo ? registroPendiente.telefono : undefined;
-}
-
-// Tras guardar el perfil o cerrar sesión, el teléfono del Registro ya no hace falta.
+// Tras guardar el perfil o cerrar sesión, el registro pendiente ya no hace falta.
 export function olvidarRegistroPendiente(): void {
   registroPendiente = null;
 }
@@ -175,7 +177,6 @@ export async function entrarConCorreo(entrada: {
 export async function registrarConCorreo(entrada: {
   nombre: string;
   correo: string;
-  telefono: string;
   clave: string;
   aceptarTerminos?: boolean;
 }): Promise<ResultadoAcceso> {
@@ -185,9 +186,17 @@ export async function registrarConCorreo(entrada: {
     entrada.clave,
   );
   const aceptarTerminos = entrada.aceptarTerminos !== false;
-  registroPendiente = { correo: entrada.correo, telefono: entrada.telefono, aceptarTerminos };
-  // La API toma el nombre del token; sin él usa la parte local del correo.
-  await updateProfile(user, { displayName: entrada.nombre }).catch(() => undefined);
+  registroPendiente = {
+    correo: entrada.correo.toLowerCase(),
+    nombre: entrada.nombre,
+    nombreSinGuardar: false,
+    aceptarTerminos,
+  };
+  // La API toma el nombre del token; sin él usa la parte local del correo. Si falla, se reintenta
+  // en comprobarVerificacion, antes del canje que crea la cuenta.
+  await updateProfile(user, { displayName: entrada.nombre }).catch(() => {
+    if (registroPendiente) registroPendiente.nombreSinGuardar = true;
+  });
   return canjear(user, { forzar: true, modoVerificacion: 'siempre', aceptarTerminos });
 }
 
@@ -257,9 +266,19 @@ export function hayVerificacionPendiente(): boolean {
 export async function comprobarVerificacion(): Promise<ResultadoAcceso> {
   const usuario = usuarioPendiente();
   await reload(usuario);
-  const aceptarTerminos =
-    registroPendiente?.correo === (usuario.email ?? '').toLowerCase() &&
-    registroPendiente.aceptarTerminos;
+  const pendiente =
+    registroPendiente?.correo === (usuario.email ?? '').toLowerCase() ? registroPendiente : null;
+  const aceptarTerminos = pendiente?.aceptarTerminos === true;
+  // El nombre del Registro no llegó a Firebase: se guarda ahora para no crear la cuenta con la
+  // parte local del correo. Si vuelve a fallar, el canje sigue y el nombre se pide en Completa tu
+  // perfil si hace falta.
+  if (pendiente?.nombreSinGuardar) {
+    const guardado = await updateProfile(usuario, { displayName: pendiente.nombre }).then(
+      () => true,
+      () => false,
+    );
+    pendiente.nombreSinGuardar = !guardado;
+  }
   return canjear(usuario, { forzar: true, aceptarTerminos });
 }
 

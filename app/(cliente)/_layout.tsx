@@ -4,10 +4,11 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { esRutaPerfilBarberoDeepLink, guardarDestinoPendiente } from '@/sesion/destino-pendiente';
 import { rutaPermitidaParaInvitado } from '@/sesion/modo-invitado';
+import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
 import { ProveedorPedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
 
-// Rutas protegidas (AUT-08): sin sesión, a la Bienvenida; sin teléfono, a Completa tu perfil (D-40).
+// Rutas protegidas (AUT-08): sin sesión, a la Bienvenida; si falta algo del perfil, a Completa tu perfil (D-40, D-116).
 // D-82, D-109: guarda un destino válido cuando el acceso interrumpe un enlace directo.
 export default function LayoutCliente() {
   const { estado, perfil, invitado } = useSesion();
@@ -51,9 +52,10 @@ export default function LayoutCliente() {
     return <Redirect href="/bienvenida" />;
   }
   if (!perfil) return <PantallaCarga />;
-  if (!perfil.perfilCompleto || !perfil.terminosVigentes) {
+  const faltaPerfil = perfilNecesitaCompletar(perfil);
+  if (faltaPerfil || !perfil.terminosVigentes) {
     guardarDestinoPendiente(rutaActual);
-    return <Redirect href={perfil.perfilCompleto ? '/aceptar-terminos' : '/completar-perfil'} />;
+    return <Redirect href={faltaPerfil ? '/completar-perfil' : '/aceptar-terminos'} />;
   }
   return <Stack screenOptions={opcionesPila} />;
 }

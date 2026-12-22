@@ -1,6 +1,5 @@
-// Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Una cuenta
-// sin teléfono pasa antes por Completa tu perfil (D-40) y un primer registro que no eligió en
-// "¿Cómo usarás Barlis?" vuelve a esa pantalla (D-53).
+// Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Antes pasa
+// por Completa tu perfil solo si falta algo (D-116) y por "¿Cómo usarás Barlis?" una sola vez (D-53).
 import { type Href, Redirect, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -17,6 +16,7 @@ import {
   limpiarDestinoPendiente,
   verDestinoPendiente,
 } from '@/sesion/destino-pendiente';
+import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
 import { hayPilaAjena, rearmarPilaRaiz } from '@/sesion/pila-raiz';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { rutaInicial } from '@/sesion/rol';
@@ -31,7 +31,7 @@ export default function Inicio() {
   const { splashActivo } = useInicio();
 
   if (estado === 'sin-sesion') return <Redirect href="/bienvenida" />;
-  if (estado === 'con-sesion' && perfil && !perfil.perfilCompleto) {
+  if (estado === 'con-sesion' && perfil && perfilNecesitaCompletar(perfil)) {
     return <Redirect href="/completar-perfil" />;
   }
   if (estado === 'con-sesion' && perfil && !perfil.terminosVigentes) {

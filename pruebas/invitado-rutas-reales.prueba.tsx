@@ -465,11 +465,29 @@ describe('D-115 con rutas reales: entrar con cuenta desde el modo invitado', () 
   });
 });
 
+describe('D-115 con rutas reales: sesión vencida', () => {
+  it('una sesión vencida lleva a la Bienvenida, nunca al modo invitado', async () => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+
+    await act(async () => {
+      mockAlInvalidar?.();
+    });
+
+    await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
+    expect(await screen.findByTestId('boton-explorar-sin-cuenta')).toBeTruthy();
+    expect(screen.queryByTestId('explorar')).toBeNull();
+  });
+});
+
+// Va al final: la caché persistida de esta cuenta (sin teléfono) sobrevive entre pruebas del archivo y
+// haría que las anteriores, que parten de una cuenta con teléfono, vieran primero ese perfil.
 describe('D-115 con rutas reales: cuenta nueva con la elección de uso pendiente', () => {
-  // Antes de montar la app: el módulo recuerda al usuario de la prueba anterior y lee el indicador al
-  // arrancar, así que debe existir desde el principio.
+  // D-116: un cliente nuevo no tiene teléfono ni membresías y no ha elegido su uso; el perfil debe
+  // estar antes de montar la app.
   beforeEach(() => {
-    mockAlmacen.set(`barberly.eleccionUsoPendiente.${USUARIO_ID}`, '1');
+    mockPerfil = { ...crearPerfil(), telefono: null, perfilCompleto: false };
   });
 
   async function llegarAComoUsaras(app: AppMontada) {
@@ -517,21 +535,5 @@ describe('D-115 con rutas reales: cuenta nueva con la elección de uso pendiente
     await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
     expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
     expect(testRouter.canGoBack()).toBe(false);
-  });
-});
-
-describe('D-115 con rutas reales: sesión vencida', () => {
-  it('una sesión vencida lleva a la Bienvenida, nunca al modo invitado', async () => {
-    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
-    const app = await montarApp('/');
-    expect(await screen.findByTestId('explorar')).toBeTruthy();
-
-    await act(async () => {
-      mockAlInvalidar?.();
-    });
-
-    await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
-    expect(await screen.findByTestId('boton-explorar-sin-cuenta')).toBeTruthy();
-    expect(screen.queryByTestId('explorar')).toBeNull();
   });
 });

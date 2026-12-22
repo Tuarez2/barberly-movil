@@ -16,6 +16,7 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
 import { Entrada } from '@/componentes/entrada';
 import { IconoGoogle } from '@/componentes/icono-google';
 import { DURACION_ENTRADA_INICIO, ESCALONADO_INICIO } from '@/componentes/inicio/constantes-corte';
@@ -224,23 +225,13 @@ export default function Bienvenida() {
             duracion={duracionEntrada}
             activo={contenidoListoParaEntrar}
           >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={textos.bienvenida.crearCuenta}
-              onPress={() => {
-                haptica.toque();
-                router.push('/registro');
-              }}
-              style={estilos.enlace}
+            <EnlaceDosTonos
+              pregunta={textos.bienvenida.crearCuentaPrefijo}
+              accion={textos.bienvenida.crearCuentaAccion}
+              etiquetaAccesible={textos.bienvenida.crearCuenta}
+              alPresionar={() => router.push('/registro')}
               testID="boton-crear-cuenta"
-            >
-              <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-                {textos.bienvenida.crearCuentaPrefijo}
-                <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTextoPrimario }]}>
-                  {textos.bienvenida.crearCuentaAccion}
-                </Text>
-              </Text>
-            </Pressable>
+            />
           </Entrada>
           <Entrada
             indice={indiceBase + 5}

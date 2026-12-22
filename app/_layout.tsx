@@ -36,6 +36,7 @@ import {
   useAperturaAvisos,
   useRefrescoBandejaAlVolver,
 } from '@/notificaciones/usar-apertura-avisos';
+import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
 import { ProveedorSesion, useSesion } from '@/sesion/proveedor-sesion';
 import { ProveedorTema, useTema } from '@/tema';
 
@@ -152,7 +153,7 @@ function ObservadorInicio() {
     }
     if (estado === 'con-sesion') {
       if (!perfil) return;
-      if (!perfil.perfilCompleto || !perfil.terminosVigentes || eleccionUsoPendiente) {
+      if (perfilNecesitaCompletar(perfil) || !perfil.terminosVigentes || eleccionUsoPendiente) {
         reportarSesionResuelta('otro');
         return;
       }

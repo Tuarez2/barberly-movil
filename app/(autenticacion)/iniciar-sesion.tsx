@@ -10,8 +10,10 @@ import { esquemaCorreo } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
 import { IconoGoogle } from '@/componentes/icono-google';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import { SeparadorTexto } from '@/componentes/separador-texto';
 import { CODIGOS_ACCESO, entrarConCorreo, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
@@ -140,19 +142,7 @@ export default function IniciarSesion() {
         alPresionar={enviar}
         testID="boton-iniciar-sesion"
       />
-      <View accessibilityElementsHidden style={estilos.separador}>
-        <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
-        <Text
-          style={[
-            tipografia.textoChicoMedio,
-            estilos.textoSeparador,
-            { color: colores.colorTextoSecundario },
-          ]}
-        >
-          {textos.inicioSesion.separadorGoogle}
-        </Text>
-        <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
-      </View>
+      <SeparadorTexto texto={textos.inicioSesion.separadorGoogle} />
       {google.isError ? (
         <Aviso
           tipo={
@@ -175,26 +165,13 @@ export default function IniciarSesion() {
         alPresionar={() => google.mutate()}
         testID="boton-google"
       />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={textos.inicioSesion.sinCuenta}
-        hitSlop={espacios.espacio2}
-        onPress={() => {
-          haptica.toque();
-          router.replace('/registro');
-        }}
-        style={estilos.sinCuenta}
+      <EnlaceDosTonos
+        pregunta={textos.inicioSesion.sinCuentaPrefijo}
+        accion={textos.inicioSesion.sinCuentaAccion}
+        etiquetaAccesible={textos.inicioSesion.sinCuenta}
+        alPresionar={() => router.replace('/registro')}
         testID="boton-ir-registro"
-      >
-        <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-          {textos.inicioSesion.sinCuentaPrefijo}
-          <Text
-            style={[tipografia.textoChicoFuerte, estilos.subrayado, { color: colores.colorTinta }]}
-          >
-            {textos.inicioSesion.sinCuentaAccion}
-          </Text>
-        </Text>
-      </Pressable>
+      />
     </PantallaFormulario>
   );
 }
@@ -203,22 +180,4 @@ const estilos = StyleSheet.create({
   bloqueClave: { gap: espacios.espacio1 },
   olvideContenedor: { alignItems: 'flex-end' },
   olvideEnlace: { justifyContent: 'center', minHeight: 36, paddingVertical: espacios.espacio1 },
-  separador: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    paddingVertical: espacios.espacio1,
-  },
-  textoSeparador: { paddingHorizontal: espacios.espacio1 },
-  linea: {
-    flex: 1,
-    height: 1,
-  },
-  sinCuenta: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingVertical: espacios.espacio2,
-  },
-  subrayado: { textDecorationLine: 'underline' },
 });

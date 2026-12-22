@@ -41,6 +41,9 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
       mockEstadoSesion === 'con-sesion'
         ? {
             id: 'u1',
+            // D-116: sin un nombre válido el cliente pasa por Completa tu perfil.
+            nombre: mockPerfilCompleto ? 'Ana Pérez' : 'Cliente',
+            telefono: null,
             perfilCompleto: mockPerfilCompleto,
             terminosVigentes: mockTerminosVigentes,
             membresias: [],

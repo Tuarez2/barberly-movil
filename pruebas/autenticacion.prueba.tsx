@@ -44,7 +44,12 @@ jest.mock('expo-web-browser', () => ({
 }));
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
-  useRouter: () => ({ replace: mockReemplazar, back: mockVolver, push: mockEmpujar }),
+  useRouter: () => ({
+    replace: mockReemplazar,
+    back: mockVolver,
+    push: mockEmpujar,
+    canGoBack: () => true,
+  }),
   useLocalSearchParams: () => ({ correo: 'ana@barberly.test' }),
   Redirect: ({ href }: { href: string }) => {
     mockRedirigir(href);
@@ -64,7 +69,6 @@ jest.mock('@/firebase/acceso', () => ({
   reenviarVerificacion: jest.fn(),
   abandonarVerificacion: jest.fn(),
   recuperarClave: jest.fn(),
-  telefonoPendiente: () => '+593991234567',
   olvidarRegistroPendiente: jest.fn(),
 }));
 jest.mock('@/api/usuarios', () => ({ editarPerfil: jest.fn(), aceptarTerminos: jest.fn() }));
@@ -73,9 +77,7 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   useSesion: () => ({
     entrar: mockEntrar,
     ...mockSesion,
-    // D-53: como el proveedor real, guardan la elección de uso en expo-secure-store.
-    iniciarEleccionUso: (id: string) =>
-      jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarEleccionUsoPendiente(id),
+    // D-53: como el proveedor real, guarda la elección de uso en expo-secure-store.
     terminarEleccionUso: (id: string) =>
       jest.requireActual('@/api/almacen-sesion').almacenSesion.marcarBienvenidaUsoVista(id),
   }),
@@ -96,7 +98,8 @@ const sesion = {
   tokenRenovacion: 'renovacion',
 };
 
-const PERFIL_INCOMPLETO: PerfilUsuario = {
+// D-116: un cliente nuevo no tiene teléfono y aun así su perfil está completo.
+const PERFIL_CLIENTE_NUEVO: PerfilUsuario = {
   ...sesion.usuario,
   telefono: null,
   urlFoto: null,
@@ -108,6 +111,21 @@ const PERFIL_INCOMPLETO: PerfilUsuario = {
   renuevaEn: '2026-11-30T05:00:00.000Z',
   notificacionesNoLeidas: 0,
   membresias: [],
+};
+// Falta el nombre válido: se llama «Cliente» (nombre por defecto).
+const PERFIL_SIN_NOMBRE: PerfilUsuario = { ...PERFIL_CLIENTE_NUEVO, nombre: 'Cliente' };
+// Con una membresía también hace falta el teléfono.
+const PERFIL_BARBERO_SIN_TELEFONO: PerfilUsuario = {
+  ...PERFIL_CLIENTE_NUEVO,
+  membresias: [
+    {
+      id: 'm1',
+      rol: 'BARBERO',
+      barberoId: 'b1',
+      puedeEditarHorario: false,
+      barberia: { id: 'bar1', nombre: 'La Navaja' },
+    },
+  ],
 };
 
 const errorFirebase = (code: string) => Object.assign(new Error(code), { code });
@@ -214,7 +232,6 @@ describe('T1.28: Registro con Firebase', () => {
     await renderConConsultas(<Registro />);
     await escribir('campo-nombre', 'Ana Pérez');
     await escribir('campo-correo', 'ana@barberly.test');
-    await escribir('campo-telefono', '099 123 4567');
     await escribir('campo-clave', clave);
     if (marcarTerminos) {
       await fireEvent.press(screen.getByTestId('casilla-terminos'));
@@ -222,7 +239,7 @@ describe('T1.28: Registro con Firebase', () => {
     await fireEvent.press(screen.getByTestId('boton-registro'));
   }
 
-  it('HU-AUT-01: crea la cuenta con el teléfono normalizado y pasa a verificar el correo', async () => {
+  it('HU-AUT-01, D-116: crea la cuenta sin teléfono y pasa a verificar el correo', async () => {
     jest
       .mocked(registrarConCorreo)
       .mockResolvedValueOnce({ tipo: 'verificar-correo', correo: 'ana@barberly.test' });
@@ -232,7 +249,6 @@ describe('T1.28: Registro con Firebase', () => {
     expect(jest.mocked(registrarConCorreo).mock.calls[0]?.[0]).toEqual({
       nombre: 'Ana Pérez',
       correo: 'ana@barberly.test',
-      telefono: '+593991234567',
       clave: 'Barberly2026',
       aceptarTerminos: true,
     });
@@ -445,47 +461,82 @@ describe('T1.28: Verifica tu correo', () => {
   });
 });
 
-describe('T1.28: Completa tu perfil', () => {
-  it('HU-AUT-02: el inicio manda a Completa tu perfil si falta el teléfono', async () => {
-    mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO, activa: null };
+describe('T1.28, D-116: Completa tu perfil solo si falta algo', () => {
+  it('HU-AUT-02: el inicio manda a Completa tu perfil si falta un nombre válido', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_SIN_NOMBRE, activa: null };
     await render(<Inicio />);
 
     expect(mockRedirigir).toHaveBeenCalledWith('/completar-perfil');
   });
 
-  it('guarda nombre y teléfono con PATCH /usuarios/yo y lleva a ¿Cómo usarás Barlis? la primera vez', async () => {
-    mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO };
+  it('D-116: un cliente sin teléfono pero con nombre NO pasa por Completa tu perfil', async () => {
+    mockSesion = {
+      estado: 'con-sesion',
+      perfil: PERFIL_CLIENTE_NUEVO,
+      activa: null,
+      eleccionUsoPendiente: true,
+    };
+    await render(<Inicio />);
+
+    expect(mockRedirigir).not.toHaveBeenCalledWith('/completar-perfil');
+    expect(mockRedirigir).toHaveBeenCalledWith('/como-usaras');
+  });
+
+  it('D-116: una cuenta con membresía sin teléfono sí pasa por Completa tu perfil', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_BARBERO_SIN_TELEFONO, activa: null };
+    await render(<Inicio />);
+
+    expect(mockRedirigir).toHaveBeenCalledWith('/completar-perfil');
+  });
+
+  it('con solo el nombre pendiente muestra solo el nombre y lo guarda con PATCH /usuarios/yo', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_SIN_NOMBRE };
     jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });
     await renderConConsultas(<CompletarPerfil />);
 
-    // El teléfono escrito en el Registro ya viene puesto en formato de 9 dígitos tras "+593".
-    expect(screen.getByTestId('campo-telefono-prefijo')).toBeTruthy();
-    expect(screen.getByTestId('campo-telefono').props.value).toBe('991234567');
+    expect(screen.queryByTestId('campo-telefono')).toBeNull();
+    expect(screen.getByTestId('campo-nombre').props.value).toBe('');
+    await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
+    expect(await screen.findByText('Escribe tu nombre')).toBeTruthy();
+    expect(editarPerfil).not.toHaveBeenCalled();
+
+    await escribir('campo-nombre', 'Ana Pérez');
     await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
 
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/como-usaras'));
-    expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toEqual({
-      nombre: 'Ana',
-      telefono: '+593991234567',
-    });
-    // El teléfono del Registro se borra de la memoria al guardar el perfil.
+    // La entrada decide el destino (¿Cómo usarás Barlis? una sola vez, destino guardado o inicio).
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
+    expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toEqual({ nombre: 'Ana Pérez' });
     expect(olvidarRegistroPendiente).toHaveBeenCalled();
   });
 
-  it('si ya vio ¿Cómo usarás Barlis?, al completar perfil vuelve directo a /', async () => {
-    mockAlmacen.set('barberly.bienvenidaUso.u1', '1');
-    mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO };
+  it('con una membresía pide el teléfono y solo el teléfono si el nombre es válido', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_BARBERO_SIN_TELEFONO };
     jest.mocked(editarPerfil).mockResolvedValueOnce({ ...sesion.usuario });
     await renderConConsultas(<CompletarPerfil />);
 
+    expect(screen.queryByTestId('campo-nombre')).toBeNull();
+    expect(screen.getByTestId('campo-telefono-prefijo')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
+    expect(editarPerfil).not.toHaveBeenCalled();
+
+    await escribir('campo-telefono', '099 123 4567');
     await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
 
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
+    expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toEqual({ telefono: '+593991234567' });
   });
 
-  it('cerrar sesión borra el teléfono del Registro de la memoria', async () => {
+  it('con todo en regla no muestra el formulario: la entrada decide', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_CLIENTE_NUEVO };
+    await renderConConsultas(<CompletarPerfil />);
+
+    expect(mockRedirigir).toHaveBeenCalledWith('/');
+    expect(screen.queryByTestId('boton-completar-perfil')).toBeNull();
+  });
+
+  it('cerrar sesión borra el registro pendiente de la memoria', async () => {
     const salir = jest.fn(async () => undefined);
-    mockSesion = { estado: 'con-sesion', perfil: PERFIL_INCOMPLETO, salir };
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_SIN_NOMBRE, salir };
     await renderConConsultas(<CompletarPerfil />);
 
     await fireEvent.press(screen.getByTestId('boton-salir-completar'));

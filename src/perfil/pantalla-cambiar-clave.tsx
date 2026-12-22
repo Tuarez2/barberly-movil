@@ -4,15 +4,15 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRouter, useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
-import { Icono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import { RequisitosClave } from '@/componentes/requisitos-clave';
 import { cambiarClaveConCorreo, recuperarClave, tieneProveedorCorreo } from '@/firebase/acceso';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { espacios, tipografia, useTema } from '@/tema';
@@ -21,13 +21,11 @@ import { esCodigo, mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion';
 
-import { anuncioCambioRequisitos, revisarClaveNueva } from './clave-nueva';
+import { listaRequisitosClave, revisarClaveNueva } from './clave-nueva';
 
 const t = textos.cambiarClave;
 
 const AREA_TACTIL_MINIMA = 44;
-const TAMANO_INDICADOR = 20;
-const TAMANO_CHECK = 12;
 
 interface ErroresCampoClave {
   actual?: string;
@@ -49,6 +47,8 @@ export default function PantallaCambiarClave() {
   const [erroresCampo, setErroresCampo] = useState<ErroresCampoClave>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [enlaceEnviado, setEnlaceEnviado] = useState(false);
+  // Al vaciar los campos tras guardar no se anuncian los requisitos.
+  const [silenciarRequisitos, setSilenciarRequisitos] = useState(false);
 
   const enviandoRef = useRef(false);
   const enviandoRecuperacionRef = useRef(false);
@@ -90,19 +90,13 @@ export default function PantallaCambiarClave() {
   const etiquetaOlvide = recuperacion.isPending ? t.enviandoEnlace : t.olvide;
 
   const cambiarClaveNueva = (valor: string) => {
-    const antes = revisarClaveNueva(claveNueva, confirmacion).requisitos;
-    const despues = revisarClaveNueva(valor, confirmacion).requisitos;
-    const anuncio = anuncioCambioRequisitos(antes, despues);
-    if (anuncio) AccessibilityInfo.announceForAccessibility(anuncio);
+    setSilenciarRequisitos(false);
     setClaveNueva(valor);
     setErroresCampo((prev) => ({ ...prev, nueva: undefined, confirmar: undefined }));
   };
 
   const cambiarConfirmacion = (valor: string) => {
-    const antes = revisarClaveNueva(claveNueva, confirmacion).requisitos;
-    const despues = revisarClaveNueva(claveNueva, valor).requisitos;
-    const anuncio = anuncioCambioRequisitos(antes, despues);
-    if (anuncio) AccessibilityInfo.announceForAccessibility(anuncio);
+    setSilenciarRequisitos(false);
     setConfirmacion(valor);
     setErroresCampo((prev) => ({ ...prev, confirmar: undefined }));
   };
@@ -129,6 +123,7 @@ export default function PantallaCambiarClave() {
       { correo: perfil.correo, claveActual, claveNueva },
       {
         onSuccess: () => {
+          setSilenciarRequisitos(true);
           setClaveActual('');
           setClaveNueva('');
           setConfirmacion('');
@@ -161,24 +156,6 @@ export default function PantallaCambiarClave() {
     recuperacion.reset();
     recuperacion.mutate(perfil.correo);
   };
-
-  const listaRequisitos: { clave: string; texto: string; cumplido: boolean }[] = [
-    {
-      clave: 'minimo',
-      texto: t.requisitos.minimoCaracteres,
-      cumplido: revision.requisitos.minimoCaracteres,
-    },
-    {
-      clave: 'formato',
-      texto: t.requisitos.letraYNumero,
-      cumplido: revision.requisitos.letraYNumero,
-    },
-    {
-      clave: 'coinciden',
-      texto: t.requisitos.coinciden,
-      cumplido: revision.requisitos.coinciden,
-    },
-  ];
 
   return (
     <PantallaFormulario
@@ -262,48 +239,10 @@ export default function PantallaCambiarClave() {
             testID="campo-clave-confirmar"
           />
 
-          <View style={estilos.listaRequisitos} testID="requisitos-clave">
-            {listaRequisitos.map((item) => (
-              <View
-                key={item.clave}
-                accessible
-                accessibilityLabel={
-                  item.cumplido
-                    ? t.requisitos.cumplido(item.texto)
-                    : t.requisitos.pendiente(item.texto)
-                }
-                style={estilos.filaRequisito}
-                testID={`requisito-clave-${item.clave}`}
-              >
-                <View
-                  style={[
-                    estilos.indicador,
-                    item.cumplido
-                      ? { backgroundColor: colores.colorExito }
-                      : {
-                          borderColor: colores.colorTextoSecundario,
-                          borderWidth: 1.5,
-                        },
-                  ]}
-                >
-                  {item.cumplido ? (
-                    <Icono nombre="check" color={colores.colorFondo} tamano={TAMANO_CHECK} />
-                  ) : null}
-                </View>
-                <Text
-                  style={[
-                    item.cumplido ? tipografia.textoChicoFuerte : tipografia.textoChico,
-                    estilos.textoRequisito,
-                    {
-                      color: item.cumplido ? colores.colorTinta : colores.colorTextoSecundario,
-                    },
-                  ]}
-                >
-                  {item.texto}
-                </Text>
-              </View>
-            ))}
-          </View>
+          <RequisitosClave
+            requisitos={listaRequisitosClave(revision.requisitos)}
+            silenciar={silenciarRequisitos}
+          />
 
           <Boton
             etiqueta={t.guardar}
@@ -327,19 +266,4 @@ const estilos = StyleSheet.create({
   },
   presionado: { opacity: 0.72 },
   textoOlvide: { textDecorationLine: 'underline' },
-  listaRequisitos: { gap: espacios.espacio2 },
-  filaRequisito: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacioCompacto,
-  },
-  indicador: {
-    alignItems: 'center',
-    borderRadius: TAMANO_INDICADOR / 2,
-    flexShrink: 0,
-    height: TAMANO_INDICADOR,
-    justifyContent: 'center',
-    width: TAMANO_INDICADOR,
-  },
-  textoRequisito: { flex: 1, minWidth: 0 },
 });
