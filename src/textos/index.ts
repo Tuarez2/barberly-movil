@@ -240,8 +240,6 @@ export const textos = {
     vacioTitulo: 'Aún no tienes favoritas.',
     vacio: 'Toca el corazón de una barbería para guardarla aquí.',
     explorar: 'Explorar barberías',
-    perfilFila: 'Barberías favoritas',
-    atras: 'Volver al perfil',
   },
   verTodas: {
     titulo: ['Todas las ', 'barberías'] as const,
@@ -1761,7 +1759,7 @@ export const textos = {
   },
   // «Mi enlace para reservar» en el Perfil del barbero (E4D.AA, T10.117, D-109).
   enlaceBarbero: {
-    titulo: 'Mi enlace para reservar',
+    tituloPantalla: ['Mi ', { texto: 'enlace.' }] as const,
     descripcion: 'Comparte este enlace o código QR para que tus clientes reserven directo contigo.',
     altQr: (nombre: string) => `Código QR para reservar con ${nombre}`,
     altQrSinNombre: 'Código QR para reservar conmigo',
@@ -1786,16 +1784,13 @@ export const textos = {
     titulo: 'Mi perfil',
     correo: 'Correo',
     telefono: 'Teléfono',
-    barberias: 'Tus barberías',
     rol: { PROPIETARIO: 'Propietario', BARBERO: 'Barbero' },
     secciones: {
       cuenta: 'Cuenta',
       apariencia: 'Apariencia',
       notificaciones: 'Notificaciones',
       asesor: 'Asesor de estilo',
-      barberias: 'Barberías',
-      privacidad: 'Privacidad',
-      ayuda: 'Ayuda',
+      ayudaPrivacidad: 'Ayuda y privacidad',
       legal: 'Legal',
     },
     apariencia: {
@@ -1804,10 +1799,36 @@ export const textos = {
       oscuro: 'Oscuro',
       sistema: 'Sistema',
     },
+    tarjetaRol: {
+      comoBarbero: 'Trabajas como barbero en',
+      comoCliente: 'Usas Barlis como',
+      cliente: 'Cliente',
+      cambiar: 'Cambiar',
+      etiquetaBarbero: (barberia: string) => `Trabajas como barbero en ${barberia}. Cambiar`,
+      etiquetaCliente: 'Usas Barlis como cliente. Cambiar',
+    },
+    accesos: {
+      favoritasTitulo: 'Favoritas',
+      favoritasSubtitulo: 'Tus barberías',
+      listaEsperaTitulo: 'Lista de espera',
+      listaEsperaSubtitulo: 'Días que esperas',
+      disponibilidadTitulo: 'Mi disponibilidad',
+      disponibilidadSubtitulo: 'Horario y bloqueos',
+      enlaceTitulo: 'Mi enlace',
+      enlaceSubtitulo: 'QR para reservar',
+      trabajosTitulo: 'Mis trabajos',
+      trabajosSubtitulo: 'Tu portafolio',
+      redesTitulo: 'Mis redes',
+      redesSubtitulo: 'Enlaces públicos',
+    },
+    panelWeb: {
+      administraUna: (barberia: string) => `Administra ${barberia}`,
+      variasTitulo: 'Tus barberías',
+    },
     editar: 'Editar perfil',
     cambiarClave: 'Cambiar contraseña',
-    preferenciasNotificaciones: 'Preferencias de notificaciones',
-    miDisponibilidad: 'Mi disponibilidad',
+    contrasena: 'Contraseña',
+    avisos: 'Avisos',
     listaEspera: 'Mi lista de espera',
     invitaciones: 'Invitaciones',
     cambiarRol: 'Cambiar de barbería o rol',
@@ -1849,15 +1870,25 @@ export const textos = {
       noLeidas > 0
         ? `Notificaciones, ${noLeidas === 1 ? '1 sin leer' : `${noLeidas} sin leer`}`
         : 'Notificaciones',
-    // Bandeja compartida cliente y barbero (E4B.D, D-54).
+    // Bandeja compartida cliente y barbero (E4B.D, D-54, D-114).
     titulo: ['Tus ', 'notificaciones.'] as const,
+    ajustesAvisos: 'Elegir mis avisos',
+    contadorSinLeer: (cantidad: number) => (cantidad === 1 ? '1 sin leer' : `${cantidad} sin leer`),
     marcarTodas: 'Marcar todas como leídas',
     cargando: 'Cargando tus notificaciones',
     cargarMas: 'Cargar más',
     reintentar: 'Reintentar',
-    vacioTitulo: 'Sin notificaciones',
-    vacioTexto: 'Aquí verás los avisos de tus citas y horarios liberados.',
+    vacioTitulo: 'Estás al día.',
+    vacioTexto: 'Aquí verás los avisos de tus citas y los horarios que se liberen.',
+    vacioTextoBarbero:
+      'Aquí verás las citas nuevas, las canceladas y las respuestas a tus bloqueos.',
     sinLeer: 'Sin leer',
+    acciones: {
+      verHorarios: 'Ver horarios',
+      calificarVisita: 'Calificar visita',
+      abrirResena: 'Abrir reseña',
+      reservarDeNuevo: 'Reservar de nuevo',
+    },
     // E4B.L: la cita del aviso ya no existe (o ya no es tuya).
     destinoNoExiste: 'Ese aviso ya no tiene a dónde llevarte.',
     grupos: {
@@ -1869,28 +1900,33 @@ export const textos = {
       // "¿Te avisamos cuando *te toque volver?*" (E4D.B, D-68)
       titulo: ['¿Te avisamos cuando ', 'te toque volver?'] as const,
       texto:
-        'Calculamos cada cuánto te cortas y te enviamos un recordatorio para reservar en un toque. Puedes cambiarlo cuando quieras en Notificaciones.',
+        'Calculamos cada cuánto te cortas y te enviamos un recordatorio para reservar en un toque. Puedes cambiarlo cuando quieras en Perfil → Avisos.',
       aceptar: 'Sí, avísame',
       rechazar: 'Ahora no',
       cerrar: 'Cerrar sin responder',
     },
   },
-  // Lista de espera del cliente (NOT-04, D-52, T4.13).
+  // Lista de espera del cliente (NOT-04, D-52, D-114, T4.13, T10.149).
   listaEspera: {
-    // "Mi lista de *espera.*"
-    titulo: ['Mi lista de ', 'espera.'] as const,
-    subtitulo: 'Te avisaremos si se libera un horario. El aviso no reserva automáticamente.',
+    // "Tu lista de *espera.*"
+    titulo: ['Tu lista de ', 'espera.'] as const,
+    subtitulo: 'Te avisamos si se libera un horario. El aviso no reserva por ti.',
     cargando: 'Cargando tu lista de espera',
     reintentar: 'Reintentar',
-    conBarbero: (servicio: string, barbero: string) => `${servicio} · con ${barbero}`,
+    conBarberoLinea: (barbero: string) => `con ${barbero}`,
+    conCualquieraLinea: 'con cualquiera disponible',
     etiquetaInscripcion: (barberia: string, servicio: string, barbero: string, fecha: string) =>
       `${barberia}, ${servicio} con ${barbero}, ${fecha}`,
-    salir: 'Salir',
+    salir: 'Salir de la lista',
+    verHorarios: 'Ver horarios',
     etiquetaSalir: (barberia: string, fecha: string) =>
       `Salir de la lista de espera en ${barberia} para el ${fecha}`,
+    etiquetaVerHorarios: (barberia: string, fecha: string) =>
+      `Ver horarios en ${barberia} para el ${fecha}`,
     vacioTitulo: 'No estás en ninguna lista de espera',
     vacioTexto:
       'Cuando un día no tenga horarios libres, podrás pedir que te avisemos si se libera uno.',
+    explorar: 'Explorar barberías',
     salio: (barberia: string) => `Saliste de la lista de espera de ${barberia}.`,
     // D-105: salir pierde el lugar en la lista, así que se confirma.
     hojaSalir: {
@@ -1904,14 +1940,28 @@ export const textos = {
       NO_ENCONTRADO: 'Esa inscripción ya no estaba en tu lista de espera.',
     },
   },
-  // Invitaciones a trabajar como barbero (App 2.0: 76:879; T2.17; ADM-04, CU-20, D-06).
+  // Invitaciones a una barbería (App 2.0: 76:879; T2.17; ADM-04, CU-20, D-06).
   invitaciones: {
     // "Tus *invitaciones.*"
-    titulo: ['Tus ', 'invitaciones.'] as const,
-    subtitulo: 'Acepta para unirte al equipo y empezar a recibir citas.',
+    titulo: ['Tus ', { texto: 'invitaciones.' }] as const,
     cargando: 'Cargando tus invitaciones',
     reintentar: 'Reintentar',
-    rol: (rol: string) => `Te invitaron como ${rol.toLocaleLowerCase('es')}.`,
+    porRol: {
+      BARBERO: {
+        titulo: 'Te invitan como barbero',
+        explicacion:
+          'Al aceptar verás tu agenda y podrás recibir citas en esta barbería. Tu cuenta de cliente sigue igual.',
+        aceptada: (barberia: string) =>
+          `Ya eres parte de ${barberia}. Puedes cambiar a tu rol de barbero desde tu perfil.`,
+      },
+      PROPIETARIO: {
+        titulo: 'Te invitan como propietario',
+        explicacion:
+          'Al aceptar podrás administrar esta barbería desde el panel web. Tu cuenta de cliente sigue igual.',
+        aceptada: (barberia: string) =>
+          `Ya eres parte de ${barberia}. Adminístrala desde el panel web.`,
+      },
+    },
     aceptar: 'Aceptar',
     rechazar: 'Rechazar',
     // D-105: rechazar avisa a la barbería y no se puede deshacer, así que se confirma.
@@ -1922,13 +1972,15 @@ export const textos = {
       confirmar: 'Rechazar invitación',
       cancelar: 'Volver',
     },
-    etiquetaInvitacion: (barberia: string, rol: string) => `${barberia}, invitación como ${rol}`,
-    vacioTitulo: 'Sin invitaciones',
-    vacioTexto: 'Pide a tu barbería que te invite con este correo.',
-    copiarCorreo: 'Copiar correo',
-    correoCopiado: 'Correo copiado.',
-    aceptada: (barberia: string) =>
-      `Ya eres parte de ${barberia}. Puedes cambiar a tu rol de barbero desde tu perfil.`,
+    etiquetaInvitacion: (titulo: string, barberia: string, explicacion: string) =>
+      `${titulo} en ${barberia}. ${explicacion}`,
+    aceptarEn: (barberia: string) => `Aceptar invitación de ${barberia}`,
+    rechazarEn: (barberia: string) => `Rechazar invitación de ${barberia}`,
+    vacioTitulo: 'No tienes invitaciones.',
+    vacioTexto: 'Para que una barbería te sume a su equipo, dale este correo:',
+    copiarCorreo: 'Copiar',
+    correoCopiado: 'Copiado',
+    errorCopiarCorreo: 'No pudimos copiar el correo.',
     rechazada: (barberia: string) => `Rechazaste la invitación de ${barberia}.`,
     irACambiarRol: 'Cambiar de barbería o rol',
     mensajes: {
@@ -1937,24 +1989,26 @@ export const textos = {
     },
   },
   cambiarRol: {
-    titulo: 'Cambiar de barbería o rol',
-    subtitulo: 'Elige con qué barbería trabajas ahora o usa la app como cliente.',
-    comoBarbero: 'Barbero',
+    titulo: ['¿Cómo entras ', { texto: 'ahora?' }] as const,
+    subtitulo: 'Puedes volver a cambiar cuando quieras.',
+    grupo: 'Modo de uso',
+    trabajar: 'Trabajar como barbero',
+    reservar: 'Reservar para ti',
+    comoBarbero: 'Tu agenda en esta barbería',
     cliente: 'Cliente',
     clienteDescripcion: 'Reserva y gestiona tus propias citas',
-    activa: 'Activa',
-    etiquetaOpcion: (nombre: string, rol: string) => `${nombre}, ${rol}`,
   },
   editarPerfil: {
-    titulo: 'Edita tu perfil.',
-    subtitulo: 'Tu barbero ve tu nombre y teléfono en tus citas.',
+    tituloPantalla: ['Edita tu ', { texto: 'perfil.' }] as const,
+    notaCliente: 'Tu barbero ve tu nombre y teléfono en tus citas.',
+    notaBarbero: 'El nombre que ven tus clientes lo cambia el propietario desde el panel.',
+    soloTuVesFoto: 'Solo tú ves tu foto de perfil.',
     nombre: 'Nombre',
     telefono: 'Teléfono',
     correo: 'Correo',
     correoFijo: 'El correo no se puede cambiar.',
     guardar: 'Guardar cambios',
-    fotoTitulo: 'Foto de perfil',
-    fotoAyuda: 'Solo tú ves tu foto de perfil. Toca para cambiarla.',
+    guardado: 'Guardamos tus cambios.',
     cambiarFoto: 'Cambiar foto de perfil',
     hojaFotoTitulo: ['Foto de ', 'perfil.'] as const,
     tomarFoto: 'Tomar foto',
@@ -1969,77 +2023,130 @@ export const textos = {
       'El acceso a la cámara está bloqueado. Actívalo en los ajustes del teléfono o elige una foto de tu galería.',
   },
   cambiarClave: {
-    titulo: 'Cambiar contraseña',
-    subtitulo: 'Usa al menos 8 caracteres con letras y números.',
+    tituloPantalla: ['Cambia tu ', { texto: 'contraseña.' }] as const,
     actual: 'Contraseña actual',
     nueva: 'Nueva contraseña',
-    confirmar: 'Confirmar nueva contraseña',
+    confirmar: 'Repite la nueva contraseña',
     guardar: 'Actualizar contraseña',
     olvide: '¿Olvidaste tu contraseña?',
+    enviandoEnlace: 'Enviando enlace…',
     enlaceEnviado: 'Si esa cuenta usa correo y contraseña, te enviamos un enlace a tu correo.',
     actualizada: 'Listo. Tu contraseña se actualizó.',
     soloCorreo:
       'Tu sesión actual no usa contraseña de correo. Si entraste con Google, administra tu clave desde tu cuenta de Google.',
+    requisitos: {
+      minimoCaracteres: 'Al menos 8 caracteres',
+      letraYNumero: 'Una letra y un número',
+      coinciden: 'Las dos coinciden',
+      cumplido: (texto: string) => `Cumplido: ${texto}`,
+      pendiente: (texto: string) => `Pendiente: ${texto}`,
+    },
     errores: {
       actualVacia: 'Escribe tu contraseña actual.',
+      actualIncorrecta: 'Esa no es tu contraseña actual.',
       nuevaCorta: 'Usa al menos 8 caracteres.',
       nuevaFormato: 'Incluye al menos una letra y un número.',
+      nuevaLarga: 'Usa como máximo 72 caracteres.',
+      nuevaDemasiadoLarga: 'La contraseña es demasiado larga.',
       noCoincide: 'Las contraseñas nuevas no coinciden.',
     },
   },
   preferenciasNotificaciones: {
-    titulo: 'Preferencias de notificaciones',
-    subtitulo: 'Elige qué avisos opcionales quieres recibir en el teléfono y en tu bandeja.',
-    cargando: 'Cargando tus preferencias de notificaciones',
+    tituloPantalla: ['Elige tus ', { texto: 'avisos.' }] as const,
+    subtitulo: 'Llegan a tu teléfono y a tu bandeja.',
+    cargando: 'Cargando tus avisos',
     reintentar: 'Reintentar',
+    tuDecidesTitulo: 'Tú decides',
+    siempreTitulo: 'Siempre te llegan',
+    comoClienteTitulo: 'Cuando reservas como cliente',
+    comoClienteNota: 'No cambian los avisos de tu agenda.',
     recordatoriosTitulo: 'Recordatorios de citas',
-    recordatoriosTexto: 'Te avisamos antes de que empiece tu cita.',
+    recordatoriosTexto: 'Antes de que empiece tu cita.',
     listaEsperaTitulo: 'Lista de espera',
-    listaEsperaTexto: 'Te avisamos si se libera un horario en los días que guardaste.',
-    resenasTitulo: 'Reseñas después de tu visita',
-    resenasTexto: 'Te invitamos a calificar tu corte cuando tu cita termine.',
+    listaEsperaTexto: 'Si se libera un horario en tus días.',
+    resenasTitulo: 'Reseñas',
+    resenasTexto: 'Para calificar tu corte al terminar.',
     volverTitulo: 'Recordatorios para volver',
-    volverTexto: 'Te avisamos cuando se acerque tu próximo corte según tu frecuencia.',
-    notaObligatorias:
-      'Las confirmaciones y cancelaciones de citas siempre se envían para que no pierdas cambios importantes.',
+    volverTexto: 'Cuando se acerque tu próximo corte.',
+    siempreCliente: ['Confirmación de tus citas', 'Citas canceladas'] as const,
+    siempreBarbero: [
+      'Citas nuevas en tu agenda',
+      'Citas canceladas',
+      'Bloqueos que no se aprueban',
+    ] as const,
+    permiso: {
+      titulo: 'Tu teléfono tiene los avisos apagados',
+      texto: 'Hasta que los actives, solo los verás en tu bandeja.',
+      activar: 'Activar avisos',
+      abrirAjustes: 'Abrir ajustes del teléfono',
+      errorActivar: 'No pudimos pedir el permiso de avisos. Inténtalo de nuevo.',
+      errorAjustes: 'No pudimos abrir los ajustes del teléfono.',
+    },
   },
   ayuda: {
-    titulo: 'Ayuda',
-    subtitulo: 'Respuestas rápidas sobre reservas, avisos y tu cuenta.',
-    preguntasTitulo: 'Preguntas frecuentes',
-    contactoTitulo: '¿Necesitas escribirnos?',
-    escribirCorreo: 'Escribir por correo',
-    escribirWhatsapp: 'Escribir por WhatsApp',
-    preguntas: [
-      {
-        pregunta: '¿Cómo cancelo o cambio una cita?',
-        respuesta:
-          'Abre la pestaña Mis citas, entra al detalle de tu cita y toca Cancelar cita mientras estés dentro del plazo de la barbería.',
-      },
-      {
-        pregunta: '¿Cómo funciona la lista de espera?',
-        respuesta:
-          'Si un día no tiene horarios libres, puedes apuntarte en la lista de espera. Si alguien cancela, te enviamos un aviso para que reserves antes de que se ocupe.',
-      },
-      {
-        pregunta: '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
-        respuesta:
-          'Tu foto de perfil es privada y solo la ves tú. Las fotos del asesor de estilo se analizan para darte recomendaciones y no se guardan en Barlis.',
-      },
-      {
-        pregunta: '¿Cómo recibo una invitación para trabajar como barbero?',
-        respuesta:
-          'Pide al propietario que te envíe una invitación al correo con el que usas Barlis. Luego acéptala desde Perfil → Invitaciones.',
-      },
-      {
-        pregunta: '¿Cómo elimino mi cuenta?',
-        respuesta:
-          'Desde Perfil → Eliminar mi cuenta puedes confirmar tu identidad y eliminar tu cuenta. Si tienes citas futuras como cliente se cancelarán automáticamente.',
-      },
-    ] as const,
+    titulo: ['¿En qué te ', { texto: 'ayudamos?' }] as const,
+    contactoTitulo: 'Escríbenos',
+    correo: { titulo: 'Correo', descripcion: 'Abre tu correo' },
+    whatsapp: { titulo: 'WhatsApp', descripcion: 'Abre el chat' },
+    errorContacto: 'No pudimos abrir este canal de soporte.',
+    preguntas: {
+      cliente: [
+        {
+          pregunta: '¿Cómo cancelo o cambio una cita?',
+          respuesta:
+            'En Mis citas, abre tu cita y toca Cambiar cita o Cancelar cita. Puedes hacerlo mientras estés dentro del plazo de la barbería.',
+        },
+        {
+          pregunta: '¿Cómo funciona la lista de espera?',
+          respuesta:
+            'Si un día está lleno y la barbería la ofrece, toca Avísame si se libera un horario. Te avisamos para que reserves; el aviso no reserva por ti.',
+        },
+        {
+          pregunta: '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
+          respuesta:
+            'Tu foto de perfil solo la ves tú. Las fotos del asesor se envían a Google para analizarlas y crear una simulación de tu corte. No las guardamos ni se usan para entrenar a la IA. Tú decides si guardas la simulación o la adjuntas a una cita.',
+        },
+        {
+          pregunta: '¿Cómo recibo una invitación para trabajar como barbero?',
+          respuesta:
+            'Pide al propietario que te invite con el correo que usas en Barlis. Luego acéptala desde Perfil → Invitaciones.',
+        },
+        {
+          pregunta: '¿Cómo elimino mi cuenta?',
+          respuesta:
+            'Desde Perfil → Eliminar mi cuenta. Si tienes citas futuras como cliente, se cancelarán.',
+        },
+      ],
+      barbero: [
+        {
+          pregunta: '¿Cómo bloqueo un horario?',
+          respuesta:
+            'Toca Agenda en el menú y elige Bloquear horario. También puedes hacerlo desde Perfil → Mi disponibilidad.',
+        },
+        {
+          pregunta: '¿Por qué no puedo editar mi horario?',
+          respuesta:
+            'El propietario decide quién puede editar su horario. Pídele que active ese permiso desde el panel web.',
+        },
+        {
+          pregunta: '¿Cómo comparto mi enlace para reservar?',
+          respuesta:
+            'En Perfil → Mi enlace puedes ver tu código QR y copiar o compartir tu enlace.',
+        },
+        {
+          pregunta: '¿Cómo reservo una cita para mí?',
+          respuesta: 'En Perfil toca Cambiar y elige Cliente. Vuelves a tu agenda cuando quieras.',
+        },
+        {
+          pregunta: '¿Cómo elimino mi cuenta?',
+          respuesta:
+            'Desde Perfil → Eliminar mi cuenta. Si tienes citas futuras asignadas, primero debes resolverlas.',
+        },
+      ],
+    },
   },
   eliminarCuenta: {
-    titulo: 'Eliminar mi cuenta',
+    tituloPantalla: ['Eliminar mi ', { texto: 'cuenta.' }] as const,
     subtitulo: 'Esta acción es permanente y no se puede deshacer.',
     quePasaTitulo: '¿Qué pasa al eliminar tu cuenta?',
     seBorra:
@@ -2093,7 +2200,6 @@ export const textos = {
   },
   // Portafolio por barbero (E4D.F, D-74).
   portafolio: {
-    perfilFila: 'Mis trabajos',
     tituloBarbero: ['Mis ', 'trabajos.'] as const,
     contador: (actual: number, maximo: number) => `${actual} de ${maximo}`,
     agregar: 'Agregar',

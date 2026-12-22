@@ -1,60 +1,93 @@
-// Mi lista de espera del cliente (App 2.0; T4.13; NOT-04, D-52).
+// Mi lista de espera Premium del cliente (T4.13, T10.149, NOT-04, D-52, D-114).
 // GET /lista-espera/mias y DELETE /lista-espera/:id. Solo vive en el grupo (cliente).
-import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { reintentarConRed } from '@/api/conexion';
 import type { InscripcionEspera } from '@/api/contrato';
 import { useEliminarListaEspera, useMiListaEspera } from '@/api/lista-espera';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
+import { EncabezadoPantalla } from '@/componentes/encabezado-pantalla';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
-import { Icono } from '@/componentes/icono';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { TarjetaListaEspera } from '@/perfil/tarjeta-lista-espera';
+import { irAExplorarSinDuplicar } from '@/reserva/ir-a-explorar';
+import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
+import { rutaFechaHora } from '@/reserva/ruta-fecha-hora';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
 import { mayuscula, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.listaEspera;
-const TAMANO_ATRAS = 44;
-const TAMANO_ICONO = 20;
-const ALTO_ESQUELETO = 132;
+const ALTO_ESQUELETO = 148;
+const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 
 export default function MiListaEspera() {
   const router = useRouter();
+  const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const avisoBreve = useAvisoBreve();
   const consulta = useMiListaEspera();
   const eliminar = useEliminarListaEspera();
-  const [salioDe, setSalioDe] = useState<string | null>(null);
+
   // D-105: salir se confirma en una hoja; el error de la API se ve dentro de ella.
   const [saliendoDe, setSaliendoDe] = useState<InscripcionEspera | null>(null);
+  const abriendoHorariosRef = useRef(false);
+  const navegandoExplorarRef = useRef(false);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/perfil'));
+  useFocusEffect(
+    useCallback(() => {
+      abriendoHorariosRef.current = false;
+      navegandoExplorarRef.current = false;
+    }, []),
+  );
 
   const pedirSalir = (inscripcion: InscripcionEspera) => {
+    if (eliminar.isPending) return;
     eliminar.reset();
-    setSalioDe(null);
     setSaliendoDe(inscripcion);
   };
 
   const confirmarSalir = async () => {
     if (!saliendoDe) return;
+    const nombreBarberia = saliendoDe.barberia.nombre;
     try {
       await eliminar.mutateAsync(saliendoDe.id);
       haptica.exito();
-      setSalioDe(saliendoDe.barberia.nombre);
+      // Primero se cierra la hoja y después se muestra el aviso breve para que no quede tapado.
       setSaliendoDe(null);
+      avisoBreve.mostrar(t.salio(nombreBarberia));
     } catch {
       haptica.error();
     }
+  };
+
+  const verHorarios = (inscripcion: InscripcionEspera) => {
+    if (eliminar.isPending || abriendoHorariosRef.current) return;
+    abriendoHorariosRef.current = true;
+    router.push(
+      rutaFechaHora({
+        barberiaId: inscripcion.barberia.id,
+        servicioId: inscripcion.servicio.id,
+        fecha: inscripcion.fecha,
+        barberoId: inscripcion.barbero?.id,
+      }),
+    );
+  };
+
+  const abrirExplorar = () => {
+    if (navegandoExplorarRef.current) return;
+    navegandoExplorarRef.current = true;
+    irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router);
   };
 
   const contenido = () => {
@@ -88,13 +121,6 @@ export default function MiListaEspera() {
     const inscripciones = consulta.data;
     return (
       <View style={estilos.lista}>
-        {salioDe ? (
-          <Aviso
-            tipo="informacion"
-            mensaje={t.salio(salioDe)}
-            testID="aviso-resultado-lista-espera"
-          />
-        ) : null}
         {inscripciones.length === 0 ? (
           <Entrada indice={1}>
             <View style={estilos.vacio} testID="sin-lista-espera">
@@ -107,49 +133,20 @@ export default function MiListaEspera() {
               <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
                 {t.vacioTexto}
               </Text>
+              <Boton etiqueta={t.explorar} alPresionar={abrirExplorar} testID="boton-explorar" />
             </View>
           </Entrada>
         ) : (
-          inscripciones.map((inscripcion, indice) => {
-            const nombreBarbero =
-              inscripcion.barbero?.nombreVisible ?? textos.reserva.barbero.cualquiera;
-            const fechaLegible = mayuscula(partesFecha(inscripcion.fecha).completa);
-            return (
-              <Entrada key={inscripcion.id} indice={indice + 1}>
-                <View
-                  accessibilityLabel={t.etiquetaInscripcion(
-                    inscripcion.barberia.nombre,
-                    inscripcion.servicio.nombre,
-                    nombreBarbero,
-                    fechaLegible,
-                  )}
-                  style={[
-                    estilos.tarjeta,
-                    { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-                  ]}
-                  testID={`inscripcion-${inscripcion.id}`}
-                >
-                  <View style={estilos.textos}>
-                    <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
-                      {fechaLegible}
-                    </Text>
-                    <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
-                      {inscripcion.barberia.nombre}
-                    </Text>
-                    <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                      {t.conBarbero(inscripcion.servicio.nombre, nombreBarbero)}
-                    </Text>
-                  </View>
-                  <Boton
-                    etiqueta={t.salir}
-                    tipo="secundario"
-                    alPresionar={() => pedirSalir(inscripcion)}
-                    testID={`boton-salir-${inscripcion.id}`}
-                  />
-                </View>
-              </Entrada>
-            );
-          })
+          inscripciones.map((inscripcion, indice) => (
+            <Entrada key={inscripcion.id} indice={indice + 1}>
+              <TarjetaListaEspera
+                inscripcion={inscripcion}
+                bloqueado={eliminar.isPending}
+                alSalir={pedirSalir}
+                alVerHorarios={verHorarios}
+              />
+            </Entrada>
+          ))
         )}
         {consulta.isRefetchError ? (
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
@@ -181,31 +178,11 @@ export default function MiListaEspera() {
           },
         ]}
       >
-        <View style={estilos.encabezado}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={textos.volver}
-            testID="boton-volver"
-            onPress={() => {
-              haptica.toque();
-              volver();
-            }}
-            style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
-          >
-            <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-          </Pressable>
-          <Entrada indice={0}>
-            <View style={estilos.cabeceraTexto}>
-              <TituloDestacado
-                tramos={[t.titulo[0], { texto: t.titulo[1] }]}
-                testID="titulo-pantalla"
-              />
-              <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-                {t.subtitulo}
-              </Text>
-            </View>
-          </Entrada>
-        </View>
+        <EncabezadoPantalla
+          tramos={[t.titulo[0], { texto: t.titulo[1] }]}
+          subtitulo={t.subtitulo}
+          respaldoVolver={RESPALDO_PERFIL}
+        />
         {contenido()}
         <HojaConfirmar
           visible={saliendoDe !== null}
@@ -234,23 +211,11 @@ export default function MiListaEspera() {
 
 const estilos = StyleSheet.create({
   raiz: { flex: 1 },
-  contenido: { flexGrow: 1, gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
-  encabezado: { gap: espacios.espacio5 },
-  cabeceraTexto: { gap: espacios.espacio2 },
-  atras: {
-    alignItems: 'center',
-    borderRadius: TAMANO_ATRAS / 2,
-    height: TAMANO_ATRAS,
-    justifyContent: 'center',
-    width: TAMANO_ATRAS,
+  contenido: {
+    flexGrow: 1,
+    gap: espacios.separacionEncabezadoPremium,
+    paddingHorizontal: espacios.espacio5,
   },
   lista: { gap: espacios.espacioOpcion },
-  vacio: { gap: espacios.espacio2, paddingTop: espacios.espacio4 },
-  tarjeta: {
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    gap: espacios.espacio4,
-    padding: espacios.espacio4,
-  },
-  textos: { gap: espacios.espacioIcono },
+  vacio: { gap: espacios.espacio4, paddingTop: espacios.espacio4 },
 });

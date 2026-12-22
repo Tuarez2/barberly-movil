@@ -13,6 +13,7 @@ interface PropiedadesAvatarPerfil {
   nombre: string;
   urlFoto: string | null;
   tamano?: number;
+  decorativo?: boolean;
   testID?: string;
 }
 
@@ -27,6 +28,7 @@ export function AvatarPerfil({
   nombre,
   urlFoto,
   tamano = 64,
+  decorativo = false,
   testID = 'avatar-perfil',
 }: PropiedadesAvatarPerfil) {
   const { colores: temaColores } = useTema();
@@ -36,7 +38,7 @@ export function AvatarPerfil({
   if (urlFoto) {
     return (
       <Image
-        accessibilityLabel={textos.perfil.etiquetaAvatar(nombre)}
+        accessibilityLabel={decorativo ? undefined : textos.perfil.etiquetaAvatar(nombre)}
         source={{ uri: urlArchivo(urlFoto) }}
         contentFit="cover"
         cachePolicy="memory"
@@ -57,8 +59,9 @@ export function AvatarPerfil({
 
   return (
     <View
-      accessibilityLabel={textos.perfil.etiquetaAvatar(nombre)}
-      accessibilityRole="image"
+      accessible={!decorativo}
+      accessibilityLabel={decorativo ? undefined : textos.perfil.etiquetaAvatar(nombre)}
+      accessibilityRole={decorativo ? undefined : 'image'}
       style={[
         estilos.base,
         estilos.iniciales,
@@ -72,6 +75,9 @@ export function AvatarPerfil({
       testID={`${testID}-iniciales`}
     >
       <Text
+        accessible={false}
+        accessibilityElementsHidden={!decorativo}
+        importantForAccessibility={decorativo ? undefined : 'no-hide-descendants'}
         maxFontSizeMultiplier={1.4}
         style={[
           estilos.textoIniciales,

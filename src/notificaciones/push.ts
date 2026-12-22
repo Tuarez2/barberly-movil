@@ -8,8 +8,9 @@ import { AndroidImportance } from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
+import { rutaFechaHora } from '@/reserva/ruta-fecha-hora';
 import { textos } from '@/textos';
-import { esFechaLocalValida } from '@/utilidades/fechas';
+import { esFechaLocalValida, fechaLocal, zonaLocalDispositivo } from '@/utilidades/fechas';
 
 // Datos que la API pone en cada aviso:
 // - Citas (NOT-01, NOT-02, D-51): solo `tipo` y `citaId`.
@@ -88,18 +89,21 @@ function idProyecto(): string | undefined {
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 }
 
+// Android 13+: sin un canal creado, el sistema no muestra el diálogo de permiso.
+export async function asegurarCanalPushAndroid(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync('default', {
+    name: textos.notificaciones.canal,
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
 // Pide el permiso con el diálogo del sistema y devuelve el token de Expo, o null si no hay.
 export async function obtenerTokenPush(): Promise<string | null> {
   if (!Device.isDevice || (Platform.OS !== 'android' && Platform.OS !== 'ios')) return null;
   const projectId = idProyecto();
   if (!projectId) return null;
-  // Android 13+: sin un canal creado, el sistema no muestra el diálogo de permiso.
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: textos.notificaciones.canal,
-      importance: AndroidImportance.DEFAULT,
-    });
-  }
+  await asegurarCanalPushAndroid();
   const actual = await Notifications.getPermissionsAsync();
   const permiso =
     actual.granted || !actual.canAskAgain ? actual : await Notifications.requestPermissionsAsync();
@@ -228,6 +232,36 @@ export function citaDeAviso(datos: unknown, comoBarbero: boolean): string | null
   return null;
 }
 
+export interface OpcionesAccionAviso {
+  comoBarbero: boolean;
+  leida: boolean;
+  ahora?: Date;
+  zona?: string;
+}
+
+// E4D.AF (D-114): texto de acción dentro de la fila de la bandeja, solo en modo cliente y con
+// datos válidos (reutiliza esDatosAviso sin duplicar validaciones). Para HORARIO_LIBERADO compara
+// contra el día local del dispositivo usando fechaLocal de @/utilidades/fechas (nunca UTC).
+export function accionDeAviso(datos: unknown, opciones: OpcionesAccionAviso): string | null {
+  if (opciones.comoBarbero || !esDatosAviso(datos)) return null;
+  if (datos.tipo === 'HORARIO_LIBERADO') {
+    const hoyLocal = fechaLocal(
+      opciones.ahora ?? new Date(),
+      opciones.zona ?? zonaLocalDispositivo(),
+    );
+    return datos.fecha >= hoyLocal ? textos.notificaciones.acciones.verHorarios : null;
+  }
+  if (datos.tipo === 'RESENA_SOLICITADA') {
+    return opciones.leida
+      ? textos.notificaciones.acciones.abrirResena
+      : textos.notificaciones.acciones.calificarVisita;
+  }
+  if (datos.tipo === 'TOCA_VOLVER') {
+    return textos.notificaciones.acciones.reservarDeNuevo;
+  }
+  return null;
+}
+
 export function datosTocaVolver(datos: unknown): DatosTocaVolver | null {
   if (!esDatosAviso(datos) || datos.tipo !== 'TOCA_VOLVER') return null;
   return {
@@ -258,34 +292,22 @@ export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | nul
     return '/agenda/hoy';
   }
   if (datos.tipo === 'HORARIO_LIBERADO') {
-    const params: {
-      id: string;
-      servicioId: string;
-      fecha: string;
-      barberoId?: string;
-    } = {
-      id: datos.barberiaId,
+    return rutaFechaHora({
+      barberiaId: datos.barberiaId,
       servicioId: datos.servicioId,
       fecha: datos.fecha,
-    };
-    if (datos.barberoId) params.barberoId = datos.barberoId;
-    return {
-      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-      params,
-    };
+      barberoId: datos.barberoId,
+    });
   }
   if (datos.tipo === 'RESENA_SOLICITADA') {
     return `/citas/${encodeURIComponent(datos.citaId)}/resenar`;
   }
   if (datos.tipo === 'TOCA_VOLVER') {
-    return {
-      pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
-      params: {
-        id: datos.barberiaId,
-        servicioId: datos.servicioId,
-        barberoId: datos.barberoId,
-      },
-    };
+    return rutaFechaHora({
+      barberiaId: datos.barberiaId,
+      servicioId: datos.servicioId,
+      barberoId: datos.barberoId,
+    });
   }
   return 'citaId' in datos ? `/citas/${encodeURIComponent(datos.citaId)}` : null;
 }

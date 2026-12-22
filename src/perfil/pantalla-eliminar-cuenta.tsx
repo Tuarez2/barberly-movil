@@ -5,7 +5,8 @@
 //    se registra en desarrollo sin impedir cerrar la sesión) y cierra sesión local.
 // Comparte implementación entre (cliente)/perfil/eliminar-cuenta y
 // (barbero)/agenda/perfil/eliminar-cuenta.
-import { useState } from 'react';
+import { useSegments } from 'expo-router';
+import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { CONFIRMACION_ELIMINAR_CUENTA } from '@/api/contrato';
@@ -27,13 +28,17 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { respaldoPerfilDeGrupo } from '@/utilidades/navegacion';
 
 const t = textos.eliminarCuenta;
 
 export default function PantallaEliminarCuenta() {
+  const segmentos = useSegments();
+  const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
   const { perfil, salir } = useSesion();
   const { colores } = useTema();
   const eliminacion = useEliminarCuenta();
+  const eliminandoRef = useRef(false);
   const [confirmacion, setConfirmacion] = useState('');
   const [clave, setClave] = useState('');
   const [errorConfirmacion, setErrorConfirmacion] = useState<string | undefined>();
@@ -61,7 +66,8 @@ export default function PantallaEliminarCuenta() {
     modo: 'correo' | 'google',
     reautenticar: () => Promise<ReautenticacionEliminar>,
   ) => {
-    if (ocupado) return;
+    if (ocupado || eliminandoRef.current) return;
+    eliminandoRef.current = true;
     setErrorGeneral(null);
     setProcesando(modo);
     let sesionFirebase: ReautenticacionEliminar | null = null;
@@ -87,6 +93,7 @@ export default function PantallaEliminarCuenta() {
       haptica.error();
       setErrorGeneral(mensajeDeError(error));
     } finally {
+      eliminandoRef.current = false;
       setProcesando(null);
     }
   };
@@ -110,7 +117,12 @@ export default function PantallaEliminarCuenta() {
   };
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      subtitulo={t.subtitulo}
+      respaldoVolver={respaldoVolver}
+    >
       <View
         style={[
           estilos.tarjetaInfo,

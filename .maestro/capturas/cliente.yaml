@@ -50,6 +50,22 @@ appId: app.barlis
       id: 'pestana-explorar'
     timeout: 20000
 - takeScreenshot: 'cliente-01-explorar'
+- scrollUntilVisible:
+    element:
+      id: 'ver-todas'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'ver-todas'
+- extendedWaitUntil:
+    visible:
+      id: 'todas-barberias'
+    timeout: 10000
+- takeScreenshot: 'cliente-01b-ver-todas'
+- tapOn:
+    id: 'boton-atras'
+- tapOn:
+    id: 'pestana-explorar'
 
 - runFlow:
     when:
@@ -69,7 +85,8 @@ appId: app.barlis
       - tapOn:
           id: 'lista-barberias'
       - extendedWaitUntil:
-          visible: 'Servicios'
+          visible:
+            id: 'seccion-servicios'
           timeout: 10000
       - takeScreenshot: 'cliente-03-detalle-barberia'
       # Reserva Premium pasos 3 y 4 (D-110): entra sin confirmar para no alterar la semilla.
@@ -162,9 +179,11 @@ appId: app.barlis
 
 - runFlow:
     when:
-      visible: 'Historial'
+      visible:
+        id: 'pestana-historial'
     commands:
-      - tapOn: 'Historial'
+      - tapOn:
+          id: 'pestana-historial'
       - takeScreenshot: 'cliente-05-mis-citas-historial'
 
 # RN-27: capturar solo estado sin cámara (consentimiento o permiso denegado), nunca cámara ni rostro.
@@ -182,26 +201,156 @@ appId: app.barlis
     timeout: 10000
 - takeScreenshot: 'cliente-07-perfil'
 
-- runFlow:
-    when:
-      visible: 'Editar perfil'
-    commands:
-      - tapOn: 'Editar perfil'
-      - takeScreenshot: 'cliente-08-perfil-editar'
-      - back
+- tapOn:
+    id: 'boton-notificaciones'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-notificaciones'
+    timeout: 10000
+- takeScreenshot: 'cliente-09-bandeja'
+- tapOn:
+    id: 'boton-ajustes-avisos'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-avisos'
+    timeout: 10000
+- takeScreenshot: 'cliente-09-avisos'
+- tapOn:
+    id: 'boton-volver'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-editar-perfil'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-editar-perfil'
+- extendedWaitUntil:
+    visible:
+      id: 'seccion-foto-perfil'
+    timeout: 10000
+- takeScreenshot: 'cliente-08-perfil-editar'
+- tapOn:
+    id: 'boton-volver'
 
 - runFlow:
     when:
-      visible: 'Notificaciones'
+      visible:
+        id: 'boton-abrir-cambiar-rol'
     commands:
-      - tapOn: 'Notificaciones'
-      - takeScreenshot: 'cliente-09-perfil-notificaciones'
-      - back
+      - tapOn:
+          id: 'boton-abrir-cambiar-rol'
+      - extendedWaitUntil:
+          visible:
+            id: 'opcion-rol-cliente'
+          timeout: 10000
+      - takeScreenshot: 'cliente-perfil-cambiar-rol'
+      - tapOn:
+          id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-favoritas'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-favoritas'
+- extendedWaitUntil:
+    visible:
+      id: 'lista-favoritas'
+    timeout: 10000
+- takeScreenshot: 'cliente-10-perfil-favoritas'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-lista-espera'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-lista-espera'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-lista-espera'
+    timeout: 10000
+- takeScreenshot: 'cliente-perfil-lista-espera'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-preferencias-notificaciones'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-preferencias-notificaciones'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-avisos'
+    timeout: 10000
+- takeScreenshot: 'cliente-perfil-avisos'
+- tapOn:
+    id: 'boton-volver'
 
 - runFlow:
     when:
-      visible: 'Barberías favoritas'
+      visible:
+        id: 'boton-abrir-cambiar-clave'
     commands:
-      - tapOn: 'Barberías favoritas'
-      - takeScreenshot: 'cliente-10-perfil-favoritas'
-      - back
+      - tapOn:
+          id: 'boton-abrir-cambiar-clave'
+      - extendedWaitUntil:
+          visible:
+            id: 'pantalla-cambiar-clave'
+          timeout: 10000
+      - takeScreenshot: 'cliente-perfil-contrasena'
+      - tapOn:
+          id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-invitaciones'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-invitaciones'
+- extendedWaitUntil:
+    visible:
+      id: 'pantalla-invitaciones'
+    timeout: 10000
+- takeScreenshot: 'cliente-perfil-invitaciones'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-ayuda'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-ayuda'
+- extendedWaitUntil:
+    visible:
+      id: 'faq-pregunta-0'
+    timeout: 10000
+- takeScreenshot: 'cliente-perfil-ayuda'
+- tapOn:
+    id: 'boton-volver'
+
+- scrollUntilVisible:
+    element:
+      id: 'boton-abrir-eliminar-cuenta'
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: 'boton-abrir-eliminar-cuenta'
+- extendedWaitUntil:
+    visible:
+      id: 'campo-confirmacion-eliminar'
+    timeout: 10000
+- takeScreenshot: 'cliente-perfil-eliminar-cuenta'
+- tapOn:
+    id: 'boton-volver'

@@ -2,102 +2,120 @@
 // GET /invitaciones/mias y PATCH /invitaciones/:id. Se reutiliza en (barbero)/perfil (§10.5).
 // Al aceptar, useResponderInvitacion invalida GET /usuarios/yo para reflejar la membresía nueva.
 import { useRouter, useSegments } from 'expo-router';
-import { useRef, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import type { Invitacion, RespuestaInvitacion } from '@/api/contrato';
+import type { Invitacion, InvitacionRespondida } from '@/api/contrato';
 import { useMisInvitaciones, useResponderInvitacion } from '@/api/invitaciones';
 import { Aviso } from '@/componentes/aviso';
+import { DURACION_AVISO_BREVE_MS, useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
+import { EncabezadoPantalla } from '@/componentes/encabezado-pantalla';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
-import { Icono } from '@/componentes/icono';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { copiarTexto } from '@/utilidades/copiar';
 import { haptica } from '@/utilidades/haptica';
+import { respaldoPerfilDeGrupo } from '@/utilidades/navegacion';
 
 const t = textos.invitaciones;
-const TAMANO_ATRAS = 44;
-const TAMANO_ICONO = 20;
 const ALTO_ESQUELETO = 132;
-
-const RUTAS = {
-  '(cliente)': {
-    perfil: '/perfil',
-    cambiarRol: '/(cliente)/perfil/cambiar-rol',
-  },
-  '(barbero)': {
-    perfil: '/agenda/perfil',
-    cambiarRol: '/(barbero)/agenda/perfil/cambiar-rol',
-  },
-} as const;
-
-interface ResultadoRespuesta {
-  respuesta: RespuestaInvitacion;
-  barberia: string;
-}
+const ALFA_LATON_SUAVE = 0.14;
 
 export default function Invitaciones() {
   const router = useRouter();
-  const segmentos: string[] = useSegments();
-  const rutas = RUTAS[segmentos[0] === '(barbero)' ? '(barbero)' : '(cliente)'];
+  const segmentos = useSegments();
+  const rutaCambiarRol =
+    segmentos[0] === '(barbero)'
+      ? '/(barbero)/agenda/perfil/cambiar-rol'
+      : '/(cliente)/perfil/cambiar-rol';
   const { colores } = useTema();
   const { perfil } = useSesion();
   const margenes = useSafeAreaInsets();
   const consulta = useMisInvitaciones();
   const responder = useResponderInvitacion();
-  const [resultado, setResultado] = useState<ResultadoRespuesta | null>(null);
+  const avisoBreve = useAvisoBreve();
+  const [aceptada, setAceptada] = useState<InvitacionRespondida | null>(null);
   const [correoCopiado, setCorreoCopiado] = useState(false);
-  // D-105: rechazar se confirma en una hoja; aceptar no, porque es lo que la persona busca.
+  // D-105: el rechazo se confirma en una hoja.
   const [rechazando, setRechazando] = useState<Invitacion | null>(null);
+  const temporizadorCopia = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const montada = useRef(false);
+  const copiando = useRef(false);
 
-  // Freno síncrono contra el doble toque: isPending llega un render tarde.
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+      clearTimeout(temporizadorCopia.current);
+    };
+  }, []);
+
+  // isPending llega un render tarde. El mismo freno protege ambas respuestas.
   const enviando = useRef(false);
   const enCurso = responder.isPending ? responder.variables : null;
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(rutas.perfil));
+  const copiarCorreo = async (correo: string) => {
+    if (copiando.current) return;
+    copiando.current = true;
+    clearTimeout(temporizadorCopia.current);
+    setCorreoCopiado(false);
+    try {
+      const resultado = await copiarTexto(correo);
+      if (montada.current && resultado === 'copiado') {
+        setCorreoCopiado(true);
+        temporizadorCopia.current = setTimeout(
+          () => setCorreoCopiado(false),
+          DURACION_AVISO_BREVE_MS,
+        );
+      }
+    } catch {
+      if (montada.current) avisoBreve.mostrar(t.errorCopiarCorreo);
+    } finally {
+      copiando.current = false;
+    }
+  };
 
-  const enviar = (invitacion: Invitacion, respuesta: RespuestaInvitacion) => {
+  const aceptar = async (invitacion: Invitacion) => {
     if (enviando.current) return;
     enviando.current = true;
-    setResultado(null);
-    responder.mutate(
-      { id: invitacion.id, respuesta },
-      {
-        onSettled: () => {
-          enviando.current = false;
-        },
-        onSuccess: () => {
-          haptica.exito();
-          setResultado({ respuesta, barberia: invitacion.barberia.nombre });
-        },
-        onError: () => haptica.error(),
-      },
-    );
+    setAceptada(null);
+    try {
+      const resultado = await responder.mutateAsync({ id: invitacion.id, respuesta: 'ACEPTAR' });
+      haptica.exito();
+      setAceptada(resultado);
+    } catch {
+      haptica.error();
+    } finally {
+      enviando.current = false;
+    }
   };
 
   const pedirRechazo = (invitacion: Invitacion) => {
+    if (enviando.current) return;
     responder.reset();
-    setResultado(null);
+    setAceptada(null);
     setRechazando(invitacion);
   };
 
   const confirmarRechazo = async () => {
-    if (!rechazando) return;
+    if (!rechazando || enviando.current) return;
+    enviando.current = true;
     try {
       await responder.mutateAsync({ id: rechazando.id, respuesta: 'RECHAZAR' });
       haptica.exito();
-      setResultado({ respuesta: 'RECHAZAR', barberia: rechazando.barberia.nombre });
       setRechazando(null);
+      avisoBreve.mostrar(t.rechazada(rechazando.barberia.nombre));
     } catch {
       haptica.error();
+    } finally {
+      enviando.current = false;
     }
   };
 
@@ -132,22 +150,18 @@ export default function Invitaciones() {
     const invitaciones = consulta.data;
     return (
       <View style={estilos.lista}>
-        {resultado ? (
+        {aceptada ? (
           <View style={estilos.resultado}>
             <Aviso
               tipo="informacion"
-              mensaje={
-                resultado.respuesta === 'ACEPTAR'
-                  ? t.aceptada(resultado.barberia)
-                  : t.rechazada(resultado.barberia)
-              }
+              mensaje={t.porRol[aceptada.rol].aceptada(aceptada.barberia.nombre)}
               testID="aviso-resultado-invitacion"
             />
-            {resultado.respuesta === 'ACEPTAR' ? (
+            {aceptada.rol === 'BARBERO' ? (
               <Boton
                 etiqueta={t.irACambiarRol}
                 tipo="secundario"
-                alPresionar={() => router.push(rutas.cambiarRol)}
+                alPresionar={() => router.push(rutaCambiarRol)}
                 testID="boton-ir-cambiar-rol"
               />
             ) : null}
@@ -185,11 +199,7 @@ export default function Invitaciones() {
                   <Boton
                     etiqueta={correoCopiado ? t.correoCopiado : t.copiarCorreo}
                     tipo="secundario"
-                    alPresionar={async () => {
-                      haptica.toque();
-                      await copiarTexto(perfil.correo);
-                      setCorreoCopiado(true);
-                    }}
+                    alPresionar={() => void copiarCorreo(perfil.correo)}
                     testID="boton-copiar-correo"
                   />
                 </View>
@@ -198,7 +208,8 @@ export default function Invitaciones() {
           </Entrada>
         ) : (
           invitaciones.map((invitacion, indice) => {
-            const nombreRol = textos.perfil.rol[invitacion.rol];
+            const { titulo, explicacion } = t.porRol[invitacion.rol];
+            const nombre = invitacion.barberia.nombre;
             const cargandoAceptar =
               enCurso?.id === invitacion.id && enCurso.respuesta === 'ACEPTAR';
             const cargandoRechazar =
@@ -206,28 +217,48 @@ export default function Invitaciones() {
             return (
               <Entrada key={invitacion.id} indice={indice + 1}>
                 <View
-                  accessibilityLabel={t.etiquetaInvitacion(invitacion.barberia.nombre, nombreRol)}
                   style={[
                     estilos.tarjeta,
                     { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
                   ]}
                   testID={`invitacion-${invitacion.id}`}
                 >
-                  <View style={estilos.textos}>
-                    <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>
-                      {nombreRol}
-                    </Text>
-                    <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
-                      {invitacion.barberia.nombre}
-                    </Text>
-                    <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                      {t.rol(nombreRol)}
+                  <View
+                    accessible
+                    accessibilityLabel={t.etiquetaInvitacion(titulo, nombre, explicacion)}
+                    style={estilos.informacion}
+                  >
+                    <View style={estilos.identidad}>
+                      <View
+                        style={[
+                          estilos.inicial,
+                          { backgroundColor: conAlfa(colores.colorAcento, ALFA_LATON_SUAVE) },
+                        ]}
+                      >
+                        <Text style={[tipografia.inicial, { color: colores.colorAcentoTexto }]}>
+                          {nombre.trim().charAt(0).toLocaleUpperCase('es')}
+                        </Text>
+                      </View>
+                      <View style={estilos.textos}>
+                        <Text
+                          style={[tipografia.textoChicoFuerte, { color: colores.colorAcentoTexto }]}
+                        >
+                          {titulo}
+                        </Text>
+                        <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
+                          {nombre}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+                      {explicacion}
                     </Text>
                   </View>
                   <View style={estilos.botones}>
                     <View style={estilos.boton}>
                       <Boton
                         etiqueta={t.rechazar}
+                        etiquetaAccesible={t.rechazarEn(nombre)}
                         tipo="secundario"
                         cargando={cargandoRechazar}
                         deshabilitado={responder.isPending}
@@ -238,9 +269,10 @@ export default function Invitaciones() {
                     <View style={estilos.boton}>
                       <Boton
                         etiqueta={t.aceptar}
+                        etiquetaAccesible={t.aceptarEn(nombre)}
                         cargando={cargandoAceptar}
                         deshabilitado={responder.isPending}
-                        alPresionar={() => enviar(invitacion, 'ACEPTAR')}
+                        alPresionar={() => void aceptar(invitacion)}
                         testID={`boton-aceptar-${invitacion.id}`}
                       />
                     </View>
@@ -280,31 +312,7 @@ export default function Invitaciones() {
           },
         ]}
       >
-        <View style={estilos.encabezado}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={textos.volver}
-            testID="boton-volver"
-            onPress={() => {
-              haptica.toque();
-              volver();
-            }}
-            style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
-          >
-            <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-          </Pressable>
-          <Entrada indice={0}>
-            <View style={estilos.cabeceraTexto}>
-              <TituloDestacado
-                tramos={[t.titulo[0], { texto: t.titulo[1] }]}
-                testID="titulo-pantalla"
-              />
-              <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-                {t.subtitulo}
-              </Text>
-            </View>
-          </Entrada>
-        </View>
+        <EncabezadoPantalla tramos={t.titulo} respaldoVolver={respaldoPerfilDeGrupo(segmentos)} />
         {contenido()}
         <HojaConfirmar
           visible={rechazando !== null}
@@ -326,19 +334,14 @@ export default function Invitaciones() {
 
 const estilos = StyleSheet.create({
   raiz: { flex: 1 },
-  contenido: { flexGrow: 1, gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
-  encabezado: { gap: espacios.espacio5 },
-  cabeceraTexto: { gap: espacios.espacio2 },
-  atras: {
-    alignItems: 'center',
-    borderRadius: TAMANO_ATRAS / 2,
-    height: TAMANO_ATRAS,
-    justifyContent: 'center',
-    width: TAMANO_ATRAS,
+  contenido: {
+    flexGrow: 1,
+    gap: espacios.separacionEncabezadoPremium,
+    paddingHorizontal: espacios.espacio5,
   },
   lista: { gap: espacios.espacioOpcion },
   resultado: { gap: espacios.espacio3 },
-  vacio: { gap: espacios.espacio3, paddingTop: espacios.espacio4 },
+  vacio: { gap: espacios.espacio3 },
   tarjetaCorreo: {
     borderRadius: radios.radioTarjeta,
     borderWidth: 1,
@@ -346,12 +349,21 @@ const estilos = StyleSheet.create({
     padding: espacios.espacio4,
   },
   tarjeta: {
-    borderRadius: radios.radioTarjeta,
+    borderRadius: radios.radioOpcion,
     borderWidth: 1,
     gap: espacios.espacio4,
     padding: espacios.espacio4,
   },
-  textos: { gap: espacios.espacioIcono },
+  informacion: { gap: espacios.espacio3 },
+  identidad: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  inicial: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    height: espacios.espacio7,
+    justifyContent: 'center',
+    width: espacios.espacio7,
+  },
+  textos: { flex: 1, gap: espacios.espacioIcono },
   botones: { flexDirection: 'row', gap: espacios.espacioCompacto },
   boton: { flex: 1 },
 });

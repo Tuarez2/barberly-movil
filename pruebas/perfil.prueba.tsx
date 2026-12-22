@@ -36,8 +36,14 @@ const PERFIL: PerfilUsuario = {
 };
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockEmpujar, back: mockVolver, replace: mockReemplazar }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: mockVolver,
+    replace: mockReemplazar,
+    canGoBack: () => true,
+  }),
   useSegments: () => mockSegmentos,
+  useFocusEffect: jest.fn(),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),

@@ -21,6 +21,8 @@ jest.mock('expo-router', () => ({
     replace: jest.fn(),
     canGoBack: () => true,
   }),
+  useSegments: () => ['(cliente)', 'perfil', 'notificaciones'],
+  useFocusEffect: jest.fn(),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -170,6 +172,7 @@ describe('D-68: ConsentimientoVolver (tres caminos)', () => {
     const { patches } = configurarApi(inicial, [citaCompletada(CITA_1)]);
     await renderConConsultas(<ConsentimientoVolver />);
 
+    expect(await screen.findByText(/Perfil → Avisos/)).toBeTruthy();
     await fireEvent.press(await screen.findByTestId('boton-aceptar-volver'));
     await waitFor(() => expect(patches).toEqual([{ volver: true }]));
     await waitFor(() => expect(haptica.exito).toHaveBeenCalledTimes(1));

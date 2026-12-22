@@ -22,6 +22,7 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { volverORespaldo } from '@/utilidades/navegacion';
 import { useValorConRetardo } from '@/utilidades/retardo';
 
 const RETARDO_BUSQUEDA = 300;
@@ -37,6 +38,8 @@ export default function VerTodasBarberias() {
   const consulta = useBarberias(aConsulta(filtros, busqueda));
   const favorita = useAlternarFavorita();
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const mostrarErrorRefresco =
+    barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
 
   const alternarFavorita = (barberia: BarberiaListada) =>
@@ -61,7 +64,7 @@ export default function VerTodasBarberias() {
           testID="esqueleto-todas"
         >
           {ESQUELETOS.map((indice) => (
-            <EsqueletoTarjetaBarberia key={indice} ancho="100%" />
+            <EsqueletoTarjetaBarberia key={indice} ancho="100%" portadaRecta />
           ))}
         </View>
       );
@@ -121,10 +124,13 @@ export default function VerTodasBarberias() {
             <BotonCircular
               icono="atras"
               etiqueta={textos.verTodas.atras}
-              alPresionar={() => router.back()}
+              alPresionar={() => volverORespaldo(router, '/explorar')}
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
+            {mostrarErrorRefresco ? (
+              <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
+            ) : null}
             {favorita.isError ? (
               <Aviso
                 mensaje={mensajeDeError(favorita.error, { NO_ENCONTRADO: t.errorFavorita })}
@@ -137,6 +143,7 @@ export default function VerTodasBarberias() {
           <TarjetaBarberia
             barberia={item}
             ancho="100%"
+            portadaRecta
             alAlternarFavorita={alternarFavorita}
             alPresionar={() =>
               router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
@@ -146,7 +153,7 @@ export default function VerTodasBarberias() {
         ListEmptyComponent={vacio()}
         ListFooterComponent={
           consulta.isFetchingNextPage ? (
-            <EsqueletoTarjetaBarberia ancho="100%" />
+            <EsqueletoTarjetaBarberia ancho="100%" portadaRecta />
           ) : consulta.isFetchNextPageError ? (
             <View style={estilos.estado} testID="error-mas">
               <Aviso mensaje={`${t.errorMas} ${mensajeDeError(consulta.error)}`} />

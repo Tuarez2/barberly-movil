@@ -77,8 +77,14 @@ const crearPerfil = (): PerfilUsuario => ({
 });
 
 jest.mock('expo-router', () => ({
-  useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: jest.fn() }),
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: () => true,
+  }),
   useSegments: () => mockSegmentos,
+  useFocusEffect: jest.fn(),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -453,7 +459,7 @@ describe('T10.117 (D-109): la fila «Mi enlace para reservar» en el Perfil', ()
     await montarPerfil();
 
     const fila = screen.getByTestId('boton-abrir-mi-enlace');
-    expect(screen.getByText(t.titulo)).toBeTruthy();
+    expect(screen.getByText(textos.perfil.accesos.enlaceTitulo)).toBeTruthy();
     const ids = screen
       .getAllByTestId(/^boton-abrir-mi-enlace$|^boton-abrir-mis-trabajos$/)
       .map((nodo) => nodo.props.testID);
@@ -503,7 +509,7 @@ describe('T10.117 (D-109): pantalla «Mi enlace para reservar»', () => {
   it('muestra el encabezado, el volver, la tarjeta con QR, nombre público y las tres acciones', async () => {
     await montarPantalla();
 
-    expect(screen.getByRole('header', { name: t.titulo })).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Mi enlace.' })).toBeTruthy();
     expect(screen.getByText(t.descripcion)).toBeTruthy();
     expect(screen.getByTestId('boton-volver')).toBeTruthy();
     expect(screen.getByTestId('tarjeta-enlace-barbero')).toBeTruthy();

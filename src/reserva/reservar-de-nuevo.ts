@@ -73,7 +73,7 @@ export function useReservarDeNuevo() {
   const [cargandoId, setCargandoId] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
 
-  const reservar = async (cita: CitaParaReservar) => {
+  const reservar = async (cita: CitaParaReservar, sigueVigente?: () => boolean) => {
     if (enCurso.current) return;
     enCurso.current = true;
     setCargandoId(cita.id ?? cita.barberia.id);
@@ -86,8 +86,9 @@ export function useReservarDeNuevo() {
           barberoId: cita.barbero.id,
         }),
       );
-      if (ruta) router.push(ruta);
+      if (ruta && sigueVigente?.() !== false) router.push(ruta);
     } catch (error) {
+      if (sigueVigente?.() === false) return;
       // La barbería ya no es visible (404): mensaje propio; lo demás, el aviso de siempre.
       setMensaje(
         error instanceof ErrorApi && error.http === 404

@@ -343,7 +343,10 @@ function ContenidoDisponibilidad({
         ]}
       >
         <EncabezadoAgenda titulo={t.titulo} />
-        <View style={estilos.nota}>
+        <View
+          style={estilos.nota}
+          testID={puedeEditarHorario ? 'disponibilidad-edicion-permitida' : undefined}
+        >
           <Icono nombre="escudo" color={colores.colorTextoSecundario} tamano={TAMANO_NOTA} />
           <Text
             style={[tipografia.ayuda, estilos.textoNota, { color: colores.colorTextoSecundario }]}

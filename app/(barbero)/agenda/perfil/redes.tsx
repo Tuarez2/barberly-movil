@@ -45,10 +45,18 @@ export default function RedesBarbero() {
   });
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.descripcion}>
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      subtitulo={t.descripcion}
+      respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"
+    >
+      {consulta.isRefetchError && consulta.data ? (
+        <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco-redes" />
+      ) : null}
       {!enLinea && !consulta.data ? (
         <Aviso mensaje={textos.sinConexion.mensaje} />
-      ) : consulta.isError ? (
+      ) : consulta.isError && !consulta.data ? (
         <>
           <Aviso mensaje={mensajeDeError(consulta.error)} />
           <Boton
