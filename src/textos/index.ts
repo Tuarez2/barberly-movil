@@ -208,8 +208,6 @@ export const textos = {
     servicios: ['Corte', 'Barba', 'Afeitado', 'Cejas'],
     abierta: 'Abierta',
     cerrada: 'Cerrada',
-    etiquetaFila: (nombre: string, direccion: string, estado: string) =>
-      `${nombre}, ${direccion}, ${estado}`,
     pistaFila: 'Abre el detalle de la barbería',
     cargando: 'Cargando barberías',
     sinResultadosTitulo: 'No encontramos esa barbería',
@@ -238,7 +236,16 @@ export const textos = {
     cerrarFiltros: 'Cerrar filtros',
     libreHoyHora: (hora: string) => `Libre hoy ${hora}`,
     cerradaTemporalmente: 'Cerrada temporalmente',
-    distancia: (km: number) => `${km.toFixed(1).replace('.', ',')} km`,
+    // D-118: línea y estado de las tarjetas.
+    distanciaMetros: (metros: number) => `A ${metros} m`,
+    distanciaKm: (km: string) => `A ${km} km`,
+    distanciaMuyCerca: 'A menos de 100 m',
+    precioDesde: (precio: string) => `desde ${precio}`,
+    abreHoy: (hora: string) => `Abre ${hora}`,
+    abreManana: (hora: string) => `Abre mañana ${hora}`,
+    abreDia: (dia: string, hora: string) => `Abre ${dia} ${hora}`,
+    calificacionAccesible: (promedio: string, resenas: number) =>
+      `${promedio} de 5, ${resenas} ${resenas === 1 ? 'reseña' : 'reseñas'}`,
     agregarFavorita: 'Agregar a favoritas',
     quitarFavorita: 'Quitar de favoritas',
     errorFavorita: 'No pudimos actualizar tus favoritas. Inténtalo de nuevo.',

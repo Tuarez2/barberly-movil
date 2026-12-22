@@ -139,7 +139,9 @@ describe('D-26: componentes base', () => {
     );
 
     await fireEvent.press(
-      screen.getByRole('button', { name: 'Clásica Norte, Av. Amazonas 100, Abierta' }),
+      screen.getByRole('button', {
+        name: 'Clásica Norte, Abierta, Nueva, desde $8, Av. Amazonas 100',
+      }),
     );
 
     expect(alPresionar).toHaveBeenCalledTimes(1);

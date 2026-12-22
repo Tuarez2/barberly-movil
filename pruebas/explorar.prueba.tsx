@@ -127,7 +127,7 @@ describe('T2.12: Explorar', () => {
     await responder();
     expect(await screen.findByText('Clásica Norte')).toBeTruthy();
     expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
-    expect(screen.getByText('Nueva · Av. Principal 1')).toBeTruthy();
+    expect(screen.getAllByText('Nueva · desde $8')).toHaveLength(2);
     expect(screen.getByText('Abierta')).toBeTruthy();
     expect(screen.getByText('Cerrada')).toBeTruthy();
     expect(screen.getAllByTestId('portada-vacia')).toHaveLength(1);
@@ -312,7 +312,9 @@ describe('T2.12: Explorar', () => {
     await renderConConsultas(<Explorar />);
 
     expect(
-      await screen.findByRole('button', { name: 'Clásica Norte, Av. Principal 1, Abierta' }),
+      await screen.findByRole('button', {
+        name: 'Clásica Norte, Abierta, Nueva, desde $8, Av. Principal 1',
+      }),
     ).toBeTruthy();
     expect(screen.getByText('Hola, Ana')).toBeTruthy();
   });

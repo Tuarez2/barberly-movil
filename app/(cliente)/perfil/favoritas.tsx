@@ -16,6 +16,7 @@ import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta
 import { irAExplorarSinDuplicar } from '@/reserva/ir-a-explorar';
 import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { espacios, tipografia, useTema } from '@/tema';
+import { barberiasUnicas } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
@@ -32,7 +33,7 @@ export default function BarberiasFavoritas() {
   const margenes = useSafeAreaInsets();
   const consulta = useBarberias(FILTRO);
   const favorita = useAlternarFavorita();
-  const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const barberias = barberiasUnicas(consulta.data?.pages);
   const [linea1, resto] = t.titulo;
   const navegandoExplorarRef = useRef(false);
 

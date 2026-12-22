@@ -57,6 +57,7 @@ import {
   reiniciarFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
+import { barberiasUnicas } from '@/explorar/tarjeta';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { esPropietario, primerNombre } from '@/sesion/rol';
@@ -145,7 +146,7 @@ export default function Explorar() {
   // D-115: el invitado no tiene perfil y Explorar le sirve igual.
   if (!perfil && !invitado) return <PantallaCarga />;
 
-  const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const barberias = barberiasUnicas(consulta.data?.pages);
   const hayFiltros = hayFiltrosActivos(filtros, busqueda);
   const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
