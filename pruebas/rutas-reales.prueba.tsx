@@ -816,8 +816,10 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
   it('D-110: Cambiar servicio cuando se entró eligiendo servicio en el detalle deja Atrás saliendo al detalle sin duplicar', async () => {
     const router = await montarApp(`/barberias/${BARBERIA_ID}`);
 
-    // Desde el detalle de la barbería, tocar el servicio salta el paso 1 (sinPasoServicio).
+    // Desde el detalle de la barbería, marcar el servicio y tocar «Reservar» salta el paso 1
+    // (sinPasoServicio, D-122).
     await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/barbero`),
     );

@@ -348,8 +348,6 @@ export const textos = {
       horario: 'Horario',
       resenas: 'Reseñas',
     },
-    etiquetaServicio: (nombre: string, duracion: string, precio: string) =>
-      `${nombre}, ${duracion}, ${precio}`,
     sinBarberos: 'Aún no hay barberos disponibles.',
     sinResenas: 'Aún no hay reseñas para esta barbería.',
     cargandoResenas: 'Cargando reseñas',
@@ -362,6 +360,8 @@ export const textos = {
       `Reseña de ${autor}, ${estrellas === 1 ? '1 estrella' : `${estrellas} estrellas`}, ${servicio} con ${barbero}. Toca para elegir este corte`,
     anuncioReservaResena: (corte: string, precio: string) =>
       `${corte}, ${precio}. Reservar este corte.`,
+    anuncioReservaServicio: (servicio: string, precio: string) =>
+      `${servicio}, ${precio}. Reservar.`,
     anuncioReservaNormal: (precio?: string) =>
       precio ? `Desde ${precio}. Reservar.` : 'Reservar.',
     resumenResenas: (promedio: string, total: number) =>
@@ -373,7 +373,7 @@ export const textos = {
     etiquetaBarbero: (nombre: string, servicios: string, calificacion?: string) =>
       [nombre, calificacion, servicios].filter(Boolean).join(', '),
     reservar: 'Reservar',
-    pistaServicio: 'Reserva una cita con este servicio',
+    pistaServicio: 'Toca para elegir este servicio y reservar',
     noDisponibleTitulo: 'Esta barbería no está disponible',
     noDisponible: 'Puede que ya no reciba reservas o que el enlace no sea correcto.',
     reintentar: 'Reintentar',

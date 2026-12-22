@@ -16,6 +16,9 @@ interface PropiedadesFilaPresionable {
   alPresionar?: () => void;
   testID?: string;
   estilo?: StyleProp<ViewStyle>;
+  // Filas elegibles (D-122): `button` con estado seleccionado (detalle) o `radio` (pasos de reserva).
+  rol?: 'button' | 'radio';
+  seleccionada?: boolean;
   children: ReactNode;
 }
 
@@ -27,6 +30,8 @@ export function FilaPresionable({
   alPresionar,
   testID,
   estilo,
+  rol = 'button',
+  seleccionada,
   children,
 }: PropiedadesFilaPresionable) {
   const reducir = useReducedMotion();
@@ -48,9 +53,16 @@ export function FilaPresionable({
   return (
     <Animated.View style={estiloAnimado}>
       <Pressable
-        accessibilityRole="button"
+        accessibilityRole={rol}
         accessibilityLabel={etiqueta}
         accessibilityHint={pista}
+        accessibilityState={
+          seleccionada === undefined
+            ? undefined
+            : rol === 'radio'
+              ? { checked: seleccionada, selected: seleccionada }
+              : { selected: seleccionada }
+        }
         testID={testID}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
         onPressOut={() => animarA(1)}

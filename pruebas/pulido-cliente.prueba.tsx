@@ -269,16 +269,19 @@ describe('T10.57: Detalle de barbería', () => {
 
     const comoLlegar = screen.getByTestId('boton-como-llegar');
     const whatsapp = screen.getByTestId('boton-whatsapp-detalle');
-    expect(StyleSheet.flatten(whatsapp.props.style)).toEqual(
-      StyleSheet.flatten(comoLlegar.props.style),
-    );
-    expect(StyleSheet.flatten(whatsapp.props.style)).toMatchObject({
-      minHeight: 44,
+    // D-122: «Cómo llegar» ocupa el ancho y WhatsApp es un botón redondo de 44, solo ícono.
+    expect(StyleSheet.flatten(comoLlegar.props.style)).toMatchObject({
       flexGrow: 1,
-      flexBasis: 128,
+      minHeight: 44,
+    });
+    expect(StyleSheet.flatten(whatsapp.props.style)).toMatchObject({
+      height: 44,
+      width: 44,
       alignItems: 'center',
       justifyContent: 'center',
     });
+    expect(whatsapp.props.accessibilityLabel).toBe('WhatsApp');
+    expect(within(whatsapp).queryByText('WhatsApp')).toBeNull();
     expect(
       within(whatsapp).getByTestId('icono-whatsapp', { includeHiddenElements: true }),
     ).toBeTruthy();
@@ -291,7 +294,14 @@ describe('T10.57: Detalle de barbería', () => {
       within(screen.getByTestId('tira-trabajos-barberia')).getByTestId('trabajo-barberia-f1'),
     ).toBeTruthy();
 
-    expect(screen.getByTestId('descripcion-barberia').props.numberOfLines).toBe(3);
+    expect(screen.getByTestId('descripcion-barberia').props.numberOfLines).toBe(2);
+    await fireEvent(
+      screen.getByTestId('medida-descripcion', { includeHiddenElements: true }),
+      'textLayout',
+      {
+        nativeEvent: { lines: [{}, {}, {}] },
+      },
+    );
     await fireEvent.press(screen.getByTestId('boton-ver-mas-descripcion'));
     expect(screen.getByTestId('descripcion-barberia').props.numberOfLines).toBeUndefined();
 

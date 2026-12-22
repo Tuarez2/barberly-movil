@@ -13,6 +13,7 @@ import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
+import { algunServicioConFoto } from '@/componentes/fila-servicio';
 import { OpcionServicioReserva } from '@/reserva/opcion-servicio-reserva';
 import { ListaOpciones, MarcoPantallaPaso, MensajeVacio } from '@/reserva/pantalla-paso';
 import { radios } from '@/tema';
@@ -33,6 +34,7 @@ export default function RegistrarCitaServicio() {
   const { barberiaId, barberoId, borrador, setBorrador } = useRegistrarCitaEnPasos();
   const servicios = useServiciosDelBarbero(barberiaId, barberoId);
   const elegido = servicios.datos?.find((servicio) => servicio.id === borrador.servicioId);
+  const conFotos = algunServicioConFoto(servicios.datos ?? []);
 
   const continuar = () => {
     if (!elegido || !enLinea) return;
@@ -77,6 +79,7 @@ export default function RegistrarCitaServicio() {
               <OpcionServicioReserva
                 key={servicio.id}
                 servicio={servicio}
+                conFoto={conFotos}
                 seleccionada={servicio.id === elegido?.id}
                 alPresionar={() =>
                   setBorrador((estado) => ({ ...estado, servicioId: servicio.id }))
