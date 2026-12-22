@@ -28,7 +28,7 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
 import { type AccesoPerfil, CuadriculaAccesos } from '@/perfil/cuadricula-accesos';
-import { FilaPanelWeb } from '@/perfil/fila-panel-web';
+import { FilaPanelWeb, muestraFilaPanelWeb } from '@/perfil/fila-panel-web';
 import { partirNombrePerfil } from '@/perfil/nombre-perfil';
 import { TarjetaRol } from '@/perfil/tarjeta-rol';
 import { membresiasElegibles, ofreceCambio } from '@/sesion/barberia-activa';
@@ -405,13 +405,15 @@ export default function Perfil() {
         </Entrada>
 
         {/* Fila abierta del panel web (6 casos según rol propietario y URL del panel) */}
-        <Entrada indice={5}>
-          <FilaPanelWeb
-            membresias={perfil.membresias}
-            hayPanel={hayPanel}
-            alAbrirPanel={() => void abrirEnlacePanel()}
-          />
-        </Entrada>
+        {muestraFilaPanelWeb(perfil.membresias, hayPanel) ? (
+          <Entrada indice={5}>
+            <FilaPanelWeb
+              membresias={perfil.membresias}
+              hayPanel={hayPanel}
+              alAbrirPanel={() => void abrirEnlacePanel()}
+            />
+          </Entrada>
+        ) : null}
 
         {/* Cerrar sesión (botón secundario) y versión */}
         <Entrada indice={6}>
