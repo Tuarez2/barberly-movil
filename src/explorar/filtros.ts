@@ -38,6 +38,11 @@ export function useFiltrosExplorar(): EstadoFiltros {
   return useSyncExternalStore(suscribir, () => estado);
 }
 
+// Lectura puntual, fuera de un componente (pruebas y cierre de sesión).
+export function filtrosActuales(): EstadoFiltros {
+  return estado;
+}
+
 export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
   estado = { ...estado, ...cambios };
   oyentes.forEach((oyente) => oyente());
@@ -46,6 +51,47 @@ export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
 export function reiniciarFiltros(): void {
   estado = INICIAL;
   oyentes.forEach((oyente) => oyente());
+}
+
+// D-118: la posición que llega sin que nadie toque «Cerca de ti». No cambia el orden ni marca chips,
+// y si es la misma que ya había no avisa a nadie (la consulta no se repite).
+export function fijarUbicacionPasiva(coordenadas: Coordenadas): void {
+  const actual = estado.ubicacion;
+  if (actual && actual.lat === coordenadas.lat && actual.lng === coordenadas.lng) return;
+  cambiarFiltros({ ubicacion: coordenadas });
+}
+
+// «Quitar filtros»: vacía texto, filtros y orden, pero conserva la ubicación que ya se tenía para que
+// las tarjetas sigan mostrando la distancia (D-118). Al cerrar sesión se usa reiniciarFiltros.
+export function quitarFiltros(): void {
+  estado = { ...INICIAL, ubicacion: estado.ubicacion };
+  oyentes.forEach((oyente) => oyente());
+}
+
+// D-118: «Todo» está elegido cuando no hay servicio, abierta, libre hoy, favoritas ni un orden
+// distinto del de nombre. El texto del buscador y la ubicación no cuentan.
+export function esTodo(filtros: EstadoFiltros): boolean {
+  return (
+    filtros.servicio === undefined &&
+    !filtros.abierta &&
+    !filtros.libreHoy &&
+    !filtros.favoritas &&
+    filtros.orden === 'nombre'
+  );
+}
+
+// Toque en «Todo»: quita servicio, abierta, libre hoy, favoritas y el orden, y conserva el texto y la
+// ubicación. Devuelve false si ya estaba elegido (no hace nada).
+export function mostrarTodo(): boolean {
+  if (esTodo(estado)) return false;
+  cambiarFiltros({
+    servicio: undefined,
+    abierta: false,
+    libreHoy: false,
+    favoritas: false,
+    orden: 'nombre',
+  });
+  return true;
 }
 
 // Hay algo que quitar: texto, un filtro o un orden distinto del de nombre.

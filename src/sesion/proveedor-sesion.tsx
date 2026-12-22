@@ -15,6 +15,7 @@ import {
 import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
 import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
+import { reiniciarFiltros } from '@/explorar/filtros';
 import { limpiarDestinoPendiente } from './destino-pendiente';
 import { debeElegirUso } from './perfil-requerido';
 import { CLAVE_PERFIL } from '@/api/claves-sesion';
@@ -185,6 +186,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       clienteConsultas.clear();
       // D-103: lo que el asesor guarda en memoria (foto, simulaciones) se va con la sesión.
       descartarFlujoAsesor();
+      // D-118, RN-BUS-A: la ubicación en memoria también.
+      reiniciarFiltros();
       void borrarCacheUsuario(idActual);
       setGuardada(undefined);
       // D-115: una sesión vencida lleva a la Bienvenida, nunca al modo invitado.
@@ -311,6 +314,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       if (anterior !== datos.usuario.id) {
         if (!desdeInvitado) clienteConsultas.clear();
         descartarFlujoAsesor();
+        // La ubicación de otra cuenta no pasa a esta (el invitado que se registra conserva la suya).
+        if (!desdeInvitado) reiniciarFiltros();
       }
       // AUT-09: la eleccion guardada puede ser de otra cuenta; esta empieza por la automatica.
       await almacenSesion.olvidarMembresiaActiva().catch(() => undefined);
@@ -347,6 +352,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     clienteConsultas.clear();
     // D-103: al cerrar sesión se descartan la foto y las simulaciones del asesor (RN-27).
     descartarFlujoAsesor();
+    // D-118, RN-BUS-A: y los filtros de Explorar con la ubicación que guardan en memoria.
+    reiniciarFiltros();
     await borrarCacheUsuario(idActual);
     setGuardada(undefined);
     // D-115: cerrar sesión lleva siempre a la Bienvenida, nunca al modo invitado.

@@ -194,6 +194,7 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
       esFavorita: false,
       distanciaKm: null,
       proximoHorarioHoy: null,
+      abreEn: null,
       precioDesde: '8.00',
       zonaHoraria: 'America/Guayaquil',
     };
@@ -206,6 +207,7 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
       esFavorita: false,
       distanciaKm: null,
       proximoHorarioHoy: null,
+      abreEn: null,
       precioDesde: '8.00',
       zonaHoraria: 'America/Guayaquil',
     };
@@ -213,14 +215,18 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
     const vista1 = await renderConConsultas(
       <TarjetaBarberia barberia={nueva} alPresionar={jest.fn()} />,
     );
-    expect(vista1.getByTestId('calificacion-barberia').props.children).toBe('Nueva · Av. Norte 1');
+    expect(vista1.getByTestId('calificacion-barberia').props.children.replace(/\u00A0/g, ' ')).toBe(
+      'Nueva · desde $8',
+    );
     expect(vista1.queryByText(/0\.0/)).toBeNull();
     await vista1.unmount();
 
     const vista2 = await renderConConsultas(
       <FilaBarberia barberia={conResenas} alPresionar={jest.fn()} />,
     );
-    expect(vista2.getByTestId('calificacion-barberia').props.children).toBe('★ 4.8 (12)');
+    expect(vista2.getByTestId('calificacion-barberia').props.children.replace(/\u00A0/g, ' ')).toBe(
+      '★ 4.8 (12) · desde $8',
+    );
   });
 });
 

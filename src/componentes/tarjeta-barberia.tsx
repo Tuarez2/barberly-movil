@@ -5,9 +5,14 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
+import {
+  estadoBarberia,
+  estaDisponibleAhora,
+  etiquetaAccesibleBarberia,
+  lineaBarberiaSinCortes,
+} from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
-import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
@@ -32,16 +37,6 @@ const TAMANO_CORAZON = 40;
 // Corte diagonal de 9° sobre la foto (Figma 53:40).
 const CORTE = { alto: 60, ancho: 320, izquierda: -17, arriba: 125, giro: '-9deg' } as const;
 
-// "★ 4.8 (12) · 1,2 km": con ubicación y coordenadas, la distancia; si no, la dirección (D-58).
-export function lineaBarberia(barberia: BarberiaListada): string {
-  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
-  const lugar =
-    barberia.distanciaKm === null
-      ? barberia.direccion
-      : textos.explorar.distancia(barberia.distanciaKm);
-  return `${calificacion.texto} · ${lugar}`;
-}
-
 // Barbería en Explorar (App 2.0, Figma 53:38, BUS-01, D-58): foto con el corte diagonal de 9°, píldora
 // "Libre hoy HH:MM" (en la hora de la barbería) o el estado, corazón de favorita, y una línea con
 // estrellas y distancia o dirección.
@@ -56,16 +51,7 @@ export function TarjetaBarberia({
   const reducir = useReducedMotion();
   const presion = useEscalaResorte();
   const urlPortada = barberia.urlPortada;
-  const pausada = !barberia.visibleParaClientes;
-  const libre =
-    !pausada && barberia.proximoHorarioHoy
-      ? textos.explorar.libreHoyHora(horaLocal(barberia.proximoHorarioHoy, barberia.zonaHoraria))
-      : null;
-  const estado = pausada
-    ? textos.explorar.cerradaTemporalmente
-    : barberia.abierta
-      ? textos.explorar.abierta
-      : textos.explorar.cerrada;
+  const estado = estadoBarberia(barberia);
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
   const etiquetaFavorita = barberia.esFavorita
     ? textos.explorar.quitarFavorita
@@ -75,11 +61,7 @@ export function TarjetaBarberia({
     <Animated.View style={[{ width: ancho }, presion.estilo]}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={textos.explorar.etiquetaFila(
-          barberia.nombre,
-          barberia.direccion,
-          libre ?? estado,
-        )}
+        accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
         accessibilityHint={textos.explorar.pistaFila}
         testID={`tarjeta-barberia-${barberia.id}`}
         onPressIn={presion.alEntrar}
@@ -125,10 +107,9 @@ export function TarjetaBarberia({
               style={[
                 estilos.punto,
                 {
-                  backgroundColor:
-                    !pausada && (libre || barberia.abierta)
-                      ? colores.colorExito
-                      : colores.colorTextoSecundario,
+                  backgroundColor: estaDisponibleAhora(barberia)
+                    ? colores.colorExito
+                    : colores.colorTextoSecundario,
                 },
               ]}
             />
@@ -141,7 +122,7 @@ export function TarjetaBarberia({
               ]}
               numberOfLines={portadaRecta ? 2 : undefined}
             >
-              {libre ?? estado}
+              {estado}
             </Text>
           </View>
         </View>
@@ -152,7 +133,7 @@ export function TarjetaBarberia({
           <View style={estilos.meta}>
             <Text
               testID="calificacion-barberia"
-              numberOfLines={1}
+              numberOfLines={2}
               style={[
                 tipografia.detalle,
                 estilos.direccion,
@@ -161,7 +142,7 @@ export function TarjetaBarberia({
                 },
               ]}
             >
-              {lineaBarberia(barberia)}
+              {lineaBarberiaSinCortes(barberia)}
             </Text>
           </View>
         </View>

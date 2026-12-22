@@ -157,6 +157,7 @@ describe('T10.40: O4 barbería pausada y avisos O6 en la app móvil', () => {
       esFavorita: true,
       distanciaKm: null,
       proximoHorarioHoy: null,
+      abreEn: null,
       precioDesde: '12.00',
       zonaHoraria: 'America/Guayaquil',
     };

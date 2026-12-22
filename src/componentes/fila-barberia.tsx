@@ -10,6 +10,12 @@ import Animated, {
 import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
+import {
+  estadoBarberia,
+  estaDisponibleAhora,
+  etiquetaAccesibleBarberia,
+  lineaBarberiaSinCortes,
+} from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { espacios, fuentes, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -62,12 +68,7 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
-  const pausada = !barberia.visibleParaClientes;
-  const estado = pausada
-    ? textos.explorar.cerradaTemporalmente
-    : barberia.abierta
-      ? textos.explorar.abierta
-      : textos.explorar.cerrada;
+  const estado = estadoBarberia(barberia);
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
@@ -80,11 +81,7 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
     <Animated.View style={estiloAnimado}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={textos.explorar.etiquetaFila(
-          barberia.nombre,
-          barberia.direccion,
-          estado,
-        )}
+        accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
         accessibilityHint={textos.explorar.pistaFila}
         testID={`fila-barberia-${barberia.id}`}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
@@ -121,11 +118,12 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
             </Text>
             <EtiquetaEstado
               texto={estado}
-              tono={!pausada && barberia.abierta ? 'exito' : 'neutro'}
+              tono={estaDisponibleAhora(barberia) ? 'exito' : 'neutro'}
             />
           </View>
           <Text
             testID="calificacion-barberia"
+            numberOfLines={2}
             style={[
               tipografia.ayudaFuerte,
               estilos.calificacion,
@@ -134,13 +132,7 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
               },
             ]}
           >
-            {calificacion.texto}
-          </Text>
-          <Text
-            numberOfLines={2}
-            style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
-          >
-            {barberia.direccion}
+            {lineaBarberiaSinCortes(barberia)}
           </Text>
         </View>
       </Pressable>

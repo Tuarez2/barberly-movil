@@ -19,7 +19,7 @@ import { textos } from '@/textos';
 import Bienvenida from '../app/(autenticacion)/bienvenida';
 import LayoutCliente from '../app/(cliente)/_layout';
 import Explorar from '../app/(cliente)/(pestanas)/explorar';
-import { reiniciarFiltros } from '../src/explorar/filtros';
+import { cambiarFiltros, filtrosActuales, reiniciarFiltros } from '../src/explorar/filtros';
 import { renderConConsultas } from './utilidades';
 
 const ID = '11111111-1111-4111-8111-111111111111';
@@ -233,6 +233,30 @@ describe('D-115: el invitado en ProveedorSesion', () => {
     await waitFor(() =>
       expect(screen.getByTestId('estado').props.children).toBe('sin-sesion|false'),
     );
+  });
+
+  it('cerrar sesión y una sesión vencida borran la ubicación en memoria de Explorar (RN-BUS-A)', async () => {
+    await renderConSesion(<Estado />);
+    await waitFor(() =>
+      expect(screen.getByTestId('estado').props.children).toBe('sin-sesion|false'),
+    );
+    await fireEvent.press(screen.getByTestId('invitado'));
+    await fireEvent.press(screen.getByTestId('entrar'));
+    await waitFor(() =>
+      expect(screen.getByTestId('estado').props.children).toBe('con-sesion|false'),
+    );
+
+    cambiarFiltros({ texto: 'norte', ubicacion: { lat: -2.171, lng: -79.922 } });
+    await fireEvent.press(screen.getByTestId('salir'));
+    await waitFor(() =>
+      expect(screen.getByTestId('estado').props.children).toBe('sin-sesion|false'),
+    );
+    expect(filtrosActuales().ubicacion).toBeUndefined();
+    expect(filtrosActuales().texto).toBe('');
+
+    cambiarFiltros({ ubicacion: { lat: -2.171, lng: -79.922 } });
+    await act(async () => mockAlInvalidar?.());
+    expect(filtrosActuales().ubicacion).toBeUndefined();
   });
 
   it('una sesión invalidada (vencida) limpia el invitado y no vuelve a Explorar sin cuenta', async () => {

@@ -83,6 +83,11 @@ export function paginaSiguiente({ pagina, limite, total }: MetaPaginacion): numb
   return pagina * limite < total ? pagina + 1 : undefined;
 }
 
+// Lo mismo sin lat ni lng: si solo cambió la ubicación, la lista visible no vuelve a cargar (D-118).
+function sinUbicacion(filtros: FiltrosBarberias): string {
+  return JSON.stringify({ ...filtros, lat: undefined, lng: undefined });
+}
+
 export function useBarberias(filtros: FiltrosBarberias) {
   return useInfiniteQuery({
     // Las coordenadas viven solo en la caché en memoria; nada se persiste (RN-BUS-A).
@@ -90,6 +95,12 @@ export function useBarberias(filtros: FiltrosBarberias) {
     queryFn: ({ pageParam }) => listarBarberias(filtros, pageParam),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
+    // D-118: al llegar la ubicación sin que cambie nada más, se conservan los datos anteriores y la
+    // lista no vuelve al esqueleto ni salta; cualquier otro cambio de filtros carga como siempre.
+    placeholderData: (anterior, consultaAnterior) => {
+      const previos = consultaAnterior?.queryKey[2] as FiltrosBarberias | undefined;
+      return previos && sinUbicacion(previos) === sinUbicacion(filtros) ? anterior : undefined;
+    },
   });
 }
 

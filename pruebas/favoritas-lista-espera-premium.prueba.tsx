@@ -70,6 +70,7 @@ function barberia(
     esFavorita: true,
     distanciaKm: 1.2,
     proximoHorarioHoy: null,
+    abreEn: null,
     precioDesde: '12.00',
     zonaHoraria: 'America/Guayaquil',
     ...cambios,
@@ -584,4 +585,47 @@ it('T10.152: sin filas Ver todas muestra solo el error de lista vacía', async (
   expect(await screen.findByTestId('error-todas')).toBeTruthy();
   expect(screen.queryByTestId('error-refresco')).toBeNull();
   expect(screen.queryByTestId('error-mas')).toBeNull();
+});
+
+describe('D-118: el círculo de actualizar solo sale al deslizar (Ver todas)', () => {
+  const refrescando = () =>
+    screen.getByTestId('todas-barberias').props.refreshControl.props.refreshing;
+
+  it.each([
+    ['con éxito', false],
+    ['con error', true],
+  ])('aparece al deslizar y se oculta al terminar la recarga %s', async (_nombre, falla) => {
+    fetchSimulado.mockResolvedValueOnce(
+      respuesta(200, {
+        datos: [barberia(BARBERIA_1, 'Barbería Central')],
+        meta: { pagina: 1, limite: 10, total: 1 },
+      }),
+    );
+    await renderConConsultas(<VerTodasBarberias />);
+    await screen.findByTestId(`tarjeta-barberia-${BARBERIA_1}`);
+    expect(refrescando()).toBe(false);
+
+    let terminar: (() => void) | undefined;
+    fetchSimulado.mockImplementationOnce(
+      () =>
+        new Promise((resolver) => {
+          terminar = () =>
+            resolver(
+              falla
+                ? respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'Error' } })
+                : respuesta(200, {
+                    datos: [barberia(BARBERIA_1, 'Barbería Central')],
+                    meta: { pagina: 1, limite: 10, total: 1 },
+                  }),
+            );
+        }),
+    );
+    await act(async () => {
+      screen.getByTestId('todas-barberias').props.refreshControl.props.onRefresh();
+    });
+    expect(refrescando()).toBe(true);
+
+    await act(async () => terminar?.());
+    await waitFor(() => expect(refrescando()).toBe(false));
+  });
 });

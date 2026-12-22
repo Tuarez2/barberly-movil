@@ -520,6 +520,7 @@ describe('D-73 (T10.18): cachePolicy en imágenes públicas y privadas', () => {
       esFavorita: false,
       distanciaKm: null,
       proximoHorarioHoy: null,
+      abreEn: null,
       precioDesde: '10.00',
     };
 

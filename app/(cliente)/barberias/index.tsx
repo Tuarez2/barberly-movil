@@ -15,9 +15,10 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
   aConsulta,
   hayFiltrosActivos,
-  reiniciarFiltros,
+  quitarFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
+import { barberiasUnicas } from '@/explorar/tarjeta';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -26,6 +27,7 @@ import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { volverORespaldo } from '@/utilidades/navegacion';
 import { useValorConRetardo } from '@/utilidades/retardo';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 
 const RETARDO_BUSQUEDA = 300;
 const ESQUELETOS = [0, 1, 2];
@@ -43,8 +45,9 @@ export default function VerTodasBarberias() {
   const consulta = useBarberias(
     aConsulta(invitado ? { ...filtros, favoritas: false } : filtros, busqueda),
   );
+  const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const favorita = useAlternarFavorita();
-  const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  const barberias = barberiasUnicas(consulta.data?.pages);
   const mostrarErrorRefresco =
     barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
@@ -104,7 +107,7 @@ export default function VerTodasBarberias() {
           <Boton
             etiqueta={t.quitarFiltros}
             tipo="texto"
-            alPresionar={reiniciarFiltros}
+            alPresionar={quitarFiltros}
             testID="boton-quitar-filtros"
           />
         ) : null}
@@ -121,8 +124,8 @@ export default function VerTodasBarberias() {
         keyExtractor={(barberia) => barberia.id}
         refreshControl={
           <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}

@@ -1,7 +1,7 @@
 // Fila con desplazamiento horizontal y un degradado en el borde derecho mientras quede contenido
 // por ver (T8.30, chips de Explorar). El degradado va de colorFondo en el borde a transparente con
 // los tokens del tema (claro y oscuro) y no recibe toques (pointerEvents="none").
-import { type ReactNode, useRef, useState } from 'react';
+import { type ComponentRef, type ReactNode, type Ref, useRef, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -23,6 +23,8 @@ interface PropiedadesFilaHorizontalDesvanecida {
   accessibilityLabel?: string;
   contentContainerStyle?: StyleProp<ViewStyle>;
   children: ReactNode;
+  // Para volver la fila al inicio (D-118, «Todo»).
+  refDesplazamiento?: Ref<ComponentRef<typeof ScrollView>>;
   testID?: string;
 }
 
@@ -30,6 +32,7 @@ export function FilaHorizontalDesvanecida({
   accessibilityLabel,
   contentContainerStyle,
   children,
+  refDesplazamiento,
   testID,
 }: PropiedadesFilaHorizontalDesvanecida) {
   const { colores } = useTema();
@@ -55,6 +58,7 @@ export function FilaHorizontalDesvanecida({
   return (
     <View>
       <ScrollView
+        ref={refDesplazamiento}
         horizontal
         accessibilityLabel={accessibilityLabel}
         showsHorizontalScrollIndicator={false}

@@ -1,9 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { useEnLinea } from '@/api/conexion';
 import { textos } from '@/textos';
-import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono } from './icono';
@@ -25,6 +24,7 @@ export function TarjetaAsesor({
   const descripcion = enBarberia ? textos.detalleBarberia.asesorDetalle : t.detalle;
   const detalle = enLinea ? descripcion : textos.sinConexion.explicacionAccion;
   const etiquetaEnLinea = enBarberia ? `${titulo}. ${descripcion}` : t.etiqueta;
+  // D-118: el latón queda solo en el ícono del asesor; el resto de la tarjeta es neutro.
   const acento = colores.colorAcentoTexto;
   return (
     <View style={enBarberia ? undefined : estilos.margen}>
@@ -42,30 +42,17 @@ export function TarjetaAsesor({
           estilos.tarjeta,
           {
             backgroundColor: colores.colorSuperficie,
-            borderColor: enLinea ? conAlfa(acento, pressed ? 1 : 0.68) : colores.colorBorde,
+            borderColor: pressed ? colores.colorTextoSecundario : colores.colorBorde,
           },
         ]}
         testID={enBarberia ? 'boton-abrir-asesor' : 'tarjeta-asesor'}
       >
-        {enLinea ? (
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <Svg width="100%" height="100%">
-              <Defs>
-                <LinearGradient id="luz-asesor" x1="0" y1="0" x2="1" y2="0.55">
-                  <Stop offset="0" stopColor={colores.colorAcento} stopOpacity={0.14} />
-                  <Stop offset="1" stopColor={colores.colorAcento} stopOpacity={0} />
-                </LinearGradient>
-              </Defs>
-              <Rect width="100%" height="100%" fill="url(#luz-asesor)" />
-            </Svg>
-          </View>
-        ) : null}
         <View
           style={[
             estilos.caja,
             {
-              backgroundColor: enLinea ? conAlfa(colores.colorAcento, 0.1) : colores.colorFondo,
-              borderColor: enLinea ? conAlfa(acento, 0.62) : colores.colorBorde,
+              backgroundColor: colores.colorFondo,
+              borderColor: colores.colorBorde,
             },
           ]}
         >
@@ -81,11 +68,7 @@ export function TarjetaAsesor({
             {detalle}
           </Text>
         </View>
-        <Icono
-          nombre="siguiente"
-          color={enLinea ? acento : colores.colorTextoSecundario}
-          tamano={18}
-        />
+        <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
       </Pressable>
     </View>
   );

@@ -61,6 +61,7 @@ function barberia(cambios: Partial<BarberiaListada> = {}): BarberiaListada {
     esFavorita: false,
     distanciaKm: null,
     proximoHorarioHoy: null,
+    abreEn: null,
     precioDesde: '8.00',
     zonaHoraria: 'America/Guayaquil',
     ...cambios,
@@ -371,19 +372,20 @@ describe('D-58: "Libre hoy HH:MM" en la zona de la barbería', () => {
     expect(screen.getByText('Libre hoy 21:30')).toBeTruthy();
   });
 
-  it('sin hueco hoy muestra el estado y, sin distancia, la dirección con las estrellas', async () => {
+  it('sin hueco hoy muestra el estado y, sin distancia, estrellas y precio sin dirección', async () => {
     await renderConConsultas(<TarjetaBarberia barberia={barberia()} alPresionar={jest.fn()} />);
 
     expect(screen.getByText('Abierta')).toBeTruthy();
-    expect(screen.getByText('★ 4.8 (12) · Av. Principal 1')).toBeTruthy();
+    expect(screen.getByText('★ 4.8 (12) · desde $8')).toBeTruthy();
+    expect(screen.queryByText(/Av. Principal/)).toBeNull();
   });
 
-  it('con distancia la muestra en lugar de la dirección', async () => {
+  it('con distancia la muestra entre las estrellas y el precio', async () => {
     await renderConConsultas(
       <TarjetaBarberia barberia={barberia({ distanciaKm: 1.2 })} alPresionar={jest.fn()} />,
     );
 
-    expect(screen.getByText('★ 4.8 (12) · 1,2 km')).toBeTruthy();
+    expect(screen.getByText('★ 4.8 (12) · A 1,2 km · desde $8')).toBeTruthy();
   });
 
   it('el corazón de la tarjeta avisa a quien la usa y no existe sin esa función', async () => {

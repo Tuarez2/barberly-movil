@@ -20,6 +20,7 @@ import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
 import { EsqueletoTarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import { estadoBarberia, estaDisponibleAhora } from '@/explorar/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { irAExplorarSinDuplicar } from '@/reserva/ir-a-explorar';
 import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
@@ -267,7 +268,8 @@ function TarjetaBarberiaEstilo({
     .filter((foto) => foto.url && fallidas[foto.id] !== foto.url)
     .slice(0, 3);
   const { barberia, servicio, precioDesde, duracionMinutos } = opcion;
-  const estado = barberia.abierta ? tExplorar.abierta : tExplorar.cerrada;
+  const estado = estadoBarberia(barberia);
+  const disponible = estaDisponibleAhora(barberia);
 
   return (
     <Pressable
@@ -303,7 +305,7 @@ function TarjetaBarberiaEstilo({
               estilos.estadoChip,
               {
                 backgroundColor: conAlfa(
-                  barberia.abierta ? colores.colorExito : colores.colorTextoSecundario,
+                  disponible ? colores.colorExito : colores.colorTextoSecundario,
                   0.14,
                 ),
               },
@@ -313,9 +315,7 @@ function TarjetaBarberiaEstilo({
               style={[
                 estilos.puntoEstado,
                 {
-                  backgroundColor: barberia.abierta
-                    ? colores.colorExito
-                    : colores.colorTextoSecundario,
+                  backgroundColor: disponible ? colores.colorExito : colores.colorTextoSecundario,
                 },
               ]}
             />
@@ -323,7 +323,7 @@ function TarjetaBarberiaEstilo({
               style={[
                 tipografia.ayudaFuerte,
                 {
-                  color: barberia.abierta ? colores.colorExito : colores.colorTextoSecundario,
+                  color: disponible ? colores.colorExito : colores.colorTextoSecundario,
                 },
               ]}
             >

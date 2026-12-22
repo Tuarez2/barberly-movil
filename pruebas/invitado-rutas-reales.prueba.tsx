@@ -138,6 +138,7 @@ const BARBERIA_LISTADA: BarberiaListada = {
   esFavorita: false,
   distanciaKm: null,
   proximoHorarioHoy: null,
+  abreEn: null,
   precioDesde: '12.00',
   zonaHoraria: 'America/Guayaquil',
 };
