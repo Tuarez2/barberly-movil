@@ -240,8 +240,6 @@ export const textos = {
     vacioTitulo: 'Aún no tienes favoritas.',
     vacio: 'Toca el corazón de una barbería para guardarla aquí.',
     explorar: 'Explorar barberías',
-    perfilFila: 'Barberías favoritas',
-    atras: 'Volver al perfil',
   },
   verTodas: {
     titulo: ['Todas las ', 'barberías'] as const,
@@ -1761,7 +1759,6 @@ export const textos = {
   },
   // «Mi enlace para reservar» en el Perfil del barbero (E4D.AA, T10.117, D-109).
   enlaceBarbero: {
-    titulo: 'Mi enlace para reservar',
     tituloPantalla: ['Mi ', { texto: 'enlace.' }] as const,
     descripcion: 'Comparte este enlace o código QR para que tus clientes reserven directo contigo.',
     altQr: (nombre: string) => `Código QR para reservar con ${nombre}`,
@@ -1787,16 +1784,12 @@ export const textos = {
     titulo: 'Mi perfil',
     correo: 'Correo',
     telefono: 'Teléfono',
-    barberias: 'Tus barberías',
     rol: { PROPIETARIO: 'Propietario', BARBERO: 'Barbero' },
     secciones: {
       cuenta: 'Cuenta',
       apariencia: 'Apariencia',
       notificaciones: 'Notificaciones',
       asesor: 'Asesor de estilo',
-      barberias: 'Barberías',
-      privacidad: 'Privacidad',
-      ayuda: 'Ayuda',
       ayudaPrivacidad: 'Ayuda y privacidad',
       legal: 'Legal',
     },
@@ -1920,7 +1913,6 @@ export const textos = {
     subtitulo: 'Te avisamos si se libera un horario. El aviso no reserva por ti.',
     cargando: 'Cargando tu lista de espera',
     reintentar: 'Reintentar',
-    conBarbero: (servicio: string, barbero: string) => `${servicio} · con ${barbero}`,
     conBarberoLinea: (barbero: string) => `con ${barbero}`,
     conCualquieraLinea: 'con cualquiera disponible',
     etiquetaInscripcion: (barberia: string, servicio: string, barbero: string, fecha: string) =>
@@ -2007,7 +1999,6 @@ export const textos = {
     clienteDescripcion: 'Reserva y gestiona tus propias citas',
   },
   editarPerfil: {
-    titulo: 'Edita tu perfil.',
     tituloPantalla: ['Edita tu ', { texto: 'perfil.' }] as const,
     notaCliente: 'Tu barbero ve tu nombre y teléfono en tus citas.',
     notaBarbero: 'El nombre que ven tus clientes lo cambia el propietario desde el panel.',
@@ -2032,7 +2023,6 @@ export const textos = {
       'El acceso a la cámara está bloqueado. Actívalo en los ajustes del teléfono o elige una foto de tu galería.',
   },
   cambiarClave: {
-    titulo: 'Cambiar contraseña',
     tituloPantalla: ['Cambia tu ', { texto: 'contraseña.' }] as const,
     actual: 'Contraseña actual',
     nueva: 'Nueva contraseña',
@@ -2062,7 +2052,6 @@ export const textos = {
     },
   },
   preferenciasNotificaciones: {
-    titulo: 'Avisos',
     tituloPantalla: ['Elige tus ', { texto: 'avisos.' }] as const,
     subtitulo: 'Llegan a tu teléfono y a tu bandeja.',
     cargando: 'Cargando tus avisos',
@@ -2157,7 +2146,6 @@ export const textos = {
     },
   },
   eliminarCuenta: {
-    titulo: 'Eliminar mi cuenta',
     tituloPantalla: ['Eliminar mi ', { texto: 'cuenta.' }] as const,
     subtitulo: 'Esta acción es permanente y no se puede deshacer.',
     quePasaTitulo: '¿Qué pasa al eliminar tu cuenta?',
@@ -2212,7 +2200,6 @@ export const textos = {
   },
   // Portafolio por barbero (E4D.F, D-74).
   portafolio: {
-    perfilFila: 'Mis trabajos',
     tituloBarbero: ['Mis ', 'trabajos.'] as const,
     contador: (actual: number, maximo: number) => `${actual} de ${maximo}`,
     agregar: 'Agregar',

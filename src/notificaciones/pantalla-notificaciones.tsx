@@ -247,7 +247,7 @@ export function PantallaNotificaciones() {
             >
               {grupo.titulo}
             </Text>
-            <View style={estilos.listaGrupo}>
+            <View>
               {grupo.elementos.map((item, indice) => {
                 const esUltima = indice === grupo.elementos.length - 1;
                 const siguiente = grupo.elementos[indice + 1];
@@ -410,7 +410,6 @@ const estilos = StyleSheet.create({
   esqueletos: { gap: espacios.espacioOpcion },
   grupos: { gap: espacios.espacio5 },
   grupo: { gap: espacios.espacio3 },
-  listaGrupo: {},
   espacioEntreFilas: {
     height: espacios.espacio2,
     justifyContent: 'center',

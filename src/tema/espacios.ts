@@ -11,4 +11,6 @@ export const espacios = {
   espacioCompacto: 10,
   // Dentro de opciones y avisos (65:332, 69:520).
   espacioOpcion: 14,
+  // Separación entre el encabezado Premium y el primer bloque de contenido (D-114).
+  separacionEncabezadoPremium: 28,
 } as const;

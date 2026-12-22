@@ -19,7 +19,6 @@ export interface PropiedadesEncabezadoPantalla {
   subtitulo?: string;
   accionDerecha?: ReactNode;
   respaldoVolver: Href;
-  testIDTitulo?: string;
 }
 
 const TAMANO_ATRAS = 44;
@@ -30,7 +29,6 @@ export function EncabezadoPantalla({
   subtitulo,
   accionDerecha,
   respaldoVolver,
-  testIDTitulo = 'titulo-pantalla',
 }: PropiedadesEncabezadoPantalla) {
   const router = useRouter();
   const { colores } = useTema();
@@ -59,7 +57,7 @@ export function EncabezadoPantalla({
           <TituloDestacado
             tramos={tramos}
             estilo={tipografia.tituloDetalle}
-            testID={testIDTitulo}
+            testID="titulo-pantalla"
           />
         </Entrada>
         {subtitulo ? (
