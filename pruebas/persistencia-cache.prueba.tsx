@@ -14,6 +14,7 @@ import {
   aplicarDefaultsPersistencia,
   borrarCacheUsuario,
   CARPETA_CACHE,
+  crearAlmacenArchivoCache,
   crearPersisterCache,
   debePersistirConsulta,
   esClavePersistible,
@@ -409,5 +410,18 @@ describe('D-73: adaptador de archivo por usuarioId, buster y archivos dañados',
     expect(consultaOtra?.gcTime).toBe(GC_TIME_OTRA_SEMANA_MS);
     expect(GC_TIME_OTRA_SEMANA_MS).toBe(5 * 60 * 1000);
     cliente.clear();
+  });
+});
+
+describe('D-115: el invitado no deja nada en disco', () => {
+  it('sin usuario activo, setItem no escribe ningún archivo ni getItem restaura nada', async () => {
+    fijarUsuarioCache(null);
+    const almacen = crearAlmacenArchivoCache(() => null);
+
+    await almacen.setItem('cache', JSON.stringify({ barberias: [BARBERIA_ID] }));
+
+    expect(mockArchivos.size).toBe(0);
+    expect(mockDirectorios.size).toBe(0);
+    expect(await almacen.getItem('cache')).toBeNull();
   });
 });

@@ -50,6 +50,7 @@ jest.mock('expo-router', () => {
     Redirect: ({ href }: { href: string }) => <TextoMock>{`redirige a ${href}`}</TextoMock>,
     useRouter: () => ({ replace: mockReemplazar, push: jest.fn(), back: jest.fn() }),
     useSegments: () => [],
+    useNavigation: () => undefined,
   };
 });
 
@@ -136,7 +137,8 @@ describe('D-53: retomar ¿Cómo usarás Barlis? tras cerrar la app', () => {
     jest.mocked(consultarPerfil).mockResolvedValue(perfil());
     const eleccion = await abrirApp(<ComoUsaras />);
     await fireEvent.press(await screen.findByTestId('opcion-quiero-reservar'));
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/explorar'));
+    // D-115: pasa por la entrada, que abre el destino guardado y deja la pila sin pantallas ajenas.
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
     await eleccion.unmount();
 
     await abrirApp(<Inicio />);

@@ -6,13 +6,12 @@ import { Pressable, Text } from 'react-native';
 
 import { consultarPerfil } from '@/api/autenticacion';
 import type { PerfilUsuario } from '@/api/contrato';
-import { PESTANAS_INVITADO } from '@/componentes/pestanas-por-rol';
 import {
   guardarDestinoPendiente,
   limpiarDestinoPendiente,
   verDestinoPendiente,
 } from '@/sesion/destino-pendiente';
-import { rutaPermitidaParaInvitado } from '@/sesion/modo-invitado';
+import { destinoAlPedirCuenta, rutaPermitidaParaInvitado } from '@/sesion/modo-invitado';
 import { ProveedorPedirCuenta, usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { ProveedorSesion, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -29,6 +28,7 @@ const mockAlmacen = new Map<string, string>();
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 let mockRuta = '/explorar';
+let mockSegmentos: string[] = ['(cliente)', '(pestanas)', 'explorar'];
 let mockAlInvalidar: (() => void) | undefined;
 
 jest.mock('expo-secure-store', () => ({
@@ -57,6 +57,7 @@ jest.mock('expo-router', () => {
     Redirect: ({ href }: { href: string }) => <TextoMock>{`redirige a ${href}`}</TextoMock>,
     Stack: () => <TextoMock>pila</TextoMock>,
     usePathname: () => mockRuta,
+    useSegments: () => mockSegmentos,
     useIsFocused: () => true,
     useFocusEffect: jest.fn(),
     useRouter: () => ({ push: mockEmpujar, replace: mockReemplazar, back: jest.fn() }),
@@ -119,12 +120,18 @@ describe('D-115: rutas que puede abrir el invitado', () => {
     expect(rutaPermitidaParaInvitado(ruta)).toBe(false);
   });
 
-  it('la barra del invitado solo trae Explorar, Mis citas y Asesor', () => {
-    expect(PESTANAS_INVITADO.map((pestana) => pestana.seccion)).toEqual([
-      'explorar',
-      'citas',
-      'asesor',
-    ]);
+  it.each([
+    [`/barberias/${ID}`, `/barberias/${ID}`],
+    [`/barberias/${ID}/`, `/barberias/${ID}`],
+    [`/barberias/${ID}/barberos/${PERFIL_ID}`, `/barberias/${ID}/barberos/${PERFIL_ID}`],
+    [`/barberias/${ID}/barberos/${PERFIL_ID}/trabajos`, `/barberias/${ID}/barberos/${PERFIL_ID}`],
+    ['/explorar', null],
+    ['/barberias', null],
+    [`/barberias/${ID}/reserva/servicio`, null],
+    ['/perfil/favoritas', null],
+    [null, null],
+  ])('al pedir cuenta desde %s el destino es %s', (ruta, destino) => {
+    expect(destinoAlPedirCuenta(ruta)).toBe(destino);
   });
 });
 
@@ -285,6 +292,16 @@ describe('D-115: guardia del layout del cliente', () => {
     expect(screen.queryByText('pila')).toBeNull();
   });
 
+  it('con la hoja abierta sobre Registro (ruta fuera de (cliente)) el Stack del invitado se queda', async () => {
+    mockRuta = '/registro';
+    mockSegmentos = ['(autenticacion)', 'registro'];
+    await render(<LayoutCliente />);
+
+    expect(screen.getByText('pila')).toBeTruthy();
+    expect(screen.queryByText(/redirige a/)).toBeNull();
+    mockSegmentos = ['(cliente)', '(pestanas)', 'explorar'];
+  });
+
   it('sin invitado y sin sesión sigue yendo a la Bienvenida y guarda el enlace', async () => {
     mockInvitado = false;
     mockRuta = `/barberias/${ID}`;
@@ -308,6 +325,7 @@ describe('D-115: HojaPedirCuenta', () => {
     ['favoritas', 'Crea tu cuenta para guardar favoritas'],
     ['asesor', 'Crea tu cuenta para usar el asesor'],
     ['citas', 'Crea tu cuenta para ver tus citas'],
+    ['perfil', 'Crea tu cuenta para tener tu perfil'],
   ] as const)('para %s el título es «%s»', async (accion, titulo) => {
     await render(
       <ProveedorPedirCuenta>
@@ -322,6 +340,7 @@ describe('D-115: HojaPedirCuenta', () => {
   });
 
   it('Crear cuenta e Iniciar sesión llevan a su pantalla; Ahora no solo cierra', async () => {
+    mockRuta = '/explorar';
     await render(
       <ProveedorPedirCuenta>
         <PedirDesde accion="reservar" />
@@ -330,6 +349,7 @@ describe('D-115: HojaPedirCuenta', () => {
     await fireEvent.press(screen.getByTestId('pedir'));
     await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-crear-cuenta'));
     expect(mockEmpujar).toHaveBeenCalledWith('/registro');
+    expect(verDestinoPendiente()).toBeNull();
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
 
     await act(async () => {
@@ -344,6 +364,42 @@ describe('D-115: HojaPedirCuenta', () => {
     await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
     expect(mockEmpujar).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['una barbería', `/barberias/${ID}`, `/barberias/${ID}`],
+    [
+      'un perfil de barbero',
+      `/barberias/${ID}/barberos/${PERFIL_ID}`,
+      `/barberias/${ID}/barberos/${PERFIL_ID}`,
+    ],
+    [
+      'los trabajos de un barbero',
+      `/barberias/${ID}/barberos/${PERFIL_ID}/trabajos`,
+      `/barberias/${ID}/barberos/${PERFIL_ID}`,
+    ],
+    ['Explorar', '/explorar', null],
+    ['Ver todas', '/barberias', null],
+  ])(
+    'desde %s, Crear cuenta guarda el destino %s y reemplaza el anterior',
+    async (_n, ruta, destino) => {
+      mockRuta = ruta;
+      guardarDestinoPendiente(`/barberias/${PERFIL_ID}`);
+      await render(
+        <ProveedorPedirCuenta>
+          <PedirDesde accion="reservar" />
+        </ProveedorPedirCuenta>,
+      );
+
+      await fireEvent.press(screen.getByTestId('pedir'));
+      await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-iniciar-sesion'));
+
+      expect(verDestinoPendiente()).toBe(destino);
+      limpiarDestinoPendiente();
+      await act(async () => {
+        await new Promise((resolver) => setTimeout(resolver, 700));
+      });
+    },
+  );
 
   it('fuera del modo invitado usePedirCuenta no hace nada y responde false', async () => {
     let resultado: boolean | undefined;

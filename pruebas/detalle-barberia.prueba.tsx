@@ -21,6 +21,7 @@ jest.mock('@/utilidades/usar-ahora-visible', () => ({ useAhoraVisible: () => moc
 
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
+  usePathname: () => `/barberias/${ID}`,
   usePreventRemove: jest.fn(),
   useLocalSearchParams: () => ({ id: ID, aviso: mockAviso }),
   useRouter: () => ({

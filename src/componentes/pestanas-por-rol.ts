@@ -9,9 +9,6 @@ export const PESTANAS_CLIENTE = [
   { seccion: 'perfil', etiqueta: textos.navegacion.perfil, icono: 'usuario' },
 ] as const satisfies readonly Pestana<string>[];
 
-// D-115: sin cuenta no hay Perfil.
-export const PESTANAS_INVITADO = PESTANAS_CLIENTE.filter((pestana) => pestana.seccion !== 'perfil');
-
 export const PESTANAS_BARBERO = [
   { seccion: 'hoy', etiqueta: textos.navegacion.hoy, icono: 'reloj' },
   { seccion: 'semana', etiqueta: textos.navegacion.semana, icono: 'calendario' },

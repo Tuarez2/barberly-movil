@@ -1,4 +1,4 @@
-import { Redirect, Stack, usePathname } from 'expo-router';
+import { Redirect, Stack, usePathname, useSegments } from 'expo-router';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { PantallaCarga } from '@/componentes/pantalla-carga';
@@ -12,6 +12,7 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 export default function LayoutCliente() {
   const { estado, perfil, invitado } = useSesion();
   const rutaActual = usePathname();
+  const segmentos: string[] = useSegments();
   const reducir = useReducedMotion();
   const opcionesPila = ({ route }: { route: { name: string } }) =>
     route.name === 'barberias/[id]/index'
@@ -26,8 +27,11 @@ export default function LayoutCliente() {
       : { headerShown: false, animation: reducir ? ('none' as const) : ('default' as const) };
   // D-115: sin cuenta solo se entra a Explorar, Ver todas, Detalle, Perfil del barbero y sus
   // trabajos; todo lo demás (incluida la reserva por enlace directo) vuelve a la Bienvenida.
+  // usePathname() es global: con la hoja abierta sobre Registro o Inicio de sesión este layout sigue
+  // montado, y esas rutas no son del invitado. Solo se evalúa cuando la ruta activa es de (cliente);
+  // si no, el Stack se queda como está y al volver atrás la pantalla conserva su desplazamiento.
   if (invitado) {
-    if (!rutaPermitidaParaInvitado(rutaActual)) {
+    if (segmentos[0] === '(cliente)' && !rutaPermitidaParaInvitado(rutaActual)) {
       guardarDestinoPendiente(rutaActual);
       return <Redirect href="/bienvenida" />;
     }

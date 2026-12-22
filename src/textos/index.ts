@@ -49,6 +49,7 @@ export const textos = {
       favoritas: ['Crea tu cuenta para ', 'guardar favoritas'],
       asesor: ['Crea tu cuenta para ', 'usar el asesor'],
       citas: ['Crea tu cuenta para ', 'ver tus citas'],
+      perfil: ['Crea tu cuenta para ', 'tener tu perfil'],
     },
     texto: 'Es gratis y toma menos de un minuto.',
     crearCuenta: 'Crear cuenta',

@@ -1,0 +1,482 @@
+// E4D.AG (D-115): «Explorar sin cuenta» con el árbol de rutas REAL de Expo Router (renderRouter),
+// sin simular useRouter. Comprueba que la hoja de crear cuenta no desmonta al invitado, que el acceso
+// deja la pila raíz sin pantallas del invitado ni de acceso, el destino pendiente y la sesión vencida.
+import { notifyManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { renderRouter, testRouter } from 'expo-router/testing-library';
+
+import type { BarberiaListada, MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
+import { limpiarDestinoPendiente, verDestinoPendiente } from '@/sesion/destino-pendiente';
+
+jest.setTimeout(30_000);
+
+const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
+const BARBERO_ID = '00000000-0000-4000-8000-0000000000e1';
+const USUARIO_ID = '00000000-0000-4000-8000-000000000001';
+
+const AHORA = new Date('2026-12-04T15:00:00.000Z');
+const SOLO_FECHA_FALSA = {
+  now: AHORA,
+  doNotFake: [
+    'hrtime',
+    'nextTick',
+    'performance',
+    'queueMicrotask',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'requestIdleCallback',
+    'cancelIdleCallback',
+    'setImmediate',
+    'clearImmediate',
+    'setInterval',
+    'clearInterval',
+    'setTimeout',
+    'clearTimeout',
+  ] as const,
+};
+
+const mockAlmacen = new Map<string, string>();
+let mockPerfil: PerfilUsuario;
+let mockAlInvalidar: (() => void) | undefined;
+let mockMontajesDetalle = 0;
+let desmontarActual: (() => void) | undefined;
+
+jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
+jest.mock('expo-splash-screen', () => ({
+  preventAutoHideAsync: jest.fn(async () => true),
+  hideAsync: jest.fn(async () => true),
+}));
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn(async (clave: string, valor: string) => void mockAlmacen.set(clave, valor)),
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacen.get(clave) ?? null),
+  deleteItemAsync: jest.fn(async (clave: string) => void mockAlmacen.delete(clave)),
+}));
+jest.mock('expo-notifications', () => ({
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
+  AndroidImportance: { DEFAULT: 3 },
+  setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  getPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: false })),
+  requestPermissionsAsync: jest.fn(async () => ({ granted: false, canAskAgain: false })),
+  getExpoPushTokenAsync: jest.fn(async () => ({ type: 'expo', data: '' })),
+  useLastNotificationResponse: jest.fn(() => null),
+  clearLastNotificationResponse: jest.fn(),
+  addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+}));
+jest.mock('expo-device', () => ({ isDevice: false, modelName: 'Test' }));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+jest.mock('@/firebase/acceso', () => ({
+  ...jest.requireActual('@/firebase/acceso'),
+  tieneProveedorCorreo: () => true,
+  entrarConCorreo: jest.fn(async () => ({
+    tipo: 'sesion',
+    datos: {
+      usuario: { id: '00000000-0000-4000-8000-000000000001', nombre: 'Ana Pérez' },
+      tokenAcceso: 'acceso-nuevo',
+      tokenRenovacion: 'renovacion-nueva',
+    },
+  })),
+}));
+jest.mock('@/api/cliente', () => ({
+  ...jest.requireActual('@/api/cliente'),
+  renovarSesion: jest.fn(async () => true),
+  escucharSesionInvalida: (funcion: (() => void) | undefined) => {
+    mockAlInvalidar = funcion;
+  },
+}));
+jest.mock('@/api/cliente-consultas', () => {
+  const { QueryClient } =
+    jest.requireActual<typeof import('@tanstack/react-query')>('@tanstack/react-query');
+  return {
+    crearClienteConsultas: () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: false, gcTime: Infinity },
+          mutations: { retry: false, gcTime: Infinity },
+        },
+      }),
+  };
+});
+// Cuenta cuántas veces se monta el detalle de la barbería: si la hoja lo desmontara, subiría.
+jest.mock('@/componentes/barra-inferior', () => {
+  const real = jest.requireActual<typeof import('@/componentes/barra-inferior')>(
+    '@/componentes/barra-inferior',
+  );
+  const { useEffect } = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...real,
+    BarraInferior: (props: React.ComponentProps<typeof real.BarraInferior>) => {
+      useEffect(() => {
+        mockMontajesDetalle += 1;
+      }, []);
+      return real.BarraInferior(props);
+    },
+  };
+});
+
+const MEMBRESIA_BARBERO: MembresiaUsuario = {
+  id: 'm-barbero-1',
+  rol: 'BARBERO',
+  barberoId: BARBERO_ID,
+  puedeEditarHorario: false,
+  barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' },
+};
+
+const BARBERIA_LISTADA: BarberiaListada = {
+  id: BARBERIA_ID,
+  nombre: 'Barbería Centro',
+  direccion: 'Av. Amazonas 123',
+  urlPortada: null,
+  abierta: true,
+  visibleParaClientes: true,
+  fechaRegresoEn: null,
+  calificacionPromedio: '4.80',
+  totalResenas: 12,
+  esFavorita: false,
+  distanciaKm: null,
+  proximoHorarioHoy: null,
+  precioDesde: '12.00',
+  zonaHoraria: 'America/Guayaquil',
+};
+
+function crearPerfil(membresias: MembresiaUsuario[] = []): PerfilUsuario {
+  return {
+    id: USUARIO_ID,
+    nombre: 'Ana Pérez',
+    correo: 'ana@barberly.test',
+    telefono: '+593991234567',
+    urlFoto: null,
+    perfilCompleto: true,
+    terminosVigentes: true,
+    versionTerminosVigente: '2026-12',
+    consentimientoIaEn: null,
+    pruebasIaRestantes: 2,
+    renuevaEn: '2026-12-05T05:00:00.000Z',
+    notificacionesNoLeidas: 0,
+    membresias,
+  };
+}
+
+function respuesta(status: number, cuerpo?: unknown) {
+  return {
+    ok: status < 400,
+    status,
+    json: () => Promise.resolve(cuerpo),
+  } as unknown as Response;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit?]>();
+const fetchOriginal = globalThis.fetch;
+const microtaskReal = globalThis.queueMicrotask;
+
+async function montarApp(initialUrl: string) {
+  jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+  const resultado = await renderRouter('./app', { initialUrl });
+  desmontarActual = resultado.unmount;
+  await act(async () => {
+    jest.runOnlyPendingTimers();
+  });
+  jest.useRealTimers();
+  jest.useFakeTimers({ ...SOLO_FECHA_FALSA, doNotFake: [...SOLO_FECHA_FALSA.doNotFake] });
+  return resultado;
+}
+
+beforeAll(() => {
+  notifyManager.setScheduler((cb) => microtaskReal(cb));
+});
+
+afterAll(() => {
+  notifyManager.setScheduler((cb) => {
+    setTimeout(cb, 0);
+  });
+  globalThis.fetch = fetchOriginal;
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  desmontarActual = undefined;
+  mockAlInvalidar = undefined;
+  mockMontajesDetalle = 0;
+  mockPerfil = crearPerfil();
+  limpiarDestinoPendiente();
+  mockAlmacen.clear();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+
+  fetchSimulado.mockImplementation(async (url) => {
+    const { pathname: ruta } = new URL(url);
+    if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });
+    if (ruta === '/api/v1/usuarios/yo/preferencias-notificaciones') {
+      return respuesta(200, {
+        datos: {
+          recordatorios: true,
+          listaEspera: true,
+          resenas: true,
+          volver: null,
+          volverPreguntadoVeces: 0,
+          volverPreguntadoCitaId: null,
+        },
+      });
+    }
+    if (ruta === '/api/v1/usuarios/yo/token-push') return respuesta(204);
+    if (ruta === '/api/v1/barberias') {
+      return respuesta(200, {
+        datos: [BARBERIA_LISTADA],
+        meta: { pagina: 1, limite: 10, total: 1 },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}`) {
+      return respuesta(200, {
+        datos: {
+          ...BARBERIA_LISTADA,
+          descripcion: null,
+          telefono: '+593991234567',
+          cierraA: '20:00',
+          latitud: null,
+          longitud: null,
+          horarios: [],
+          cierres: [],
+          reglas: {
+            minutosMinCancelacion: 120,
+            minutosMinAnticipacion: 30,
+            diasMaxAnticipacion: 30,
+            maxCitasActivas: 3,
+          },
+        },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/servicios`) {
+      return respuesta(200, { datos: [], meta: { total: 0 } });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos`) {
+      return respuesta(200, { datos: [], meta: { total: 0 } });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/resenas`) {
+      return respuesta(200, {
+        datos: [],
+        meta: { pagina: 1, limite: 10, total: 0, promedio: null },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`) {
+      return respuesta(200, {
+        datos: {
+          nombreVisible: 'Luis',
+          urlFoto: null,
+          barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' },
+          aceptaReservas: true,
+          servicios: [
+            {
+              id: '00000000-0000-4000-8000-0000000000a1',
+              nombre: 'Corte clásico',
+              precio: '12.00',
+              duracionMinutos: 30,
+            },
+          ],
+        },
+      });
+    }
+    if (ruta.endsWith('/portafolio')) {
+      return respuesta(200, { datos: [], meta: { total: 0, siguienteCursor: null } });
+    }
+    if (ruta.includes('/agenda')) {
+      return respuesta(200, {
+        datos: {
+          zonaHoraria: 'America/Guayaquil',
+          dias: [{ fecha: '2026-12-04', citas: [], bloqueos: [] }],
+        },
+      });
+    }
+    if (ruta === '/api/v1/citas' || ruta === '/api/v1/citas/mias') {
+      return respuesta(200, { datos: [], meta: { pagina: 1, limite: 10, total: 0 } });
+    }
+    return respuesta(200, { datos: [] });
+  });
+});
+
+afterEach(async () => {
+  if (desmontarActual) {
+    await act(async () => {
+      desmontarActual?.();
+    });
+    desmontarActual = undefined;
+  }
+  jest.useRealTimers();
+});
+
+type AppMontada = Awaited<ReturnType<typeof montarApp>>;
+
+function gruposRaiz(app: AppMontada) {
+  return app.getRouterState()?.routes[0]?.state?.routes ?? [];
+}
+
+// La pila raíz solo tiene (cliente) o (barbero), sin Bienvenida, acceso ni pantallas del invitado.
+function hijosDelUnicoGrupo(app: AppMontada, grupo: '(cliente)' | '(barbero)') {
+  const grupos = gruposRaiz(app);
+  expect(grupos.map((ruta) => ruta.name)).toEqual([grupo]);
+  return grupos[0]?.state?.routes.map((ruta) => ruta.name) ?? [];
+}
+
+type LlamadaFetch = [string, RequestInit?];
+const llamadasDetalle = (): LlamadaFetch[] =>
+  fetchSimulado.mock.calls.filter(
+    ([url]) => new URL(url).pathname === `/api/v1/barberias/${BARBERIA_ID}`,
+  );
+const cabeceraAutorizacion = (llamada: LlamadaFetch | undefined) =>
+  (llamada?.[1]?.headers as Record<string, string> | undefined)?.Authorization;
+
+async function entrarComoInvitado() {
+  await fireEvent.press(await screen.findByTestId('boton-explorar-sin-cuenta'));
+  expect(await screen.findByTestId('explorar')).toBeTruthy();
+}
+
+async function abrirBarberiaComoInvitado(app: AppMontada) {
+  await fireEvent.press(await screen.findByTestId(`tarjeta-barberia-${BARBERIA_ID}`));
+  await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+  expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+}
+
+async function iniciarSesionDesdeLaHoja() {
+  await fireEvent.press(await screen.findByTestId('hoja-pedir-cuenta-iniciar-sesion'));
+  await entrarConCorreoDesdeAcceso();
+}
+
+async function entrarConCorreoDesdeAcceso() {
+  await fireEvent.changeText(await screen.findByTestId('campo-correo'), 'ana@barberly.test');
+  await fireEvent.changeText(screen.getByTestId('campo-clave'), 'Clave1234');
+  await fireEvent.press(screen.getByTestId('boton-iniciar-sesion'));
+}
+
+describe('D-115 con rutas reales: la hoja de crear cuenta', () => {
+  it('invitado en una barbería → Reservar → Crear cuenta → atrás: sigue en esa barbería sin desmontarse', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+    await abrirBarberiaComoInvitado(app);
+    expect(mockMontajesDetalle).toBe(1);
+
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    expect(await screen.findByTestId('hoja-pedir-cuenta')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-crear-cuenta'));
+    await waitFor(() => expect(app.getPathname()).toBe('/registro'));
+    // Con la hoja ya cerrada y Registro encima, el invitado sigue montado: nada lo manda a la Bienvenida.
+    expect(app.getPathname()).not.toBe('/bienvenida');
+    expect(mockMontajesDetalle).toBe(1);
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(mockMontajesDetalle).toBe(1);
+  });
+
+  it('la pestaña Perfil abre la hoja «tener tu perfil» sin cambiar de pestaña', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+
+    await fireEvent.press(screen.getByTestId('pestana-perfil'));
+
+    expect(await screen.findByLabelText('Crea tu cuenta para tener tu perfil')).toBeTruthy();
+    expect(app.getPathname()).toBe('/explorar');
+    expect(screen.getByTestId('pestana-perfil')).toBeTruthy();
+    expect(screen.queryByTestId('pantalla-perfil')).toBeNull();
+  });
+});
+
+describe('D-115 con rutas reales: entrar con cuenta desde el modo invitado', () => {
+  it('desde una barbería → Ya tengo cuenta → sesión: abre esa barbería una sola vez y atrás va a Explorar', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+    await abrirBarberiaComoInvitado(app);
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    await iniciarSesionDesdeLaHoja();
+
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    expect(verDestinoPendiente()).toBeNull();
+    expect(testRouter.canGoBack()).toBe(true);
+    // La caché del invitado se descartó al entrar: el detalle se pidió de nuevo, ya con la sesión
+    // (esFavorita se recarga), y el invitado no dejó nada en disco (sin usuario no se persiste).
+    await waitFor(() => expect(llamadasDetalle().length).toBeGreaterThanOrEqual(2));
+    expect(cabeceraAutorizacion(llamadasDetalle()[0])).toBeUndefined();
+    expect(cabeceraAutorizacion(llamadasDetalle().at(-1))).toBe('Bearer acceso-nuevo');
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('desde Explorar → Ya tengo cuenta → sesión: Explorar una sola vez y sin destino anterior', async () => {
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+    await fireEvent.press(screen.getByTestId('pestana-citas'));
+    await iniciarSesionDesdeLaHoja();
+
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+    expect(verDestinoPendiente()).toBeNull();
+  });
+
+  it('una cuenta con rol de barbero activo va a su inicio, sin pantallas del invitado y sin destino guardado', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    const app = await montarApp('/');
+    await entrarComoInvitado();
+    await abrirBarberiaComoInvitado(app);
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    expect(verDestinoPendiente()).toBeNull();
+    await fireEvent.press(await screen.findByTestId('hoja-pedir-cuenta-iniciar-sesion'));
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+    await entrarConCorreoDesdeAcceso();
+
+    await waitFor(() => expect(app.getPathname()).toBe('/agenda/hoy'));
+    expect(hijosDelUnicoGrupo(app, '(barbero)')).toEqual(['agenda/(pestanas)']);
+    expect(verDestinoPendiente()).toBeNull();
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('D-109: desde el perfil de un barbero, una cuenta de barbero abre ese perfil como cliente', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    const app = await montarApp(`/`);
+    await entrarComoInvitado();
+    testRouter.push(`/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`);
+    await waitFor(() =>
+      expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`),
+    );
+    await fireEvent.press(await screen.findByText('Reservar con Luis'));
+    await iniciarSesionDesdeLaHoja();
+
+    await waitFor(() =>
+      expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`),
+    );
+    expect(await screen.findByText('Reservar con Luis')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual([
+      '(pestanas)',
+      'barberias/[id]/barberos/[perfilId]/index',
+    ]);
+  });
+});
+
+describe('D-115 con rutas reales: sesión vencida', () => {
+  it('una sesión vencida lleva a la Bienvenida, nunca al modo invitado', async () => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+
+    await act(async () => {
+      mockAlInvalidar?.();
+    });
+
+    await waitFor(() => expect(app.getPathname()).toBe('/bienvenida'));
+    expect(await screen.findByTestId('boton-explorar-sin-cuenta')).toBeTruthy();
+    expect(screen.queryByTestId('explorar')).toBeNull();
+  });
+});

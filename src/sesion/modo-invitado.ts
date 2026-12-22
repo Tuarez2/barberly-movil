@@ -16,3 +16,20 @@ export function rutaPermitidaParaInvitado(ruta: string | null | undefined): bool
   const sinBarraFinal = limpia.length > 1 ? limpia.replace(/\/+$/, '') : limpia;
   return PATRONES_INVITADO.some((patron) => patron.test(sinBarraFinal));
 }
+
+const PATRON_BARBERIA = new RegExp(`^/barberias/${UUID}$`, 'i');
+const PATRON_PERFIL_BARBERO = new RegExp(`^/barberias/${UUID}/barberos/${UUID}$`, 'i');
+const PATRON_TRABAJOS = new RegExp(`^(/barberias/${UUID}/barberos/${UUID})/trabajos$`, 'i');
+
+// D-115: a dónde debe volver quien pide cuenta desde la pantalla en que estaba. Una barbería o un
+// perfil de barbero se abren de nuevo; los trabajos de un barbero vuelven a su perfil; Explorar,
+// Ver todas y cualquier otra pantalla no dejan destino (null).
+export function destinoAlPedirCuenta(ruta: string | null | undefined): string | null {
+  if (!ruta) return null;
+  const limpia = ruta.trim().split(/[?#]/)[0] ?? '';
+  const sinBarraFinal = limpia.length > 1 ? limpia.replace(/\/+$/, '') : limpia;
+  if (PATRON_BARBERIA.test(sinBarraFinal) || PATRON_PERFIL_BARBERO.test(sinBarraFinal)) {
+    return sinBarraFinal;
+  }
+  return PATRON_TRABAJOS.exec(sinBarraFinal)?.[1] ?? null;
+}
