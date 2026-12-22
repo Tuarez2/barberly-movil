@@ -354,10 +354,11 @@ describe('Ticket del detalle: fecha, sello y resplandor (D-119)', () => {
     );
   });
 
+  // D-120: el sello vuelve al color de estado de la tabla única.
   const SELLOS = [
-    ['PENDIENTE', 'colorTextoSecundario'],
-    ['CONFIRMADA', 'colorTinta'],
-    ['COMPLETADA', 'colorTinta'],
+    ['PENDIENTE', 'colorAviso'],
+    ['CONFIRMADA', 'colorExito'],
+    ['COMPLETADA', 'colorTextoSecundario'],
     ['CANCELADA', 'colorError'],
     ['AUSENTE', 'colorTextoSecundario'],
   ] as const;
@@ -374,14 +375,14 @@ describe('Ticket del detalle: fecha, sello y resplandor (D-119)', () => {
     expect(estilo('sello-cita').borderColor).toBe(colores[modo][token]);
   });
 
-  it('«Cita lista» conserva su sello rojo, «RESERVADO» y el resplandor de latón', async () => {
+  it('«Cita lista» conserva el sello RESERVADO en rojo de marca y el resplandor de latón', async () => {
     await conModo(
       'claro',
       <TicketConfirmado cita={cita('CONFIRMADA') as CitaEnCache} zona={zona} variante="exito" />,
     );
 
     expect(estilo('sello-cita').borderColor).toBe(colores.claro.colorPrimario);
-    expect(screen.getByText('RESERVADO')).toBeTruthy();
+    expect(screen.getByText('RESERVADO')).toHaveStyle({ color: colores.claro.colorTextoPrimario });
     expect(screen.getByTestId('resplandor-ticket')).toBeTruthy();
   });
 

@@ -13,6 +13,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { CitaEnCache } from '@/api/citas';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
+import { colorDeTono } from '@/componentes/etiqueta-estado';
+import { tonoEstadoCita } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
 import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { Perforado } from '@/componentes/perforado';
@@ -28,7 +30,7 @@ const ALTO_CAIDA = espacios.espacio5;
 
 // Ticket de Cita lista (70:556). La variante "detalle" (D-101, 72:590) es la misma ficha quieta: sin
 // línea diagonal, sin animaciones ni vibración ni resplandor de latón, con el pago, el sello según el
-// estado (D-119: tinta, error o gris) y, si la cita está cancelada, la fecha tachada.
+// estado (D-120: la tabla única de estados) y, si la cita está cancelada, la fecha tachada.
 export function TicketConfirmado({
   cita,
   zona,
@@ -137,13 +139,12 @@ export function TicketConfirmado({
   const estado = t.estados[cita.estado];
   const pago = enDetalle ? filasPago(cita) : [];
   const etiqueta = t.etiquetaTicket(estado, t.cuando(fecha, hora), detalle);
-  // Sello del detalle (D-119): tinta si la cita está firme, rojo solo si se canceló y gris si espera.
-  const colorEstado =
-    cita.estado === 'CONFIRMADA' || cita.estado === 'COMPLETADA'
-      ? colores.colorTinta
-      : cita.estado === 'CANCELADA'
-        ? colores.colorError
-        : colores.colorTextoSecundario;
+  // Detalle: el sello es el estado y usa la tabla única (D-120). «Cita lista»: RESERVADO es el sello de
+  // la reserva, no un estado, y conserva el rojo de marca.
+  const colorSello = enDetalle
+    ? colorDeTono(tonoEstadoCita(cita.estado), colores)
+    : colores.colorPrimario;
+  const colorTextoSello = enDetalle ? colorSello : colores.colorTextoPrimario;
   const tachada = enDetalle && cita.estado === 'CANCELADA';
   const colorFecha = tachada ? colores.colorTextoSecundario : colores.colorTinta;
 
@@ -279,19 +280,10 @@ export function TicketConfirmado({
           {confirmado || enDetalle ? (
             <Animated.View
               accessible={false}
-              style={[
-                estilos.sello,
-                estiloSello,
-                { borderColor: enDetalle ? colorEstado : colores.colorPrimario },
-              ]}
+              style={[estilos.sello, estiloSello, { borderColor: colorSello }]}
               testID="sello-cita"
             >
-              <Text
-                style={[
-                  tipografia.etiqueta,
-                  { color: enDetalle ? colorEstado : colores.colorTextoPrimario },
-                ]}
-              >
+              <Text style={[tipografia.etiqueta, { color: colorTextoSello }]}>
                 {enDetalle ? estado : t.sello}
               </Text>
             </Animated.View>

@@ -8,6 +8,7 @@ import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
 import { EtiquetaEstado, type TonoEtiquetaEstado } from './etiqueta-estado';
+import { Icono } from './icono';
 import { FilaPresionable } from './fila-presionable';
 
 const t = textos.misCitas;
@@ -19,9 +20,12 @@ export const ZONA_CITAS = 'America/Guayaquil';
 // Bloque de fecha de la fila (71:533).
 const ANCHO_FECHA = 54;
 const ALTO_FECHA = 60;
+const TAMANO_FLECHA = 18;
+// Mínimo táctil de «Reservar de nuevo» y de los enlaces de reseña (D-120).
+const ALTO_ACCION = 44;
 
 export interface FechaCita {
-  // "Mar 1 dic · 10:30"
+  // "Martes 1 dic · 10:30"
   cuando: string;
   diaSemana: string;
   dia: string;
@@ -38,7 +42,11 @@ export function fechaCita(cita: Pick<CitaResumida, 'iniciaEn'>, zona = ZONA_CITA
   const partes = partesFecha(fecha);
   const hora = horaLocal(cita.iniciaEn, zona);
   return {
-    cuando: tReserva.cuando(tReserva.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto), hora),
+    // D-120: el día completo («Martes 22 dic · 09:00»); el bloque de la fila conserva las abreviaturas.
+    cuando: tReserva.cuando(
+      tReserva.diaLargo(partes.diaSemanaLargo, partes.dia, partes.mesCorto),
+      hora,
+    ),
     diaSemana: partes.diaSemana,
     dia: partes.dia,
     mes: partes.mesCorto,
@@ -48,9 +56,11 @@ export function fechaCita(cita: Pick<CitaResumida, 'iniciaEn'>, zona = ZONA_CITA
   };
 }
 
-// Confirmada en verde y cancelada en rojo (72:751); las demás, neutras.
+// Única fuente del color de un estado de cita (D-120): confirmada verde, pendiente ámbar, cancelada
+// roja; completada y ausente, neutras. Siempre se muestra junto a su texto.
 export function tonoEstadoCita(estado: EstadoCita): TonoEtiquetaEstado {
   if (estado === 'CONFIRMADA') return 'exito';
+  if (estado === 'PENDIENTE') return 'aviso';
   if (estado === 'CANCELADA') return 'error';
   return 'neutro';
 }
@@ -62,7 +72,7 @@ interface PropiedadesFilaCita {
   zona?: string;
   alPresionar: () => void;
   // Solo en una cita completada (71:588).
-  alReservarOtraVez?: () => void;
+  alReservarDeNuevo?: () => void;
   // Consultando si lo de la cita sigue disponible: sin segundo toque.
   reservando?: boolean;
   // E4B.F: abre la pantalla de reseñar/ver reseña cuando aplica (`puedeResenar` o `tieneResena`).
@@ -70,14 +80,14 @@ interface PropiedadesFilaCita {
 }
 
 // Una cita en la lista (App 2.0, 71:532 y 71:588; RES-07, RES-08): fecha en bloque, barbería,
-// servicio con barbero y estado. "Reservar otra vez" y "Califica tu visita" / "Ver tu reseña" van
+// servicio con barbero y estado. "Reservar de nuevo" y "Califica tu visita" / "Ver tu reseña" van
 // fuera de la fila presionable para que el lector de pantalla los encuentre como botones propios.
 export function FilaCita({
   cita,
   conHora = false,
   zona = cita.barberia.zonaHoraria,
   alPresionar,
-  alReservarOtraVez,
+  alReservarDeNuevo,
   reservando = false,
   alResenar,
 }: PropiedadesFilaCita) {
@@ -87,7 +97,7 @@ export function FilaCita({
   const conBarbero = t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible);
   const detalle = conHora ? t.conHora(conBarbero, fecha.hora) : conBarbero;
   const mostrarResena = Boolean(alResenar && (cita.puedeResenar || cita.tieneResena));
-  const hayAcciones = Boolean(alReservarOtraVez) || mostrarResena;
+  const hayAcciones = Boolean(alReservarDeNuevo) || mostrarResena;
 
   return (
     <View
@@ -108,7 +118,7 @@ export function FilaCita({
             {fecha.diaSemana}
           </Text>
           <Text style={[tipografia.numeroDia, { color: colores.colorTinta }]}>{fecha.dia}</Text>
-          <Text style={[tipografia.bloqueFecha, { color: colores.colorTextoPrimario }]}>
+          <Text style={[tipografia.bloqueFecha, { color: colores.colorTextoSecundario }]}>
             {fecha.mes}
           </Text>
         </View>
@@ -121,21 +131,22 @@ export function FilaCita({
           </Text>
           <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
         </View>
+        <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={TAMANO_FLECHA} />
       </FilaPresionable>
       {hayAcciones ? (
         <View style={estilos.acciones}>
-          {alReservarOtraVez ? (
+          {alReservarDeNuevo ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t.etiquetaReservarOtraVez(cita.barberia.nombre)}
+              accessibilityLabel={t.etiquetaReservarDeNuevo(cita.barberia.nombre)}
               accessibilityState={{ busy: reservando, disabled: reservando }}
               disabled={reservando}
-              hitSlop={espacios.espacio3}
               onPress={() => {
                 haptica.toque();
-                alReservarOtraVez();
+                alReservarDeNuevo();
               }}
-              testID={`reservar-otra-vez-${cita.id}`}
+              style={estilos.accion}
+              testID={`reservar-de-nuevo-${cita.id}`}
             >
               {reservando ? (
                 <View testID={`cargando-reservar-${cita.id}`}>
@@ -146,8 +157,8 @@ export function FilaCita({
                   />
                 </View>
               ) : (
-                <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoPrimario }]}>
-                  {t.reservarOtraVez}
+                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
+                  {t.reservarDeNuevo}
                 </Text>
               )}
             </Pressable>
@@ -160,14 +171,14 @@ export function FilaCita({
                   ? t.etiquetaVerTuResena(cita.barberia.nombre)
                   : t.etiquetaCalificaTuVisita(cita.barberia.nombre)
               }
-              hitSlop={espacios.espacio3}
               onPress={() => {
                 haptica.toque();
                 alResenar();
               }}
+              style={estilos.accion}
               testID={cita.tieneResena ? `ver-resena-${cita.id}` : `calificar-cita-${cita.id}`}
             >
-              <Text style={[tipografia.detalleFuerte, { color: colores.colorAcentoTexto }]}>
+              <Text style={[tipografia.detalleFuerte, { color: colores.colorTextoSecundario }]}>
                 {cita.tieneResena ? t.verTuResena : t.calificaTuVisita}
               </Text>
             </Pressable>
@@ -196,15 +207,17 @@ const estilos = StyleSheet.create({
     width: ANCHO_FECHA,
   },
   texto: { flex: 1, gap: espacios.espacio1 },
-  // Alineadas con el texto; con hitSlop el área táctil pasa de 44 px de alto.
+  // Alineadas con el texto. Cada acción mide 44 de alto sin hitSlop: al pasar a otra línea con letra
+  // grande, sus áreas táctiles no se encimen.
   acciones: {
     alignItems: 'center',
+    columnGap: espacios.espacio4,
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: espacios.espacio4,
     marginLeft: espacios.espacio3 + ANCHO_FECHA + espacios.espacioOpcion,
-    marginTop: -espacios.espacio1,
-    paddingBottom: espacios.espacio3,
+    marginTop: -espacios.espacio2,
+    paddingBottom: espacios.espacio1,
     paddingRight: espacios.espacio3,
   },
+  accion: { justifyContent: 'center', minHeight: ALTO_ACCION },
 });

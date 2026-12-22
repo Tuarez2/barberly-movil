@@ -27,7 +27,6 @@ const ALTO_PORTADA = 120;
 const ALTO_REMATE = 18;
 const ANCHO_REMATE = 100;
 const TAMANO_ICONO_ENLACE = 18;
-const ALTO_MINIMO_ENLACE = 48;
 
 interface PropiedadesTarjetaProximaCita {
   cita: CitaResumida;
@@ -65,14 +64,17 @@ export function TarjetaProximaCita({
     t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible),
   );
 
-  const faltan = t.faltan(diasHastaCita(fecha.fecha, zona, instante));
+  const dias = diasHastaCita(fecha.fecha, zona, instante);
+  const faltan = t.faltan(dias);
+  // D-120: el rojo es solo para hoy y mañana; «En N días» es neutra.
+  const proxima = dias <= 1;
 
   // Toda la tarjeta es un solo botón: su etiqueta reúne lo que se ve y la acción.
   return (
     <Animated.View style={presion.estilo}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, detalle)}. ${faltan}. ${t.verCita}`}
+        accessibilityLabel={`${t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, detalle)}. ${faltan}`}
         accessibilityHint={t.pistaCita}
         onPressIn={presion.alEntrar}
         onPressOut={presion.alSalir}
@@ -113,27 +115,39 @@ export function TarjetaProximaCita({
               />
             </Svg>
           </View>
-          <View style={[estilos.faltan, { backgroundColor: colores.colorPrimario }]}>
-            <Text style={[tipografia.ayudaFuerte, { color: colores.colorSobrePrimario }]}>
+          <View
+            style={[
+              estilos.faltan,
+              proxima
+                ? { backgroundColor: colores.colorPrimario, borderColor: colores.colorPrimario }
+                : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ]}
+            testID="etiqueta-faltan"
+          >
+            <Text
+              style={[
+                tipografia.ayudaFuerte,
+                { color: proxima ? colores.colorSobrePrimario : colores.colorTinta },
+              ]}
+            >
               {faltan}
             </Text>
           </View>
         </View>
         <View style={estilos.cuerpo} testID="cuerpo-cita">
-          <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
-          <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>
-            {fecha.cuando}
-          </Text>
-          <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-            {detalle}
-          </Text>
-          <View style={estilos.enlace} testID={`ver-cita-${cita.id}`}>
-            <Text style={[tipografia.enlace, estilos.subrayado, { color: colores.colorTinta }]}>
-              {t.verCita}
+          <View style={estilos.textos}>
+            <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
+            <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>
+              {fecha.cuando}
             </Text>
+            <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+              {detalle}
+            </Text>
+          </View>
+          <View testID={`ver-cita-${cita.id}`}>
             <Icono
               nombre="siguiente"
-              color={colores.colorTextoPrimario}
+              color={colores.colorTextoSecundario}
               tamano={TAMANO_ICONO_ENLACE}
             />
           </View>
@@ -150,23 +164,21 @@ const estilos = StyleSheet.create({
   remate: { bottom: -1, height: ALTO_REMATE, left: 0, position: 'absolute', right: 0 },
   faltan: {
     borderRadius: radios.radioBoton,
+    borderWidth: 1,
     paddingHorizontal: espacios.espacioCompacto,
     paddingVertical: espacios.espacio1,
     position: 'absolute',
     right: espacios.espacioOpcion,
     top: espacios.espacioOpcion,
   },
+  // Relleno inferior igual al lateral: sin hueco bajo los textos. La flecha queda a la derecha y
+  // centrada respecto a ellos; la tarjeta entera es el botón.
   cuerpo: {
-    gap: espacios.espacioIcono,
-    paddingHorizontal: espacios.espacio4,
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    padding: espacios.espacio4,
     paddingTop: espacios.espacio3,
   },
-  enlace: {
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    flexDirection: 'row',
-    gap: espacios.espacio1,
-    minHeight: ALTO_MINIMO_ENLACE,
-  },
-  subrayado: { textDecorationLine: 'underline' },
+  textos: { flex: 1, gap: espacios.espacioIcono },
 });

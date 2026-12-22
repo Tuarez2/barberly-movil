@@ -94,7 +94,7 @@ describe('App 2.0: EtiquetaEstado (8:96)', () => {
   it('cada estado de cita tiene su tono', () => {
     expect(tonoEstadoCita('CONFIRMADA')).toBe('exito');
     expect(tonoEstadoCita('CANCELADA')).toBe('error');
-    expect(tonoEstadoCita('PENDIENTE')).toBe('neutro');
+    expect(tonoEstadoCita('PENDIENTE')).toBe('aviso');
     expect(tonoEstadoCita('COMPLETADA')).toBe('neutro');
     expect(tonoEstadoCita('AUSENTE')).toBe('neutro');
   });
@@ -108,11 +108,11 @@ describe('App 2.0: FilaCita (71:532, RES-07, RES-08)', () => {
     // 21:00 UTC es 16:00 en Guayaquil.
     expect(screen.getByText('Sáb')).toHaveStyle({ fontSize: 10 });
     expect(screen.getByText('12')).toBeTruthy();
-    expect(screen.getByText('dic')).toHaveStyle({ color: claro.colorTextoPrimario });
+    expect(screen.getByText('dic')).toHaveStyle({ color: claro.colorTextoSecundario });
     expect(screen.getByText('Corte y barba con Luis · 16:00')).toBeTruthy();
     expect(screen.getByText('Confirmada')).toHaveStyle({ color: claro.colorExito });
 
-    const fila = screen.getByRole('button', { name: /^Confirmada, Sáb 12 dic · 16:00/ });
+    const fila = screen.getByRole('button', { name: /^Confirmada, Sábado 12 dic · 16:00/ });
     await fireEvent.press(fila);
     expect(alPresionar).toHaveBeenCalledTimes(1);
     expect(haptica.toque).toHaveBeenCalledTimes(1);
@@ -123,29 +123,29 @@ describe('App 2.0: FilaCita (71:532, RES-07, RES-08)', () => {
 
     expect(screen.getByText('Corte y barba con Luis')).toBeTruthy();
     expect(screen.getByText('Cancelada')).toHaveStyle({ color: claro.colorError });
-    expect(screen.queryByText('Reservar otra vez')).toBeNull();
+    expect(screen.queryByText('Reservar de nuevo')).toBeNull();
   });
 
-  it('la completada ofrece "Reservar otra vez" como un botón aparte', async () => {
-    const alReservarOtraVez = jest.fn();
+  it('la completada ofrece "Reservar de nuevo" como un botón aparte', async () => {
+    const alReservarDeNuevo = jest.fn();
     await render(
       <FilaCita
         cita={cita('COMPLETADA')}
         alPresionar={jest.fn()}
-        alReservarOtraVez={alReservarOtraVez}
+        alReservarDeNuevo={alReservarDeNuevo}
       />,
     );
 
     await fireEvent.press(
-      screen.getByRole('button', { name: 'Reservar otra vez en La Esquina del Corte' }),
+      screen.getByRole('button', { name: 'Reservar de nuevo en La Esquina del Corte' }),
     );
-    expect(alReservarOtraVez).toHaveBeenCalledTimes(1);
+    expect(alReservarDeNuevo).toHaveBeenCalledTimes(1);
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
   it('fechaCita entrega la fecha local de Ecuador', () => {
     expect(fechaCita({ iniciaEn: '2026-12-01T15:30:00Z' })).toMatchObject({
-      cuando: 'Mar 1 dic · 10:30',
+      cuando: 'Martes 1 dic · 10:30',
       fecha: '2026-12-01',
       hora: '10:30',
     });
@@ -168,7 +168,7 @@ describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
       backgroundColor: paleta.colorSuperficie,
     });
     expect(screen.getByText('En 2 días')).toBeTruthy();
-    expect(screen.getByText('Mar 1 dic · 10:30')).toHaveStyle({ color: paleta.colorTinta });
+    expect(screen.getByText('Martes 1 dic · 10:30')).toHaveStyle({ color: paleta.colorTinta });
     expect(screen.getByText('Confirmada')).toHaveStyle({ color: paleta.colorExito });
     expect(estiloPlano(screen.getByTestId('portada-vacia'))).toMatchObject({
       backgroundColor: paleta.colorPrimario,
@@ -182,7 +182,7 @@ describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
     await render(<TarjetaProximaCita cita={proxima} alVer={alVer} ahora={AHORA} />);
 
     const tarjeta = screen.getByRole('button', {
-      name: /^Confirmada, Mar 1 dic · 10:30, .*En 2 días\. Ver cita$/,
+      name: /^Confirmada, Martes 1 dic · 10:30, .*En 2 días$/,
     });
     await fireEvent.press(tarjeta);
     await fireEvent.press(screen.getByTestId(`ver-cita-${proxima.id}`));
@@ -233,8 +233,12 @@ describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
         estiloPlano(screen.getByTestId('remate-cita', { includeHiddenElements: true })),
       ).toMatchObject({ height: 18 });
       expect(estiloPlano(screen.getByTestId('cuerpo-cita')).marginTop).toBeUndefined();
-      expect(screen.getByText('Ver cita')).toHaveStyle({ color: paleta.colorTinta });
-      expect(estiloPlano(screen.getByTestId(`ver-cita-${proxima.id}`)).minHeight).toBe(48);
+      // D-120: sin texto «Ver cita» ni fila de 48; solo la flecha y el relleno inferior igual al lateral.
+      expect(screen.queryByText('Ver cita')).toBeNull();
+      expect(screen.getByTestId(`ver-cita-${proxima.id}`)).toBeTruthy();
+      const cuerpo = estiloPlano(screen.getByTestId('cuerpo-cita'));
+      expect(cuerpo).toMatchObject({ padding: 16, alignItems: 'center', flexDirection: 'row' });
+      expect(cuerpo.paddingBottom).toBeUndefined();
     },
   );
 
@@ -270,7 +274,7 @@ describe('App 2.0: TarjetaProximaCita (71:518, RES-07)', () => {
     // Faltan 5 h 30 min y es otro día de calendario: "Mañana". En la zona del teléfono (Ecuador,
     // 1 dic 10:30 y 05:00) sería "Hoy".
     expect(screen.getByText('Mañana')).toBeTruthy();
-    expect(screen.getByText('Mié 2 dic · 00:30')).toBeTruthy();
+    expect(screen.getByText('Miércoles 2 dic · 00:30')).toBeTruthy();
     expect(diasHastaCita('2026-12-01', 'America/Guayaquil', ahora)).toBe(0);
   });
 

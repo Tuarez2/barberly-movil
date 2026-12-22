@@ -33,7 +33,7 @@ import { rutaPaso } from '@/reserva/estado-reserva';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { MENSAJES_CITA, mensajeDeError } from '@/textos/errores';
-import { fechaLocal, horaLocal, mayuscula, partesFecha } from '@/utilidades/fechas';
+import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.detalleCita.reprogramar;
@@ -52,7 +52,7 @@ function esInicioValido(valor: string): boolean {
 function formatearCuando(iso: string, zona: string): string {
   const fecha = fechaLocal(new Date(iso), zona);
   const partes = partesFecha(fecha);
-  return `${mayuscula(partes.diaSemana)} ${partes.dia} ${partes.mesCorto} · ${horaLocal(iso, zona)}`;
+  return `${partes.diaSemanaLargo} ${partes.dia} ${partes.mesCorto} · ${horaLocal(iso, zona)}`;
 }
 
 function telefonoDe(error: ErrorApi): string | null {

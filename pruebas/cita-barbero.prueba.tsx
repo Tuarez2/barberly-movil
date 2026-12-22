@@ -14,6 +14,7 @@ import type {
   ServicioBarberia,
 } from '@/api/contrato';
 import { textos } from '@/textos';
+import { colores } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import DetalleCitaBarbero from '../app/(barbero)/agenda/citas/[id]';
@@ -229,6 +230,13 @@ beforeEach(() => {
 });
 
 describe('T4.7: detalle de la cita del barbero', () => {
+  it('D-120: una cita PENDIENTE sale en ámbar con su texto, igual que en la app del cliente', async () => {
+    citaServidor = cita('PENDIENTE');
+    await abrirDetalle();
+
+    expect(screen.getByText('Pendiente')).toHaveStyle({ color: colores.claro.colorAviso });
+  });
+
   it('AGE-04: muestra cliente, teléfono, servicio, precio y notas; una futura solo se cancela', async () => {
     await abrirDetalle();
 
