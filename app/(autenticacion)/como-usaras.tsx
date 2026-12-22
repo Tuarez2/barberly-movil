@@ -72,7 +72,9 @@ function OpcionUso({
 
 export default function ComoUsaras() {
   const router = useRouter();
-  const navegacion = useNavigation() as unknown as NavegadorConReset | undefined;
+  // useNavigation() es el Stack de (autenticacion); la pila raíz, donde quedan las pantallas del
+  // invitado, es su padre (como en reserva/exito.tsx).
+  const navegacionRaiz = useNavigation()?.getParent?.() as unknown as NavegadorConReset | undefined;
   const { colores } = useTema();
   const { estado, perfil, terminarEleccionUso } = useSesion();
   const [mostrarBarberia, setMostrarBarberia] = useState(false);
@@ -92,8 +94,8 @@ export default function ComoUsaras() {
     // «Soy barbero» no usa ese destino: no debe abrirse más tarde.
     limpiarDestinoPendiente();
     if (
-      hayPilaAjena(navegacion) &&
-      rearmarPilaRaiz(navegacion, '(cliente)', [
+      hayPilaAjena(navegacionRaiz) &&
+      rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
         { name: '(pestanas)' },
         { name: 'perfil/invitaciones' },
       ])

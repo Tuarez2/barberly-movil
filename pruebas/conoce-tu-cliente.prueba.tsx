@@ -31,6 +31,7 @@ jest.mock('expo-router', () => ({
   usePathname: () => mockRuta,
   useSegments: () => ['(cliente)'],
   useNavigation: () => undefined,
+  useRouter: () => ({ replace: jest.fn() }),
 }));
 
 jest.mock('@/sesion/proveedor-sesion', () => ({

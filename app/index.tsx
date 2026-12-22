@@ -1,7 +1,7 @@
 // Entrada según la sesión y la barbería o rol activo (AUT-08, AUT-09, HU-AUT-02, D-10). Una cuenta
 // sin teléfono pasa antes por Completa tu perfil (D-40) y un primer registro que no eligió en
 // "¿Cómo usarás Barlis?" vuelve a esa pantalla (D-53).
-import { type Href, Redirect, useNavigation } from 'expo-router';
+import { type Href, Redirect, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -81,6 +81,7 @@ export default function Inicio() {
 function EntrarAlDestino({ activa }: { activa: MembresiaActiva }) {
   const { colores } = useTema();
   const navegacion = useNavigation() as unknown as NavegadorConReset | undefined;
+  const router = useRouter();
   // La decisión se toma una sola vez, al montar: consumir el destino dos veces lo perdería.
   const [{ destino, pilaAjena }] = useState(() => {
     const usaDestino = activa === null || esRutaPerfilBarberoDeepLink(verDestinoPendiente());
@@ -97,7 +98,11 @@ function EntrarAlDestino({ activa }: { activa: MembresiaActiva }) {
     const hijos = comoCliente
       ? [{ name: '(pestanas)' }, ...(destino ? [rutaDeDestino(destino)] : [])]
       : [{ name: 'agenda/(pestanas)' }];
-    rearmarPilaRaiz(navegacion, comoCliente ? '(cliente)' : '(barbero)', hijos);
+    if (!rearmarPilaRaiz(navegacion, comoCliente ? '(cliente)' : '(barbero)', hijos)) {
+      // Si el reset no se pudo hacer, se va al destino o al inicio del rol como un Redirect normal, en
+      // vez de dejar la pantalla vacía.
+      router.replace((destino ?? rutaInicial(activa)) as Href);
+    }
     // Se ejecuta una sola vez: la decisión ya está tomada.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

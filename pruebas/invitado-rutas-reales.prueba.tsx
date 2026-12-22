@@ -465,6 +465,61 @@ describe('D-115 con rutas reales: entrar con cuenta desde el modo invitado', () 
   });
 });
 
+describe('D-115 con rutas reales: cuenta nueva con la elección de uso pendiente', () => {
+  // Antes de montar la app: el módulo recuerda al usuario de la prueba anterior y lee el indicador al
+  // arrancar, así que debe existir desde el principio.
+  beforeEach(() => {
+    mockAlmacen.set(`barberly.eleccionUsoPendiente.${USUARIO_ID}`, '1');
+  });
+
+  async function llegarAComoUsaras(app: AppMontada) {
+    await entrarComoInvitado();
+    await abrirBarberiaComoInvitado(app);
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    await iniciarSesionDesdeLaHoja();
+    await waitFor(() => expect(app.getPathname()).toBe('/como-usaras'));
+  }
+
+  it('«Soy barbero» abre Invitaciones, atrás va a Explorar, un solo grupo (cliente) y sin destino guardado', async () => {
+    const app = await montarApp('/');
+    await llegarAComoUsaras(app);
+    expect(verDestinoPendiente()).toBe(`/barberias/${BARBERIA_ID}`);
+
+    await fireEvent.press(await screen.findByTestId('opcion-soy-barbero'));
+
+    await waitFor(() => expect(app.getPathname()).toBe('/perfil/invitaciones'));
+    expect(await screen.findByTestId('pantalla-invitaciones')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'perfil/invitaciones']);
+    expect(verDestinoPendiente()).toBeNull();
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+
+  it('«Quiero reservar» abre esa barbería una sola vez y atrás va a Explorar', async () => {
+    const app = await montarApp('/');
+    await llegarAComoUsaras(app);
+
+    await fireEvent.press(await screen.findByTestId('opcion-quiero-reservar'));
+
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+    expect(verDestinoPendiente()).toBeNull();
+
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)']);
+    expect(testRouter.canGoBack()).toBe(false);
+  });
+});
+
 describe('D-115 con rutas reales: sesión vencida', () => {
   it('una sesión vencida lleva a la Bienvenida, nunca al modo invitado', async () => {
     mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
