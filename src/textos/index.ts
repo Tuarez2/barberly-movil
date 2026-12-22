@@ -390,6 +390,13 @@ export const textos = {
     turnoManana: (hora: string) => `Mañana ${hora}`,
     turnoDia: (dia: string, hora: string) => `${dia} ${hora}`,
     sinTurnos: 'Sin turnos en 7 días',
+    // D-124: línea sobre la tabla del Horario; la hora va en minúscula tras los dos puntos.
+    primerTurno: (turno: string) =>
+      `Primer turno: ${turno.charAt(0).toLowerCase()}${turno.slice(1)}`,
+    buscandoPrimerTurno: 'Buscando el primer turno',
+    reservarEseTurno: 'Reservar ese turno',
+    anuncioReservaTurno: (nombre: string, turno: string) =>
+      `${nombre}, ${turno}. Reservar ese turno.`,
     buscandoTurno: 'Buscando el próximo turno',
     noOfrece: (servicio: string) => `No ofrece ${servicio}`,
     pistaBarbero: 'Toca para elegir a este barbero',

@@ -236,6 +236,11 @@ export async function listarProximosTurnos(
 // Se pide al abrir la pestaña Barberos y al cambiar de servicio (otra clave): mientras llega el del
 // servicio nuevo se conservan las filas, pero `isPlaceholderData` avisa que esa hora es del servicio
 // anterior. Sin reintentos: si falla (también con 429) la línea del turno simplemente no sale.
+// D-124: la pestaña Horario usa la misma consulta; con 30 s de vigencia pasar de una pestaña a otra no
+// la pide de nuevo. Al deslizar, al volver a la pantalla, al vencer un turno y al crear, cambiar o
+// cancelar una cita se recarga siempre (refetch o invalidación, que ignoran la vigencia).
+export const VIGENCIA_PROXIMOS_TURNOS_MS = 30_000;
+
 export function useProximosTurnosBarberia(
   id: string,
   servicioId: string | null,
@@ -245,7 +250,7 @@ export function useProximosTurnosBarberia(
     queryKey: claveProximosTurnos(id, servicioId),
     queryFn: () => listarProximosTurnos(id, servicioId),
     enabled: habilitado,
-    staleTime: 0,
+    staleTime: VIGENCIA_PROXIMOS_TURNOS_MS,
     retry: false,
     placeholderData: keepPreviousData,
   });

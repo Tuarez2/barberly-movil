@@ -42,7 +42,7 @@ import type {
   ServicioBarberia,
 } from '@/api/contrato';
 import { formatearPromedioCorto, resumenCalificacion, useResenasBarberia } from '@/api/resenas';
-import { type TurnoBarbero, useTurnosBarberos } from '@/barberos/proximos-turnos';
+import { type PrimerTurno, type TurnoBarbero, useTurnosBarberos } from '@/barberos/proximos-turnos';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -181,6 +181,28 @@ function EstadoDetalle() {
       }),
     );
   };
+  // D-124: «Reservar ese turno» abre Fecha y hora con el día y la hora del primer turno; `desdeTurno` hace
+  // que esa pantalla compruebe la hora con la disponibilidad real antes de dejar continuar.
+  const reservarTurno = (
+    servicioId: string,
+    barberoId: string | null,
+    iniciaEn: string,
+    fecha: string,
+  ) => {
+    if (pedirCuenta('reservar')) return;
+    if (!enLinea) return;
+    router.push(
+      rutaPaso('fecha-hora', {
+        barberiaId: id,
+        servicioId,
+        barberoId,
+        sinPasoServicio: true,
+        fecha,
+        iniciaEn,
+        desdeTurno: true,
+      }),
+    );
+  };
   const reservarResena = (resena: Resena) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
@@ -282,6 +304,7 @@ function EstadoDetalle() {
       alReservarServicio={reservarServicio}
       alReservarBarbero={reservarBarbero}
       alReservarServicioBarbero={reservarServicioBarbero}
+      alReservarTurno={reservarTurno}
       alReservarResena={reservarResena}
       alAbrirAsesor={abrirAsesor}
       alVerTrabajos={(barbero) =>
@@ -309,6 +332,12 @@ interface PropiedadesPantallaDetalle {
   alReservarServicio: (servicioId: string) => void;
   alReservarBarbero: (barberoId: string) => void;
   alReservarServicioBarbero: (servicioId: string, barberoId: string) => void;
+  alReservarTurno: (
+    servicioId: string,
+    barberoId: string | null,
+    iniciaEn: string,
+    fecha: string,
+  ) => void;
   alReservarResena: (resena: Resena) => void;
   alAbrirAsesor: () => void;
   alVerTrabajos: (barbero: BarberoBarberia) => void;
@@ -329,6 +358,7 @@ function PantallaDetalle({
   alReservarServicio,
   alReservarBarbero,
   alReservarServicioBarbero,
+  alReservarTurno,
   alReservarResena,
   alAbrirAsesor,
   alVerTrabajos,
@@ -375,34 +405,50 @@ function PantallaDetalle({
           precio: t.precio(servicioMarcado.precio),
         }
       : null;
-  const idSeleccionBarra = corteElegido
-    ? `corte:${corteElegido.resena.id}`
-    : corteConBarbero && servicioMarcado && barberoMarcado
-      ? `servicio-barbero:${servicioMarcado.id}:${barberoMarcado.id}`
-      : servicioMarcado
-        ? `servicio:${servicioMarcado.id}`
-        : barberoMarcado
-          ? `barbero:${barberoMarcado.id}`
-          : null;
-  const anuncioBarra = corteElegido
-    ? t.anuncioReservaResena(corteElegido.nombre, corteElegido.precio)
-    : corteConBarbero
-      ? t.anuncioReservaServicio(corteConBarbero.nombre, corteConBarbero.precio)
-      : servicioMarcado
-        ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
-        : barberoMarcado
-          ? t.anuncioReservaBarbero(barberoMarcado.nombreVisible)
-          : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
-  const seleccionAnterior = useRef<string | null>(null);
-  // Al quitar al barbero porque no ofrece el servicio nuevo se anuncia todo junto, una sola vez.
-  const anuncioPropio = useRef(false);
   const turnos = useTurnosBarberos({
     barberiaId: barberia.id,
     servicioId: servicioMarcado?.id ?? null,
-    habilitado: pestana === 'barberos' && barberia.visibleParaClientes,
+    // La pestaña Horario usa la misma consulta (D-124).
+    habilitado: (pestana === 'barberos' || pestana === 'horario') && barberia.visibleParaClientes,
     enfocada,
     zona: barberia.zonaHoraria,
   });
+  // Con barbero marcado, el suyo; sin barbero, el más temprano de todos.
+  const primerTurno = turnos.primerTurno(barberoMarcado?.id ?? null);
+  // La barra de la pestaña Horario ofrece reservar ese turno solo con servicio marcado y turno conocido.
+  const barraTurno =
+    pestana === 'horario' && !corteElegido && servicioMarcado && primerTurno.tipo === 'turno'
+      ? {
+          servicio: servicioMarcado,
+          nombre: corteConBarbero?.nombre ?? servicioMarcado.nombre,
+          turno: primerTurno,
+        }
+      : null;
+  const idSeleccionBarra = corteElegido
+    ? `corte:${corteElegido.resena.id}`
+    : barraTurno
+      ? `turno:${barraTurno.servicio.id}:${barberoMarcado?.id ?? ''}:${barraTurno.turno.iso}`
+      : corteConBarbero && servicioMarcado && barberoMarcado
+        ? `servicio-barbero:${servicioMarcado.id}:${barberoMarcado.id}`
+        : servicioMarcado
+          ? `servicio:${servicioMarcado.id}`
+          : barberoMarcado
+            ? `barbero:${barberoMarcado.id}`
+            : null;
+  const anuncioBarra = corteElegido
+    ? t.anuncioReservaResena(corteElegido.nombre, corteElegido.precio)
+    : barraTurno
+      ? t.anuncioReservaTurno(barraTurno.nombre, barraTurno.turno.etiqueta)
+      : corteConBarbero
+        ? t.anuncioReservaServicio(corteConBarbero.nombre, corteConBarbero.precio)
+        : servicioMarcado
+          ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
+          : barberoMarcado
+            ? t.anuncioReservaBarbero(barberoMarcado.nombreVisible)
+            : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
+  const seleccionAnterior = useRef<string | null>(null);
+  // Al quitar al barbero porque no ofrece el servicio nuevo se anuncia todo junto, una sola vez.
+  const anuncioPropio = useRef(false);
   const refrescar = () => {
     alRefrescar();
     void turnos.refrescar();
@@ -536,6 +582,7 @@ function PantallaDetalle({
           idBarberoElegido={barberoMarcado?.id ?? null}
           alElegirBarbero={elegirBarbero}
           estadoTurno={turnos.estadoDe}
+          primerTurno={primerTurno}
           alMedirPestanas={alMedirPestanas}
           altoPortada={altoPortada}
           alMedirPortada={alMedirPortada}
@@ -597,12 +644,14 @@ function PantallaDetalle({
           testID="barra-reserva-barberia"
           etiqueta={
             corteElegido?.nombre ??
+            barraTurno?.nombre ??
             corteConBarbero?.nombre ??
             servicioMarcado?.nombre ??
             (barberoMarcado ? t.con : desde ? t.desde : undefined)
           }
           valor={
             corteElegido?.precio ??
+            barraTurno?.turno.etiqueta ??
             corteConBarbero?.precio ??
             (servicioMarcado
               ? t.precio(servicioMarcado.precio)
@@ -616,18 +665,28 @@ function PantallaDetalle({
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton
-            etiqueta={corteElegido ? t.reservarEsteCorte : t.reservar}
+            etiqueta={
+              corteElegido ? t.reservarEsteCorte : barraTurno ? t.reservarEseTurno : t.reservar
+            }
             deshabilitado={!enLinea}
             alPresionar={
               corteElegido
                 ? () => alReservarResena(corteElegido.resena)
-                : servicioMarcado && barberoMarcado
-                  ? () => alReservarServicioBarbero(servicioMarcado.id, barberoMarcado.id)
-                  : servicioMarcado
-                    ? () => alReservarServicio(servicioMarcado.id)
-                    : barberoMarcado
-                      ? () => alReservarBarbero(barberoMarcado.id)
-                      : alReservar
+                : barraTurno
+                  ? () =>
+                      alReservarTurno(
+                        barraTurno.servicio.id,
+                        barberoMarcado?.id ?? null,
+                        barraTurno.turno.iso,
+                        fechaLocal(new Date(barraTurno.turno.iso), barberia.zonaHoraria),
+                      )
+                  : servicioMarcado && barberoMarcado
+                    ? () => alReservarServicioBarbero(servicioMarcado.id, barberoMarcado.id)
+                    : servicioMarcado
+                      ? () => alReservarServicio(servicioMarcado.id)
+                      : barberoMarcado
+                        ? () => alReservarBarbero(barberoMarcado.id)
+                        : alReservar
             }
             testID="boton-reservar"
           />
@@ -696,6 +755,7 @@ interface PropiedadesContenido {
   idBarberoElegido: string | null;
   alElegirBarbero: (id: string) => void;
   estadoTurno: (barberoId: string) => TurnoBarbero;
+  primerTurno: PrimerTurno;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
   altoPortada: number;
   alMedirPortada: (evento: LayoutChangeEvent) => void;
@@ -723,6 +783,7 @@ function Contenido({
   idBarberoElegido,
   alElegirBarbero,
   estadoTurno,
+  primerTurno,
   alMedirPestanas,
   altoPortada,
   alMedirPortada,
@@ -1166,7 +1227,7 @@ function Contenido({
               )}
             </View>
           ) : (
-            <HorarioBarberia barberia={barberia} />
+            <HorarioBarberia barberia={barberia} primerTurno={primerTurno} />
           )}
         </Entrada>
       </View>
@@ -1482,7 +1543,55 @@ function FilaDiaHorario({
   );
 }
 
-function HorarioBarberia({ barberia }: { barberia: Detalle }) {
+// D-124: «Primer turno: mañana 09:00» sobre la tabla (punto verde), «Sin turnos en 7 días» (punto gris),
+// un esqueleto pequeño mientras carga y nada si falla o la barbería está pausada.
+function LineaPrimerTurno({ turno }: { turno: PrimerTurno }) {
+  const { colores } = useTema();
+  if (turno.tipo === 'oculto') return null;
+  if (turno.tipo === 'cargando') {
+    return (
+      <View
+        accessible
+        accessibilityLabel={t.buscandoPrimerTurno}
+        accessibilityRole="progressbar"
+        style={estilos.esqueletoPrimerTurno}
+        testID="esqueleto-primer-turno"
+      >
+        <Esqueleto ancho={180} alto={14} />
+      </View>
+    );
+  }
+  const hayTurno = turno.tipo === 'turno';
+  const texto = hayTurno ? t.primerTurno(turno.etiqueta) : t.sinTurnos;
+  return (
+    <View
+      accessible
+      accessibilityLabel={texto}
+      accessibilityLiveRegion="polite"
+      style={estilos.primerTurno}
+      testID="primer-turno"
+    >
+      <View
+        testID="punto-primer-turno"
+        style={[
+          estilos.punto,
+          { backgroundColor: hayTurno ? colores.colorExito : colores.colorTextoSecundario },
+        ]}
+      />
+      <Text style={[tipografia.textoChicoFuerte, estilos.cifra, { color: colores.colorTinta }]}>
+        {texto}
+      </Text>
+    </View>
+  );
+}
+
+function HorarioBarberia({
+  barberia,
+  primerTurno,
+}: {
+  barberia: Detalle;
+  primerTurno: PrimerTurno;
+}) {
   const { colores } = useTema();
   const ahora = useAhoraVisible();
   const zona = barberia.zonaHoraria;
@@ -1610,6 +1719,7 @@ function HorarioBarberia({ barberia }: { barberia: Detalle }) {
 
   return (
     <View style={estilos.horario} testID="seccion-horario">
+      <LineaPrimerTurno turno={primerTurno} />
       <Tarjeta relleno="ninguno" testID="tabla-horario">
         {filas.map((fila, indice) => (
           <View
@@ -1847,6 +1957,8 @@ const estilos = StyleSheet.create({
   cierres: { gap: espacios.espacio2 },
   separador: { borderTopWidth: 1 },
   filaSimple: { paddingVertical: espacios.espacio3 },
+  primerTurno: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  esqueletoPrimerTurno: { paddingVertical: espacios.espacio1 },
   filaHorario: {
     flexDirection: 'row',
     alignItems: 'flex-start',
