@@ -48,6 +48,32 @@ export function reiniciarFiltros(): void {
   oyentes.forEach((oyente) => oyente());
 }
 
+// D-118: «Todo» está elegido cuando no hay servicio, abierta, libre hoy, favoritas ni un orden
+// distinto del de nombre. El texto del buscador y la ubicación no cuentan.
+export function esTodo(filtros: EstadoFiltros): boolean {
+  return (
+    filtros.servicio === undefined &&
+    !filtros.abierta &&
+    !filtros.libreHoy &&
+    !filtros.favoritas &&
+    filtros.orden === 'nombre'
+  );
+}
+
+// Toque en «Todo»: quita servicio, abierta, libre hoy, favoritas y el orden, y conserva el texto y la
+// ubicación. Devuelve false si ya estaba elegido (no hace nada).
+export function mostrarTodo(): boolean {
+  if (esTodo(estado)) return false;
+  cambiarFiltros({
+    servicio: undefined,
+    abierta: false,
+    libreHoy: false,
+    favoritas: false,
+    orden: 'nombre',
+  });
+  return true;
+}
+
 // Hay algo que quitar: texto, un filtro o un orden distinto del de nombre.
 export function hayFiltrosActivos(
   filtros: EstadoFiltros,

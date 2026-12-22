@@ -223,6 +223,7 @@ export const textos = {
     errorMas: 'No pudimos cargar más barberías.',
     // App 2.0 (56:20, D-58).
     accesos: 'Accesos rápidos',
+    accesoTodo: 'Todo',
     accesoCerca: 'Cerca de ti',
     accesoLibreHoy: 'Libre hoy',
     accesoMejorValoradas: 'Mejor valoradas',

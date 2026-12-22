@@ -52,6 +52,8 @@ import {
   aConsulta,
   cambiarFiltros,
   hayFiltrosActivos,
+  esTodo,
+  mostrarTodo,
   reiniciarFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
@@ -123,6 +125,7 @@ export default function Explorar() {
       return () => suscripcion.remove();
     }, [filtrosAbiertos, invitado, router]),
   );
+  const filaChips = useRef<ComponentRef<typeof ScrollView>>(null);
   const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
   const buscandoRef = useRef(false);
   const solicitudUbicacion = useRef(0);
@@ -192,6 +195,17 @@ export default function Explorar() {
     } else {
       setAvisoUbicacion(MENSAJES_UBICACION[resultado.estado]);
     }
+  };
+
+  // D-118: «Todo» quita los filtros de la fila, conserva el texto y la ubicación y vuelve al inicio.
+  const mostrarTodoEnLista = () => {
+    if (!mostrarTodo()) return;
+    // Una ubicación que aún esté en camino ya no cuenta: «Cerca de ti» se quitó.
+    solicitudUbicacion.current += 1;
+    buscandoRef.current = false;
+    setBuscandoUbicacion(false);
+    setAvisoUbicacion(undefined);
+    filaChips.current?.scrollTo({ x: 0, animated: true });
   };
 
   const alternarValoradas = () =>
@@ -458,8 +472,15 @@ export default function Explorar() {
           <FilaHorizontalDesvanecida
             accessibilityLabel={t.accesos}
             contentContainerStyle={estilos.chips}
+            refDesplazamiento={filaChips}
             testID="fila-chips"
           >
+            <Chip
+              etiqueta={t.accesoTodo}
+              seleccionado={esTodo(filtros)}
+              alPresionar={mostrarTodoEnLista}
+              testID="chip-todo"
+            />
             <Chip
               etiqueta={buscandoUbicacion ? t.buscandoUbicacion : t.accesoCerca}
               seleccionado={filtros.orden === 'cercania'}
