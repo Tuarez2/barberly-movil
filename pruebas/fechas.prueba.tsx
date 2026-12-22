@@ -88,6 +88,8 @@ describe('T3.8: fechas del calendario de la reserva', () => {
   it('partesFecha arma las etiquetas del día', () => {
     expect(partesFecha('2026-12-05')).toEqual({
       diaSemana: 'Sáb',
+      // D-119: el ticket muestra el día completo ("Sábado 5 dic").
+      diaSemanaLargo: 'Sábado',
       dia: '5',
       diaLargoNumero: 'sábado 5',
       completa: 'sábado, 5 de diciembre',

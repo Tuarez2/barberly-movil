@@ -826,6 +826,8 @@ export const textos = {
       subtitulo: (barberia: string) => `Te esperamos en ${barberia}.`,
       cuando: (dia: string, hora: string) => `${dia} · ${hora}`,
       diaCorto: (diaSemana: string, dia: string, mes: string) => `${diaSemana} ${dia} ${mes}`,
+      // Ticket (D-119): día de la semana completo, «Martes 22 dic».
+      diaLargo: (diaSemana: string, dia: string, mes: string) => `${diaSemana} ${dia} ${mes}`,
       detalle: (servicio: string, barbero: string, duracion: string) =>
         `${servicio} con ${barbero} · ${duracion}`,
       etiquetaTicket: (estado: string, cuando: string, detalle: string) =>
@@ -856,6 +858,12 @@ export const textos = {
     etiquetaFoto: 'Tu foto de referencia',
     cambiar: 'Cambiar',
     quitar: 'Quitar',
+    // Visor de la foto completa (D-119).
+    verCompleta: 'Ver foto completa',
+    cerrarVisor: 'Cerrar foto',
+    visorCargando: 'Cargando tu foto',
+    visorError: 'No pudimos mostrar tu foto.',
+    reintentar: 'Reintentar',
     subiendo: 'Subiendo tu foto',
     noSePudoPreparar: 'No pudimos abrir esa foto. Prueba con otra.',
     // Resumen: la cita se creó, pero la foto no subió (CU-07 A6).
@@ -951,6 +959,9 @@ export const textos = {
     cargando: 'Cargando tu cita',
     reintentar: 'Reintentar',
     precio: 'Precio',
+    pagasEnBarberia: 'Pagas en la barbería',
+    anticipoPagado: 'Anticipo pagado',
+    pagadoConAnticipo: 'Pagado con tu anticipo',
     comoLlegar: (barberia: string) => `Cómo llegar a ${barberia}`,
     llamarA: (barberia: string) => `Llamar a ${barberia}`,
     etiquetaMapa: 'Mapa',

@@ -1001,7 +1001,7 @@ describe('T3.8 y T3.10: Cita lista', () => {
 
     // El ticket lleva el estado, el día y la hora en la zona de la barbería, y el barbero asignado.
     expect(
-      await screen.findByLabelText(/^Confirmada, Mié 2 dic · 13:00, Corte con Luis · 30 min$/),
+      await screen.findByLabelText(/^Confirmada, Miércoles 2 dic · 13:00, Corte con Luis · 30 min$/),
     ).toBeTruthy();
     expect(screen.getByRole('header', { name: '¡Cita lista!' })).toBeTruthy();
     expect(screen.getByText('Te esperamos en La Navaja.')).toBeTruthy();

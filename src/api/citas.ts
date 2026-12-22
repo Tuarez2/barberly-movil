@@ -55,7 +55,12 @@ export async function crearCita(entrada: EntradaCrearCita): Promise<Cita> {
 
 // En la caché puede estar la <cita> de POST /citas (sin foto ni reseña) o la de GET /citas/:id / PUT foto-referencia.
 export type CitaEnCache = Cita &
-  Partial<Pick<CitaConFoto, 'urlFotoReferencia' | 'tieneResena' | 'puedeResenar' | 'resena'>>;
+  Partial<
+    Pick<
+      CitaConFoto,
+      'urlFotoReferencia' | 'tieneResena' | 'puedeResenar' | 'resena' | 'anticipoPagado'
+    >
+  >;
 
 // La cita recién creada, tal como la dejó useCrearCita (o la subida de su foto) en la caché: si no
 // está (por ejemplo, al abrir el éxito desde un enlace), da undefined y no se pide nada. Se congela al
