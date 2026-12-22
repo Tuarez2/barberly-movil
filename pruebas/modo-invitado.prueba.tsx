@@ -428,6 +428,7 @@ describe('D-115, D-116: HojaPedirCuenta', () => {
         <PedirDesde accion="reservar" />
       </ProveedorPedirCuenta>,
     );
+    // La hoja sigue montada mientras dura la animación de salida: se espera a que termine.
     const abierta = () =>
       (screen.queryByTestId('hoja-pedir-cuenta')?.props.visible as boolean | undefined) ?? false;
 
@@ -437,7 +438,7 @@ describe('D-115, D-116: HojaPedirCuenta', () => {
     const velo = screen.getByTestId('hoja-pedir-cuenta-velo');
     expect(velo.props.accessibilityLabel).toBe(textos.invitado.cerrar);
     await fireEvent.press(velo);
-    expect(abierta()).toBe(false);
+    await waitFor(() => expect(abierta()).toBe(false));
 
     // Atrás de Android: el Modal llama a onRequestClose.
     await fireEvent.press(screen.getByTestId('pedir'));
@@ -445,14 +446,14 @@ describe('D-115, D-116: HojaPedirCuenta', () => {
     await act(async () => {
       screen.getByTestId('hoja-pedir-cuenta').props.onRequestClose();
     });
-    expect(abierta()).toBe(false);
+    await waitFor(() => expect(abierta()).toBe(false));
 
     // Gesto de escape de VoiceOver sobre el contenido.
     await fireEvent.press(screen.getByTestId('pedir'));
     await act(async () => {
       screen.getByTestId('hoja-pedir-cuenta-contenido').props.onAccessibilityEscape();
     });
-    expect(abierta()).toBe(false);
+    await waitFor(() => expect(abierta()).toBe(false));
     expect(mockReiniciar).not.toHaveBeenCalled();
     expect(mockEmpujar).not.toHaveBeenCalled();
   });
