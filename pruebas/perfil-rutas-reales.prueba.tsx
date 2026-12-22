@@ -488,3 +488,67 @@ describe('T10.146 (D-114): rutas reales de Bandeja Premium (ajustes → Avisos y
     expect(await screen.findByTestId('titulo-agenda')).toBeTruthy();
   });
 });
+
+describe('T10.147 (D-114): rutas reales de Avisos Premium (cliente y barbero, con y sin historial)', () => {
+  it('cliente: desde Perfil abre Avisos en modo cliente y vuelve a Perfil', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', 'cliente');
+    await montarApp('/(cliente)/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-abrir-preferencias-notificaciones'));
+
+    expect(await screen.findByTestId('pantalla-avisos')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Elige tus avisos.' })).toBeTruthy();
+    expect(screen.getByText('Tú decides')).toBeTruthy();
+    expect(screen.getByText('Confirmación de tus citas')).toBeTruthy();
+    expect(screen.queryByText('Bloqueos que no se aprueban')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+  });
+
+  it('barbero: desde Perfil abre Avisos en modo barbero y vuelve a Perfil', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-abrir-preferencias-notificaciones'));
+
+    expect(await screen.findByTestId('pantalla-avisos')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Elige tus avisos.' })).toBeTruthy();
+    expect(screen.getByText('Cuando reservas como cliente')).toBeTruthy();
+    expect(screen.getByText('Bloqueos que no se aprueban')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+  });
+
+  it('cliente: Avisos abierto sin historial vuelve al Perfil del cliente', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/perfil/notificaciones');
+
+    expect(await screen.findByTestId('pantalla-avisos')).toBeTruthy();
+    expect(screen.getByText('Tú decides')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-lista-espera')).toBeTruthy();
+    expect(screen.queryByTestId('boton-abrir-mi-disponibilidad')).toBeNull();
+  });
+
+  it('barbero: Avisos abierto sin historial vuelve al Perfil del barbero', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/perfil/notificaciones');
+
+    expect(await screen.findByTestId('pantalla-avisos')).toBeTruthy();
+    expect(screen.getByText('Cuando reservas como cliente')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-mi-disponibilidad')).toBeTruthy();
+    expect(screen.queryByTestId('boton-abrir-lista-espera')).toBeNull();
+  });
+});

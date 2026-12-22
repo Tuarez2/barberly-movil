@@ -2,6 +2,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import * as WebBrowser from 'expo-web-browser';
 import type { ReactElement } from 'react';
 import { AccessibilityInfo, Platform, Pressable, Text } from 'react-native';
@@ -170,6 +171,39 @@ describe('NOT-03: registrar el token push', () => {
 
     expect(Notifications.getExpoPushTokenAsync).toHaveBeenCalledWith({ projectId: 'proyecto-1' });
     expect(registrarTokenPush).toHaveBeenCalledWith({ token: TOKEN, plataforma: PLATAFORMA });
+  });
+
+  it('T10.147: en Android crea el canal default antes de consultar el permiso; en iOS no crea canal', async () => {
+    const plataformaAndroid = jest.replaceProperty(Platform, 'OS', 'android');
+    try {
+      await obtenerTokenPush();
+
+      expect(Notifications.setNotificationChannelAsync).toHaveBeenCalledWith('default', {
+        name: textos.notificaciones.canal,
+        importance: AndroidImportance.DEFAULT,
+      });
+      expect(
+        jest.mocked(Notifications.setNotificationChannelAsync).mock.invocationCallOrder[0],
+      ).toBeLessThan(jest.mocked(Notifications.getPermissionsAsync).mock.invocationCallOrder[0]!);
+    } finally {
+      plataformaAndroid.restore();
+    }
+
+    jest.clearAllMocks();
+    conPermiso(true);
+    jest
+      .mocked(Notifications.getExpoPushTokenAsync)
+      .mockResolvedValue({ type: 'expo', data: TOKEN });
+
+    const plataformaIos = jest.replaceProperty(Platform, 'OS', 'ios');
+    try {
+      await obtenerTokenPush();
+
+      expect(Notifications.setNotificationChannelAsync).not.toHaveBeenCalled();
+      expect(Notifications.getPermissionsAsync).toHaveBeenCalledTimes(1);
+    } finally {
+      plataformaIos.restore();
+    }
   });
 
   it('en web omite la configuración y el registro de push', async () => {
