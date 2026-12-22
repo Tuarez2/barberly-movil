@@ -1159,16 +1159,17 @@ describe('T10.150 (D-114): rutas reales, agenda, respaldo y opción activa', () 
     expect(SecureStore.setItemAsync).toHaveBeenCalledTimes(escrituras);
   });
 
-  it('desde Cómo usarás Barlis, Invitaciones abre sin historial y vuelve al Perfil cliente', async () => {
+  it('desde Cómo usarás Barlis, Invitaciones abre con Explorar debajo (D-116) y vuelve a Explorar', async () => {
     mockPerfil = crearPerfil([]);
     mockAlmacen.set(`barberly.eleccionUsoPendiente.${mockPerfil.id}`, '1');
     const app = await montarApp('/(autenticacion)/como-usaras');
     await fireEvent.press(await screen.findByTestId('opcion-soy-barbero'));
     expect(await screen.findByTestId('pantalla-invitaciones')).toBeTruthy();
-    expect(testRouter.canGoBack()).toBe(false);
+    // D-116: la pila se arma siempre como [Explorar, Invitaciones].
+    expect(testRouter.canGoBack()).toBe(true);
     await fireEvent.press(screen.getByTestId('boton-volver'));
-    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
-    expect(app.getPathname()).toBe('/perfil');
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+    expect(app.getPathname()).toBe('/explorar');
   });
 });
 
