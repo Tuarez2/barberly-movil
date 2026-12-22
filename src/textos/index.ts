@@ -1948,14 +1948,28 @@ export const textos = {
       NO_ENCONTRADO: 'Esa inscripción ya no estaba en tu lista de espera.',
     },
   },
-  // Invitaciones a trabajar como barbero (App 2.0: 76:879; T2.17; ADM-04, CU-20, D-06).
+  // Invitaciones a una barbería (App 2.0: 76:879; T2.17; ADM-04, CU-20, D-06).
   invitaciones: {
     // "Tus *invitaciones.*"
-    titulo: ['Tus ', 'invitaciones.'] as const,
-    subtitulo: 'Acepta para unirte al equipo y empezar a recibir citas.',
+    titulo: ['Tus ', { texto: 'invitaciones.' }] as const,
     cargando: 'Cargando tus invitaciones',
     reintentar: 'Reintentar',
-    rol: (rol: string) => `Te invitaron como ${rol.toLocaleLowerCase('es')}.`,
+    porRol: {
+      BARBERO: {
+        titulo: 'Te invitan como barbero',
+        explicacion:
+          'Al aceptar verás tu agenda y podrás recibir citas en esta barbería. Tu cuenta de cliente sigue igual.',
+        aceptada: (barberia: string) =>
+          `Ya eres parte de ${barberia}. Puedes cambiar a tu rol de barbero desde tu perfil.`,
+      },
+      PROPIETARIO: {
+        titulo: 'Te invitan como propietario',
+        explicacion:
+          'Al aceptar podrás administrar esta barbería desde el panel web. Tu cuenta de cliente sigue igual.',
+        aceptada: (barberia: string) =>
+          `Ya eres parte de ${barberia}. Adminístrala desde el panel web.`,
+      },
+    },
     aceptar: 'Aceptar',
     rechazar: 'Rechazar',
     // D-105: rechazar avisa a la barbería y no se puede deshacer, así que se confirma.
@@ -1966,13 +1980,15 @@ export const textos = {
       confirmar: 'Rechazar invitación',
       cancelar: 'Volver',
     },
-    etiquetaInvitacion: (barberia: string, rol: string) => `${barberia}, invitación como ${rol}`,
-    vacioTitulo: 'Sin invitaciones',
-    vacioTexto: 'Pide a tu barbería que te invite con este correo.',
-    copiarCorreo: 'Copiar correo',
-    correoCopiado: 'Correo copiado.',
-    aceptada: (barberia: string) =>
-      `Ya eres parte de ${barberia}. Puedes cambiar a tu rol de barbero desde tu perfil.`,
+    etiquetaInvitacion: (titulo: string, barberia: string, explicacion: string) =>
+      `${titulo} en ${barberia}. ${explicacion}`,
+    aceptarEn: (barberia: string) => `Aceptar invitación de ${barberia}`,
+    rechazarEn: (barberia: string) => `Rechazar invitación de ${barberia}`,
+    vacioTitulo: 'No tienes invitaciones.',
+    vacioTexto: 'Para que una barbería te sume a su equipo, dale este correo:',
+    copiarCorreo: 'Copiar',
+    correoCopiado: 'Copiado',
+    errorCopiarCorreo: 'No pudimos copiar el correo.',
     rechazada: (barberia: string) => `Rechazaste la invitación de ${barberia}.`,
     irACambiarRol: 'Cambiar de barbería o rol',
     mensajes: {
@@ -1981,13 +1997,14 @@ export const textos = {
     },
   },
   cambiarRol: {
-    titulo: 'Cambiar de barbería o rol',
-    subtitulo: 'Elige con qué barbería trabajas ahora o usa la app como cliente.',
-    comoBarbero: 'Barbero',
+    titulo: ['¿Cómo entras ', { texto: 'ahora?' }] as const,
+    subtitulo: 'Puedes volver a cambiar cuando quieras.',
+    grupo: 'Modo de uso',
+    trabajar: 'Trabajar como barbero',
+    reservar: 'Reservar para ti',
+    comoBarbero: 'Tu agenda en esta barbería',
     cliente: 'Cliente',
     clienteDescripcion: 'Reserva y gestiona tus propias citas',
-    activa: 'Activa',
-    etiquetaOpcion: (nombre: string, rol: string) => `${nombre}, ${rol}`,
   },
   editarPerfil: {
     titulo: 'Edita tu perfil.',
