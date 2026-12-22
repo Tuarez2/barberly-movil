@@ -51,9 +51,12 @@ export default function RedesBarbero() {
       subtitulo={t.descripcion}
       respaldoVolver="/(barbero)/agenda/(pestanas)/perfil"
     >
+      {consulta.isRefetchError && consulta.data ? (
+        <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco-redes" />
+      ) : null}
       {!enLinea && !consulta.data ? (
         <Aviso mensaje={textos.sinConexion.mensaje} />
-      ) : consulta.isError ? (
+      ) : consulta.isError && !consulta.data ? (
         <>
           <Aviso mensaje={mensajeDeError(consulta.error)} />
           <Boton

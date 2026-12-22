@@ -26,7 +26,6 @@ import { respaldoPerfilDeGrupo } from '@/utilidades/navegacion';
 
 const t = textos.invitaciones;
 const ALTO_ESQUELETO = 132;
-const SEPARACION_CONTENIDO = espacios.espacio5 + espacios.espacio1;
 const ALFA_LATON_SUAVE = 0.14;
 
 export default function Invitaciones() {
@@ -337,7 +336,7 @@ const estilos = StyleSheet.create({
   raiz: { flex: 1 },
   contenido: {
     flexGrow: 1,
-    gap: SEPARACION_CONTENIDO,
+    gap: espacios.separacionEncabezadoPremium,
     paddingHorizontal: espacios.espacio5,
   },
   lista: { gap: espacios.espacioOpcion },

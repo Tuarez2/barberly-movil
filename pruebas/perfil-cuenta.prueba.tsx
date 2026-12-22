@@ -641,7 +641,7 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     jest.mocked(googleNativoDisponible).mockReturnValue(false);
   });
 
-  it('reautentica con correo, llama DELETE /usuarios/yo, elimina en Firebase y cierra sesión', async () => {
+  it('con doble toque reautentica una vez, llama un solo DELETE /usuarios/yo y cierra sesión', async () => {
     const eliminarEnFirebase = jest.fn(async () => undefined);
     const cerrarSesionFirebase = jest.fn(async () => undefined);
     jest.mocked(reautenticarConCorreoParaEliminar).mockResolvedValueOnce({
@@ -654,7 +654,12 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     await renderConConsultas(<PantallaEliminarCuenta />);
     await fireEvent.changeText(screen.getByTestId('campo-confirmacion-eliminar'), 'ELIMINAR');
     await fireEvent.changeText(screen.getByTestId('campo-clave-eliminar'), 'MiClave123');
-    await fireEvent.press(screen.getByTestId('boton-confirmar-eliminar-correo'));
+    const boton = screen.getByTestId('boton-confirmar-eliminar-correo');
+    const evento = { nativeEvent: {}, currentTarget: boton, target: boton, stopPropagation() {} };
+    await act(async () => {
+      boton.props.onClick(evento);
+      boton.props.onClick(evento);
+    });
 
     await waitFor(() => expect(mockSalir).toHaveBeenCalled());
     expect(jest.mocked(eliminarCuenta).mock.calls[0]?.[0]).toEqual({
@@ -662,6 +667,8 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
       idToken: 'token-fresco',
     });
     expect(eliminarEnFirebase).toHaveBeenCalled();
+    expect(reautenticarConCorreoParaEliminar).toHaveBeenCalledTimes(1);
+    expect(eliminarCuenta).toHaveBeenCalledTimes(1);
   });
 
   it('D-56: si deleteUser de Firebase falla tras el 204 de la API, igual cierra sesión local', async () => {

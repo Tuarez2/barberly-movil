@@ -23,7 +23,6 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.favoritas;
 const FILTRO = { favoritas: true } as const;
 const ESQUELETOS = [0, 1];
-const SEPARACION_ENCABEZADO = 28;
 const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 
 export default function BarberiasFavoritas() {
@@ -199,7 +198,7 @@ const estilos = StyleSheet.create({
   esqueletos: { gap: espacios.espacio4 },
   cabecera: {
     gap: espacios.espacio4,
-    paddingBottom: SEPARACION_ENCABEZADO - espacios.espacio4,
+    paddingBottom: espacios.separacionEncabezadoPremium - espacios.espacio4,
   },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
 });

@@ -172,6 +172,8 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
   }),
   useLocalSearchParams: () => mockParametros,
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
   useNavigation: () => ({ getParent: () => undefined }),
 }));
 jest.mock('react-native-safe-area-context', () => ({

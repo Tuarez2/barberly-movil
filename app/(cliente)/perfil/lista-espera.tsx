@@ -28,7 +28,6 @@ import { haptica } from '@/utilidades/haptica';
 
 const t = textos.listaEspera;
 const ALTO_ESQUELETO = 148;
-const SEPARACION_CONTENIDO = 28;
 const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 
 export default function MiListaEspera() {
@@ -214,7 +213,7 @@ const estilos = StyleSheet.create({
   raiz: { flex: 1 },
   contenido: {
     flexGrow: 1,
-    gap: SEPARACION_CONTENIDO,
+    gap: espacios.separacionEncabezadoPremium,
     paddingHorizontal: espacios.espacio5,
   },
   lista: { gap: espacios.espacioOpcion },

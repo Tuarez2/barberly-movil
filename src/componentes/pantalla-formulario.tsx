@@ -36,7 +36,6 @@ type PropiedadesPantallaFormulario =
 
 const TAMANO_VOLVER = 48;
 const TAMANO_ICONO_VOLVER = 20;
-const SEPARACION_CONTENIDO_PREMIUM = 28;
 
 // Estructura comun de las pantallas de acceso (App 2.0, Figma 67:286, D-53): flecha redonda arriba
 // a la izquierda, titulo, subtitulo y formulario. Con encabezado="premium" (E4D.AF, D-114) usa
@@ -139,7 +138,7 @@ const estilos = StyleSheet.create({
   contenido: { flexGrow: 1, gap: espacios.espacio3, paddingHorizontal: espacios.espacio4 },
   contenidoPremium: {
     flexGrow: 1,
-    gap: SEPARACION_CONTENIDO_PREMIUM,
+    gap: espacios.separacionEncabezadoPremium,
     paddingHorizontal: espacios.espacio5,
   },
   volver: { alignItems: 'flex-start', marginBottom: espacios.espacio1 },

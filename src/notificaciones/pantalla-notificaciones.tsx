@@ -2,8 +2,8 @@
 // D-54, RN-NOT-C). Agrupa por Hoy, Esta semana y Anteriores en hora local del dispositivo; soporta
 // cursor infinito, pull-to-refresh, "Marcar todas como leídas" y navegación mediante destinoDeAviso.
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -64,6 +64,15 @@ export function PantallaNotificaciones() {
   const marcarTodas = useMarcarTodasLeidas();
   const reservaDeNuevo = useReservarDeNuevo();
   const [errorReservaId, setErrorReservaId] = useState<string | null>(null);
+  const focoRef = useRef<symbol | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      focoRef.current = Symbol();
+      return () => {
+        focoRef.current = null;
+      };
+    }, []),
+  );
 
   const notificaciones = useMemo(() => {
     const vistas = new Set<string>();
@@ -89,6 +98,9 @@ export function PantallaNotificaciones() {
 
   const alTocarNotificacion = (item: NotificacionUsuario) => {
     if (reservaDeNuevo.cargandoId !== null) return;
+    const foco = focoRef.current;
+    if (foco === null) return;
+    const sigueEnBandeja = () => focoRef.current === foco;
     haptica.toque();
     reservaDeNuevo.limpiarMensaje();
     setErrorReservaId(null);
@@ -99,19 +111,26 @@ export function PantallaNotificaciones() {
       const tocaVolver = datosTocaVolver(item.datos);
       if (tocaVolver) {
         setErrorReservaId(item.id);
-        void reservaDeNuevo.reservar({
-          id: item.id,
-          barberia: { id: tocaVolver.barberiaId },
-          servicio: { id: tocaVolver.servicioId },
-          barbero: { id: tocaVolver.barberoId },
-        });
+        void reservaDeNuevo.reservar(
+          {
+            id: item.id,
+            barberia: { id: tocaVolver.barberiaId },
+            servicio: { id: tocaVolver.servicioId },
+            barbero: { id: tocaVolver.barberoId },
+          },
+          sigueEnBandeja,
+        );
         return;
       }
     }
     void abrirDestinoAviso(item.datos, esBarbero, {
       clienteConsultas,
-      navegar: (destino) => router.navigate(destino),
-      avisar: avisoBreve.mostrar,
+      navegar: (destino) => {
+        if (sigueEnBandeja()) router.navigate(destino);
+      },
+      avisar: (mensaje) => {
+        if (sigueEnBandeja()) avisoBreve.mostrar(mensaje);
+      },
     });
   };
 
@@ -228,7 +247,7 @@ export function PantallaNotificaciones() {
             >
               {grupo.titulo}
             </Text>
-            <View style={estilos.listaGrupo}>
+            <View>
               {grupo.elementos.map((item, indice) => {
                 const esUltima = indice === grupo.elementos.length - 1;
                 const siguiente = grupo.elementos[indice + 1];
@@ -391,7 +410,6 @@ const estilos = StyleSheet.create({
   esqueletos: { gap: espacios.espacioOpcion },
   grupos: { gap: espacios.espacio5 },
   grupo: { gap: espacios.espacio3 },
-  listaGrupo: {},
   espacioEntreFilas: {
     height: espacios.espacio2,
     justifyContent: 'center',

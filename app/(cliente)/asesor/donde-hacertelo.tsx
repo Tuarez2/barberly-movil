@@ -3,8 +3,8 @@
 // ordenadas por precioDesde y nombre. Tocar una barbería abre el paso 2 de reserva con el servicio
 // sugerido y consultaEstiloId ya cargados.
 import { Image } from 'expo-image';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -21,6 +21,8 @@ import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
 import { EsqueletoTarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { irAExplorarSinDuplicar } from '@/reserva/ir-a-explorar';
+import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -47,6 +49,19 @@ export default function DondeHacertelo() {
   const infoEstilo = codigo ? ESTILOS_CORTE.find((item) => item.codigo === codigo) : undefined;
 
   const router = useRouter();
+  const navegacion = useNavigation();
+  const abriendoExplorar = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      abriendoExplorar.current = false;
+    }, []),
+  );
+
+  const abrirExplorar = () => {
+    if (abriendoExplorar.current) return;
+    abriendoExplorar.current = true;
+    irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router);
+  };
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useBarberiasPorEstilo(codigo);
@@ -98,10 +113,7 @@ export default function DondeHacertelo() {
           <Text style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}>
             {t.dondeHacerteloVacioTitulo}
           </Text>
-          <Boton
-            etiqueta={t.explorarBarberias}
-            alPresionar={() => router.replace('/(cliente)/(pestanas)/explorar')}
-          />
+          <Boton etiqueta={t.explorarBarberias} alPresionar={abrirExplorar} />
         </View>
       );
     }
@@ -142,7 +154,7 @@ export default function DondeHacertelo() {
         </Text>
         <Boton
           etiqueta={t.explorarBarberias}
-          alPresionar={() => router.replace('/(cliente)/(pestanas)/explorar')}
+          alPresionar={abrirExplorar}
           testID="boton-explorar-barberias"
         />
       </View>

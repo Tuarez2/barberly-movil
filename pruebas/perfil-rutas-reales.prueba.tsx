@@ -49,6 +49,7 @@ let usarDatosAgenda = false;
 const HOY = '2026-12-04';
 const OTRO_DIA = '2026-12-03';
 let mockFavoritas: BarberiaListada[] = [];
+let mockBarberias: BarberiaListada[] = [];
 let mockInscripcionesEspera: InscripcionEspera[] = [];
 let desmontarActual: (() => void) | undefined;
 
@@ -139,6 +140,23 @@ function diaDeAgenda(fecha: string, norte: boolean): DiaAgenda {
   };
 }
 
+const BARBERIA_LISTADA: BarberiaListada = {
+  id: BARBERIA_ID,
+  nombre: 'Barbería Centro',
+  direccion: 'Av. Amazonas 123',
+  urlPortada: null,
+  abierta: true,
+  visibleParaClientes: true,
+  fechaRegresoEn: null,
+  calificacionPromedio: '4.80',
+  totalResenas: 12,
+  esFavorita: true,
+  distanciaKm: null,
+  proximoHorarioHoy: null,
+  precioDesde: '12.00',
+  zonaHoraria: 'America/Guayaquil',
+};
+
 function crearPerfil(membresias: MembresiaUsuario[] = []): PerfilUsuario {
   return {
     id: '00000000-0000-4000-8000-000000000001',
@@ -197,6 +215,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   desmontarActual = undefined;
   mockFavoritas = [];
+  mockBarberias = [];
   mockInscripcionesEspera = [];
   responderPerfil = undefined;
   usarDatosAgenda = false;
@@ -249,7 +268,7 @@ beforeEach(async () => {
       return respuesta(200, { datos: [], meta: { total: 0, siguienteCursor: null } });
     }
     if (ruta === '/api/v1/barberias') {
-      const lista = searchParams.get('favoritas') === 'true' ? mockFavoritas : [];
+      const lista = searchParams.get('favoritas') === 'true' ? mockFavoritas : mockBarberias;
       return respuesta(200, { datos: lista, meta: { pagina: 1, limite: 10, total: lista.length } });
     }
     if (
@@ -819,24 +838,7 @@ function extraerRutasCliente(
 describe('T10.149 (D-114): rutas reales de Favoritas, Lista de espera y «Explorar barberías»', () => {
   it('Perfil → Favoritas → detalle de barbería → atrás → atrás regresa a Perfil', async () => {
     mockPerfil = crearPerfil([]);
-    mockFavoritas = [
-      {
-        id: BARBERIA_ID,
-        nombre: 'Barbería Centro',
-        direccion: 'Av. Amazonas 123',
-        urlPortada: null,
-        abierta: true,
-        visibleParaClientes: true,
-        fechaRegresoEn: null,
-        calificacionPromedio: '4.80',
-        totalResenas: 12,
-        esFavorita: true,
-        distanciaKm: null,
-        proximoHorarioHoy: null,
-        precioDesde: '12.00',
-        zonaHoraria: 'America/Guayaquil',
-      },
-    ];
+    mockFavoritas = [BARBERIA_LISTADA];
 
     await montarApp('/(cliente)/(pestanas)/perfil');
     expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
@@ -1248,4 +1250,57 @@ describe('T10.151 (D-114): Ayuda Premium en rutas reales', () => {
       expect(app.getPathname()).toBe(rutaPerfil);
     },
   );
+});
+
+describe('T10.152 (D-114): accesos y respaldos pendientes de Perfil Premium', () => {
+  it.each([true, false])('Ver todas vuelve a Explorar con historial %s', async (historial) => {
+    mockPerfil = crearPerfil([]);
+    mockBarberias = [BARBERIA_LISTADA];
+    const app = await montarApp(historial ? '/explorar' : '/(cliente)/barberias');
+    if (historial) await fireEvent.press(await screen.findByTestId('ver-todas'));
+    expect(await screen.findByTestId('todas-barberias')).toBeTruthy();
+    expect(testRouter.canGoBack()).toBe(historial);
+    await fireEvent.press(screen.getByTestId('boton-atras'));
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+  });
+
+  it.each([
+    ['/agenda/perfil/invitaciones', 'pantalla-invitaciones', 'boton-volver', '/agenda/perfil'],
+    ['/agenda/perfil/cambiar-rol', 'opcion-rol-cliente', 'boton-volver', '/agenda/perfil'],
+    ['/agenda/perfil/redes', 'titulo-pantalla', 'boton-volver', '/agenda/perfil'],
+    ['/agenda/perfil/enlace', 'titulo-pantalla', 'boton-volver', '/agenda/perfil'],
+    [
+      '/agenda/perfil/trabajos',
+      'pantalla-mis-trabajos',
+      'boton-volver-mis-trabajos',
+      '/agenda/perfil',
+    ],
+    ['/agenda/disponibilidad', 'pantalla-disponibilidad', 'boton-volver', '/agenda/hoy'],
+  ] as const)(
+    '%s abierta sin historial vuelve al respaldo',
+    async (ruta, pantalla, atras, respaldo) => {
+      mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+      mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+      const app = await montarApp(ruta);
+      expect(await screen.findByTestId(pantalla)).toBeTruthy();
+      expect(testRouter.canGoBack()).toBe(false);
+      await fireEvent.press(screen.getByTestId(atras));
+      await waitFor(() => expect(app.getPathname()).toBe(respaldo));
+      expect(
+        await screen.findByTestId(respaldo === '/agenda/hoy' ? 'agenda-hoy' : 'pantalla-perfil'),
+      ).toBeTruthy();
+    },
+  );
+
+  it('Cambiar rol de cliente abierta sin historial vuelve a Perfil', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', 'cliente');
+    const app = await montarApp('/(cliente)/perfil/cambiar-rol');
+    expect(await screen.findByTestId('opcion-rol-cliente')).toBeTruthy();
+    expect(testRouter.canGoBack()).toBe(false);
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(app.getPathname()).toBe('/perfil');
+  });
 });

@@ -16,7 +16,7 @@ import PantallaPreferenciasNotificaciones from '@/perfil/pantalla-preferencias-n
 import { colores, conAlfa, ForzarModo } from '@/tema';
 import { textos } from '@/textos';
 
-import { renderConConsultas } from './utilidades';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const t = textos.preferenciasNotificaciones;
 
@@ -699,4 +699,22 @@ describe('T10.147: interruptores optimistas, modo por grupo, carga, error y dise
       spyDimensiones.mockRestore();
     }
   });
+});
+
+it('T10.152: Avisos conserva los interruptores cuando falla el refresco', async () => {
+  const cliente = crearClienteConsultas();
+  await renderConConsultas(<PantallaPreferenciasNotificaciones />, cliente);
+  const recordatorios = await screen.findByTestId('switch-recordatorios');
+  expect(recordatorios.props.accessibilityState.checked).toBe(true);
+
+  jest
+    .mocked(consultarPreferenciasNotificaciones)
+    .mockRejectedValueOnce(new ErrorApi('SIN_CONEXION', 0, 'Sin conexión'));
+  await act(async () => {
+    await cliente.invalidateQueries({ queryKey: ['notificaciones', 'preferencias'] });
+  });
+
+  expect(await screen.findByTestId('error-refresco-avisos')).toBeTruthy();
+  expect(screen.getAllByRole('switch')).toHaveLength(4);
+  expect(screen.getByTestId('switch-recordatorios').props.accessibilityState.checked).toBe(true);
 });

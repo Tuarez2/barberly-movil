@@ -59,6 +59,7 @@ export function AvatarPerfil({
 
   return (
     <View
+      accessible={!decorativo}
       accessibilityLabel={decorativo ? undefined : textos.perfil.etiquetaAvatar(nombre)}
       accessibilityRole={decorativo ? undefined : 'image'}
       style={[
@@ -74,7 +75,9 @@ export function AvatarPerfil({
       testID={`${testID}-iniciales`}
     >
       <Text
-        accessible={!decorativo}
+        accessible={false}
+        accessibilityElementsHidden={!decorativo}
+        importantForAccessibility={decorativo ? undefined : 'no-hide-descendants'}
         maxFontSizeMultiplier={1.4}
         style={[
           estilos.textoIniciales,

@@ -48,6 +48,7 @@ export function BarraAgenda(props: BottomTabBarProps) {
             primera
             icono="calendario"
             etiqueta={textos.agenda.registrarCita}
+            testID="accion-agenda-registrar-cita"
             alPresionar={
               enLinea
                 ? () => {
@@ -78,6 +79,7 @@ export function BarraAgenda(props: BottomTabBarProps) {
           <FilaOpcion
             icono="candado"
             etiqueta={textos.agenda.bloquearHorario}
+            testID="accion-agenda-bloquear-horario"
             alPresionar={
               enLinea
                 ? () => {

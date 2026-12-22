@@ -176,7 +176,7 @@ export default function PantallaPreferenciasNotificaciones() {
             </View>
           ))}
         </View>
-      ) : consulta.isError ? (
+      ) : consulta.isError && !consulta.data ? (
         <View style={estilos.errorBloque}>
           <Aviso mensaje={mensajeDeError(consulta.error)} testID="aviso-error-preferencias" />
           <Boton
@@ -188,6 +188,9 @@ export default function PantallaPreferenciasNotificaciones() {
         </View>
       ) : (
         <View style={estilos.bloqueOpcionales}>
+          {consulta.isRefetchError ? (
+            <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco-avisos" />
+          ) : null}
           {actualizacion.isError ? (
             <Aviso
               mensaje={mensajeDeError(actualizacion.error)}
