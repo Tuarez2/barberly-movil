@@ -348,8 +348,6 @@ export const textos = {
       horario: 'Horario',
       resenas: 'Reseñas',
     },
-    etiquetaServicio: (nombre: string, duracion: string, precio: string) =>
-      `${nombre}, ${duracion}, ${precio}`,
     sinBarberos: 'Aún no hay barberos disponibles.',
     sinResenas: 'Aún no hay reseñas para esta barbería.',
     cargandoResenas: 'Cargando reseñas',

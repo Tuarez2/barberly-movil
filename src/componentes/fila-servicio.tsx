@@ -53,7 +53,7 @@ export function FilaServicio({
 
   return (
     <FilaPresionable
-      etiqueta={textos.detalleBarberia.etiquetaServicio(servicio.nombre, duracion, precio)}
+      etiqueta={[servicio.nombre, descripcion, precio, duracion].filter(Boolean).join(', ')}
       pista={pista}
       alPresionar={alPresionar}
       rol={rol}
@@ -100,15 +100,23 @@ export function FilaServicio({
           </Text>
         ) : null}
         {letraGrande ? (
-          <Text
-            style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTextoSecundario }]}
-            testID={`precio-duracion-${servicio.id}`}
-          >
-            <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+          <View style={estilos.precioDuracion} testID={`precio-duracion-${servicio.id}`}>
+            <Text
+              style={[tipografia.textoChicoFuerte, estilos.cifra, { color: colores.colorTinta }]}
+            >
               {precio}
             </Text>
-            {` · ${duracion}`}
-          </Text>
+            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>·</Text>
+            <Text
+              style={[
+                tipografia.textoChico,
+                estilos.cifra,
+                { color: colores.colorTextoSecundario },
+              ]}
+            >
+              {duracion}
+            </Text>
+          </View>
         ) : (
           <Text
             style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTextoSecundario }]}
@@ -149,4 +157,5 @@ const estilos = StyleSheet.create({
   datos: { flex: 1, flexShrink: 1 },
   precio: { flexShrink: 0, fontVariant: ['tabular-nums'], textAlign: 'right' },
   cifra: { fontVariant: ['tabular-nums'] },
+  precioDuracion: { columnGap: espacios.espacio1, flexDirection: 'row', flexWrap: 'wrap' },
 });

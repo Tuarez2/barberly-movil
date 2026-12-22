@@ -211,9 +211,10 @@ describe('T2.13: Detalle de barbería', () => {
     expect(screen.queryByText('099 123 4567')).toBeNull();
     expect(screen.getByText('Barbería de barrio desde 1998.')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
+    // D-122: el asesor va debajo de la lista de servicios y solo en esa pestaña.
     expect(screen.getAllByText('Descubre tu estilo')).toHaveLength(1);
     await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
-    expect(screen.getAllByText('Descubre tu estilo')).toHaveLength(1);
+    expect(screen.queryByText('Descubre tu estilo')).toBeNull();
   });
 
   it('BUS-08: el horario semanal muestra la pausa, los días sin fila cerrados y los cierres sin motivo', async () => {
@@ -353,13 +354,14 @@ describe('T2.13: Detalle de barbería', () => {
 
     const corte = within(screen.getByTestId(`fila-servicio-${CORTE.id}`));
     expect(corte.getByText('Corte')).toBeTruthy();
-    expect(corte.getByText('$25.00 · 30 min')).toBeTruthy();
+    expect(corte.getByText('$25.00')).toBeTruthy();
+    expect(corte.getByText('30 min')).toBeTruthy();
     expect(corte.queryByText('Reservar')).toBeNull();
     expect(corte.getByText('Corte a tijera y máquina')).toBeTruthy();
-    expect(screen.getByLabelText('Barba, 20 min, $10.50')).toBeTruthy();
+    expect(screen.getByLabelText('Barba, $10.50, 20 min')).toBeTruthy();
     // El precio desde es el del servicio más barato.
     expect(screen.getByText('Desde')).toBeTruthy();
-    expect(screen.getByText('$10.50')).toBeTruthy();
+    expect(within(screen.getByTestId('barra-reserva-barberia')).getByText('$10.50')).toBeTruthy();
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
 
@@ -481,12 +483,16 @@ describe('T2.13: Detalle de barbería', () => {
     expect(screen.queryByText('Pronto podrás reservar aquí.')).toBeNull();
   });
 
-  it('BUS-10 (T3.7): tocar un servicio abre directo el paso 2 con ese servicio', async () => {
+  it('BUS-10 (T3.7, D-122): marcar un servicio no navega; «Reservar» abre directo el paso 2 con él', async () => {
     api();
     await renderConConsultas(<Detalle />);
     await screen.findByText('Clásica Norte');
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Corte, 30 min, $25.00' }));
+    await fireEvent.press(
+      screen.getByRole('button', { name: 'Corte, Corte a tijera y máquina, $25.00, 30 min' }),
+    );
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
 
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
