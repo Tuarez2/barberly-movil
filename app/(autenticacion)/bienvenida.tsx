@@ -1,7 +1,16 @@
 // Bienvenida (54:18, T10.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
-import { useRouter } from 'expo-router';
+import { useIsFocused, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
-import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
@@ -17,13 +26,18 @@ import { useAcceso } from '@/firebase/usar-acceso';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
+import { haptica } from '@/utilidades/haptica';
 
 const ALTO_MINIMO_PORTADA = 260;
 const ALTO_FUNDIDO = espacios.espacio7 + espacios.espacio5;
+// Velo suave bajo la barra de estado: la foto puede ser clara y los íconos van siempre claros.
+const OPACIDAD_VELO_SUPERIOR = 0.55;
+const ALTO_ENLACE = 44;
 
 export default function Bienvenida() {
   const router = useRouter();
   const { colores } = useTema();
+  const enfocada = useIsFocused();
   const margenes = useSafeAreaInsets();
   const { width: ancho } = useWindowDimensions();
   const google = useAcceso(entrarConGoogle);
@@ -56,156 +70,192 @@ export default function Bienvenida() {
     return () => cancelAnimationFrame(id);
   }, [fuentesListas, logoLayoutListo, medirLogo, splashActivo]);
 
+  const altoVeloSuperior = margenes.top + espacios.espacio5;
+
   const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
   const indiceBase = desdeSplash ? 0 : 1;
 
   return (
-    <ScrollView
-      bounces={false}
-      contentContainerStyle={estilos.pantalla}
-      style={[estilos.desplazamiento, { backgroundColor: colores.colorFondo }]}
-    >
-      <View style={[estilos.portada, { paddingTop: margenes.top }]} testID="portada-bienvenida">
-        <Image
-          accessibilityElementsHidden
-          importantForAccessibility="no"
-          resizeMode="cover"
-          source={require('@/assets/imagenes/foto-portada.jpg')}
-          style={[StyleSheet.absoluteFill, estilos.foto]}
-        />
-        {/* El fundido va aparte y con medidas numéricas: en Android un Svg en porcentaje no toma el
+    <View style={[estilos.raiz, { backgroundColor: colores.colorFondo }]}>
+      {/* Íconos claros en ambos temas solo mientras la Bienvenida está enfocada; al salir se
+          desmonta y vuelve el estilo del tema (E4D.AG, D-115). */}
+      {enfocada ? <StatusBar style="light" /> : null}
+      <ScrollView
+        bounces={false}
+        contentContainerStyle={estilos.pantalla}
+        style={[estilos.desplazamiento, { backgroundColor: colores.colorFondo }]}
+      >
+        <View style={[estilos.portada, { paddingTop: margenes.top }]} testID="portada-bienvenida">
+          <Image
+            accessibilityElementsHidden
+            importantForAccessibility="no"
+            resizeMode="cover"
+            source={require('@/assets/imagenes/foto-portada.jpg')}
+            style={[StyleSheet.absoluteFill, estilos.foto]}
+          />
+          {/* El fundido va aparte y con medidas numéricas: en Android un Svg en porcentaje no toma el
             tamaño del bloque y dejaba ver la foto junto al texto (T10.59). */}
-        <View pointerEvents="none" style={estilos.fundido} testID="fundido-bienvenida">
-          <Svg width={ancho} height={ALTO_FUNDIDO}>
-            <Defs>
-              <LinearGradient id="degradado-bienvenida" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={colores.colorFondo} stopOpacity={0} />
-                <Stop offset="0.67" stopColor={colores.colorFondo} stopOpacity={0.94} />
-                <Stop offset="1" stopColor={colores.colorFondo} />
-              </LinearGradient>
-            </Defs>
-            <Rect width={ancho} height={ALTO_FUNDIDO} fill="url(#degradado-bienvenida)" />
-          </Svg>
+          <View pointerEvents="none" style={estilos.fundido} testID="fundido-bienvenida">
+            <Svg width={ancho} height={ALTO_FUNDIDO}>
+              <Defs>
+                <LinearGradient id="degradado-bienvenida" x1="0" y1="0" x2="0" y2="1">
+                  <Stop offset="0" stopColor={colores.colorFondo} stopOpacity={0} />
+                  <Stop offset="0.67" stopColor={colores.colorFondo} stopOpacity={0.94} />
+                  <Stop offset="1" stopColor={colores.colorFondo} />
+                </LinearGradient>
+              </Defs>
+              <Rect width={ancho} height={ALTO_FUNDIDO} fill="url(#degradado-bienvenida)" />
+            </Svg>
+          </View>
+          <View
+            style={[
+              estilos.contenido,
+              {
+                backgroundColor: colores.colorFondo,
+                paddingLeft: espacios.espacio4 + margenes.left,
+                paddingRight: espacios.espacio4 + margenes.right,
+              },
+            ]}
+            testID="bloque-bienvenida"
+          >
+            <View
+              ref={logoRef}
+              collapsable={false}
+              onLayout={() => {
+                setLogoLayoutListo(true);
+                medirLogo();
+              }}
+              style={[estilos.marcoLogo, ocultarLogoDestino && estilos.logoOculto]}
+            >
+              {desdeSplash ? (
+                <LogoBarberly />
+              ) : (
+                <Entrada indice={0}>
+                  <LogoBarberly />
+                </Entrada>
+              )}
+            </View>
+            <Entrada
+              indice={indiceBase}
+              paso={pasoEntrada}
+              duracion={duracionEntrada}
+              activo={contenidoListoParaEntrar}
+            >
+              <Text
+                accessibilityRole="header"
+                style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
+              >
+                {textos.bienvenida.lema}
+              </Text>
+            </Entrada>
+            <Entrada
+              indice={indiceBase + 1}
+              paso={pasoEntrada}
+              duracion={duracionEntrada}
+              activo={contenidoListoParaEntrar}
+            >
+              <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
+                {textos.bienvenida.descripcion}
+              </Text>
+            </Entrada>
+          </View>
         </View>
         <View
           style={[
-            estilos.contenido,
+            estilos.acciones,
             {
-              backgroundColor: colores.colorFondo,
+              paddingBottom: espacios.espacio5 + margenes.bottom,
               paddingLeft: espacios.espacio4 + margenes.left,
               paddingRight: espacios.espacio4 + margenes.right,
             },
           ]}
-          testID="bloque-bienvenida"
         >
-          <View
-            ref={logoRef}
-            collapsable={false}
-            onLayout={() => {
-              setLogoLayoutListo(true);
-              medirLogo();
-            }}
-            style={[estilos.marcoLogo, ocultarLogoDestino && estilos.logoOculto]}
-          >
-            {desdeSplash ? (
-              <LogoBarberly />
-            ) : (
-              <Entrada indice={0}>
-                <LogoBarberly />
-              </Entrada>
-            )}
-          </View>
+          {google.isError ? (
+            <Aviso
+              tipo={
+                cancelado ? 'informacion' : esDemasiadosIntentos(google.error) ? 'espera' : 'error'
+              }
+              mensaje={mensajeDeError(google.error, MENSAJES_ACCESO)}
+              testID="aviso-google"
+            />
+          ) : null}
           <Entrada
-            indice={indiceBase}
+            indice={indiceBase + 2}
             paso={pasoEntrada}
             duracion={duracionEntrada}
             activo={contenidoListoParaEntrar}
           >
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.tituloGrande, { color: colores.colorTinta }]}
-            >
-              {textos.bienvenida.lema}
-            </Text>
+            <Boton
+              etiqueta={textos.bienvenida.iniciarSesion}
+              alPresionar={() => router.push('/iniciar-sesion')}
+              testID="boton-ir-iniciar-sesion"
+            />
           </Entrada>
           <Entrada
-            indice={indiceBase + 1}
+            indice={indiceBase + 3}
             paso={pasoEntrada}
             duracion={duracionEntrada}
             activo={contenidoListoParaEntrar}
           >
-            <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
-              {textos.bienvenida.descripcion}
-            </Text>
+            <Boton
+              etiqueta={textos.bienvenida.google}
+              tipo="secundario"
+              iconoIzquierdo={<IconoGoogle />}
+              cargando={google.isPending}
+              alPresionar={() => google.mutate()}
+              testID="boton-google"
+            />
+          </Entrada>
+          <Entrada
+            indice={indiceBase + 4}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={textos.bienvenida.crearCuenta}
+              onPress={() => {
+                haptica.toque();
+                router.push('/registro');
+              }}
+              style={estilos.enlace}
+              testID="boton-crear-cuenta"
+            >
+              <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                {textos.bienvenida.crearCuentaPrefijo}
+                <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTextoPrimario }]}>
+                  {textos.bienvenida.crearCuentaAccion}
+                </Text>
+              </Text>
+            </Pressable>
           </Entrada>
         </View>
-      </View>
+      </ScrollView>
+      {/* Degradado fijo arriba, aparte y con medidas numéricas como el fundido inferior. */}
       <View
-        style={[
-          estilos.acciones,
-          {
-            paddingBottom: espacios.espacio5 + margenes.bottom,
-            paddingLeft: espacios.espacio4 + margenes.left,
-            paddingRight: espacios.espacio4 + margenes.right,
-          },
-        ]}
+        pointerEvents="none"
+        style={[estilos.veloSuperior, { height: altoVeloSuperior }]}
+        testID="velo-barra-estado"
       >
-        {google.isError ? (
-          <Aviso
-            tipo={
-              cancelado ? 'informacion' : esDemasiadosIntentos(google.error) ? 'espera' : 'error'
-            }
-            mensaje={mensajeDeError(google.error, MENSAJES_ACCESO)}
-            testID="aviso-google"
-          />
-        ) : null}
-        <Entrada
-          indice={indiceBase + 2}
-          paso={pasoEntrada}
-          duracion={duracionEntrada}
-          activo={contenidoListoParaEntrar}
-        >
-          <Boton
-            etiqueta={textos.bienvenida.crearCuenta}
-            alPresionar={() => router.push('/registro')}
-            testID="boton-crear-cuenta"
-          />
-        </Entrada>
-        <Entrada
-          indice={indiceBase + 3}
-          paso={pasoEntrada}
-          duracion={duracionEntrada}
-          activo={contenidoListoParaEntrar}
-        >
-          <Boton
-            etiqueta={textos.bienvenida.google}
-            tipo="secundario"
-            iconoIzquierdo={<IconoGoogle />}
-            cargando={google.isPending}
-            alPresionar={() => google.mutate()}
-            testID="boton-google"
-          />
-        </Entrada>
-        <Entrada
-          indice={indiceBase + 4}
-          paso={pasoEntrada}
-          duracion={duracionEntrada}
-          activo={contenidoListoParaEntrar}
-        >
-          <Boton
-            etiqueta={textos.bienvenida.iniciarSesion}
-            tipo="texto"
-            alPresionar={() => router.push('/iniciar-sesion')}
-            testID="boton-ir-iniciar-sesion"
-          />
-        </Entrada>
+        <Svg width={ancho} height={altoVeloSuperior}>
+          <Defs>
+            <LinearGradient id="degradado-barra-estado" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor={colores.colorVelo} stopOpacity={OPACIDAD_VELO_SUPERIOR} />
+              <Stop offset="1" stopColor={colores.colorVelo} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width={ancho} height={altoVeloSuperior} fill="url(#degradado-barra-estado)" />
+        </Svg>
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  raiz: { flex: 1 },
+  veloSuperior: { left: 0, position: 'absolute', right: 0, top: 0 },
   desplazamiento: { flex: 1 },
   pantalla: { flexGrow: 1 },
   portada: {
@@ -218,8 +268,16 @@ const estilos = StyleSheet.create({
   // Un píxel de solape para que no asome una línea de la foto entre la franja y el bloque.
   fundido: { height: ALTO_FUNDIDO, marginBottom: -1 },
   contenido: { gap: espacios.espacio2 },
-  marcoLogo: { alignSelf: 'flex-start' },
+  // Con el gap de 8 del bloque, el logo queda a espacio5 (24) del título.
+  marcoLogo: { alignSelf: 'flex-start', marginBottom: espacios.espacio5 - espacios.espacio2 },
   logoOculto: { opacity: 0 },
+  enlace: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    justifyContent: 'center',
+    minHeight: ALTO_ENLACE,
+    paddingHorizontal: espacios.espacio3,
+  },
   acciones: {
     gap: espacios.espacio3,
     paddingTop: espacios.espacio5,

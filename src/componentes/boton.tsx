@@ -113,7 +113,7 @@ export function Boton({
             backgroundColor: colores.colorPrimario,
           },
           (tipo === 'secundario' || tipo === 'peligro') && {
-            borderColor: tipo === 'peligro' ? colores.colorError : colores.colorTinta,
+            borderColor: tipo === 'peligro' ? colores.colorError : colores.colorBordeSecundario,
             borderWidth: 1,
           },
           inactivo && !cargando && estilos.inactivo,

@@ -31,8 +31,11 @@ export const textos = {
   bienvenida: {
     lema: 'Reserva tu corte',
     descripcion: 'Descubre tu corte ideal con IA y reserva en tu barbería en menos de un minuto.',
-    crearCuenta: 'Crear cuenta',
-    iniciarSesion: '¿Ya tienes cuenta? Inicia sesión',
+    iniciarSesion: 'Iniciar sesión',
+    // Enlace bajo los botones: la pregunta va en gris y solo «Crear cuenta» resalta (E4D.AG).
+    crearCuentaPrefijo: '¿No tienes cuenta? ',
+    crearCuentaAccion: 'Crear cuenta',
+    crearCuenta: '¿No tienes cuenta? Crear cuenta',
     // D-40: acceso con la cuenta de Google, por Firebase.
     google: 'Continuar con Google',
   },
