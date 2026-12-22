@@ -544,6 +544,7 @@ describe('Próximos turnos: cuándo se piden y qué se ve (D-123)', () => {
     fallaTurnos = 500;
     await abrir();
     await waitFor(() => expect(pedidosDeTurnos()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId(`esqueleto-turno-${LUIS.id}`)).toBeNull());
 
     expect(screen.queryByText('Hoy 16:30')).toBeNull();
     expect(screen.queryByTestId(`esqueleto-turno-${LUIS.id}`)).toBeNull();
