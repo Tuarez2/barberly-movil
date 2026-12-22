@@ -17,7 +17,7 @@ import { resumenCalificacionBarbero } from '@/api/resenas';
 import { etiquetaTurno } from '@/barberos/proximos-turnos';
 import { FilaBarbero } from '@/componentes/fila-barbero';
 import { ProveedorPedirCuenta } from '@/sesion/pedir-cuenta';
-import { colores, ForzarModo, type ModoTema } from '@/tema';
+import { colores, espacios as espaciosPrueba, ForzarModo, type ModoTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
@@ -324,8 +324,8 @@ describe('Fila de barbero como tarjeta (D-123)', () => {
           <FilaBarbero barbero={MARIO} alElegir={jest.fn()} />
         </>,
       );
-      const elegida = plano(`tarjeta-barbero-${LUIS.id}`);
-      const reposo = plano(`tarjeta-barbero-${MARIO.id}`);
+      const elegida = plano(`fila-barbero-${LUIS.id}`);
+      const reposo = plano(`fila-barbero-${MARIO.id}`);
 
       expect(elegida).toMatchObject({
         borderWidth: 2,
@@ -361,7 +361,7 @@ describe('Fila de barbero como tarjeta (D-123)', () => {
       borderRadius: 999,
     });
     expect(filaLuis.getByText('L')).toBeTruthy();
-    expect(StyleSheet.flatten(fila(MARIO).props.style)).toMatchObject({ alignItems: 'flex-start' });
+    expect(plano(`zona-barbero-${MARIO.id}`)).toMatchObject({ alignItems: 'flex-start' });
   });
 
   it('si la foto falla al cargar, va la inicial del mismo tamaño', async () => {
@@ -434,14 +434,13 @@ describe('Fila de barbero como tarjeta (D-123)', () => {
     );
   });
 
-  it('«Trabajos (7)» va gris, con ícono, sin píldora, fuera del área de elección y con su propio botón', async () => {
+  it('«Trabajos (7)» va gris, con ícono, sin píldora y con su propio botón que no marca al barbero', async () => {
     await conModo('claro', <Detalle />);
     await screen.findByText('Clásica Norte');
     await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
     await screen.findByTestId(`fila-barbero-${LUIS.id}`);
     const trabajos = screen.getByTestId(`boton-trabajos-barbero-${LUIS.id}`);
 
-    expect(within(fila(LUIS)).queryByTestId(`boton-trabajos-barbero-${LUIS.id}`)).toBeNull();
     expect(within(trabajos).getByText('Trabajos (7)')).toBeTruthy();
     expect(
       within(trabajos).getByTestId('icono-imagen', { includeHiddenElements: true }),
@@ -453,10 +452,11 @@ describe('Fila de barbero como tarjeta (D-123)', () => {
     expect(
       StyleSheet.flatten(within(trabajos).getByText('Trabajos (7)').props.style),
     ).toMatchObject({ color: colores.claro.colorTextoSecundario });
-    expect(screen.getByRole('button', { name: 'Trabajos (7), Luis' })).toBeTruthy();
 
+    jest.mocked(haptica.toque).mockClear();
     await fireEvent.press(trabajos);
     expect(estaMarcado(LUIS)).toBe(false);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
       params: { id: ID, perfilId: LUIS.id, nombre: 'Luis' },
@@ -787,7 +787,7 @@ describe('Elegir barbero en el detalle (D-123)', () => {
     expect(within(fila(LUIS)).getByText('No ofrece Cejas')).toBeTruthy();
     expect(within(fila(MARIO)).getByText('No ofrece Cejas')).toBeTruthy();
     expect(within(fila(NICO)).queryByText(/No ofrece/)).toBeNull();
-    expect(StyleSheet.flatten(fila(LUIS).props.style)).toMatchObject({ opacity: 0.55 });
+    expect(plano(`zona-barbero-${LUIS.id}`)).toMatchObject({ opacity: 0.55 });
     expect(within(fila(LUIS)).queryByText('Hoy 16:30')).toBeNull();
 
     await fireEvent.press(fila(LUIS));
@@ -922,5 +922,98 @@ describe('Elegir barbero en el detalle (D-123)', () => {
     await abrir();
 
     expect(screen.queryByText(/Cualquiera disponible/)).toBeNull();
+  });
+});
+
+describe('Toda la tarjeta elige al barbero (D-124)', () => {
+  it('la tarjeta con borde y relleno es lo que se toca: lleva la marca, el borde y el botón «Trabajos»', async () => {
+    await conModo('claro', <Detalle />);
+    await screen.findByText('Clásica Norte');
+    await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
+    await screen.findByTestId(`fila-barbero-${LUIS.id}`);
+    const tarjeta = fila(LUIS);
+
+    // El mismo elemento que tiene el borde es el que responde al toque (borde, relleno y espacio vacío
+    // junto a «Trabajos» incluidos) y contiene el botón propio.
+    expect(plano(`fila-barbero-${LUIS.id}`)).toMatchObject({ borderWidth: 1 });
+    expect(tarjeta.props.accessibilityState).toEqual({ selected: false });
+    expect(tarjeta.props.accessibilityRole).toBe('button');
+    expect(within(tarjeta).getByTestId(`boton-trabajos-barbero-${LUIS.id}`)).toBeTruthy();
+    expect(plano(`fila-barbero-${LUIS.id}`).padding).toBe(espaciosPrueba.espacio3 + 1);
+  });
+
+  it.each([
+    [
+      'la tarjeta (borde y espacio vacío)',
+      (id: string) => screen.getByTestId(`fila-barbero-${id}`),
+    ],
+    ['la zona de datos', (id: string) => screen.getByTestId(`zona-barbero-${id}`)],
+    ['el nombre', () => screen.getByText('Luis')],
+    ['la especialidad', () => screen.getByText('Fade alto y mullet')],
+  ])('tocar %s marca al barbero con una sola vibración', async (_nombre, buscar) => {
+    await abrir();
+    jest.mocked(haptica.toque).mockClear();
+
+    await fireEvent.press(buscar(LUIS.id));
+
+    expect(estaMarcado(LUIS)).toBe(true);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+    expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('«Trabajos» no lo marca y da su propia vibración, una sola', async () => {
+    await abrir();
+    jest.mocked(haptica.toque).mockClear();
+
+    await fireEvent.press(screen.getByTestId(`boton-trabajos-barbero-${LUIS.id}`));
+
+    expect(estaMarcado(LUIS)).toBe(false);
+    expect(haptica.toque).toHaveBeenCalledTimes(1);
+  });
+
+  it('el lector encuentra una sola vez cada acción: elegir en la tarjeta y «Trabajos» como acción suya', async () => {
+    await abrir();
+    const tarjeta = fila(LUIS);
+
+    expect(screen.getAllByLabelText(/^Luis, /)).toHaveLength(1);
+    expect(screen.queryAllByRole('button', { name: /Trabajos/ })).toHaveLength(0);
+    expect(tarjeta.props.accessibilityActions).toEqual([
+      { name: 'trabajos', label: 'Trabajos (7)' },
+    ]);
+
+    await fireEvent(tarjeta, 'accessibilityAction', { nativeEvent: { actionName: 'trabajos' } });
+    expect(mockEmpujar).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
+      params: { id: ID, perfilId: LUIS.id, nombre: 'Luis' },
+    });
+    expect(estaMarcado(LUIS)).toBe(false);
+  });
+
+  it('un barbero apagado sigue sin poder elegirse, con «Trabajos» como botón aparte', async () => {
+    await abrir('Servicios');
+    await fireEvent.press(screen.getByRole('button', { name: /^Cejas/ }));
+    await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
+    await screen.findByTestId(`fila-barbero-${LUIS.id}`);
+    jest.mocked(haptica.toque).mockClear();
+
+    await fireEvent.press(fila(LUIS));
+    await fireEvent.press(screen.getByTestId(`zona-barbero-${LUIS.id}`));
+
+    expect(estaMarcado(LUIS)).toBe(false);
+    expect(haptica.toque).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Trabajos (7), Luis' })).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Trabajos (7), Luis' }));
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+  });
+
+  it('barbería pausada: ni la tarjeta ni su borde eligen; «Trabajos» sigue siendo un botón', async () => {
+    api({ ...BARBERIA, visibleParaClientes: false });
+    await abrir();
+
+    await fireEvent.press(fila(LUIS));
+
+    expect(fila(LUIS).props.accessibilityState).toBeUndefined();
+    expect(screen.getByRole('button', { name: 'Trabajos (7), Luis' })).toBeTruthy();
+    expect(screen.queryByTestId('barra-reserva-barberia')).toBeNull();
   });
 });

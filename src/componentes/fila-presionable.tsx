@@ -19,6 +19,10 @@ interface PropiedadesFilaPresionable {
   // Filas elegibles (D-122): `button` con estado seleccionado (detalle) o `radio` (pasos de reserva).
   rol?: 'button' | 'radio';
   seleccionada?: boolean;
+  // Acciones extra del lector de pantalla (D-124): cuando la fila contiene otro botón que el lector no
+  // alcanza por estar dentro de un elemento accesible, esa acción se ofrece desde la propia fila.
+  acciones?: { nombre: string; etiqueta: string }[];
+  alAccion?: (nombre: string) => void;
   children: ReactNode;
 }
 
@@ -32,11 +36,18 @@ export function FilaPresionable({
   estilo,
   rol = 'button',
   seleccionada,
+  acciones,
+  alAccion,
   children,
 }: PropiedadesFilaPresionable) {
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
+
+  const accionesLector = acciones?.map(({ nombre, etiqueta: texto }) => ({
+    name: nombre,
+    label: texto,
+  }));
 
   if (!alPresionar) {
     return (
@@ -62,6 +73,10 @@ export function FilaPresionable({
             : rol === 'radio'
               ? { checked: seleccionada, selected: seleccionada }
               : { selected: seleccionada }
+        }
+        accessibilityActions={accionesLector}
+        onAccessibilityAction={
+          acciones ? (evento) => alAccion?.(evento.nativeEvent.actionName) : undefined
         }
         testID={testID}
         onPressIn={() => animarA(movimiento.escalaPresionado)}
