@@ -88,7 +88,9 @@ describe('D-118: textoDistancia', () => {
     [0.1, 'A 100 m'],
     [0, 'A menos de 100 m'],
     [0.04, 'A menos de 100 m'],
-    [1, 'A 1,0 km'],
+    [1, 'A 1 km'],
+    [3, 'A 3 km'],
+    [2.96, 'A 3 km'],
     [1.2, 'A 1,2 km'],
     [12.4, 'A 12,4 km'],
   ])('%s km → %s', (km, esperado) => {

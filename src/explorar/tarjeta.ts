@@ -14,14 +14,16 @@ const METROS_POR_KM = 1000;
 const METROS_MINIMOS = 100;
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const;
 
-// «A 800 m» por debajo de 1 km, «A 1,2 km» desde 1 km y «A menos de 100 m» si llega 0 (o menos de 100 m).
+// «A 800 m» por debajo de 1 km, «A 1,2 km» (o «A 3 km» sin decimal) desde 1 km y «A menos de 100 m» si llega 0 (o menos de 100 m).
 export function textoDistancia(km: number | null): string | null {
   if (km === null || !Number.isFinite(km)) return null;
   if (km < 1) {
     const metros = Math.round(km * METROS_POR_KM);
     return metros < METROS_MINIMOS ? t.distanciaMuyCerca : t.distanciaMetros(metros);
   }
-  return t.distanciaKm(km.toFixed(1).replace('.', ','));
+  // «A 3 km» si el decimal es 0; «A 1,2 km» si no.
+  const texto = km.toFixed(1);
+  return t.distanciaKm(texto.endsWith('.0') ? texto.slice(0, -2) : texto.replace('.', ','));
 }
 
 // «desde $5» sin decimales si el precio es exacto, «desde $5.50» si no; nada si es 0 o falta.

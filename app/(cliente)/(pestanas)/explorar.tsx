@@ -68,6 +68,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { useValorConRetardo } from '@/utilidades/retardo';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 import { obtenerUbicacion, obtenerUbicacionSiHayPermiso } from '@/utilidades/ubicacion';
 
 // busqueda.md, Pantallas: se busca 300 ms después de la última tecla.
@@ -140,6 +141,7 @@ export default function Explorar() {
   const consulta = useBarberias(
     aConsulta(invitado ? { ...filtros, favoritas: false } : filtros, busqueda),
   );
+  const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const proximas = useMisCitas({
     estados: ESTADOS_PROXIMAS,
     desdeAhora: true,
@@ -370,10 +372,10 @@ export default function Explorar() {
         keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
+            refreshing={refrescando}
             onRefresh={() => {
               void actualizarUbicacionPasiva();
-              void consulta.refetch();
+              alRefrescar();
             }}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}

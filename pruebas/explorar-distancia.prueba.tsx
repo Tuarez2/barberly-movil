@@ -98,6 +98,9 @@ function respuesta(datos: BarberiaListada[]) {
 const seleccionado = (testID: string) =>
   Boolean(screen.getByTestId(testID).props.accessibilityState?.selected);
 
+const circuloActualizar = () =>
+  screen.getByTestId('explorar').props.refreshControl.props.refreshing;
+
 async function abrir() {
   await renderConConsultas(<Explorar />);
   await screen.findByText('Clásica Norte');
@@ -231,9 +234,12 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
     expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
     expect(screen.getByText('★ 4.8 (8) · desde $5')).toBeTruthy();
+    // El círculo de actualizar no aparece solo con los datos provisionales: solo al deslizar.
+    expect(circuloActualizar()).toBe(false);
 
     await act(async () => retener?.());
     await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    expect(circuloActualizar()).toBe(false);
     expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
     expect(screen.getAllByText('Clásica Norte')).toHaveLength(1);
   });
@@ -334,5 +340,41 @@ describe('D-118: «Todo», «Quitar filtros» y deslizar para actualizar', () =>
 
     await waitFor(() => expect(filtrosActuales().ubicacion).toEqual({ lat: -2.2, lng: -79.9 }));
     expect(mockPedirPermiso).not.toHaveBeenCalled();
+  });
+});
+
+describe('D-118: el círculo de actualizar solo sale al deslizar (Explorar)', () => {
+  beforeEach(() => {
+    mockPermisoActual.mockResolvedValue({ status: 'denied' });
+  });
+
+  it.each([
+    ['con éxito', false],
+    ['con error', true],
+  ])('aparece al deslizar y se oculta al terminar la recarga %s', async (_nombre, falla) => {
+    await abrir();
+    expect(circuloActualizar()).toBe(false);
+
+    let terminar: (() => void) | undefined;
+    fetchSimulado.mockImplementationOnce(
+      () =>
+        new Promise((resolver) => {
+          terminar = () =>
+            resolver(
+              falla
+                ? ({
+                    ok: false,
+                    status: 500,
+                    json: () => Promise.resolve({ error: { codigo: 'INTERNO', mensaje: 'Error' } }),
+                  } as unknown as Response)
+                : respuesta([barberia()]),
+            );
+        }),
+    );
+    await act(async () => screen.getByTestId('explorar').props.refreshControl.props.onRefresh());
+    expect(circuloActualizar()).toBe(true);
+
+    await act(async () => terminar?.());
+    await waitFor(() => expect(circuloActualizar()).toBe(false));
   });
 });
