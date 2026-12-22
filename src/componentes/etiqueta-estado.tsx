@@ -1,8 +1,18 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import type { ColoresTema } from '@/tema/colores';
 
-export type TonoEtiquetaEstado = 'exito' | 'neutro' | 'error';
+export type TonoEtiquetaEstado = 'exito' | 'aviso' | 'neutro' | 'error';
+
+// Un solo color por tono (D-120): lo usan la etiqueta, el sello del ticket y todo lo que muestre un
+// estado de cita.
+export function colorDeTono(tono: TonoEtiquetaEstado, colores: ColoresTema): string {
+  if (tono === 'exito') return colores.colorExito;
+  if (tono === 'aviso') return colores.colorAviso;
+  if (tono === 'error') return colores.colorError;
+  return colores.colorTextoSecundario;
+}
 
 interface PropiedadesEtiquetaEstado {
   texto: string;
@@ -12,19 +22,14 @@ interface PropiedadesEtiquetaEstado {
 }
 
 // Estado corto en una pastilla (Figma 8:106): abierta o cerrada, y luego los estados de una cita.
-// El tono "error" (rojo) marca una cita cancelada (App 2.0, 72:751).
+// Los tonos de una cita salen de `tonoEstadoCita` (D-120): verde, ámbar, rojo o neutro.
 export function EtiquetaEstado({
   texto,
   tono = 'neutro',
   conPunto = true,
 }: PropiedadesEtiquetaEstado) {
   const { colores } = useTema();
-  const color =
-    tono === 'exito'
-      ? colores.colorExito
-      : tono === 'error'
-        ? colores.colorError
-        : colores.colorTextoSecundario;
+  const color = colorDeTono(tono, colores);
 
   return (
     <View
