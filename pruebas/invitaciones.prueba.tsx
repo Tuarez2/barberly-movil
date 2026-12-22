@@ -404,9 +404,11 @@ describe('T10.150 (D-114): Invitaciones Premium', () => {
     const liberar = pausarRespuestas(fetchSimulado);
     await dobleToque(screen.getByTestId('hoja-rechazar-invitacion-confirmar'));
     await waitFor(() => expect(llamadas('PATCH')).toHaveLength(1));
-    expect(
-      screen.getByTestId(`boton-aceptar-${INV_NORTE.id}`, { includeHiddenElements: true }),
-    ).toBeDisabled();
+    await waitFor(() =>
+      expect(
+        screen.getByTestId(`boton-aceptar-${INV_NORTE.id}`, { includeHiddenElements: true }),
+      ).toBeDisabled(),
+    );
     await liberar();
     expect(await screen.findByTestId('hoja-rechazar-invitacion-error')).toBeTruthy();
     expect(screen.queryByTestId('aviso-breve')).toBeNull();
