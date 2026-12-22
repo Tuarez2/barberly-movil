@@ -129,8 +129,6 @@ const RESENA: Resena = {
   esPropia: false,
   editableHastaEn: null,
 };
-const ETIQUETA_RESENA =
-  'Reseña de Mateo V., 5 estrellas, Barba con Luis. Toca para elegir este corte';
 
 function respuesta(status: number, cuerpo: unknown) {
   return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
@@ -464,25 +462,26 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
     expect(screen.getByRole('button', { name: ETIQUETA_CORTE, selected: true })).toBeTruthy();
   });
 
-  it('el corte elegido en Reseñas manda sobre el servicio; al quitarlo reaparece el servicio', async () => {
+  it('la barra de Reseñas conserva el servicio marcado y las reseñas no la cambian (D-125)', async () => {
     await abrir();
     await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_CORTE }));
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Reseñas' }));
     await screen.findByText('Buenísimo');
-    // Elegir una reseña: la barra pasa al corte de la reseña.
-    await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_RESENA }));
-    expect(barra().getByLabelText('Barba con Luis, $10.50')).toBeTruthy();
-    expect(barra().getByRole('button', { name: 'Reservar este corte' })).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    expect(barra().getByText('Corte')).toBeTruthy();
+    expect(barra().getByRole('button', { name: 'Reservar' })).toBeTruthy();
+
+    // La reseña ya no se elige: tocarla no cambia la barra ni abre nada.
+    await fireEvent.press(screen.getByText('Buenísimo'));
+    expect(barra().getByText('Corte')).toBeTruthy();
+    expect(barra().queryByText('Reservar este corte')).toBeNull();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    // Su acción propia sí reserva ese corte.
+    await fireEvent.press(screen.getByTestId(`reservar-resena-${RESENA.id}`));
     expect(mockEmpujar).toHaveBeenLastCalledWith(
       expect.objectContaining({ pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora' }),
     );
-
-    // Al quitar la reseña, vuelve el servicio elegido.
-    await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_RESENA, selected: true }));
-    expect(barra().getByText('Corte')).toBeTruthy();
-    expect(barra().getByRole('button', { name: 'Reservar' })).toBeTruthy();
   });
 
   it('anuncia la barra una sola vez por cambio, con el mismo mecanismo que Reseñas', async () => {

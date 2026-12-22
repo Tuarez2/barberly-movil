@@ -85,12 +85,17 @@ export function resumenCalificacionBarbero(
   };
 }
 
+// D-125: con `barberoId` (id del PerfilBarbero) el servidor filtra la lista; el resumen de `meta` sigue
+// siendo el de toda la barbería.
 export async function listarResenasBarberia(
   barberiaId: string,
   pagina = 1,
   limite = LIMITE_RESENAS_DEFECTO,
+  barberoId: string | null = null,
 ): Promise<RespuestaResenas> {
-  const consulta = `pagina=${encodeURIComponent(String(pagina))}&limite=${encodeURIComponent(String(limite))}`;
+  const consulta =
+    `pagina=${encodeURIComponent(String(pagina))}&limite=${encodeURIComponent(String(limite))}` +
+    (barberoId ? `&barberoId=${encodeURIComponent(barberoId)}` : '');
   const respuesta = await pedir<Resena[]>(
     `/barberias/${encodeURIComponent(barberiaId)}/resenas?${consulta}`,
     { autenticado: true },
@@ -107,10 +112,16 @@ export async function listarResenasBarberia(
   return { datos: respuesta.datos, meta };
 }
 
-export function useResenasBarberia(barberiaId: string, habilitado = true) {
+// Cada filtro de barbero tiene su propia clave (y su propia paginación); sin filtro es la lista completa.
+export function useResenasBarberia(
+  barberiaId: string,
+  habilitado = true,
+  barberoId: string | null = null,
+) {
   return useInfiniteQuery({
-    queryKey: claveResenasBarberia(barberiaId),
-    queryFn: ({ pageParam }) => listarResenasBarberia(barberiaId, pageParam),
+    queryKey: [...claveResenasBarberia(barberiaId), { barberoId }],
+    queryFn: ({ pageParam }) =>
+      listarResenasBarberia(barberiaId, pageParam, LIMITE_RESENAS_DEFECTO, barberoId),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
     enabled: habilitado,

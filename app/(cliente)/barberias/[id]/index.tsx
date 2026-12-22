@@ -41,7 +41,7 @@ import type {
   Resena,
   ServicioBarberia,
 } from '@/api/contrato';
-import { formatearPromedioCorto, resumenCalificacion, useResenasBarberia } from '@/api/resenas';
+import { resumenCalificacion } from '@/api/resenas';
 import { type PrimerTurno, type TurnoBarbero, useTurnosBarberos } from '@/barberos/proximos-turnos';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -63,18 +63,12 @@ import { Tarjeta } from '@/componentes/tarjeta';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
 import { TransicionDetalleBarberia } from '@/explorar/transicion-detalle-barberia';
 import { rutaPaso } from '@/reserva/estado-reserva';
+import { SeccionResenas } from '@/resenas/seccion-resenas';
+import { type EstadoResenasDetalle, useResenasDetalle } from '@/resenas/usar-resenas-detalle';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import {
-  colores as paleta,
-  coloresDeSeleccion,
-  espacios,
-  movimiento,
-  radios,
-  tipografia,
-  useTema,
-} from '@/tema';
+import { colores as paleta, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { estadoAperturaBarberia, horarioDeHoy } from '@/utilidades/apertura';
 import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
 import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
@@ -369,29 +363,15 @@ function PantallaDetalle({
   const favorita = useAlternarFavorita();
   const pedirCuenta = usePedirCuenta();
   const [pestana, setPestana] = useState<Pestana>('servicios');
-  const [resenaElegidaId, setResenaElegidaId] = useState<string | null>(null);
   // Servicio marcado en la lista (D-122): vive aquí para conservarse al cambiar de pestaña y al volver
   // desde elegir barbero.
   const [servicioElegidoId, setServicioElegidoId] = useState<string | null>(null);
   // Barbero marcado en la pestaña Barberos (D-123): se conserva igual que el servicio.
   const [barberoElegidoId, setBarberoElegidoId] = useState<string | null>(null);
-  const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
-  const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
-  const resenaElegida =
-    enfocada && pestana === 'resenas' && barberia.visibleParaClientes
-      ? resenas.find((resena) => resena.id === resenaElegidaId)
-      : undefined;
-  const servicioElegido = servicios.find((servicio) => servicio.id === resenaElegida?.servicio.id);
-  const corteElegido =
-    resenaElegida && servicioElegido
-      ? {
-          resena: resenaElegida,
-          nombre: t.corteResena(servicioElegido.nombre, resenaElegida.barbero.nombreVisible),
-          precio: t.precio(servicioElegido.precio),
-        }
-      : null;
-  // Prioridad de la barra: corte elegido en Reseñas, servicio y barbero, solo servicio, solo barbero y
-  // «Desde $X».
+  // D-125: las reseñas ya no se eligen; su estado (y el filtro por barbero) vive aquí para conservarse
+  // al cambiar de pestaña.
+  const resenas = useResenasDetalle(barberia.id, pestana === 'resenas');
+  // Prioridad de la barra: servicio y barbero, solo servicio, solo barbero y «Desde $X».
   const servicioMarcado = barberia.visibleParaClientes
     ? servicios.find((servicio) => servicio.id === servicioElegidoId)
     : undefined;
@@ -417,35 +397,31 @@ function PantallaDetalle({
   const primerTurno = turnos.primerTurno(barberoMarcado?.id ?? null);
   // La barra de la pestaña Horario ofrece reservar ese turno solo con servicio marcado y turno conocido.
   const barraTurno =
-    pestana === 'horario' && !corteElegido && servicioMarcado && primerTurno.tipo === 'turno'
+    pestana === 'horario' && servicioMarcado && primerTurno.tipo === 'turno'
       ? {
           servicio: servicioMarcado,
           nombre: corteConBarbero?.nombre ?? servicioMarcado.nombre,
           turno: primerTurno,
         }
       : null;
-  const idSeleccionBarra = corteElegido
-    ? `corte:${corteElegido.resena.id}`
-    : barraTurno
-      ? `turno:${barraTurno.servicio.id}:${barberoMarcado?.id ?? ''}:${barraTurno.turno.iso}`
-      : corteConBarbero && servicioMarcado && barberoMarcado
-        ? `servicio-barbero:${servicioMarcado.id}:${barberoMarcado.id}`
-        : servicioMarcado
-          ? `servicio:${servicioMarcado.id}`
-          : barberoMarcado
-            ? `barbero:${barberoMarcado.id}`
-            : null;
-  const anuncioBarra = corteElegido
-    ? t.anuncioReservaResena(corteElegido.nombre, corteElegido.precio)
-    : barraTurno
-      ? t.anuncioReservaTurno(barraTurno.nombre, barraTurno.turno.etiqueta)
-      : corteConBarbero
-        ? t.anuncioReservaServicio(corteConBarbero.nombre, corteConBarbero.precio)
-        : servicioMarcado
-          ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
-          : barberoMarcado
-            ? t.anuncioReservaBarbero(barberoMarcado.nombreVisible)
-            : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
+  const idSeleccionBarra = barraTurno
+    ? `turno:${barraTurno.servicio.id}:${barberoMarcado?.id ?? ''}:${barraTurno.turno.iso}`
+    : corteConBarbero && servicioMarcado && barberoMarcado
+      ? `servicio-barbero:${servicioMarcado.id}:${barberoMarcado.id}`
+      : servicioMarcado
+        ? `servicio:${servicioMarcado.id}`
+        : barberoMarcado
+          ? `barbero:${barberoMarcado.id}`
+          : null;
+  const anuncioBarra = barraTurno
+    ? t.anuncioReservaTurno(barraTurno.nombre, barraTurno.turno.etiqueta)
+    : corteConBarbero
+      ? t.anuncioReservaServicio(corteConBarbero.nombre, corteConBarbero.precio)
+      : servicioMarcado
+        ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
+        : barberoMarcado
+          ? t.anuncioReservaBarbero(barberoMarcado.nombreVisible)
+          : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
   const seleccionAnterior = useRef<string | null>(null);
   // Al quitar al barbero porque no ofrece el servicio nuevo se anuncia todo junto, una sola vez.
   const anuncioPropio = useRef(false);
@@ -453,10 +429,6 @@ function PantallaDetalle({
     alRefrescar();
     void turnos.refrescar();
   };
-
-  useEffect(() => {
-    if (enfocada) return () => setResenaElegidaId(null);
-  }, [enfocada]);
 
   useEffect(() => {
     const cambio = seleccionAnterior.current !== idSeleccionBarra;
@@ -479,10 +451,7 @@ function PantallaDetalle({
     setBarberoElegidoId(null);
   }
 
-  const elegirPestana = (siguiente: Pestana) => {
-    if (siguiente !== 'resenas') setResenaElegidaId(null);
-    setPestana(siguiente);
-  };
+  const elegirPestana = (siguiente: Pestana) => setPestana(siguiente);
   // La fila ya da el toque háptico (FilaPresionable): aquí no se repite.
   const elegirServicio = (id: string) => {
     const siguiente = servicioElegidoId === id ? null : id;
@@ -499,10 +468,6 @@ function PantallaDetalle({
   };
   const elegirBarbero = (id: string) => {
     setBarberoElegidoId((actual) => (actual === id ? null : id));
-  };
-  const elegirResena = (id: string) => {
-    haptica.toque();
-    setResenaElegidaId((actual) => (actual === id ? null : id));
   };
   const reducir = useReducedMotion();
   const scrollY = useSharedValue(0);
@@ -572,10 +537,9 @@ function PantallaDetalle({
           barberos={barberos}
           pestana={pestana}
           alElegirPestana={elegirPestana}
-          consultaResenas={consultaResenas}
           resenas={resenas}
-          idResenaElegida={corteElegido?.resena.id ?? null}
-          alElegirResena={elegirResena}
+          enLinea={enLinea}
+          alReservarResena={alReservarResena}
           idServicioElegido={servicioElegidoId}
           alElegirServicio={elegirServicio}
           servicioMarcado={servicioMarcado}
@@ -643,14 +607,12 @@ function PantallaDetalle({
           compacta
           testID="barra-reserva-barberia"
           etiqueta={
-            corteElegido?.nombre ??
             barraTurno?.nombre ??
             corteConBarbero?.nombre ??
             servicioMarcado?.nombre ??
             (barberoMarcado ? t.con : desde ? t.desde : undefined)
           }
           valor={
-            corteElegido?.precio ??
             barraTurno?.turno.etiqueta ??
             corteConBarbero?.precio ??
             (servicioMarcado
@@ -661,32 +623,28 @@ function PantallaDetalle({
                   ? t.precio(desde)
                   : undefined)
           }
-          lineasEtiqueta={corteElegido || servicioMarcado ? 2 : undefined}
+          lineasEtiqueta={servicioMarcado ? 2 : undefined}
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton
-            etiqueta={
-              corteElegido ? t.reservarEsteCorte : barraTurno ? t.reservarEseTurno : t.reservar
-            }
+            etiqueta={barraTurno ? t.reservarEseTurno : t.reservar}
             deshabilitado={!enLinea}
             alPresionar={
-              corteElegido
-                ? () => alReservarResena(corteElegido.resena)
-                : barraTurno
-                  ? () =>
-                      alReservarTurno(
-                        barraTurno.servicio.id,
-                        barberoMarcado?.id ?? null,
-                        barraTurno.turno.iso,
-                        fechaLocal(new Date(barraTurno.turno.iso), barberia.zonaHoraria),
-                      )
-                  : servicioMarcado && barberoMarcado
-                    ? () => alReservarServicioBarbero(servicioMarcado.id, barberoMarcado.id)
-                    : servicioMarcado
-                      ? () => alReservarServicio(servicioMarcado.id)
-                      : barberoMarcado
-                        ? () => alReservarBarbero(barberoMarcado.id)
-                        : alReservar
+              barraTurno
+                ? () =>
+                    alReservarTurno(
+                      barraTurno.servicio.id,
+                      barberoMarcado?.id ?? null,
+                      barraTurno.turno.iso,
+                      fechaLocal(new Date(barraTurno.turno.iso), barberia.zonaHoraria),
+                    )
+                : servicioMarcado && barberoMarcado
+                  ? () => alReservarServicioBarbero(servicioMarcado.id, barberoMarcado.id)
+                  : servicioMarcado
+                    ? () => alReservarServicio(servicioMarcado.id)
+                    : barberoMarcado
+                      ? () => alReservarBarbero(barberoMarcado.id)
+                      : alReservar
             }
             testID="boton-reservar"
           />
@@ -744,10 +702,9 @@ interface PropiedadesContenido {
   barberos: BarberoBarberia[];
   pestana: Pestana;
   alElegirPestana: (pestana: Pestana) => void;
-  consultaResenas: ReturnType<typeof useResenasBarberia>;
-  resenas: Resena[];
-  idResenaElegida: string | null;
-  alElegirResena: (id: string) => void;
+  resenas: EstadoResenasDetalle;
+  enLinea: boolean;
+  alReservarResena: (resena: Resena) => void;
   idServicioElegido: string | null;
   alElegirServicio: (id: string) => void;
   // Servicio marcado (nulo con la barbería pausada): los barberos que no lo ofrecen salen atenuados.
@@ -773,10 +730,9 @@ function Contenido({
   barberos,
   pestana,
   alElegirPestana,
-  consultaResenas,
   resenas,
-  idResenaElegida,
-  alElegirResena,
+  enLinea,
+  alReservarResena,
   idServicioElegido,
   alElegirServicio,
   servicioMarcado,
@@ -800,11 +756,8 @@ function Contenido({
   const oscuro = paleta.oscuro;
   const { fontScale } = useWindowDimensions();
   const tipoTitulo = fontScale > 1.3 ? tipografia.tituloDetalle : tipografia.nombrePortada;
-  const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
   const serviciosConFoto = algunServicioConFoto(servicios);
   const pausada = !barberia.visibleParaClientes;
-  const resenaSeleccionable = (resena: Resena) =>
-    !pausada && nombresServicios.has(resena.servicio.id);
   const estado = estadoAperturaBarberia(barberia);
   const avisoPausada = pausada
     ? barberia.fechaRegresoEn
@@ -839,11 +792,6 @@ function Contenido({
     return lista;
   })();
   const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
-  const metaResenas = consultaResenas.data?.pages[0]?.meta;
-  const promedioResumen = formatearPromedioCorto(
-    metaResenas?.promedio ?? barberia.calificacionPromedio,
-  );
-  const totalResumen = metaResenas?.totalResenas ?? barberia.totalResenas;
 
   return (
     <>
@@ -1155,77 +1103,13 @@ function Contenido({
               )}
             </View>
           ) : pestana === 'resenas' ? (
-            <View style={estilos.resenas} testID="seccion-resenas">
-              {totalResumen > 0 ? (
-                <Tarjeta relleno="ninguno" estilo={estilos.resumenResenas} testID="resumen-resenas">
-                  <Icono
-                    nombre="estrella"
-                    color={colores.colorAcentoTexto}
-                    relleno={colores.colorAcentoTexto}
-                    tamano={18}
-                  />
-                  <Text
-                    style={[tipografia.cuerpoFuerte, estilos.cifra, { color: colores.colorTinta }]}
-                  >
-                    {t.resumenResenas(promedioResumen, totalResumen)}
-                  </Text>
-                </Tarjeta>
-              ) : null}
-              {consultaResenas.isPending ? (
-                <View
-                  accessibilityLabel={t.cargandoResenas}
-                  accessibilityRole="progressbar"
-                  style={estilos.resenas}
-                  testID="esqueleto-resenas"
-                >
-                  <Esqueleto alto={84} radio={radios.radioTarjeta} />
-                  <Esqueleto alto={84} radio={radios.radioTarjeta} />
-                </View>
-              ) : consultaResenas.isError && resenas.length === 0 ? (
-                <EstadoError
-                  mensaje={mensajeDeError(consultaResenas.error)}
-                  etiquetaReintentar={t.reintentar}
-                  cargando={consultaResenas.isFetching}
-                  alReintentar={() => void consultaResenas.refetch()}
-                  testID="error-resenas"
-                  testIDReintentar="boton-reintentar-resenas"
-                />
-              ) : resenas.length === 0 ? (
-                <Vacio texto={t.sinResenas} />
-              ) : (
-                <>
-                  {resenas.some(resenaSeleccionable) ? (
-                    <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-                      {t.guiaElegirResena}
-                    </Text>
-                  ) : null}
-                  <Lista>
-                    {resenas.map((resena) => (
-                      <Separada key={resena.id}>
-                        <FilaResena
-                          resena={resena}
-                          seleccionada={idResenaElegida === resena.id}
-                          alElegir={
-                            resenaSeleccionable(resena)
-                              ? () => alElegirResena(resena.id)
-                              : undefined
-                          }
-                        />
-                      </Separada>
-                    ))}
-                  </Lista>
-                  {consultaResenas.hasNextPage ? (
-                    <Boton
-                      etiqueta={t.cargarMasResenas}
-                      tipo="secundario"
-                      cargando={consultaResenas.isFetchingNextPage}
-                      alPresionar={() => void consultaResenas.fetchNextPage()}
-                      testID="boton-cargar-mas-resenas"
-                    />
-                  ) : null}
-                </>
-              )}
-            </View>
+            <SeccionResenas
+              barberia={barberia}
+              servicios={servicios}
+              estado={resenas}
+              enLinea={enLinea}
+              alReservarResena={alReservarResena}
+            />
           ) : (
             <HorarioBarberia barberia={barberia} primerTurno={primerTurno} />
           )}
@@ -1379,117 +1263,6 @@ function Vacio({ texto }: { texto: string }) {
     >
       {texto}
     </Text>
-  );
-}
-
-const ESTRELLAS = [1, 2, 3, 4, 5] as const;
-
-function formatearFechaResena(iso: string): string {
-  const fecha = new Date(iso);
-  if (Number.isNaN(fecha.getTime())) return '';
-  return fecha.toLocaleDateString('es-EC', { day: 'numeric', month: 'short', year: 'numeric' });
-}
-
-function FilaResena({
-  resena,
-  seleccionada,
-  alElegir,
-}: {
-  resena: Resena;
-  seleccionada: boolean;
-  alElegir?: () => void;
-}) {
-  const { colores, modo } = useTema();
-  const reducir = useReducedMotion();
-  const seleccion = coloresDeSeleccion(modo, colores);
-  const invertida = seleccionada && modo === 'oscuro';
-  const tinta = invertida ? seleccion.texto : colores.colorTinta;
-  const secundario = invertida ? seleccion.texto : colores.colorTextoSecundario;
-  const estrellaLlena = invertida ? seleccion.texto : colores.colorAcentoTexto;
-  const estrellaVacia = invertida ? seleccion.texto : colores.colorBorde;
-  const fecha = formatearFechaResena(resena.creadoEn);
-  const testID = `resena-${resena.id}`;
-  const contenido = (
-    <>
-      <View style={estilos.cabeceraResena}>
-        <View style={estilos.autorResena}>
-          <Text style={[tipografia.cuerpoFuerte, { color: tinta }]}>{resena.autor}</Text>
-          {resena.esPropia ? (
-            <View
-              style={[
-                estilos.etiquetaPropia,
-                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorPrimario },
-              ]}
-              testID={`badge-tu-resena-${resena.id}`}
-            >
-              <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoPrimario }]}>
-                {t.tuResena}
-              </Text>
-            </View>
-          ) : null}
-        </View>
-        {fecha ? <Text style={[tipografia.ayuda, { color: secundario }]}>{fecha}</Text> : null}
-      </View>
-      <View
-        accessibilityLabel={textos.resenar.estrellaEtiqueta(resena.calificacion)}
-        style={estilos.filaEstrellas}
-      >
-        {ESTRELLAS.map((n) => (
-          <Icono
-            key={n}
-            nombre="estrella"
-            tamano={14}
-            color={n <= resena.calificacion ? estrellaLlena : estrellaVacia}
-            relleno={n <= resena.calificacion ? estrellaLlena : 'none'}
-          />
-        ))}
-        <Text style={[tipografia.ayuda, estilos.servicioResena, { color: secundario }]}>
-          {`${resena.servicio.nombre} · ${resena.barbero.nombreVisible}`}
-        </Text>
-      </View>
-      {resena.comentario ? (
-        <Text style={[tipografia.textoChico, { color: tinta }]}>{resena.comentario}</Text>
-      ) : null}
-    </>
-  );
-
-  if (!alElegir) {
-    return (
-      <View style={estilos.filaResena} testID={testID}>
-        {contenido}
-      </View>
-    );
-  }
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: seleccionada }}
-      accessibilityLabel={t.etiquetaElegirResena(
-        resena.autor,
-        resena.calificacion,
-        resena.servicio.nombre,
-        resena.barbero.nombreVisible,
-      )}
-      accessibilityHint={resena.comentario ?? undefined}
-      onPress={alElegir}
-      style={({ pressed }) => [
-        estilos.filaResena,
-        seleccionada && { backgroundColor: seleccion.fondo },
-        pressed && estilos.presionado,
-      ]}
-      testID={testID}
-    >
-      {seleccionada ? (
-        <Animated.View
-          pointerEvents="none"
-          importantForAccessibility="no"
-          entering={reducir ? undefined : FadeIn.duration(movimiento.duracionRapida)}
-          style={[StyleSheet.absoluteFill, estilos.bordeResena, { borderColor: seleccion.borde }]}
-        />
-      ) : null}
-      {contenido}
-    </Pressable>
   );
 }
 
@@ -1914,42 +1687,6 @@ const estilos = StyleSheet.create({
     flexShrink: 1,
     gap: espacios.espacioIcono,
   },
-  resenas: { gap: espacios.espacio3 },
-  resumenResenas: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio4,
-    paddingVertical: espacios.espacio3,
-  },
-  filaResena: {
-    borderRadius: radios.radioTarjeta,
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio2,
-    paddingVertical: espacios.espacio3,
-  },
-  bordeResena: { borderRadius: radios.radioTarjeta, borderWidth: 1 },
-  cabeceraResena: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-    justifyContent: 'space-between',
-  },
-  autorResena: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    flexShrink: 1,
-    gap: espacios.espacio2,
-  },
-  etiquetaPropia: {
-    borderRadius: radios.radioTotal,
-    borderWidth: 1,
-    paddingHorizontal: espacios.espacio2,
-    paddingVertical: espacios.espacio1,
-  },
-  filaEstrellas: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio1 },
-  servicioResena: { flexShrink: 1, marginLeft: espacios.espacio2 },
   punto: { borderRadius: TAMANO_PUNTO / 2, height: TAMANO_PUNTO, width: TAMANO_PUNTO },
   meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
   metaTexto: { flexShrink: 1 },
