@@ -2016,6 +2016,7 @@ export const textos = {
     confirmar: 'Repite la nueva contraseña',
     guardar: 'Actualizar contraseña',
     olvide: '¿Olvidaste tu contraseña?',
+    enviandoEnlace: 'Enviando enlace…',
     enlaceEnviado: 'Si esa cuenta usa correo y contraseña, te enviamos un enlace a tu correo.',
     actualizada: 'Listo. Tu contraseña se actualizó.',
     soloCorreo:
