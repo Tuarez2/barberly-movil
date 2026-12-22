@@ -5,6 +5,14 @@ const IDIOMA = 'es-EC';
 // Si Intl no reconoce la zona que llega, se usa la de Ecuador, la que la app mostraba antes de T3.7.
 const ZONA_RESPALDO = 'America/Guayaquil';
 
+export function zonaLocalDispositivo(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || ZONA_RESPALDO;
+  } catch {
+    return ZONA_RESPALDO;
+  }
+}
+
 interface Formatos {
   fecha: Intl.DateTimeFormat;
   hora: Intl.DateTimeFormat;

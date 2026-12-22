@@ -61,7 +61,7 @@ export default function VerTodasBarberias() {
           testID="esqueleto-todas"
         >
           {ESQUELETOS.map((indice) => (
-            <EsqueletoTarjetaBarberia key={indice} ancho="100%" />
+            <EsqueletoTarjetaBarberia key={indice} ancho="100%" portadaRecta />
           ))}
         </View>
       );
@@ -137,6 +137,7 @@ export default function VerTodasBarberias() {
           <TarjetaBarberia
             barberia={item}
             ancho="100%"
+            portadaRecta
             alAlternarFavorita={alternarFavorita}
             alPresionar={() =>
               router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
@@ -146,7 +147,7 @@ export default function VerTodasBarberias() {
         ListEmptyComponent={vacio()}
         ListFooterComponent={
           consulta.isFetchingNextPage ? (
-            <EsqueletoTarjetaBarberia ancho="100%" />
+            <EsqueletoTarjetaBarberia ancho="100%" portadaRecta />
           ) : consulta.isFetchNextPageError ? (
             <View style={estilos.estado} testID="error-mas">
               <Aviso mensaje={`${t.errorMas} ${mensajeDeError(consulta.error)}`} />

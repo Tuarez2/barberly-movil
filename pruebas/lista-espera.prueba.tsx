@@ -7,6 +7,7 @@
 // - Entrada "Mi lista de espera" en Perfil del cliente (no en barbero) y pantalla con GET/DELETE.
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
 
 import type {
   BarberoBarberia,
@@ -514,38 +515,46 @@ describe('T4.13: Perfil y pantalla Mi lista de espera (NOT-04, D-52)', () => {
   });
 
   it('lista las inscripciones vigentes y permite salir con DELETE actualizando la lista', async () => {
+    const spyAnunciar = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => undefined);
     configurarApi();
     const responder = pausarRespuestas(fetchSimulado);
-    await renderConConsultas(<MiListaEspera />);
+    try {
+      await renderConConsultas(<MiListaEspera />);
 
-    expect(screen.getByTestId('esqueleto-lista-espera')).toBeTruthy();
-    await responder();
+      expect(screen.getByTestId('esqueleto-lista-espera')).toBeTruthy();
+      await responder();
 
-    expect(await screen.findByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeTruthy();
-    expect(screen.getByText('Barbería Centro')).toBeTruthy();
-    expect(screen.getByText('Corte clásico · con Luis')).toBeTruthy();
-    expect(screen.getByText('Barbería Norte')).toBeTruthy();
-    expect(screen.getByText('Barba · con Cualquiera disponible')).toBeTruthy();
+      expect(await screen.findByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeTruthy();
+      expect(screen.getByText('Barbería Centro')).toBeTruthy();
+      expect(screen.getByText('Corte clásico')).toBeTruthy();
+      expect(screen.getByText('con Luis')).toBeTruthy();
+      expect(screen.getByText('Barbería Norte')).toBeTruthy();
+      expect(screen.getByText('Barba')).toBeTruthy();
+      expect(screen.getByText('con cualquiera disponible')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
-    // T10.98: salir de la lista se confirma; abrirla y volver no envía nada.
-    expect(screen.getByTestId('hoja-salir-lista-espera-texto')).toHaveTextContent(
-      /Barbería Centro/,
-    );
-    await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-cancelar'));
-    expect(llamadas('DELETE', `/${INSCRIPCION_LUIS.id}`)).toHaveLength(0);
-    expect(screen.getByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeTruthy();
+      await fireEvent.press(screen.getByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
+      // T10.98: salir de la lista se confirma; abrirla y volver no envía nada.
+      expect(screen.getByTestId('hoja-salir-lista-espera-texto')).toHaveTextContent(
+        /Barbería Centro/,
+      );
+      await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-cancelar'));
+      expect(llamadas('DELETE', `/${INSCRIPCION_LUIS.id}`)).toHaveLength(0);
+      expect(screen.getByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
-    await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-confirmar'));
+      await fireEvent.press(screen.getByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
+      await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-confirmar'));
 
-    await waitFor(() =>
-      expect(screen.queryByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeNull(),
-    );
-    expect(screen.getByTestId('aviso-resultado-lista-espera')).toBeTruthy();
-    expect(screen.getByText(tLista.salio('Barbería Centro'))).toBeTruthy();
-    expect(screen.getByTestId(`inscripcion-${INSCRIPCION_CUALQUIERA.id}`)).toBeTruthy();
-    expect(llamadas('DELETE', `/${INSCRIPCION_LUIS.id}`)).toHaveLength(1);
+      await waitFor(() =>
+        expect(screen.queryByTestId(`inscripcion-${INSCRIPCION_LUIS.id}`)).toBeNull(),
+      );
+      expect(spyAnunciar).toHaveBeenCalledWith(tLista.salio('Barbería Centro'));
+      expect(screen.getByTestId(`inscripcion-${INSCRIPCION_CUALQUIERA.id}`)).toBeTruthy();
+      expect(llamadas('DELETE', `/${INSCRIPCION_LUIS.id}`)).toHaveLength(1);
+    } finally {
+      spyAnunciar.mockRestore();
+    }
   });
 
   it('evita doble envío de DELETE al tocar dos veces seguidas en Salir', async () => {
@@ -587,8 +596,11 @@ describe('T4.13: Perfil y pantalla Mi lista de espera (NOT-04, D-52)', () => {
     await fireEvent.press(await screen.findByTestId(`boton-salir-${INSCRIPCION_LUIS.id}`));
     await fireEvent.press(screen.getByTestId('hoja-salir-lista-espera-confirmar'));
 
-    // T10.98: el error se ve dentro de la hoja, que sigue abierta.
+    // T10.98 / T10.149: ante NO_ENCONTRADO el error se ve dentro de la hoja y la lista se refresca.
     expect(await screen.findByTestId('hoja-salir-lista-espera-error')).toBeTruthy();
     expect(screen.getByText(tLista.mensajes.NO_ENCONTRADO)).toBeTruthy();
+    await waitFor(() =>
+      expect(llamadas('GET', '/lista-espera/mias').length).toBeGreaterThanOrEqual(3),
+    );
   });
 });

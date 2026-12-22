@@ -1,46 +1,69 @@
-// Barberías favoritas (T8.20, BUS-09, D-58): GET /barberias?favoritas=true; el corazón la quita
-// (DELETE /barberias/:id/favorito). Sin nodo en Figma: usa los componentes App 2.0.
-import { useRouter } from 'expo-router';
+// Barberías favoritas Premium (T8.20, T10.149, BUS-09, D-58, D-114):
+// GET /barberias?favoritas=true con portadaRecta; el corazón la quita (DELETE /barberias/:id/favorito).
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useRef } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAlternarFavorita, useBarberias } from '@/api/barberias';
+import { reintentarConRed } from '@/api/conexion';
 import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { BotonCircular } from '@/componentes/boton-circular';
+import { EncabezadoPantalla } from '@/componentes/encabezado-pantalla';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { irAExplorarSinDuplicar } from '@/reserva/ir-a-explorar';
+import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
+import { espacios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.favoritas;
 const FILTRO = { favoritas: true } as const;
 const ESQUELETOS = [0, 1];
+const SEPARACION_ENCABEZADO = 28;
+const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 
 export default function BarberiasFavoritas() {
   const router = useRouter();
+  const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useBarberias(FILTRO);
   const favorita = useAlternarFavorita();
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const [linea1, resto] = t.titulo;
+  const navegandoExplorarRef = useRef(false);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/perfil'));
+  useFocusEffect(
+    useCallback(() => {
+      navegandoExplorarRef.current = false;
+    }, []),
+  );
+
   const quitar = (barberia: BarberiaListada) =>
     favorita.mutate(
       { id: barberia.id, esFavorita: !barberia.esFavorita },
       { onError: () => haptica.error() },
     );
+
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
       void consulta.fetchNextPage();
     }
   };
+
+  const abrirExplorar = () => {
+    if (navegandoExplorarRef.current) return;
+    navegandoExplorarRef.current = true;
+    irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router);
+  };
+
+  const hayBarberias = barberias.length > 0;
+  const mostrarErrorRefresco =
+    hayBarberias && consulta.isRefetchError && !consulta.isFetchNextPageError;
 
   const vacio = () => {
     if (consulta.isPending) {
@@ -48,11 +71,11 @@ export default function BarberiasFavoritas() {
         <View
           accessibilityLabel={textos.explorar.cargando}
           accessibilityRole="progressbar"
-          style={estilos.lista}
+          style={estilos.esqueletos}
           testID="esqueleto-favoritas"
         >
           {ESQUELETOS.map((indice) => (
-            <EsqueletoTarjetaBarberia key={indice} ancho="100%" />
+            <EsqueletoTarjetaBarberia key={indice} ancho="100%" portadaRecta />
           ))}
         </View>
       );
@@ -65,7 +88,7 @@ export default function BarberiasFavoritas() {
             etiqueta={textos.explorar.reintentar}
             tipo="secundario"
             cargando={consulta.isFetching}
-            alPresionar={() => void consulta.refetch()}
+            alPresionar={() => void reintentarConRed(() => consulta.refetch())}
             testID="boton-reintentar"
           />
         </View>
@@ -82,13 +105,30 @@ export default function BarberiasFavoritas() {
         <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
           {t.vacio}
         </Text>
-        <Boton
-          etiqueta={t.explorar}
-          alPresionar={() => router.replace('/explorar')}
-          testID="boton-explorar"
-        />
+        <Boton etiqueta={t.explorar} alPresionar={abrirExplorar} testID="boton-explorar" />
       </View>
     );
+  };
+
+  const pie = () => {
+    if (!hayBarberias) return undefined;
+    if (consulta.isFetchingNextPage) {
+      return <EsqueletoTarjetaBarberia ancho="100%" portadaRecta />;
+    }
+    if (consulta.isFetchNextPageError) {
+      return (
+        <View style={estilos.estado} testID="error-mas">
+          <Aviso mensaje={`${textos.explorar.errorMas} ${mensajeDeError(consulta.error)}`} />
+          <Boton
+            etiqueta={textos.explorar.reintentar}
+            tipo="secundario"
+            alPresionar={() => void reintentarConRed(() => consulta.fetchNextPage())}
+            testID="boton-reintentar-mas"
+          />
+        </View>
+      );
+    }
+    return undefined;
   };
 
   return (
@@ -109,13 +149,13 @@ export default function BarberiasFavoritas() {
         }
         ListHeaderComponent={
           <View style={estilos.cabecera}>
-            <BotonCircular
-              icono="atras"
-              etiqueta={t.atras}
-              alPresionar={volver}
-              testID="boton-atras"
+            <EncabezadoPantalla
+              tramos={[linea1, { texto: resto }]}
+              respaldoVolver={RESPALDO_PERFIL}
             />
-            <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
+            {mostrarErrorRefresco ? (
+              <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
+            ) : null}
             {favorita.isError ? (
               <Aviso
                 mensaje={mensajeDeError(favorita.error, {
@@ -130,6 +170,7 @@ export default function BarberiasFavoritas() {
           <TarjetaBarberia
             barberia={item}
             ancho="100%"
+            portadaRecta
             alAlternarFavorita={quitar}
             alPresionar={() =>
               router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
@@ -137,15 +178,13 @@ export default function BarberiasFavoritas() {
           />
         )}
         ListEmptyComponent={vacio()}
-        ListFooterComponent={
-          consulta.isFetchingNextPage ? <EsqueletoTarjetaBarberia ancho="100%" /> : undefined
-        }
+        ListFooterComponent={pie()}
         onEndReached={cargarMas}
         onEndReachedThreshold={0.5}
         contentContainerStyle={[
           estilos.lista,
           {
-            paddingTop: espacios.espacio4,
+            paddingTop: espacios.espacio5,
             paddingBottom: margenes.bottom + espacios.espacio6,
           },
         ]}
@@ -157,6 +196,10 @@ export default function BarberiasFavoritas() {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   lista: { gap: espacios.espacio4, paddingHorizontal: espacios.espacio5 },
-  cabecera: { alignItems: 'flex-start', gap: espacios.espacio3 },
+  esqueletos: { gap: espacios.espacio4 },
+  cabecera: {
+    gap: espacios.espacio4,
+    paddingBottom: SEPARACION_ENCABEZADO - espacios.espacio4,
+  },
   estado: { gap: espacios.espacio4, paddingVertical: espacios.espacio5, width: '100%' },
 });

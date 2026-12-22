@@ -19,6 +19,7 @@ export interface EstadoNavegacion {
   routeKeySeq?: number;
   type?: string;
   stale?: boolean;
+  history?: unknown[];
 }
 
 export interface NavegadorConReset {

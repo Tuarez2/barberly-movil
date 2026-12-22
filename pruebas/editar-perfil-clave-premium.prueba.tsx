@@ -418,11 +418,25 @@ describe('T10.148: Contraseña Premium', () => {
     await fireEvent.press(boton);
     await fireEvent.press(boton);
     expect(recuperarClave).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(textos.cambiarClave.enviandoEnlace)).toBeTruthy();
+    expect(screen.getByTestId('boton-olvide-clave').props.accessibilityLabel).toBe(
+      textos.cambiarClave.enviandoEnlace,
+    );
+    expect(screen.getByTestId('boton-olvide-clave').props.accessibilityState).toEqual({
+      disabled: true,
+      busy: true,
+    });
+    expect(aplanarEstilos(screen.getByTestId('boton-olvide-clave').props.style)).toMatchObject({
+      alignSelf: 'flex-end',
+      minHeight: 44,
+      opacity: 0.72,
+    });
 
     await act(async () => {
       primera.resolver(undefined);
     });
     expect(await screen.findByTestId('aviso-enlace-recuperar')).toBeTruthy();
+    expect(screen.getByText(textos.cambiarClave.olvide)).toBeTruthy();
 
     await fireEvent.press(boton);
     await act(async () => {

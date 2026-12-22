@@ -87,6 +87,7 @@ export default function PantallaCambiarClave() {
   const conCorreo = tieneProveedorCorreo();
   const revision = revisarClaveNueva(claveNueva, confirmacion);
   const guardando = mutacion.isPending;
+  const etiquetaOlvide = recuperacion.isPending ? t.enviandoEnlace : t.olvide;
 
   const cambiarClaveNueva = (valor: string) => {
     const antes = revisarClaveNueva(claveNueva, confirmacion).requisitos;
@@ -209,7 +210,7 @@ export default function PantallaCambiarClave() {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={t.olvide}
+              accessibilityLabel={etiquetaOlvide}
               accessibilityState={{
                 disabled: recuperacion.isPending || guardando,
                 busy: recuperacion.isPending,
@@ -218,12 +219,12 @@ export default function PantallaCambiarClave() {
               onPress={solicitarEnlace}
               style={({ pressed }) => [
                 estilos.botonOlvide,
-                pressed && !recuperacion.isPending && !guardando && estilos.presionado,
+                (recuperacion.isPending || (pressed && !guardando)) && estilos.presionado,
               ]}
               testID="boton-olvide-clave"
             >
               <Text style={[tipografia.enlace, estilos.textoOlvide, { color: colores.colorTinta }]}>
-                {t.olvide}
+                {etiquetaOlvide}
               </Text>
             </Pressable>
             {enlaceEnviado ? (
