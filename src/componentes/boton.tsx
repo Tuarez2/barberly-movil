@@ -16,7 +16,17 @@ import { PresionableAnimado, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesBoton {
   etiqueta: string;
-  tipo?: 'primario' | 'secundario' | 'peligro' | 'texto' | 'textoPeligro';
+  // `tinta` (D-119): relleno de tinta, la acción principal que no es reservar ni confirmar.
+  // `textoNeutro`: salida discreta en gris. `textoTinta`: texto en tinta, sin fondo ni borde.
+  tipo?:
+    | 'primario'
+    | 'secundario'
+    | 'peligro'
+    | 'texto'
+    | 'textoPeligro'
+    | 'tinta'
+    | 'textoNeutro'
+    | 'textoTinta';
   cargando?: boolean;
   deshabilitado?: boolean;
   // Para botones que abren o cierran algo: lo anuncia el lector de pantalla.
@@ -55,7 +65,9 @@ export function Boton({
   const opacidadCarga = useSharedValue(1);
   const inactivo = deshabilitado || cargando;
   const esPrimario = tipo === 'primario';
-  const esTexto = tipo === 'texto' || tipo === 'textoPeligro';
+  const esTinta = tipo === 'tinta';
+  const esTexto =
+    tipo === 'texto' || tipo === 'textoPeligro' || tipo === 'textoNeutro' || tipo === 'textoTinta';
 
   useEffect(() => {
     if (!cargando) {
@@ -84,11 +96,15 @@ export function Boton({
 
   const colorTexto = esPrimario
     ? colores.colorSobrePrimario
-    : tipo === 'texto'
-      ? colores.colorTextoPrimario
-      : tipo === 'peligro' || tipo === 'textoPeligro'
-        ? colores.colorError
-        : colores.colorTinta;
+    : esTinta
+      ? colores.colorFondo
+      : tipo === 'texto'
+        ? colores.colorTextoPrimario
+        : tipo === 'textoNeutro'
+          ? colores.colorTextoSecundario
+          : tipo === 'peligro' || tipo === 'textoPeligro'
+            ? colores.colorError
+            : colores.colorTinta;
 
   return (
     <Animated.View style={[estilos.envoltorio, esTexto && estilos.envoltorioTexto]}>
@@ -112,6 +128,7 @@ export function Boton({
           esPrimario && {
             backgroundColor: colores.colorPrimario,
           },
+          esTinta && { backgroundColor: colores.colorTinta },
           (tipo === 'secundario' || tipo === 'peligro') && {
             borderColor: tipo === 'peligro' ? colores.colorError : colores.colorBordeSecundario,
             borderWidth: 1,
@@ -119,7 +136,12 @@ export function Boton({
           inactivo && !cargando && estilos.inactivo,
         ]}
       >
-        <TonoPresion presion={presion} inverso={esPrimario} radio={radios.radioBoton} />
+        <TonoPresion
+          presion={presion}
+          inverso={esPrimario}
+          color={esTinta ? colores.colorFondo : undefined}
+          radio={radios.radioBoton}
+        />
         <Animated.View style={[estilos.contenido, estiloCarga]}>
           {iconoIzquierdo}
           <Text

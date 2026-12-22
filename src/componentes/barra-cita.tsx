@@ -1,5 +1,5 @@
 // Barra inferior del detalle de cita (72:590, 72:696 y 72:751). Activa y dentro del plazo: "Cambiar
-// cita" y "Cancelar cita" como texto en color de error. Fuera de plazo (RN-13): aviso y el contacto que la tarjeta de la barbería no
+// cita" relleno en tinta y "Cancelar cita" como texto neutro (D-119: el rojo queda para su hoja). Fuera de plazo (RN-13): aviso y el contacto que la tarjeta de la barbería no
 // muestra ("Llamar" cuando ella ofrece WhatsApp, D-101). Terminada o cancelada: reseña y reservar de
 // nuevo (RES-09).
 import { StyleSheet, Text, View } from 'react-native';
@@ -73,6 +73,7 @@ export function BarraCita({
   if (activa) {
     return (
       <BarraInferior
+        testID="barra-activa"
         nota={
           !enLinea ? (
             <NotaSinConexion />
@@ -87,7 +88,7 @@ export function BarraCita({
         <View testID="acciones-barra-cita">
           <Boton
             etiqueta={t.cambiarCita.boton}
-            tipo="secundario"
+            tipo="tinta"
             unaLinea
             deshabilitado={!enLinea}
             alPresionar={alCambiarCita}
@@ -95,7 +96,7 @@ export function BarraCita({
           />
           <Boton
             etiqueta={t.cancelar}
-            tipo="textoPeligro"
+            tipo="textoNeutro"
             unaLinea
             deshabilitado={!enLinea}
             alPresionar={alCancelar}
@@ -108,6 +109,7 @@ export function BarraCita({
 
   return (
     <BarraInferior
+      testID="barra-terminada"
       nota={
         !enLinea ? (
           <NotaSinConexion />

@@ -117,8 +117,9 @@ const estilos = StyleSheet.create({
     borderTopWidth: 1,
     gap: espacios.espacioCompacto,
     minHeight: ALTO_BARRA_INFERIOR,
+    // Mismos márgenes laterales que el contenido de la pantalla (D-119).
     paddingLeft: espacios.espacio5,
-    paddingRight: espacios.espacio4,
+    paddingRight: espacios.espacio5,
     paddingTop: espacios.espacio3,
   },
   fila: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio4 },
