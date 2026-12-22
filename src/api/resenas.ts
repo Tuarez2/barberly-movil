@@ -35,6 +35,56 @@ export function resumenCalificacion(
   return { esNueva: false, texto: `★ ${promedioCorto} (${totalResenas})`, promedioCorto };
 }
 
+// D-123: calificación del barbero en toda la app. 0 reseñas «Nuevo»; 1 o 2, «1 reseña» o «2 reseñas» sin
+// promedio (pocas para promediar); desde 3, estrella con promedio y total. La de la barbería no cambia.
+export const MINIMO_RESENAS_PROMEDIO_BARBERO = 3;
+
+export interface CalificacionBarbero {
+  esNueva: boolean;
+  // Con estrella (desde 3 reseñas): promedio y total; si no, texto atenuado sin promedio.
+  conPromedio: boolean;
+  // Texto del carrusel y de las listas: «★ 4.8 (12)», «2 reseñas» o «Nuevo».
+  texto: string;
+  // Solo «4.8 (12)», sin estrella, para filas que dibujan su propio ícono.
+  textoSinEstrella: string;
+  promedioCorto: string | null;
+}
+
+export function resumenCalificacionBarbero(
+  promedio: string,
+  totalResenas: number,
+  etiquetaNuevo = 'Nuevo',
+): CalificacionBarbero {
+  if (totalResenas <= 0) {
+    return {
+      esNueva: true,
+      conPromedio: false,
+      texto: etiquetaNuevo,
+      textoSinEstrella: etiquetaNuevo,
+      promedioCorto: null,
+    };
+  }
+  if (totalResenas < MINIMO_RESENAS_PROMEDIO_BARBERO) {
+    const texto = totalResenas === 1 ? '1 reseña' : `${totalResenas} reseñas`;
+    return {
+      esNueva: false,
+      conPromedio: false,
+      texto,
+      textoSinEstrella: texto,
+      promedioCorto: null,
+    };
+  }
+  const promedioCorto = formatearPromedioCorto(promedio);
+  const textoSinEstrella = `${promedioCorto} (${totalResenas})`;
+  return {
+    esNueva: false,
+    conPromedio: true,
+    texto: `★ ${textoSinEstrella}`,
+    textoSinEstrella,
+    promedioCorto,
+  };
+}
+
 export async function listarResenasBarberia(
   barberiaId: string,
   pagina = 1,

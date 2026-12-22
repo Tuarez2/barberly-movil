@@ -33,7 +33,7 @@ import {
   type PerfilUsuario,
   type ServicioBarberia,
 } from '@/api/contrato';
-import { resumenCalificacion } from '@/api/resenas';
+import { resumenCalificacionBarbero } from '@/api/resenas';
 import { editarPerfil } from '@/api/usuarios';
 import {
   descartarFotoPruebateloReserva,
@@ -539,7 +539,11 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const progreso = progresoPaso(4, estado.sinPasoServicio, estado.barberoFijo);
   const colorLaton = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
   const calificacionBarbero = barbero
-    ? resumenCalificacion(barbero.calificacionPromedio, barbero.totalResenas)
+    ? resumenCalificacionBarbero(
+        barbero.calificacionPromedio,
+        barbero.totalResenas,
+        tDetalle.barberoNuevo,
+      )
     : null;
   const fechaLargaAccesible = fechaLarga.charAt(0).toUpperCase() + fechaLarga.slice(1);
   const etiquetaBarberia = t.etiquetaBarberia(barberia.nombre, barberia.direccion);
@@ -548,9 +552,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const etiquetaTeAtiende = barbero
     ? t.etiquetaTeAtiende(
         barbero.nombreVisible,
-        calificacionBarbero && !calificacionBarbero.esNueva
-          ? calificacionBarbero.promedioCorto
-          : null,
+        calificacionBarbero?.conPromedio ? calificacionBarbero.promedioCorto : null,
         barbero.totalResenas,
       )
     : t.etiquetaTeAtiendeCualquiera;
@@ -727,16 +729,18 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
                     <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
                       {barbero.nombreVisible}
                     </Text>
-                    {calificacionBarbero && !calificacionBarbero.esNueva ? (
+                    {calificacionBarbero ? (
                       <View style={estilos.calificacion}>
-                        <Icono
-                          nombre="estrella"
-                          color={colores.colorAcentoTexto}
-                          relleno={colores.colorAcentoTexto}
-                          tamano={TAMANO_ESTRELLA}
-                        />
+                        {calificacionBarbero.conPromedio ? (
+                          <Icono
+                            nombre="estrella"
+                            color={colores.colorAcentoTexto}
+                            relleno={colores.colorAcentoTexto}
+                            tamano={TAMANO_ESTRELLA}
+                          />
+                        ) : null}
                         <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                          {calificacionBarbero.texto.replace(/^★\s*/, '')}
+                          {calificacionBarbero.textoSinEstrella}
                         </Text>
                       </View>
                     ) : null}

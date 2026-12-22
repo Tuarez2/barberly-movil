@@ -49,11 +49,13 @@ function claveDisponibilidad(barberiaId: string) {
 }
 
 // Invalida días y horarios disponibles de TODAS las barberías (RN-08, D-112): una cita del cliente
-// en una barbería cambia los cruces propios al reservar o reprogramar en cualquier otra.
+// en una barbería cambia los cruces propios al reservar o reprogramar en cualquier otra. También los
+// próximos turnos de los barberos (D-123): salen del mismo cálculo y cambian con cada cita.
 export function invalidarDisponibilidadTodasBarberias(clienteConsultas: QueryClient) {
   return clienteConsultas.invalidateQueries({
     predicate: ({ queryKey }) =>
-      queryKey[0] === CLAVE_BARBERIAS[0] && queryKey[2] === 'disponibilidad',
+      queryKey[0] === CLAVE_BARBERIAS[0] &&
+      (queryKey[2] === 'disponibilidad' || queryKey[2] === 'proximos-turnos'),
   });
 }
 

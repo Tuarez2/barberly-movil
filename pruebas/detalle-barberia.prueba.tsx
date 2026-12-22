@@ -368,18 +368,19 @@ describe('T2.13: Detalle de barbería', () => {
     const filaLuis = screen.getByTestId(`fila-barbero-${BARBEROS[0]?.id}`);
     const luis = within(filaLuis);
     expect(luis.getByText('Luis')).toBeTruthy();
-    expect(luis.getByTestId('calificacion-barbero')).toHaveTextContent('★ 4.8 (12)');
-    expect(luis.getByText('Corte · Barba')).toBeTruthy();
+    expect(luis.getByTestId('calificacion-barbero')).toHaveTextContent('4.8 (12)');
+    // D-123: la fila ya no lista los servicios que ofrece.
+    expect(luis.queryByText('Corte · Barba')).toBeNull();
     expect(luis.getByTestId('inicial-barbero')).toBeTruthy();
     expect(luis.getByText('L')).toBeTruthy();
-    expect(filaLuis.props.accessibilityLabel).toBe('Luis, ★ 4.8 (12), Corte · Barba');
+    expect(filaLuis.props.accessibilityLabel).toBe('Luis, 4.8 de 5 estrellas, 12 reseñas');
 
     const filaMario = screen.getByTestId(`fila-barbero-${BARBEROS[1]?.id}`);
     const mario = within(filaMario);
     expect(mario.getByTestId('foto-barbero')).toBeTruthy();
     expect(mario.getByTestId('calificacion-barbero')).toHaveTextContent('Nuevo');
-    expect(mario.getByText('Corte')).toBeTruthy();
-    expect(filaMario.props.accessibilityLabel).toBe('Mario, Nuevo, Corte');
+    expect(mario.queryByText('Corte')).toBeNull();
+    expect(filaMario.props.accessibilityLabel).toBe('Mario, Nuevo');
   });
 
   it('NO_ENCONTRADO muestra que la barbería no está disponible y Volver regresa', async () => {

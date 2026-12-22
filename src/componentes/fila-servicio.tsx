@@ -1,6 +1,7 @@
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { ServicioBarberia } from '@/api/contrato';
+import { estiloTarjetaElegible } from '@/componentes/borde-eleccion';
 import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { FilaPresionable } from '@/componentes/fila-presionable';
 import { Icono } from '@/componentes/icono';
@@ -11,10 +12,6 @@ export const TAMANO_MINIATURA_SERVICIO = 72;
 export const ALTO_MINIMO_FILA_SERVICIO = 96;
 // Desde esta escala de letra el precio baja junto a la duración y la fila no se aprieta (D-122).
 export const ESCALA_LETRA_GRANDE = 1.3;
-// Borde de 1 en reposo y de 2 al elegirla; el relleno compensa el pixel para que la fila mida lo mismo
-// y su contenido no se mueva al marcarla (D-122).
-const BORDE_REPOSO = 1;
-const BORDE_ELEGIDA = 2;
 
 // La lista lleva columna de fotos solo si al menos un servicio tiene `urlMiniatura` (D-122).
 export function algunServicioConFoto(servicios: readonly Pick<ServicioBarberia, 'urlMiniatura'>[]) {
@@ -62,15 +59,7 @@ export function FilaServicio({
       rol={rol}
       seleccionada={seleccionada}
       testID={testID}
-      estilo={[
-        estilos.tarjeta,
-        {
-          backgroundColor: colores.colorSuperficie,
-          borderColor: elegida ? colores.colorTinta : colores.colorBorde,
-          borderWidth: elegida ? BORDE_ELEGIDA : BORDE_REPOSO,
-          padding: espacios.espacio3 + (elegida ? 0 : BORDE_ELEGIDA - BORDE_REPOSO),
-        },
-      ]}
+      estilo={[estilos.tarjeta, estiloTarjetaElegible(colores, elegida, espacios.espacio3)]}
     >
       {conFoto ? (
         <FotoTarjeta

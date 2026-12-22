@@ -275,6 +275,37 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
     expect(screen.getByRole('button', { name: 'Cambiar barbero' })).toBeTruthy();
   });
 
+  it.each([
+    [0, 'Nuevo', 'Te atiende: Luis, nuevo'],
+    [1, '1 reseña', 'Te atiende: Luis, 1 reseña'],
+    [2, '2 reseñas', 'Te atiende: Luis, 2 reseñas'],
+    [3, '4.8 (3)', 'Te atiende: Luis, 4,8 estrellas, 3 reseñas'],
+  ])(
+    'D-123: el barbero con %i reseñas se ve «%s» y la estrella solo desde 3',
+    async (total, texto, etiqueta) => {
+      mockParametros = { id: ID, servicioId: CORTE.id, barberoId: LUIS.id, iniciaEn: INICIA_EN };
+      api();
+      const respuestaOriginal = fetchSimulado.getMockImplementation();
+      fetchSimulado.mockImplementation(async (url, opciones) => {
+        if (new URL(url).pathname === `/api/v1/barberias/${ID}/barberos`) {
+          return respuesta(200, {
+            datos: [
+              { ...LUIS, calificacionPromedio: total ? '4.80' : '0.00', totalResenas: total },
+            ],
+          });
+        }
+        return respuestaOriginal!(url, opciones);
+      });
+      await renderConConsultas(<ReservaResumen />);
+
+      expect(await screen.findByLabelText(etiqueta)).toBeTruthy();
+      expect(screen.getByText(texto)).toBeTruthy();
+      expect(
+        screen.queryAllByTestId('icono-estrella', { includeHiddenElements: true }),
+      ).toHaveLength(total >= 3 ? 1 : 0);
+    },
+  );
+
   it('CU-24 abre el detalle con el cobro pendiente antes de mostrar una confirmación', async () => {
     api(async () => respuesta(201, { datos: { ...CITA, estado: 'PENDIENTE' } }));
     await renderConConsultas(<ReservaResumen />);

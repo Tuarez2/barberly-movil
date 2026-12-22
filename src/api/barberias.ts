@@ -1,5 +1,6 @@
 // Listado y detalle publicos de barberias (BUS-01 a BUS-08, D-07, D-32). Exigen sesion (Pub, §10.2).
 import {
+  keepPreviousData,
   type QueryClient,
   skipToken,
   useInfiniteQuery,
@@ -16,6 +17,7 @@ import type {
   DetalleBarberia,
   MetaPaginacion,
   PerfilBarberoReserva,
+  ProximoTurnoBarbero,
   RespuestaListadoBarberias,
   ServicioBarberia,
 } from './contrato';
@@ -208,6 +210,44 @@ export function useBarberosBarberia(
     queryKey: claveBarberos(id, estilo, servicioId),
     queryFn: () => listarBarberosBarberia(id, estilo, servicioId),
     enabled: habilitado,
+  });
+}
+
+// D-123: primer turno de cada barbero. Va aparte de la lista de barberos y no se persiste (cambia
+// con cada cita). Sin servicioId usa el servicio más corto de cada barbero.
+export function claveProximosTurnos(id: string, servicioId: string | null) {
+  return [...claveBarberia(id), 'proximos-turnos', servicioId] as const;
+}
+
+export async function listarProximosTurnos(
+  id: string,
+  servicioId: string | null,
+): Promise<ProximoTurnoBarbero[]> {
+  const consulta = servicioId ? `?servicioId=${encodeURIComponent(servicioId)}` : '';
+  const { datos } = await pedir<ProximoTurnoBarbero[]>(
+    `${rutaBarberia(id)}/barberos/proximos-turnos${consulta}`,
+    { autenticado: true },
+  );
+  // Una respuesta con otra forma cuenta como error: la línea del turno se omite y la pantalla sigue.
+  if (!Array.isArray(datos)) throw new Error('Respuesta de próximos turnos inválida');
+  return datos;
+}
+
+// Se pide al abrir la pestaña Barberos y al cambiar de servicio (otra clave): mientras llega el del
+// servicio nuevo se conservan las filas, pero `isPlaceholderData` avisa que esa hora es del servicio
+// anterior. Sin reintentos: si falla (también con 429) la línea del turno simplemente no sale.
+export function useProximosTurnosBarberia(
+  id: string,
+  servicioId: string | null,
+  habilitado: boolean,
+) {
+  return useQuery({
+    queryKey: claveProximosTurnos(id, servicioId),
+    queryFn: () => listarProximosTurnos(id, servicioId),
+    enabled: habilitado,
+    staleTime: 0,
+    retry: false,
+    placeholderData: keepPreviousData,
   });
 }
 

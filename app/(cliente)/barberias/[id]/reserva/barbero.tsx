@@ -22,7 +22,7 @@ import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia, CodigoEstiloCorte } from '@/api/contrato';
 import { validarHoraDisponible } from '@/api/disponibilidad';
 import { nombreEstiloCorte } from '@/api/portafolio';
-import { resumenCalificacion } from '@/api/resenas';
+import { resumenCalificacionBarbero } from '@/api/resenas';
 import { Aviso } from '@/componentes/aviso';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -373,7 +373,7 @@ function OpcionBarbero({
   alPresionar,
 }: PropiedadesOpcionBarbero) {
   const { colores } = useTema();
-  const calificacion = resumenCalificacion(
+  const calificacion = resumenCalificacionBarbero(
     barbero.calificacionPromedio,
     barbero.totalResenas,
     textos.detalleBarberia.barberoNuevo,
@@ -396,7 +396,7 @@ function OpcionBarbero({
     <OpcionTarjeta
       titulo={barbero.nombreVisible}
       meta={calificacion.texto}
-      metaAtenuada={calificacion.esNueva}
+      metaAtenuada={!calificacion.conPromedio}
       metaTestID="calificacion-barbero"
       estiloVisual="barbero"
       cabecera={
