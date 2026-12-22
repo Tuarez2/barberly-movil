@@ -1,9 +1,10 @@
-// Editar perfil (Figma 75:831; AUT-05, D-56, E4B.E): foto de perfil privada, nombre y teléfono;
-// el correo queda bloqueado. Se reutiliza en (barbero)/agenda/perfil/editar (§10.5).
+// Editar perfil Premium (Figma 75:831; AUT-05, D-56, D-114, E4B.E, E4D.AF):
+// avatar centrado de 112 con insignia de cámara de 40, nota diferenciada por grupo,
+// nombre, teléfono y correo bloqueado. Se reutiliza en (barbero)/agenda/perfil/editar (§10.5).
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useRouter, useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -14,6 +15,7 @@ import { ErrorApi } from '@/api/cliente';
 import { esquemaNombre, NOMBRE_MAXIMO } from '@/api/contrato';
 import { editarPerfil, quitarFotoPerfil, subirFotoPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
 import { Esqueleto } from '@/componentes/esqueleto';
@@ -24,9 +26,9 @@ import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
 import {
   digitosTelefonoEcuador,
   esquemaTelefonoEcuador,
@@ -34,6 +36,7 @@ import {
   filtrarTelefonoEcuador,
 } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
+import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion';
 
 const esquemaFormularioPerfil = z.object({
   nombre: esquemaNombre,
@@ -45,6 +48,11 @@ type Salida = z.output<typeof esquemaFormularioPerfil>;
 type Campo = 'nombre' | 'telefono';
 const CAMPOS: Campo[] = ['nombre', 'telefono'];
 const t = textos.editarPerfil;
+
+const TAMANO_AVATAR = 112;
+const TAMANO_INSIGNIA = 40;
+const BORDE_INSIGNIA = 3;
+const TAMANO_ICONO_CAMARA = 18;
 
 export default function EditarPerfil() {
   const { perfil } = useSesion();
@@ -71,8 +79,13 @@ function Formulario({
   urlFoto: string | null;
 }) {
   const router = useRouter();
+  const segmentos: string[] = useSegments();
+  const esBarbero = segmentos[0] === '(barbero)';
+  const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
   const { colores } = useTema();
+  const avisoBreve = useAvisoBreve();
   const clienteConsultas = useQueryClient();
+
   const [urlFotoLocal, setUrlFotoLocal] = useState<string | null>(urlFoto);
   const [hojaFotoAbierta, setHojaFotoAbierta] = useState(false);
   const [avisoFoto, setAvisoFoto] = useState<{
@@ -80,6 +93,7 @@ function Formulario({
     texto: string;
   } | null>(null);
   const eligiendoFoto = useRef(false);
+  const enviandoRef = useRef(false);
 
   const {
     control,
@@ -96,13 +110,13 @@ function Formulario({
     onSuccess: async () => {
       haptica.exito();
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
-      router.back();
+      avisoBreve.mostrar(t.guardado);
     },
-    onError: (error) => {
+    onError: () => {
       haptica.error();
-      for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
-        if (CAMPOS.includes(campo as Campo)) setError(campo as Campo, { message: mensaje });
-      }
+    },
+    onSettled: () => {
+      enviandoRef.current = false;
     },
   });
 
@@ -136,9 +150,11 @@ function Formulario({
   });
 
   const fotoOcupada = mutacionSubirFoto.isPending || mutacionQuitarFoto.isPending;
+  const guardando = mutacion.isPending;
+  const fotoDeshabilitada = fotoOcupada || guardando;
 
   const seleccionarFoto = async (origen: 'camara' | 'galeria') => {
-    if (fotoOcupada || eligiendoFoto.current) return;
+    if (fotoDeshabilitada || eligiendoFoto.current) return;
     eligiendoFoto.current = true;
     setAvisoFoto(null);
     const temporales: string[] = [];
@@ -193,59 +209,110 @@ function Formulario({
     mutacion.error.codigo === 'DATOS_INVALIDOS' &&
     Object.keys(erroresPorCampo(mutacion.error)).some((campo) => CAMPOS.includes(campo as Campo));
   const errorGeneral = mutacion.isError && !porCampo ? mensajeDeError(mutacion.error) : null;
-  const enviar = handleSubmit((datos) => mutacion.mutate(datos));
+
+  const enviar = () => {
+    if (enviandoRef.current || guardando || fotoOcupada || !isDirty) return;
+    enviandoRef.current = true;
+    void handleSubmit(
+      (datos) => {
+        mutacion.mutate(datos, {
+          onSuccess: () => {
+            volverORespaldo(router, respaldoVolver);
+          },
+          onError: (error) => {
+            for (const [campo, mensaje] of Object.entries(erroresPorCampo(error))) {
+              if (CAMPOS.includes(campo as Campo)) {
+                setError(campo as Campo, { message: mensaje });
+              }
+            }
+          },
+        });
+      },
+      () => {
+        enviandoRef.current = false;
+      },
+    )();
+  };
 
   return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
-      {/* Foto de perfil privada (AUT-05, D-56, T8.60): tocar abre la hoja de opciones */}
-      <View
-        style={[
-          estilos.tarjetaFoto,
-          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        ]}
-        testID="seccion-foto-perfil"
-      >
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      respaldoVolver={respaldoVolver}
+    >
+      {/* Foto de perfil privada (AUT-05, D-56, D-114): avatar 112 + insignia de cámara 40 */}
+      <View style={estilos.bloqueFoto} testID="seccion-foto-perfil">
         <Pressable
+          accessible
           accessibilityRole="button"
           accessibilityLabel={t.cambiarFoto}
-          disabled={fotoOcupada}
+          accessibilityState={{ disabled: fotoDeshabilitada, busy: fotoOcupada }}
+          disabled={fotoDeshabilitada}
           onPress={() => {
             haptica.toque();
             setHojaFotoAbierta(true);
           }}
-          style={({ pressed }) => [estilos.filaFoto, pressed && estilos.presionado]}
+          style={({ pressed }) => [
+            estilos.botonAvatar,
+            pressed && !fotoDeshabilitada && estilos.presionado,
+          ]}
           testID="boton-cambiar-foto-perfil"
         >
-          <AvatarPerfil nombre={nombre} urlFoto={urlFotoLocal} tamano={76} testID="avatar-editar" />
-          <View style={estilos.infoFoto}>
-            <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-              {t.fotoTitulo}
-            </Text>
-            {fotoOcupada ? (
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel={mutacionSubirFoto.isPending ? t.subiendoFoto : t.quitandoFoto}
-                style={estilos.cargandoFoto}
-              >
-                <Esqueleto
-                  ancho={espacios.espacio4}
-                  alto={espacios.espacio4}
-                  radio={radios.radioTotal}
-                />
-                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                  {mutacionSubirFoto.isPending ? t.subiendoFoto : t.quitandoFoto}
-                </Text>
-              </View>
-            ) : (
-              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                {t.fotoAyuda}
-              </Text>
-            )}
+          <AvatarPerfil
+            nombre={nombre}
+            urlFoto={urlFotoLocal}
+            tamano={TAMANO_AVATAR}
+            decorativo
+            testID="avatar-editar"
+          />
+          <View
+            style={[
+              estilos.insigniaCamara,
+              {
+                backgroundColor: colores.colorTinta,
+                borderColor: colores.colorFondo,
+              },
+            ]}
+            testID="insignia-camara-editar"
+          >
+            <Icono nombre="camara" color={colores.colorFondo} tamano={TAMANO_ICONO_CAMARA} />
           </View>
-          <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
         </Pressable>
+
+        <View style={estilos.pieFoto}>
+          {fotoOcupada ? (
+            <View
+              accessibilityRole="progressbar"
+              accessibilityLabel={mutacionSubirFoto.isPending ? t.subiendoFoto : t.quitandoFoto}
+              style={estilos.cargandoFoto}
+              testID="progreso-foto-perfil"
+            >
+              <Esqueleto
+                ancho={espacios.espacio4}
+                alto={espacios.espacio4}
+                radio={radios.radioTotal}
+              />
+              <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                {mutacionSubirFoto.isPending ? t.subiendoFoto : t.quitandoFoto}
+              </Text>
+            </View>
+          ) : (
+            <Text
+              style={[
+                tipografia.textoChico,
+                estilos.notaFoto,
+                { color: colores.colorTextoSecundario },
+              ]}
+            >
+              {t.soloTuVesFoto}
+            </Text>
+          )}
+        </View>
+
         {avisoFoto ? (
-          <Aviso tipo={avisoFoto.tipo} mensaje={avisoFoto.texto} testID="aviso-foto-perfil" />
+          <View style={estilos.avisoFoto}>
+            <Aviso tipo={avisoFoto.tipo} mensaje={avisoFoto.texto} testID="aviso-foto-perfil" />
+          </View>
         ) : null}
       </View>
 
@@ -262,7 +329,7 @@ function Formulario({
         <Boton
           etiqueta={t.elegirGaleria}
           tipo="secundario"
-          deshabilitado={fotoOcupada}
+          deshabilitado={fotoDeshabilitada}
           alPresionar={() => {
             setHojaFotoAbierta(false);
             void seleccionarFoto('galeria');
@@ -272,7 +339,7 @@ function Formulario({
         <Boton
           etiqueta={t.tomarFoto}
           tipo="secundario"
-          deshabilitado={fotoOcupada}
+          deshabilitado={fotoDeshabilitada}
           alPresionar={() => {
             setHojaFotoAbierta(false);
             void seleccionarFoto('camara');
@@ -283,9 +350,10 @@ function Formulario({
           <Boton
             etiqueta={t.quitarFoto}
             tipo="peligro"
-            deshabilitado={fotoOcupada}
+            deshabilitado={fotoDeshabilitada}
             cargando={mutacionQuitarFoto.isPending}
             alPresionar={() => {
+              if (fotoDeshabilitada) return;
               setHojaFotoAbierta(false);
               setAvisoFoto(null);
               mutacionQuitarFoto.mutate();
@@ -296,24 +364,30 @@ function Formulario({
       </HojaInferior>
 
       {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-editar-perfil" /> : null}
+
       <Controller
         control={control}
         name="nombre"
         render={({ field, fieldState }) => (
           <CampoTexto
             etiqueta={t.nombre}
+            icono="usuario"
             autoCapitalize="words"
             autoComplete="name"
+            editable={!guardando}
             maxLength={NOMBRE_MAXIMO}
             textContentType="name"
             value={field.value}
             onChangeText={(texto) => field.onChange(filtrarNombre(texto))}
             onBlur={field.onBlur}
+            onSubmitEditing={enviar}
+            ayuda={esBarbero ? t.notaBarbero : undefined}
             error={fieldState.error?.message}
             testID="campo-nombre"
           />
         )}
       />
+
       <Controller
         control={control}
         name="telefono"
@@ -323,20 +397,24 @@ function Formulario({
             icono="telefono"
             prefijo="+593"
             autoComplete="tel"
+            editable={!guardando}
             keyboardType="number-pad"
             maxLength={9}
             textContentType="telephoneNumber"
             value={field.value}
             onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
             onBlur={field.onBlur}
-            onSubmitEditing={() => enviar()}
+            onSubmitEditing={enviar}
+            ayuda={!esBarbero ? t.notaCliente : undefined}
             error={fieldState.error?.message}
             testID="campo-telefono"
           />
         )}
       />
+
       <CampoTexto
         etiqueta={t.correo}
+        icono="correo"
         value={correo}
         bloqueado
         editable={false}
@@ -344,10 +422,11 @@ function Formulario({
         accessibilityHint={t.correoFijo}
         testID="campo-correo"
       />
+
       <Boton
         etiqueta={t.guardar}
-        deshabilitado={!isDirty}
-        cargando={mutacion.isPending}
+        deshabilitado={!isDirty || fotoOcupada}
+        cargando={guardando}
         alPresionar={enviar}
         testID="boton-guardar-perfil"
       />
@@ -356,18 +435,39 @@ function Formulario({
 }
 
 const estilos = StyleSheet.create({
-  tarjetaFoto: {
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
+  bloqueFoto: {
+    alignItems: 'center',
     gap: espacios.espacio3,
-    padding: espacios.espacio4,
   },
-  filaFoto: {
+  botonAvatar: {
+    height: TAMANO_AVATAR,
+    position: 'relative',
+    width: TAMANO_AVATAR,
+  },
+  presionado: { opacity: 0.78 },
+  insigniaCamara: {
+    alignItems: 'center',
+    borderRadius: TAMANO_INSIGNIA / 2,
+    borderWidth: BORDE_INSIGNIA,
+    bottom: 0,
+    height: TAMANO_INSIGNIA,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 0,
+    width: TAMANO_INSIGNIA,
+  },
+  pieFoto: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: tipografia.textoChico.lineHeight,
+    width: '100%',
+  },
+  notaFoto: { textAlign: 'center' },
+  cargandoFoto: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: espacios.espacio4,
+    gap: espacios.espacio2,
+    justifyContent: 'center',
   },
-  presionado: { opacity: 0.72 },
-  infoFoto: { flex: 1, gap: espacios.espacio1 },
-  cargandoFoto: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio2 },
+  avisoFoto: { width: '100%' },
 });

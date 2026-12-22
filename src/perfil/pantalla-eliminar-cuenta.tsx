@@ -28,15 +28,13 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { respaldoPerfilDeGrupo } from '@/utilidades/navegacion';
 
 const t = textos.eliminarCuenta;
 
 export default function PantallaEliminarCuenta() {
   const segmentos = useSegments();
-  const esBarbero = segmentos[0] === '(barbero)';
-  const respaldoVolver = esBarbero
-    ? '/(barbero)/agenda/(pestanas)/perfil'
-    : '/(cliente)/(pestanas)/perfil';
+  const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
   const { perfil, salir } = useSesion();
   const { colores } = useTema();
   const eliminacion = useEliminarCuenta();

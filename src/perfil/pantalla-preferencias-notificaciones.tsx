@@ -1,7 +1,7 @@
 // Avisos (antes Preferencias de notificaciones; NOT-07, RN-NOT-D, D-55, D-114, E4D.AF).
 // Comparte implementación entre (cliente)/perfil/notificaciones y
 // (barbero)/agenda/perfil/notificaciones. El modo sale del grupo (useSegments).
-import { useSegments, type Href } from 'expo-router';
+import { useSegments } from 'expo-router';
 import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
@@ -18,6 +18,7 @@ import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
+import { respaldoPerfilDeGrupo } from '@/utilidades/navegacion';
 
 const t = textos.preferenciasNotificaciones;
 
@@ -72,9 +73,7 @@ export default function PantallaPreferenciasNotificaciones() {
   const { colores } = useTema();
   const segmentos: string[] = useSegments();
   const esBarbero = segmentos[0] === '(barbero)';
-  const respaldoVolver: Href = esBarbero
-    ? '/(barbero)/agenda/(pestanas)/perfil'
-    : '/(cliente)/(pestanas)/perfil';
+  const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
 
   const permiso = usePermisoAvisos();
   const consulta = usePreferenciasNotificaciones();

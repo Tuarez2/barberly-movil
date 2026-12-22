@@ -552,3 +552,89 @@ describe('T10.147 (D-114): rutas reales de Avisos Premium (cliente y barbero, co
     expect(screen.queryByTestId('boton-abrir-lista-espera')).toBeNull();
   });
 });
+
+describe('T10.148 (D-114): rutas reales de Editar perfil y Contraseña (con y sin historial)', () => {
+  it('cliente: desde Perfil abre Editar perfil (nota cliente) y Contraseña y vuelve a Perfil', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-editar-perfil'));
+    expect(await screen.findByRole('header', { name: 'Edita tu perfil.' })).toBeTruthy();
+    expect(screen.getByText('Tu barbero ve tu nombre y teléfono en tus citas.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-cambiar-clave'));
+    expect(await screen.findByRole('header', { name: 'Cambia tu contraseña.' })).toBeTruthy();
+    expect(screen.getByTestId('requisitos-clave')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+  });
+
+  it('barbero: desde Perfil abre Editar perfil (nota barbero) y Contraseña y vuelve a Perfil', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-editar-perfil'));
+    expect(await screen.findByRole('header', { name: 'Edita tu perfil.' })).toBeTruthy();
+    expect(
+      screen.getByText('El nombre que ven tus clientes lo cambia el propietario desde el panel.'),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-cambiar-clave'));
+    expect(await screen.findByRole('header', { name: 'Cambia tu contraseña.' })).toBeTruthy();
+    expect(screen.getByTestId('requisitos-clave')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+  });
+
+  it('cliente: Editar perfil y Contraseña abiertos sin historial vuelven al Perfil del cliente', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/perfil/editar');
+    expect(await screen.findByTestId('seccion-foto-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-lista-espera')).toBeTruthy();
+
+    await act(async () => {
+      desmontarActual?.();
+    });
+    desmontarActual = undefined;
+
+    await montarApp('/(cliente)/perfil/cambiar-clave');
+    expect(await screen.findByTestId('pantalla-cambiar-clave')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-lista-espera')).toBeTruthy();
+  });
+
+  it('barbero: Editar perfil y Contraseña abiertos sin historial vuelven al Perfil del barbero', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/perfil/editar');
+    expect(await screen.findByTestId('seccion-foto-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-mi-disponibilidad')).toBeTruthy();
+
+    await act(async () => {
+      desmontarActual?.();
+    });
+    desmontarActual = undefined;
+
+    await montarApp('/(barbero)/agenda/perfil/cambiar-clave');
+    expect(await screen.findByTestId('pantalla-cambiar-clave')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-mi-disponibilidad')).toBeTruthy();
+  });
+});
