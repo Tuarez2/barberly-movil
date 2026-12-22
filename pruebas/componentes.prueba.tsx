@@ -129,6 +129,7 @@ describe('D-26: componentes base', () => {
             esFavorita: false,
             distanciaKm: null,
             proximoHorarioHoy: null,
+            abreEn: null,
             precioDesde: '8.00',
             zonaHoraria: 'America/Guayaquil',
           }}

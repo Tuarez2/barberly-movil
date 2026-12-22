@@ -1,6 +1,6 @@
 import { StyleSheet, Text } from 'react-native';
 
-import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { PresionableAnimado, TonoPresion, usePresion } from './presion';
@@ -9,7 +9,6 @@ interface PropiedadesChip {
   etiqueta: string;
   seleccionado: boolean;
   alPresionar: () => void;
-  acento?: boolean;
   testID?: string;
 }
 
@@ -18,16 +17,10 @@ export const ALTURA_CHIP = 44;
 const BORDE_ACTIVO = 1.5;
 
 // Filtro que se activa y desactiva (App 2.0, Figma 3:25 y 3:27): el activo lleva borde de tinta. D-26: baja a 0,97 con resorte firme y da un toque.
-export function Chip({
-  etiqueta,
-  seleccionado,
-  alPresionar,
-  acento = false,
-  testID,
-}: PropiedadesChip) {
+export function Chip({ etiqueta, seleccionado, alPresionar, testID }: PropiedadesChip) {
   const { colores } = useTema();
   const presion = usePresion();
-  const colorActivo = acento ? colores.colorAcentoTexto : colores.colorTinta;
+  const colorActivo = colores.colorTinta;
 
   return (
     <PresionableAnimado
@@ -44,10 +37,8 @@ export function Chip({
       style={[
         estilos.chip,
         presion.estilo,
-        acento && estilos.compacto,
         {
-          backgroundColor:
-            acento && seleccionado ? conAlfa(colores.colorAcento, 0.12) : colores.colorSuperficie,
+          backgroundColor: colores.colorSuperficie,
           borderColor: seleccionado ? colorActivo : colores.colorBorde,
           borderWidth: seleccionado ? BORDE_ACTIVO : 1,
         },
@@ -70,14 +61,10 @@ const estilos = StyleSheet.create({
   chip: {
     alignItems: 'center',
     borderRadius: radios.radioChico,
-    height: ALTURA_CHIP,
     justifyContent: 'center',
-    paddingHorizontal: espacios.espacio4,
-  },
-  compacto: {
-    height: 'auto',
+    // Crece con la letra grande en vez de recortar la etiqueta.
     minHeight: ALTURA_CHIP,
-    paddingHorizontal: espacios.espacio3,
+    paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacioIcono,
   },
 });

@@ -230,6 +230,7 @@ export const textos = {
     verTodas: 'Ver todas',
     etiquetaVerTodas: 'Ver todas las barberías',
     abrirFiltros: 'Abrir filtros',
+    abrirFiltrosActivos: 'Abrir filtros, hay filtros activos',
     tituloFiltros: 'Filtros',
     servicioFiltro: 'Servicio',
     aplicarFiltros: 'Ver resultados',

@@ -70,6 +70,7 @@ function listada(cambios: Partial<BarberiaListada> = {}): BarberiaListada {
     esFavorita: true,
     distanciaKm: null,
     proximoHorarioHoy: null,
+    abreEn: null,
     precioDesde: '8.00',
     zonaHoraria: 'America/Guayaquil',
     ...cambios,

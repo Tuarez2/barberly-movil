@@ -103,15 +103,15 @@ export function TicketProximaCita({
     >
       <View style={[estilos.info, !apilado && estilos.infoHorizontal]}>
         <View style={estilos.encabezado}>
-          <Text style={[tipografia.etiqueta, { color: colores.colorAcentoTexto }]}>
+          <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
             {t.etiqueta}
           </Text>
           <View pointerEvents="none" style={estilos.lineaEncabezado}>
             <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
               <Defs>
                 <LinearGradient id="linea-boleto" x1="0" y1="0" x2="1" y2="0">
-                  <Stop offset="0" stopColor={colores.colorAcentoTexto} stopOpacity={0.76} />
-                  <Stop offset="1" stopColor={colores.colorAcentoTexto} stopOpacity={0} />
+                  <Stop offset="0" stopColor={colores.colorTextoSecundario} stopOpacity={0.76} />
+                  <Stop offset="1" stopColor={colores.colorTextoSecundario} stopOpacity={0} />
                 </LinearGradient>
               </Defs>
               <Rect width="100%" height="100%" fill="url(#linea-boleto)" />
@@ -139,7 +139,7 @@ export function TicketProximaCita({
             y1={apilado ? 0.5 : 0}
             x2={apilado ? '100%' : 0.5}
             y2={apilado ? 0.5 : '100%'}
-            stroke={conAlfa(colores.colorAcentoTexto, 0.48)}
+            stroke={conAlfa(colores.colorTextoSecundario, 0.48)}
             strokeWidth={1}
             strokeDasharray="3 4"
           />

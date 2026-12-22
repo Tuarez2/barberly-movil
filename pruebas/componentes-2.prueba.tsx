@@ -272,6 +272,7 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
     esFavorita: false,
     distanciaKm: null,
     proximoHorarioHoy: null,
+    abreEn: null,
     precioDesde: '8.00',
     zonaHoraria: 'America/Guayaquil',
   };

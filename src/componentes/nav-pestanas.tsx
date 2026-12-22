@@ -162,7 +162,7 @@ export function NavPestanas<Seccion extends string>({
             esActiva={esActiva}
             reducir={reducir}
             colorIconoActivo={colores.colorSobrePrimario}
-            colorTextoActivo={claro ? colores.colorTinta : colores.colorTextoPrimario}
+            colorTextoActivo={colores.colorTinta}
             colorFondoActivo={colores.colorPrimario}
             colorInactivo={colores.colorTextoSecundario}
             alElegir={alElegir}

@@ -26,7 +26,6 @@ import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
-import { BotonCircular } from '@/componentes/boton-circular';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
@@ -100,6 +99,8 @@ export default function Explorar() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const filtros = useFiltrosExplorar();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
+  // D-118: el punto del ícono de filtros avisa de lo que se elige en la hoja (servicio y abierta ahora).
+  const filtrosDeHojaActivos = Boolean(filtros.servicio) || filtros.abierta;
 
   // D-116: como invitado, atrás de Android en Explorar lleva a la Bienvenida en vez de cerrar la app.
   // Solo con Explorar enfocada (en una barbería, un perfil o Ver todas atrás funciona como siempre) y
@@ -409,14 +410,24 @@ export default function Explorar() {
                 style={[tipografia.cuerpoMedio, estilos.entrada, { color: colores.colorTinta }]}
                 testID="campo-buscar"
               />
-              <BotonCircular
-                icono="filtro"
-                etiqueta={t.abrirFiltros}
-                tamano={TAMANO_BOTON_FILTROS}
-                colorIcono={colores.colorAcentoTexto}
-                alPresionar={() => setFiltrosAbiertos(true)}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={filtrosDeHojaActivos ? t.abrirFiltrosActivos : t.abrirFiltros}
+                onPress={() => {
+                  haptica.toque();
+                  setFiltrosAbiertos(true);
+                }}
+                style={estilos.botonFiltros}
                 testID="boton-filtros"
-              />
+              >
+                <Icono nombre="filtro" color={colores.colorTinta} tamano={20} />
+                {filtrosDeHojaActivos ? (
+                  <View
+                    style={[estilos.puntoFiltros, { backgroundColor: colores.colorPrimario }]}
+                    testID="punto-filtros"
+                  />
+                ) : null}
+              </Pressable>
             </View>
           </View>
         </Entrada>
@@ -450,35 +461,30 @@ export default function Explorar() {
             testID="fila-chips"
           >
             <Chip
-              acento
               etiqueta={buscandoUbicacion ? t.buscandoUbicacion : t.accesoCerca}
               seleccionado={filtros.orden === 'cercania'}
               alPresionar={() => void alternarCerca()}
               testID="chip-cerca"
             />
             <Chip
-              acento
               etiqueta={t.abiertaAhora}
               seleccionado={filtros.abierta}
               alPresionar={() => cambiarFiltros({ abierta: !filtros.abierta })}
               testID="chip-abierta"
             />
             <Chip
-              acento
               etiqueta={t.accesoLibreHoy}
               seleccionado={filtros.libreHoy}
               alPresionar={() => cambiarFiltros({ libreHoy: !filtros.libreHoy })}
               testID="chip-libre-hoy"
             />
             <Chip
-              acento
               etiqueta={t.accesoMejorValoradas}
               seleccionado={filtros.orden === 'valoracion'}
               alPresionar={alternarValoradas}
               testID="chip-valoradas"
             />
             <Chip
-              acento
               etiqueta={t.accesoFavoritas}
               seleccionado={!invitado && filtros.favoritas}
               alPresionar={() => {
@@ -549,7 +555,7 @@ export default function Explorar() {
                     }}
                     testID="ver-todas"
                   >
-                    <Text style={[tipografia.enlace, { color: colores.colorAcentoTexto }]}>
+                    <Text style={[tipografia.enlace, { color: colores.colorTextoSecundario }]}>
                       {t.verTodas}
                     </Text>
                   </Pressable>
@@ -625,6 +631,20 @@ const estilos = StyleSheet.create({
     paddingLeft: espacios.espacio4,
     paddingRight: espacios.espacio1,
     paddingVertical: espacios.espacio1,
+  },
+  botonFiltros: {
+    alignItems: 'center',
+    height: TAMANO_BOTON_FILTROS,
+    justifyContent: 'center',
+    width: TAMANO_BOTON_FILTROS,
+  },
+  puntoFiltros: {
+    borderRadius: radios.radioTotal,
+    height: 8,
+    position: 'absolute',
+    right: 10,
+    top: 10,
+    width: 8,
   },
   entrada: { flex: 1, minHeight: TAMANO_BOTON_FILTROS, paddingVertical: espacios.espacio2 },
   tituloSeccion: {

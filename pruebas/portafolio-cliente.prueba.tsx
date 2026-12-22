@@ -133,6 +133,7 @@ const OPCION_ESTILO: BarberiaPorEstilo = {
     esFavorita: false,
     distanciaKm: null,
     proximoHorarioHoy: null,
+    abreEn: null,
     precioDesde: '10.00',
   },
   servicio: SERVICIO,

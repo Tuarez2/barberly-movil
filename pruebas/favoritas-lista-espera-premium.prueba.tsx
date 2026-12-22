@@ -70,6 +70,7 @@ function barberia(
     esFavorita: true,
     distanciaKm: 1.2,
     proximoHorarioHoy: null,
+    abreEn: null,
     precioDesde: '12.00',
     zonaHoraria: 'America/Guayaquil',
     ...cambios,

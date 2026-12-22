@@ -194,6 +194,7 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
       esFavorita: false,
       distanciaKm: null,
       proximoHorarioHoy: null,
+      abreEn: null,
       precioDesde: '8.00',
       zonaHoraria: 'America/Guayaquil',
     };
@@ -206,6 +207,7 @@ describe('Formato de calificación en tarjetas (E4B.F)', () => {
       esFavorita: false,
       distanciaKm: null,
       proximoHorarioHoy: null,
+      abreEn: null,
       precioDesde: '8.00',
       zonaHoraria: 'America/Guayaquil',
     };
