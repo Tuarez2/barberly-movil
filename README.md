@@ -32,7 +32,14 @@ Todas las variables están documentadas en `.env.example`:
 
 - `EXPO_PUBLIC_URL_API`: URL de la API usando la IP local de tu computador (no `localhost`), por ejemplo `http://192.168.0.10:3000/api/v1`.
 - `EXPO_PUBLIC_URL_PANEL`: URL del panel web en red local (`npm run dev -- --host` en `web/`) para abrir `/terminos`, `/privacidad` y «Tengo una barbería».
-- `EXPO_PUBLIC_SOPORTE_CORREO` y `EXPO_PUBLIC_SOPORTE_WHATSAPP`: canales opcionales de la pantalla Ayuda.
+- `EXPO_PUBLIC_SOPORTE_CORREO` y `EXPO_PUBLIC_SOPORTE_WHATSAPP`: canales opcionales de Ayuda. Si ambos están vacíos o son inválidos, «Escríbenos» queda oculto.
+
+Para activar soporte en desarrollo, agrega uno o ambos valores a tu `.env` local. Usa los siguientes formatos con los datos de tu equipo:
+
+- Correo completo, por ejemplo `soporte@example.com`.
+- WhatsApp con número local de Ecuador (`0990000000`), número internacional (`+593990000000`) o enlace HTTPS con host exacto `wa.me`, `api.whatsapp.com` o `whatsapp.com`. Por ejemplo, `https://wa.me/593990000000`. Los números de estos ejemplos son ilustrativos.
+
+Para distribuir el cambio, configura las mismas variables en el entorno de EAS que usa el perfil de compilación y genera una compilación nueva. Expo incorpora esos valores al código de la app durante la compilación.
 
 ## Abrir la app
 

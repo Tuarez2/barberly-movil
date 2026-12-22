@@ -1217,3 +1217,35 @@ describe('T10.150 (AUT-09): el refresco lento del perfil no controla la navegaci
     },
   );
 });
+
+describe('T10.151 (D-114): Ayuda Premium en rutas reales', () => {
+  it.each([
+    [false, false],
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const)(
+    'vuelve al Perfil correcto (barbero: %s, historial: %s)',
+    async (barbero, historial) => {
+      mockPerfil = crearPerfil(barbero ? [MEMBRESIA_BARBERO] : []);
+      if (barbero) mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+      const grupo = barbero ? '/(barbero)/agenda' : '/(cliente)';
+      const rutaPerfil = barbero ? '/agenda/perfil' : '/perfil';
+      const app = await montarApp(grupo + (historial ? '/(pestanas)/perfil' : '/perfil/ayuda'));
+
+      if (historial) await fireEvent.press(await screen.findByTestId('boton-abrir-ayuda'));
+      expect(await screen.findByRole('header', { name: '¿En qué te ayudamos?' })).toBeTruthy();
+      expect(
+        screen.getByRole('button', {
+          name: barbero ? '¿Cómo bloqueo un horario?' : '¿Cómo cancelo o cambio una cita?',
+          expanded: true,
+        }),
+      ).toBeTruthy();
+      expect(testRouter.canGoBack()).toBe(historial);
+
+      await fireEvent.press(screen.getByTestId('boton-volver'));
+      expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+      expect(app.getPathname()).toBe(rutaPerfil);
+    },
+  );
+});

@@ -2095,39 +2095,66 @@ export const textos = {
     },
   },
   ayuda: {
-    titulo: 'Ayuda',
-    subtitulo: 'Respuestas rápidas sobre reservas, avisos y tu cuenta.',
-    preguntasTitulo: 'Preguntas frecuentes',
-    contactoTitulo: '¿Necesitas escribirnos?',
-    escribirCorreo: 'Escribir por correo',
-    escribirWhatsapp: 'Escribir por WhatsApp',
-    preguntas: [
-      {
-        pregunta: '¿Cómo cancelo o cambio una cita?',
-        respuesta:
-          'Abre la pestaña Mis citas, entra al detalle de tu cita y toca Cancelar cita mientras estés dentro del plazo de la barbería.',
-      },
-      {
-        pregunta: '¿Cómo funciona la lista de espera?',
-        respuesta:
-          'Si un día no tiene horarios libres, puedes apuntarte en la lista de espera. Si alguien cancela, te enviamos un aviso para que reserves antes de que se ocupe.',
-      },
-      {
-        pregunta: '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
-        respuesta:
-          'Tu foto de perfil es privada y solo la ves tú. Las fotos del asesor de estilo se analizan para darte recomendaciones y no se guardan en Barlis.',
-      },
-      {
-        pregunta: '¿Cómo recibo una invitación para trabajar como barbero?',
-        respuesta:
-          'Pide al propietario que te envíe una invitación al correo con el que usas Barlis. Luego acéptala desde Perfil → Invitaciones.',
-      },
-      {
-        pregunta: '¿Cómo elimino mi cuenta?',
-        respuesta:
-          'Desde Perfil → Eliminar mi cuenta puedes confirmar tu identidad y eliminar tu cuenta. Si tienes citas futuras como cliente se cancelarán automáticamente.',
-      },
-    ] as const,
+    titulo: ['¿En qué te ', { texto: 'ayudamos?' }] as const,
+    contactoTitulo: 'Escríbenos',
+    correo: { titulo: 'Correo', descripcion: 'Abre tu correo' },
+    whatsapp: { titulo: 'WhatsApp', descripcion: 'Abre el chat' },
+    errorContacto: 'No pudimos abrir este canal de soporte.',
+    preguntas: {
+      cliente: [
+        {
+          pregunta: '¿Cómo cancelo o cambio una cita?',
+          respuesta:
+            'En Mis citas, abre tu cita y toca Cambiar cita o Cancelar cita. Puedes hacerlo mientras estés dentro del plazo de la barbería.',
+        },
+        {
+          pregunta: '¿Cómo funciona la lista de espera?',
+          respuesta:
+            'Si un día está lleno y la barbería la ofrece, toca Avísame si se libera un horario. Te avisamos para que reserves; el aviso no reserva por ti.',
+        },
+        {
+          pregunta: '¿Quién puede ver mi foto de perfil o mis fotos del asesor?',
+          respuesta:
+            'Tu foto de perfil solo la ves tú. Las fotos del asesor se envían a Google para analizarlas y crear una simulación de tu corte. No las guardamos ni se usan para entrenar a la IA. Tú decides si guardas la simulación o la adjuntas a una cita.',
+        },
+        {
+          pregunta: '¿Cómo recibo una invitación para trabajar como barbero?',
+          respuesta:
+            'Pide al propietario que te invite con el correo que usas en Barlis. Luego acéptala desde Perfil → Invitaciones.',
+        },
+        {
+          pregunta: '¿Cómo elimino mi cuenta?',
+          respuesta:
+            'Desde Perfil → Eliminar mi cuenta. Si tienes citas futuras como cliente, se cancelarán.',
+        },
+      ],
+      barbero: [
+        {
+          pregunta: '¿Cómo bloqueo un horario?',
+          respuesta:
+            'Toca Agenda en el menú y elige Bloquear horario. También puedes hacerlo desde Perfil → Mi disponibilidad.',
+        },
+        {
+          pregunta: '¿Por qué no puedo editar mi horario?',
+          respuesta:
+            'El propietario decide quién puede editar su horario. Pídele que active ese permiso desde el panel web.',
+        },
+        {
+          pregunta: '¿Cómo comparto mi enlace para reservar?',
+          respuesta:
+            'En Perfil → Mi enlace puedes ver tu código QR y copiar o compartir tu enlace.',
+        },
+        {
+          pregunta: '¿Cómo reservo una cita para mí?',
+          respuesta: 'En Perfil toca Cambiar y elige Cliente. Vuelves a tu agenda cuando quieras.',
+        },
+        {
+          pregunta: '¿Cómo elimino mi cuenta?',
+          respuesta:
+            'Desde Perfil → Eliminar mi cuenta. Si tienes citas futuras asignadas, primero debes resolverlas.',
+        },
+      ],
+    },
   },
   eliminarCuenta: {
     titulo: 'Eliminar mi cuenta',
