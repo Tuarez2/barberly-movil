@@ -1,7 +1,8 @@
-// Preferencias de notificaciones (NOT-07, RN-NOT-D, D-55, E4B.E).
+// Avisos (antes Preferencias de notificaciones; NOT-07, RN-NOT-D, D-55, D-114, E4D.AF).
 // Comparte implementación entre (cliente)/perfil/notificaciones y
-// (barbero)/agenda/perfil/notificaciones.
-import { StyleSheet, Switch, Text, View } from 'react-native';
+// (barbero)/agenda/perfil/notificaciones. El modo sale del grupo (useSegments).
+import { useSegments, type Href } from 'expo-router';
+import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import {
   useActualizarPreferenciasNotificaciones,
@@ -10,46 +11,72 @@ import {
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Esqueleto } from '@/componentes/esqueleto';
+import { Icono, type NombreIcono } from '@/componentes/icono';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import { usePermisoAvisos } from '@/notificaciones/usar-permiso-avisos';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.preferenciasNotificaciones;
 
+const ALFA_FONDO_LATON = 0.14;
+const ALFA_BORDE_LATON = 0.45;
+const AREA_TACTIL_MINIMA = 44;
+const TAMANO_ICONO_OPCION = 20;
+const TAMANO_ICONO_CHECK = 18;
+
 type ClavePreferencia = 'recordatorios' | 'listaEspera' | 'resenas' | 'volver';
 
-const OPCIONES: { clave: ClavePreferencia; titulo: string; descripcion: string; testID: string }[] =
-  [
-    {
-      clave: 'recordatorios',
-      titulo: t.recordatoriosTitulo,
-      descripcion: t.recordatoriosTexto,
-      testID: 'switch-recordatorios',
-    },
-    {
-      clave: 'listaEspera',
-      titulo: t.listaEsperaTitulo,
-      descripcion: t.listaEsperaTexto,
-      testID: 'switch-lista-espera',
-    },
-    {
-      clave: 'resenas',
-      titulo: t.resenasTitulo,
-      descripcion: t.resenasTexto,
-      testID: 'switch-resenas',
-    },
-    {
-      clave: 'volver',
-      titulo: t.volverTitulo,
-      descripcion: t.volverTexto,
-      testID: 'switch-volver',
-    },
-  ];
+interface OpcionAviso {
+  clave: ClavePreferencia;
+  icono: NombreIcono;
+  titulo: string;
+  descripcion: string;
+  testID: string;
+}
+
+const OPCIONES: OpcionAviso[] = [
+  {
+    clave: 'recordatorios',
+    icono: 'reloj',
+    titulo: t.recordatoriosTitulo,
+    descripcion: t.recordatoriosTexto,
+    testID: 'switch-recordatorios',
+  },
+  {
+    clave: 'listaEspera',
+    icono: 'calendario',
+    titulo: t.listaEsperaTitulo,
+    descripcion: t.listaEsperaTexto,
+    testID: 'switch-lista-espera',
+  },
+  {
+    clave: 'resenas',
+    icono: 'estrella',
+    titulo: t.resenasTitulo,
+    descripcion: t.resenasTexto,
+    testID: 'switch-resenas',
+  },
+  {
+    clave: 'volver',
+    icono: 'tijera',
+    titulo: t.volverTitulo,
+    descripcion: t.volverTexto,
+    testID: 'switch-volver',
+  },
+];
 
 export default function PantallaPreferenciasNotificaciones() {
   const { colores } = useTema();
+  const segmentos: string[] = useSegments();
+  const esBarbero = segmentos[0] === '(barbero)';
+  const respaldoVolver: Href = esBarbero
+    ? '/(barbero)/agenda/(pestanas)/perfil'
+    : '/(cliente)/(pestanas)/perfil';
+
+  const permiso = usePermisoAvisos();
   const consulta = usePreferenciasNotificaciones();
   const actualizacion = useActualizarPreferenciasNotificaciones();
 
@@ -63,8 +90,58 @@ export default function PantallaPreferenciasNotificaciones() {
     );
   };
 
-  return (
-    <PantallaFormulario titulo={t.titulo} subtitulo={t.subtitulo}>
+  const mostrarTarjetaPermiso =
+    permiso.estado === 'se-puede-pedir' || permiso.estado === 'solo-ajustes';
+  const etiquetaBotonPermiso =
+    permiso.estado === 'se-puede-pedir' ? t.permiso.activar : t.permiso.abrirAjustes;
+  const mensajeErrorPermiso =
+    permiso.error === 'activar'
+      ? t.permiso.errorActivar
+      : permiso.error === 'ajustes'
+        ? t.permiso.errorAjustes
+        : null;
+
+  const avisosSiempre = esBarbero ? t.siempreBarbero : t.siempreCliente;
+
+  const bloqueSiempre = (
+    <View style={estilos.seccion} testID="nota-notificaciones-obligatorias">
+      <Text
+        accessibilityRole="header"
+        style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+      >
+        {t.siempreTitulo}
+      </Text>
+      <View style={estilos.listaSiempre}>
+        {avisosSiempre.map((texto) => (
+          <View key={texto} style={estilos.filaSiempre}>
+            <View style={estilos.iconoFijo}>
+              <Icono nombre="check" color={colores.colorExito} tamano={TAMANO_ICONO_CHECK} />
+            </View>
+            <Text style={[tipografia.cuerpo, estilos.textoFlexible, { color: colores.colorTinta }]}>
+              {texto}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+
+  const bloqueOpcionales = (
+    <View style={estilos.seccion} testID="seccion-avisos-opcionales">
+      <View style={estilos.encabezadoSeccion}>
+        <Text
+          accessibilityRole="header"
+          style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+        >
+          {esBarbero ? t.comoClienteTitulo : t.tuDecidesTitulo}
+        </Text>
+        {esBarbero ? (
+          <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+            {t.comoClienteNota}
+          </Text>
+        ) : null}
+      </View>
+
       {consulta.isPending ? (
         <View
           accessibilityLabel={t.cargando}
@@ -83,6 +160,11 @@ export default function PantallaPreferenciasNotificaciones() {
                 indice > 0 && { borderTopColor: colores.colorBorde, borderTopWidth: 1 },
               ]}
             >
+              <Esqueleto
+                ancho={TAMANO_ICONO_OPCION}
+                alto={TAMANO_ICONO_OPCION}
+                radio={radios.radioTotal}
+              />
               <View style={estilos.textos}>
                 <Esqueleto ancho="55%" alto={tipografia.cuerpoFuerte.lineHeight} />
                 <Esqueleto ancho="85%" alto={tipografia.textoChico.lineHeight} />
@@ -106,7 +188,7 @@ export default function PantallaPreferenciasNotificaciones() {
           />
         </View>
       ) : (
-        <View style={estilos.bloque}>
+        <View style={estilos.bloqueOpcionales}>
           {actualizacion.isError ? (
             <Aviso
               mensaje={mensajeDeError(actualizacion.error)}
@@ -120,7 +202,15 @@ export default function PantallaPreferenciasNotificaciones() {
             ]}
           >
             {OPCIONES.map((opcion, indice) => {
-              const activo = consulta.data[opcion.clave] === true;
+              const valorPendiente =
+                actualizacion.isPending && actualizacion.variables
+                  ? actualizacion.variables[opcion.clave]
+                  : undefined;
+              const activo =
+                typeof valorPendiente === 'boolean'
+                  ? valorPendiente
+                  : consulta.data[opcion.clave] === true;
+
               return (
                 <View
                   key={opcion.clave}
@@ -129,6 +219,13 @@ export default function PantallaPreferenciasNotificaciones() {
                     indice > 0 && { borderTopColor: colores.colorBorde, borderTopWidth: 1 },
                   ]}
                 >
+                  <View style={estilos.iconoFijo}>
+                    <Icono
+                      nombre={opcion.icono}
+                      color={colores.colorAcentoTexto}
+                      tamano={TAMANO_ICONO_OPCION}
+                    />
+                  </View>
                   <View style={estilos.textos}>
                     <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
                       {opcion.titulo}
@@ -144,6 +241,7 @@ export default function PantallaPreferenciasNotificaciones() {
                     accessibilityState={{ checked: activo, disabled: actualizacion.isPending }}
                     disabled={actualizacion.isPending}
                     onValueChange={(valor) => cambiar(opcion.clave, valor)}
+                    style={estilos.interruptor}
                     thumbColor={colores.colorFondo}
                     trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
                     value={activo}
@@ -153,22 +251,113 @@ export default function PantallaPreferenciasNotificaciones() {
               );
             })}
           </View>
-          <Aviso
-            tipo="informacion"
-            mensaje={t.notaObligatorias}
-            testID="nota-notificaciones-obligatorias"
-          />
         </View>
       )}
+    </View>
+  );
+
+  return (
+    <PantallaFormulario
+      encabezado="premium"
+      titulo={t.tituloPantalla}
+      subtitulo={t.subtitulo}
+      respaldoVolver={respaldoVolver}
+    >
+      <View style={estilos.contenido} testID="pantalla-avisos">
+        {mostrarTarjetaPermiso ? (
+          <View style={estilos.bloquePermiso}>
+            <View
+              style={[
+                estilos.tarjetaPermiso,
+                {
+                  backgroundColor: conAlfa(colores.colorAcento, ALFA_FONDO_LATON),
+                  borderColor: conAlfa(colores.colorAcento, ALFA_BORDE_LATON),
+                },
+              ]}
+              testID="tarjeta-permiso-avisos"
+            >
+              <Text style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}>
+                {t.permiso.titulo}
+              </Text>
+              <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
+                {t.permiso.texto}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={etiquetaBotonPermiso}
+                accessibilityState={{ disabled: permiso.procesando, busy: permiso.procesando }}
+                disabled={permiso.procesando}
+                onPress={() => {
+                  haptica.toque();
+                  if (permiso.estado === 'se-puede-pedir') {
+                    void permiso.activar();
+                  } else {
+                    void permiso.abrirAjustes();
+                  }
+                }}
+                style={({ pressed }) => [
+                  estilos.botonPermiso,
+                  pressed && !permiso.procesando && estilos.botonPermisoPresionado,
+                ]}
+                testID="boton-permiso-avisos"
+              >
+                <Text
+                  style={[
+                    tipografia.enlace,
+                    estilos.textoBotonPermiso,
+                    { color: colores.colorTinta },
+                  ]}
+                >
+                  {etiquetaBotonPermiso}
+                </Text>
+              </Pressable>
+            </View>
+            {mensajeErrorPermiso ? (
+              <Aviso mensaje={mensajeErrorPermiso} testID="aviso-error-permiso-avisos" />
+            ) : null}
+          </View>
+        ) : null}
+
+        {esBarbero ? (
+          <>
+            {bloqueSiempre}
+            {bloqueOpcionales}
+          </>
+        ) : (
+          <>
+            {bloqueOpcionales}
+            {bloqueSiempre}
+          </>
+        )}
+      </View>
     </PantallaFormulario>
   );
 }
 
 const estilos = StyleSheet.create({
-  bloque: { gap: espacios.espacio4 },
+  contenido: { gap: espacios.espacio6 },
+  bloquePermiso: { gap: espacios.espacio3 },
+  tarjetaPermiso: {
+    borderRadius: radios.radioOpcion,
+    borderWidth: 1,
+    gap: espacios.espacio2,
+    paddingHorizontal: espacios.espacio4,
+    paddingTop: espacios.espacio4,
+    paddingBottom: espacios.espacio2,
+  },
+  botonPermiso: {
+    alignSelf: 'flex-start',
+    justifyContent: 'center',
+    minHeight: AREA_TACTIL_MINIMA,
+  },
+  botonPermisoPresionado: { opacity: 0.72 },
+  textoBotonPermiso: { textDecorationLine: 'underline' },
+  seccion: { gap: espacios.espacio3 },
+  encabezadoSeccion: { gap: espacios.espacio1 },
+  bloqueOpcionales: { gap: espacios.espacio3 },
   errorBloque: { gap: espacios.espacio3 },
   tarjeta: {
-    borderRadius: radios.radioTarjeta,
+    borderRadius: radios.radioOpcion,
     borderWidth: 1,
     overflow: 'hidden',
   },
@@ -181,5 +370,14 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio3,
   },
-  textos: { flex: 1, gap: espacios.espacio1 },
+  iconoFijo: { flexShrink: 0 },
+  textos: { flex: 1, gap: espacios.espacio1, minWidth: 0 },
+  interruptor: { flexShrink: 0 },
+  listaSiempre: { gap: espacios.espacio3 },
+  filaSiempre: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+  },
+  textoFlexible: { flex: 1, minWidth: 0 },
 });

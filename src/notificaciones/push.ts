@@ -88,18 +88,21 @@ function idProyecto(): string | undefined {
   return extra?.eas?.projectId ?? Constants.easConfig?.projectId;
 }
 
+// Android 13+: sin un canal creado, el sistema no muestra el diálogo de permiso.
+export async function asegurarCanalPushAndroid(): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync('default', {
+    name: textos.notificaciones.canal,
+    importance: AndroidImportance.DEFAULT,
+  });
+}
+
 // Pide el permiso con el diálogo del sistema y devuelve el token de Expo, o null si no hay.
 export async function obtenerTokenPush(): Promise<string | null> {
   if (!Device.isDevice || (Platform.OS !== 'android' && Platform.OS !== 'ios')) return null;
   const projectId = idProyecto();
   if (!projectId) return null;
-  // Android 13+: sin un canal creado, el sistema no muestra el diálogo de permiso.
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: textos.notificaciones.canal,
-      importance: AndroidImportance.DEFAULT,
-    });
-  }
+  await asegurarCanalPushAndroid();
   const actual = await Notifications.getPermissionsAsync();
   const permiso =
     actual.granted || !actual.canAskAgain ? actual : await Notifications.requestPermissionsAsync();
