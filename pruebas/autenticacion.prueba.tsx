@@ -43,6 +43,7 @@ jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn(async () => ({ type: 'opened' })),
 }));
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   useRouter: () => ({ replace: mockReemplazar, back: mockVolver, push: mockEmpujar }),
   useLocalSearchParams: () => ({ correo: 'ana@barberly.test' }),
   Redirect: ({ href }: { href: string }) => {

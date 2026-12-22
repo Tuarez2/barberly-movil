@@ -1,4 +1,4 @@
-# Flujo Maestro: pantallas de acceso sin sesión (E4B.R, T8.75, T8.81, D-25).
+# Flujo Maestro: pantallas de acceso sin sesión (E4B.R, T8.75, T8.81, D-25) y modo invitado (E4D.AG, D-115).
 # Requisitos: build de desarrollo (app.barlis) instalada en dispositivo Android por USB y Metro corriendo.
 #
 # Variable de entorno requerida (pasar con -e de Maestro):
@@ -55,3 +55,29 @@ appId: app.barlis
       id: 'boton-registro'
     timeout: 10000
 - takeScreenshot: 'acceso-04-registro'
+
+# D-115: «Explorar sin cuenta» abre Explorar sin sesión; Perfil pide crear la cuenta en una hoja.
+- back
+- extendedWaitUntil:
+    visible:
+      id: 'boton-explorar-sin-cuenta'
+    timeout: 10000
+- tapOn:
+    id: 'boton-explorar-sin-cuenta'
+- extendedWaitUntil:
+    visible:
+      id: 'explorar'
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 'acceso-05-explorar-invitado'
+
+- tapOn:
+    id: 'pestana-perfil'
+- extendedWaitUntil:
+    visible:
+      id: 'hoja-pedir-cuenta-crear-cuenta'
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 'acceso-06-hoja-pedir-cuenta'

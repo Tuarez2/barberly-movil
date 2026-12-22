@@ -42,6 +42,7 @@ jest.mock('expo-router', () => ({
     canGoBack: () => true,
   }),
   useSegments: () => ['(cliente)', 'perfil', 'invitaciones'],
+  useNavigation: () => undefined,
   Redirect: ({ href }: { href: string }) => {
     mockRedirigir(href);
     return null;
@@ -307,12 +308,12 @@ describe('T8.8: Aceptar términos vigentes (reaceptación)', () => {
 });
 
 describe('T8.8: ¿Cómo usarás Barlis? e Invitaciones vacías (D-53)', () => {
-  it('"Quiero reservar" marca la pantalla como vista y lleva a /explorar', async () => {
+  it('"Quiero reservar" marca la pantalla como vista y pasa por la entrada, que abre Explorar', async () => {
     await renderConConsultas(<ComoUsaras />);
 
     await fireEvent.press(screen.getByTestId('opcion-quiero-reservar'));
 
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/explorar'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
     expect(mockAlmacen.get('barberly.bienvenidaUso.u-e4bc')).toBe('1');
   });
 
@@ -337,7 +338,7 @@ describe('T8.8: ¿Cómo usarás Barlis? e Invitaciones vacías (D-53)', () => {
     expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith('http://192.168.1.50:5173');
 
     await fireEvent.press(screen.getByTestId('boton-reservar-como-cliente'));
-    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/explorar'));
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
     expect(mockAlmacen.get('barberly.bienvenidaUso.u-e4bc')).toBe('1');
   });
 

@@ -18,6 +18,8 @@ import {
   reiniciarFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
+import { usePedirCuenta } from '@/sesion/pedir-cuenta';
+import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
@@ -35,18 +37,25 @@ export default function VerTodasBarberias() {
   const margenes = useSafeAreaInsets();
   const filtros = useFiltrosExplorar();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
-  const consulta = useBarberias(aConsulta(filtros, busqueda));
+  const { invitado } = useSesion();
+  const pedirCuenta = usePedirCuenta();
+  // D-115: sin cuenta no hay favoritas; un filtro que quedó de otra sesión no se envía.
+  const consulta = useBarberias(
+    aConsulta(invitado ? { ...filtros, favoritas: false } : filtros, busqueda),
+  );
   const favorita = useAlternarFavorita();
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const mostrarErrorRefresco =
     barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
 
-  const alternarFavorita = (barberia: BarberiaListada) =>
+  const alternarFavorita = (barberia: BarberiaListada) => {
+    if (pedirCuenta('favoritas')) return;
     favorita.mutate(
       { id: barberia.id, esFavorita: !barberia.esFavorita },
       { onError: () => haptica.error() },
     );
+  };
 
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {

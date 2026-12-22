@@ -18,6 +18,7 @@ import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { Icono } from '@/componentes/icono';
 import { VisorTrabajos } from '@/perfil/visor-trabajos';
 import { rutaPaso } from '@/reserva/estado-reserva';
+import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -45,6 +46,7 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
+  const pedirCuenta = usePedirCuenta();
   const [fotoElegida, setFotoElegida] = useState<string | null>(null);
   const perfil = usePerfilBarberoReserva(barberiaId, perfilId);
   const datos = perfil.data;
@@ -157,7 +159,8 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
                 <Boton
                   etiqueta={t.reservarCon(datos.nombreVisible)}
                   deshabilitado={!enLinea || perfil.isError}
-                  alPresionar={() =>
+                  alPresionar={() => {
+                    if (pedirCuenta('reservar')) return;
                     router.push(
                       rutaPaso('servicio', {
                         barberiaId,
@@ -165,8 +168,8 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
                         barberoId: perfilId,
                         barberoFijo: true,
                       }),
-                    )
-                  }
+                    );
+                  }}
                 />
               ) : null}
             </View>

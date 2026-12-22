@@ -46,6 +46,7 @@ jest.mock('expo-router', () => {
     useFocusEffect: jest.fn(),
     useRouter: () => ({ push: jest.fn(), replace: jest.fn(), back: jest.fn() }),
     useSegments: () => ['(cliente)', 'perfil'],
+    useNavigation: () => undefined,
   };
 });
 

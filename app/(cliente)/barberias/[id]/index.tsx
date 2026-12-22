@@ -62,6 +62,7 @@ import { Tarjeta } from '@/componentes/tarjeta';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
 import { TransicionDetalleBarberia } from '@/explorar/transicion-detalle-barberia';
 import { rutaPaso } from '@/reserva/estado-reserva';
+import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import {
@@ -109,6 +110,7 @@ function EstadoDetalle() {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
+  const pedirCuenta = usePedirCuenta();
   const detalle = useBarberia(id);
   const servicios = useServiciosBarberia(id);
   const barberos = useBarberosBarberia(id);
@@ -133,10 +135,12 @@ function EstadoDetalle() {
 
   // BUS-10 (T3.7): Reservar abre el paso 1; un servicio abre directo el paso 2 con él elegido.
   const reservar = () => {
+    if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
     router.push(rutaPaso('servicio', { barberiaId: id, servicioId: null, barberoId: null }));
   };
   const reservarServicio = (servicioId: string) => {
+    if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
     router.push(
       rutaPaso('barbero', {
@@ -148,6 +152,7 @@ function EstadoDetalle() {
     );
   };
   const reservarResena = (resena: Resena) => {
+    if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
     router.push(
       rutaPaso('fecha-hora', {
@@ -160,6 +165,7 @@ function EstadoDetalle() {
     );
   };
   const abrirAsesor = () => {
+    if (pedirCuenta('asesor')) return;
     if (!enLinea) return;
     router.push({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
   };
@@ -295,6 +301,7 @@ function PantallaDetalle({
   const margenes = useSafeAreaInsets();
   const enfocada = useIsFocused();
   const favorita = useAlternarFavorita();
+  const pedirCuenta = usePedirCuenta();
   const [pestana, setPestana] = useState<Pestana>('servicios');
   const [resenaElegidaId, setResenaElegidaId] = useState<string | null>(null);
   const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
@@ -363,11 +370,13 @@ function PantallaDetalle({
 
   const alMedirPestanas = (evento: LayoutChangeEvent) => yPestanas.set(evento.nativeEvent.layout.y);
 
-  const alternarFavorita = () =>
+  const alternarFavorita = () => {
+    if (pedirCuenta('favoritas')) return;
     favorita.mutate(
       { id: barberia.id, esFavorita: !barberia.esFavorita },
       { onError: () => haptica.error() },
     );
+  };
 
   return (
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>

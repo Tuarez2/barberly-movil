@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
+import { textos } from '@/textos';
 import { colores, ForzarModo } from '@/tema';
 
 import Bienvenida from '../app/(autenticacion)/bienvenida';
@@ -7,7 +8,17 @@ import { renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: mockEmpujar }) }));
+const mockEnfocada = jest.fn(() => true);
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockEnfocada(),
+  useRouter: () => ({ push: mockEmpujar }),
+}));
+jest.mock('expo-status-bar', () => {
+  const { Text } = jest.requireActual('react-native');
+  return {
+    StatusBar: ({ style }: { style: string }) => <Text testID="barra-estado">{style}</Text>,
+  };
+});
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -18,7 +29,10 @@ jest.mock('@/firebase/acceso', () => ({
 jest.mock('@/sesion/proveedor-sesion', () => ({ useSesion: () => ({ entrar: jest.fn() }) }));
 
 describe('Fase 0: Bienvenida', () => {
-  beforeEach(() => mockEmpujar.mockClear());
+  beforeEach(() => {
+    mockEmpujar.mockClear();
+    mockEnfocada.mockReturnValue(true);
+  });
 
   it('T10.59: la portada puede ocupar el espacio libre y conserva su mínimo', async () => {
     await renderConConsultas(<Bienvenida />);
@@ -45,26 +59,88 @@ describe('Fase 0: Bienvenida', () => {
     },
   );
 
-  it('muestra el lema, las dos acciones y Continuar con Google (D-40)', async () => {
+  it('muestra el lema, Iniciar sesión, Google y el enlace de Crear cuenta (D-40, D-115)', async () => {
     await renderConConsultas(<Bienvenida />);
 
     expect(screen.getByText('Reserva tu corte')).toBeTruthy();
     expect(screen.getByText(/IA/)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continuar con Google' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: '¿Ya tienes cuenta? Inicia sesión' })).toBeTruthy();
-    expect(
-      screen.queryByTestId('icono-correo-crear-cuenta', { includeHiddenElements: true }),
-    ).toBeNull();
+    expect(screen.getByRole('button', { name: '¿No tienes cuenta? Crear cuenta' })).toBeTruthy();
     expect(screen.getByTestId('icono-google', { includeHiddenElements: true })).toBeTruthy();
   });
 
-  it('lleva a registro e inicio de sesion', async () => {
+  it('solo «Iniciar sesión» es rojo; la pregunta del enlace va en gris y «Crear cuenta» en rojo y negrita', async () => {
     await renderConConsultas(<Bienvenida />);
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Crear cuenta' }));
-    await fireEvent.press(screen.getByRole('button', { name: '¿Ya tienes cuenta? Inicia sesión' }));
+    expect(screen.getByTestId('boton-ir-iniciar-sesion')).toHaveStyle({
+      backgroundColor: colores.claro.colorPrimario,
+    });
+    expect(screen.getByTestId('boton-google')).not.toHaveStyle({
+      backgroundColor: colores.claro.colorPrimario,
+    });
+    const enlace = screen.getByTestId('boton-crear-cuenta');
+    expect(enlace).toHaveStyle({ minHeight: 44 });
+    expect(screen.getByText(/¿No tienes cuenta\?/)).toHaveStyle({
+      color: colores.claro.colorTextoSecundario,
+    });
+    expect(screen.getByText('Crear cuenta')).toHaveStyle({
+      color: colores.claro.colorTextoPrimario,
+      fontFamily: 'DMSans_600SemiBold',
+    });
+  });
 
-    expect(mockEmpujar.mock.calls).toEqual([['/registro'], ['/iniciar-sesion']]);
+  it.each(['claro', 'oscuro'] as const)(
+    'el botón de Google usa el borde gris secundario en modo %s',
+    async (modo) => {
+      await renderConConsultas(
+        <ForzarModo modo={modo}>
+          <Bienvenida />
+        </ForzarModo>,
+      );
+
+      expect(screen.getByTestId('boton-google')).toHaveStyle({
+        borderColor: colores[modo].colorBordeSecundario,
+        borderWidth: 1,
+      });
+    },
+  );
+
+  it('el logo y el título van separados por espacio5 (24) sin cambiar el tamaño del logo', async () => {
+    await renderConConsultas(<Bienvenida />);
+
+    const bloque = screen.getByTestId('bloque-bienvenida');
+    expect(bloque).toHaveStyle({ gap: 8 });
+    const marcoLogo = bloque.children[0] as unknown as { props: { style: unknown } };
+    expect(JSON.stringify(marcoLogo.props.style)).toContain('"marginBottom":16');
+    expect(screen.getByLabelText(textos.marca, { includeHiddenElements: true })).toHaveStyle({
+      height: 43,
+      width: 106,
+    });
+  });
+
+  it('barra de estado: velo fijo arriba con íconos claros solo mientras está enfocada', async () => {
+    await renderConConsultas(<Bienvenida />);
+
+    expect(screen.getByTestId('velo-barra-estado', { includeHiddenElements: true })).toHaveStyle({
+      height: 24,
+    });
+    expect(screen.getByTestId('barra-estado')).toHaveTextContent('light');
+  });
+
+  it('barra de estado: sin foco no fuerza íconos claros y recupera el estilo del tema', async () => {
+    mockEnfocada.mockReturnValue(false);
+    await renderConConsultas(<Bienvenida />);
+
+    expect(screen.queryByTestId('barra-estado')).toBeNull();
+  });
+
+  it('lleva a inicio de sesión y a registro', async () => {
+    await renderConConsultas(<Bienvenida />);
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    await fireEvent.press(screen.getByRole('button', { name: '¿No tienes cuenta? Crear cuenta' }));
+
+    expect(mockEmpujar.mock.calls).toEqual([['/iniciar-sesion'], ['/registro']]);
   });
 });

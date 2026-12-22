@@ -1,7 +1,7 @@
 // "¿Cómo usarás Barlis?" (D-53): se muestra tras el primer registro hasta que el usuario elige una
 // opción, aunque cierre la app (banderas locales por usuarioId en expo-secure-store; no guarda
 // ningun rol en el servidor).
-import { Redirect, useRouter } from 'expo-router';
+import { Redirect, useNavigation, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +9,9 @@ import { Boton } from '@/componentes/boton';
 import { Icono, type NombreIcono } from '@/componentes/icono';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
+import { limpiarDestinoPendiente } from '@/sesion/destino-pendiente';
+import { hayPilaAjena, rearmarPilaRaiz } from '@/sesion/pila-raiz';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -69,6 +72,9 @@ function OpcionUso({
 
 export default function ComoUsaras() {
   const router = useRouter();
+  // useNavigation() es el Stack de (autenticacion); la pila raíz, donde quedan las pantallas del
+  // invitado, es su padre (como en reserva/exito.tsx).
+  const navegacionRaiz = useNavigation()?.getParent?.() as unknown as NavegadorConReset | undefined;
   const { colores } = useTema();
   const { estado, perfil, terminarEleccionUso } = useSesion();
   const [mostrarBarberia, setMostrarBarberia] = useState(false);
@@ -79,6 +85,23 @@ export default function ComoUsaras() {
 
   const continuarA = async (destino: '/explorar' | '/(cliente)/perfil/invitaciones') => {
     await terminarEleccionUso(perfil.id);
+    // D-115: «Quiero reservar» pasa por la entrada, que abre el destino guardado (un enlace, un QR o
+    // la barbería desde la que se pidió la cuenta) y deja la pila sin pantallas del invitado.
+    if (destino === '/explorar') {
+      router.replace('/');
+      return;
+    }
+    // «Soy barbero» no usa ese destino: no debe abrirse más tarde.
+    limpiarDestinoPendiente();
+    if (
+      hayPilaAjena(navegacionRaiz) &&
+      rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
+        { name: '(pestanas)' },
+        { name: 'perfil/invitaciones' },
+      ])
+    ) {
+      return;
+    }
     router.replace(destino);
   };
 
