@@ -37,6 +37,60 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
+// Las hojas bajan con una animación de duración real: aquí se sustituyen por una que controla la prueba,
+// para comprobar qué se ve mientras la hoja baja y qué pasa cuando termina de bajar. Por defecto la
+// salida termina sola; con `mockControl.manual` la prueba decide cuándo con `terminarSalida`.
+const mockControl = { manual: false };
+const mockSalidas = new Map<string, () => void>();
+jest.mock('@/componentes/hoja-inferior', () => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const { useEffect, useState } = require('react');
+  const { Pressable, View } = require('react-native');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return {
+    HojaInferior: ({
+      visible,
+      alCerrar,
+      alCerrada,
+      etiquetaCerrar,
+      children,
+      testID = 'hoja-inferior',
+    }: {
+      visible: boolean;
+      alCerrar: () => void;
+      alCerrada?: () => void;
+      etiquetaCerrar: string;
+      children: unknown;
+      testID?: string;
+    }) => {
+      const [montada, setMontada] = useState(visible);
+      if (visible && !montada) setMontada(true);
+      const terminar = () => {
+        setMontada(false);
+        alCerrada?.();
+      };
+      mockSalidas.set(testID, terminar);
+      useEffect(() => {
+        if (visible || !montada || mockControl.manual) return;
+        const temporizador = setTimeout(terminar, 10);
+        return () => clearTimeout(temporizador);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+      }, [visible, montada]);
+      if (!visible && !montada) return null;
+      return (
+        <View testID={testID} onRequestClose={alCerrar}>
+          <Pressable
+            accessibilityLabel={etiquetaCerrar}
+            disabled={!visible}
+            onPress={alCerrar}
+            testID={`${testID}-velo`}
+          />
+          {children}
+        </View>
+      );
+    },
+  };
+});
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
@@ -133,6 +187,7 @@ let serviciosActuales: ServicioBarberia[] = [CORTE, BARBA];
 let fallaFiltro = false;
 let fallaEliminar: { status: number; codigo: string } | null = null;
 let yaNoExiste = false;
+let fallaListado = false;
 let limitePagina = 10;
 const peticionesResenas: string[] = [];
 
@@ -193,6 +248,9 @@ function api() {
     if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [], meta: { total: 0 } });
     if (ruta.endsWith('/resenas')) {
       peticionesResenas.push(direccion.search);
+      if (fallaListado) {
+        return respuesta(500, { error: { codigo: 'ERROR_INTERNO', mensaje: 'Falló' } });
+      }
       const barberoId = direccion.searchParams.get('barberoId');
       if (barberoId && fallaFiltro) {
         return respuesta(500, { error: { codigo: 'ERROR_INTERNO', mensaje: 'Falló' } });
@@ -252,6 +310,8 @@ const filaResena = (r: Resena) => within(screen.getByTestId(`resena-${r.id}`));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockControl.manual = false;
+  mockSalidas.clear();
   secuencia = 0;
   todas = [];
   barberiaActual = {};
@@ -259,6 +319,7 @@ beforeEach(() => {
   fallaFiltro = false;
   fallaEliminar = null;
   yaNoExiste = false;
+  fallaListado = false;
   limitePagina = 10;
   peticionesResenas.length = 0;
   fetchSimulado.mockReset();
@@ -817,6 +878,269 @@ describe('Menú de tu reseña (T10.199, D-125)', () => {
     await waitFor(() => expect(screen.queryByText('Ya borrada')).toBeNull());
     expect(screen.queryByTestId('hoja-eliminar-resena-error')).toBeNull();
     expect(screen.getByText('Otra')).toBeTruthy();
+    await vista.unmount();
+  });
+});
+
+const hojaVisible = (id: string) => screen.queryByTestId(`${id}-velo`) !== null;
+const terminarSalida = (id: string) =>
+  act(async () => {
+    mockSalidas.get(id)?.();
+  });
+const recargarDeslizando = () =>
+  act(async () => {
+    screen.getByTestId('detalle-barberia').props.refreshControl.props.onRefresh();
+  });
+const refrescando = () =>
+  screen.getByTestId('detalle-barberia').props.refreshControl.props.refreshing as boolean;
+
+describe('Deslizar para actualizar con Reseñas (retoque D-125)', () => {
+  it('recarga la lista completa y el círculo dura hasta que terminan todas', async () => {
+    todas = [resena({ comentario: 'Antes' })];
+    const vista = await abrirResenas();
+    peticionesResenas.length = 0;
+    fetchSimulado.mockClear();
+
+    todas = [resena({ comentario: 'Antes' }), resena({ comentario: 'Nueva' })];
+    const liberar = pausarRespuestas(fetchSimulado);
+    await recargarDeslizando();
+    expect(refrescando()).toBe(true);
+    await liberar();
+    await waitFor(() => expect(refrescando()).toBe(false));
+
+    expect(peticionesResenas.length).toBeGreaterThan(0);
+    expect(await screen.findByText('Nueva')).toBeTruthy();
+    expect(screen.getByTestId('promedio-resenas')).toHaveTextContent('5.0 · 2 reseñas');
+    await vista.unmount();
+  });
+
+  it('con un filtro activo recarga también la lista filtrada', async () => {
+    todas = [resena({ barbero: LUIS }), resena({ barbero: MARIO, comentario: 'De Mario' })];
+    const vista = await abrirResenas();
+    await fireEvent.press(screen.getByTestId(`filtro-resenas-${MARIO.id}`));
+    await screen.findByText('De Mario');
+    peticionesResenas.length = 0;
+
+    await recargarDeslizando();
+    await waitFor(() => expect(refrescando()).toBe(false));
+
+    expect(peticionesResenas.some((p) => p.includes(`barberoId=${MARIO.id}`))).toBe(true);
+    expect(peticionesResenas.some((p) => !p.includes('barberoId='))).toBe(true);
+    await vista.unmount();
+  });
+
+  it('si la recarga falla, se conservan los datos visibles y el círculo termina', async () => {
+    todas = [resena({ comentario: 'Se queda' }), resena(), resena()];
+    const vista = await abrirResenas();
+
+    fallaListado = true;
+    await recargarDeslizando();
+    await waitFor(() => expect(refrescando()).toBe(false));
+    await waitFor(() => expect(peticionesResenas.length).toBeGreaterThan(1));
+
+    expect(screen.getByText('Se queda')).toBeTruthy();
+    expect(screen.getByTestId('resumen-resenas')).toBeTruthy();
+    expect(screen.queryByTestId('error-resenas')).toBeNull();
+    await vista.unmount();
+  });
+
+  it('fuera de la pestaña Reseñas no pide reseñas', async () => {
+    todas = [resena()];
+    const vista = await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+
+    await recargarDeslizando();
+    await waitFor(() => expect(refrescando()).toBe(false));
+    expect(peticionesResenas).toHaveLength(0);
+    await vista.unmount();
+  });
+});
+
+describe('Una sola hoja visible (retoque D-125)', () => {
+  beforeEach(() => {
+    mockControl.manual = true;
+  });
+
+  async function abrirMenu(parcial: Partial<Resena> = {}) {
+    const propia = resena({
+      esPropia: true,
+      editableHastaEn: '2099-01-01T00:00:00.000Z',
+      ...parcial,
+    });
+    todas = [propia, resena({ comentario: 'Otra' })];
+    const vista = await abrirResenas();
+    await fireEvent.press(screen.getByTestId(`opciones-resena-${propia.id}`));
+    await screen.findByTestId('opcion-eliminar-resena');
+    return { vista, propia };
+  }
+
+  it('«Eliminar reseña» cierra el menú y la confirmación sube cuando ya no está: nunca dos velos', async () => {
+    const { vista } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('opcion-eliminar-resena'));
+
+    // El menú está bajando y la confirmación todavía no existe.
+    expect(hojaVisible('hoja-opciones-resena')).toBe(true);
+    expect(hojaVisible('hoja-eliminar-resena')).toBe(false);
+
+    await terminarSalida('hoja-opciones-resena');
+    expect(hojaVisible('hoja-opciones-resena')).toBe(false);
+    expect(await screen.findByTestId('hoja-eliminar-resena-texto')).toBeTruthy();
+    await vista.unmount();
+  });
+
+  it('«Mantener reseña» cierra todo y vuelve a la lista, no al menú', async () => {
+    const { vista, propia } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('opcion-eliminar-resena'));
+    await terminarSalida('hoja-opciones-resena');
+    await fireEvent.press(await screen.findByTestId('hoja-eliminar-resena-cancelar'));
+    await terminarSalida('hoja-eliminar-resena');
+
+    expect(hojaVisible('hoja-eliminar-resena')).toBe(false);
+    expect(hojaVisible('hoja-opciones-resena')).toBe(false);
+    expect(screen.getByTestId(`resena-${propia.id}`)).toBeTruthy();
+    expect(fetchSimulado.mock.calls.some(([, o]) => o?.method === 'DELETE')).toBe(false);
+    await vista.unmount();
+  });
+
+  it.each([
+    ['el velo', () => fireEvent.press(screen.getByTestId('hoja-eliminar-resena-velo'))],
+    ['atrás', () => fireEvent(screen.getByTestId('hoja-eliminar-resena'), 'requestClose')],
+  ])('%s de la confirmación cierra todo y vuelve a la lista', async (_nombre, cerrar) => {
+    const { vista } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('opcion-eliminar-resena'));
+    await terminarSalida('hoja-opciones-resena');
+    await screen.findByTestId('hoja-eliminar-resena-texto');
+    await cerrar();
+    await terminarSalida('hoja-eliminar-resena');
+
+    expect(hojaVisible('hoja-eliminar-resena')).toBe(false);
+    expect(hojaVisible('hoja-opciones-resena')).toBe(false);
+    await vista.unmount();
+  });
+
+  it('el menú no cambia mientras baja: «Editar reseña» sigue hasta que termina la salida', async () => {
+    const { vista } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('hoja-opciones-resena-velo'));
+
+    // Ya se pidió cerrar, pero la hoja sigue bajando con el mismo contenido.
+    expect(screen.getByTestId('opcion-editar-resena')).toBeTruthy();
+    expect(screen.getByTestId('opcion-eliminar-resena')).toBeTruthy();
+    await terminarSalida('hoja-opciones-resena');
+    expect(screen.queryByTestId('opcion-editar-resena')).toBeNull();
+    await vista.unmount();
+  });
+
+  it('la confirmación conserva su error mientras baja', async () => {
+    fallaEliminar = { status: 500, codigo: 'ERROR_INTERNO' };
+    const { vista } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('opcion-eliminar-resena'));
+    await terminarSalida('hoja-opciones-resena');
+    await fireEvent.press(await screen.findByTestId('hoja-eliminar-resena-confirmar'));
+    await screen.findByTestId('hoja-eliminar-resena-error');
+
+    await fireEvent.press(screen.getByTestId('hoja-eliminar-resena-cancelar'));
+    expect(screen.getByTestId('hoja-eliminar-resena-error')).toBeTruthy();
+    await terminarSalida('hoja-eliminar-resena');
+    expect(hojaVisible('hoja-eliminar-resena')).toBe(false);
+    await vista.unmount();
+  });
+
+  it('el foco del lector se devuelve cuando la hoja ya se cerró, no antes', async () => {
+    const enviar = espiar(
+      jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => undefined),
+    );
+    const { vista } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('opcion-eliminar-resena'));
+    await terminarSalida('hoja-opciones-resena');
+    // Cancelar: la hoja baja y el foco no se mueve hasta que termina.
+    await fireEvent.press(await screen.findByTestId('hoja-eliminar-resena-cancelar'));
+    expect(enviar).not.toHaveBeenCalled();
+    await terminarSalida('hoja-eliminar-resena');
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(enviar).toHaveBeenLastCalledWith(expect.anything(), 'focus');
+    await vista.unmount();
+  });
+
+  it('tras eliminar, el foco se devuelve solo cuando la confirmación terminó de bajar', async () => {
+    const enviar = espiar(
+      jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => undefined),
+    );
+    const { vista } = await abrirMenu();
+    await fireEvent.press(screen.getByTestId('opcion-eliminar-resena'));
+    await terminarSalida('hoja-opciones-resena');
+    await fireEvent.press(await screen.findByTestId('hoja-eliminar-resena-confirmar'));
+
+    await waitFor(() =>
+      expect(fetchSimulado.mock.calls.some(([, o]) => o?.method === 'DELETE')).toBe(true),
+    );
+    await waitFor(() => expect(hojaVisible('hoja-eliminar-resena')).toBe(true));
+    // La hoja ya se pidió cerrar pero sigue bajando: aún no hay foco.
+    await act(async () => {
+      await new Promise((resolver) => setTimeout(resolver, 30));
+    });
+    expect(enviar).not.toHaveBeenCalled();
+    await terminarSalida('hoja-eliminar-resena');
+    expect(enviar).toHaveBeenCalledWith(expect.anything(), 'focus');
+    expect(hojaVisible('hoja-eliminar-resena')).toBe(false);
+    await vista.unmount();
+  });
+});
+
+describe('Sin conexión en Reseñas (retoque D-125)', () => {
+  it('sin red y sin datos muestra el estado sin conexión y no el esqueleto; al volver la red carga sola', async () => {
+    todas = [resena({ comentario: 'Cuando vuelva' }), resena(), resena()];
+    const vista = await renderConConsultas(<Detalle />);
+    await screen.findByText('Clásica Norte');
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await fireEvent.press(screen.getByRole('tab', { name: 'Reseñas' }));
+
+      expect(await screen.findByTestId('sin-conexion-resenas')).toBeTruthy();
+      expect(screen.queryByTestId('esqueleto-resenas')).toBeNull();
+      // El resumen (con los datos de la barbería) sigue.
+      expect(screen.getByTestId('seccion-resenas')).toBeTruthy();
+
+      await act(async () => onlineManager.setOnline(true));
+      expect(await screen.findByText('Cuando vuelva')).toBeTruthy();
+      expect(screen.queryByTestId('sin-conexion-resenas')).toBeNull();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    await vista.unmount();
+  });
+
+  it('con datos ya cargados, perder la red los conserva y no muestra el estado sin conexión', async () => {
+    todas = [resena({ comentario: 'Ya cargada' }), resena(), resena()];
+    const vista = await abrirResenas();
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      expect(screen.getByText('Ya cargada')).toBeTruthy();
+      expect(screen.queryByTestId('sin-conexion-resenas')).toBeNull();
+      expect(screen.getByTestId('resumen-resenas')).toBeTruthy();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
+    await vista.unmount();
+  });
+
+  it('filtrar sin red deja el resumen y el filtro, y solo la lista muestra el estado sin conexión', async () => {
+    todas = [resena({ barbero: LUIS }), resena({ barbero: MARIO }), resena({ barbero: MARIO })];
+    const vista = await abrirResenas();
+    try {
+      await act(async () => onlineManager.setOnline(false));
+      await fireEvent.press(screen.getByTestId(`filtro-resenas-${MARIO.id}`));
+
+      expect(await screen.findByTestId('sin-conexion-resenas')).toBeTruthy();
+      expect(screen.queryByTestId('esqueleto-resenas')).toBeNull();
+      expect(screen.getByTestId('resumen-resenas')).toBeTruthy();
+      expect(screen.getByTestId('filtro-resenas')).toBeTruthy();
+
+      await act(async () => onlineManager.setOnline(true));
+      await waitFor(() => expect(screen.queryByTestId('sin-conexion-resenas')).toBeNull());
+      expect(screen.getByTestId('lista-resenas')).toBeTruthy();
+    } finally {
+      await act(async () => onlineManager.setOnline(true));
+    }
     await vista.unmount();
   });
 });

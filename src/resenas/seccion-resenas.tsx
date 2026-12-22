@@ -2,14 +2,16 @@
 // la lista y el menú de la reseña propia. La reseña ya no se toca: reservar y las opciones son botones.
 import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
-import { AccessibilityInfo, findNodeHandle, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
+import { reintentarConRed } from '@/api/conexion';
 import type { DetalleBarberia, Resena, ServicioBarberia } from '@/api/contrato';
 import { formatearPromedioCorto, useEliminarResena } from '@/api/resenas';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { EstadoError } from '@/componentes/estado-error';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvanecida';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
@@ -52,9 +54,14 @@ export function SeccionResenas({
   const nota = textos.resenasDetalle;
   const ahora = useAhoraVisible();
   const eliminar = useEliminarResena();
-  const [opciones, setOpciones] = useState<{ resena: Resena; editable: boolean } | null>(null);
-  const [confirmando, setConfirmando] = useState(false);
+  // Una sola hoja a la vez: del menú se pasa a la confirmación cuando el menú ya bajó. La reseña elegida
+  // y lo que muestran las hojas se conservan mientras bajan, para que su contenido no cambie.
+  const [elegida, setElegida] = useState<{ resena: Resena; editable: boolean } | null>(null);
+  const [hoja, setHoja] = useState<'ninguna' | 'opciones' | 'confirmar'>('ninguna');
   const [errorEliminar, setErrorEliminar] = useState<string | null>(null);
+  const [borrando, setBorrando] = useState(false);
+  // Lo que sigue cuando una hoja termina de cerrarse (abrir la confirmación o devolver el foco).
+  const alTerminarCierre = useRef<(() => void) | null>(null);
   const refFoco = useRef<ComponentRef<typeof Text>>(null);
   const { consulta, resenas, meta, filtro } = estado;
 
@@ -62,45 +69,61 @@ export function SeccionResenas({
   const pausada = !barberia.visibleParaClientes;
   const totalResumen = meta?.totalResenas ?? barberia.totalResenas;
   const promedioResumen = formatearPromedioCorto(meta?.promedio ?? barberia.calificacionPromedio);
+  // Sin red y sin datos la consulta queda en pausa: no es una carga, es un estado sin conexión.
+  const sinConexionSinDatos = consulta.isPending && consulta.fetchStatus === 'paused';
+  const cargando = consulta.isPending && consulta.fetchStatus !== 'paused';
 
-  const cerrarTodo = () => {
-    setConfirmando(false);
-    setOpciones(null);
-    setErrorEliminar(null);
+  // El foco del lector vuelve al resumen (o al texto vacío) cuando la hoja ya se cerró y la fila
+  // borrada ya no está.
+  const devolverFoco = () => {
+    if (refFoco.current) AccessibilityInfo.sendAccessibilityEvent(refFoco.current, 'focus');
+  };
+  const cerrarHoja = (despues: (() => void) | null = devolverFoco) => {
+    alTerminarCierre.current = despues;
+    setHoja('ninguna');
   };
   const abrirOpciones = (resena: Resena) => {
-    setErrorEliminar(null);
-    setOpciones({ resena, editable: puedeEditar(resena, Date.now()) });
+    setElegida({ resena, editable: puedeEditar(resena, Date.now()) });
+    setHoja('opciones');
   };
   const editar = () => {
-    if (!opciones) return;
-    const { citaId } = opciones.resena;
-    setOpciones(null);
+    if (!elegida) return;
+    const { citaId } = elegida.resena;
+    cerrarHoja(null);
     router.push(`/citas/${encodeURIComponent(citaId)}/resenar`);
   };
-  // El foco del lector vuelve al resumen (o al texto vacío) cuando la fila borrada ya no está.
-  const devolverFoco = () => {
-    const nodo = findNodeHandle(refFoco.current);
-    if (nodo) AccessibilityInfo.setAccessibilityFocus(nodo);
+  const pedirConfirmacion = () => {
+    // El menú baja primero; la confirmación sube cuando ya no está, así nunca hay dos velos.
+    cerrarHoja(() => {
+      setErrorEliminar(null);
+      setHoja('confirmar');
+    });
+  };
+  const cuandoSeCerro = () => {
+    // La confirmación ya bajó: el botón deja de girar solo ahora para no cambiar mientras baja.
+    setBorrando(false);
+    const siguiente = alTerminarCierre.current;
+    alTerminarCierre.current = null;
+    siguiente?.();
   };
   const borrar = async () => {
-    if (!opciones) return;
-    const { resena } = opciones;
+    if (!elegida) return;
+    const { resena } = elegida;
     setErrorEliminar(null);
+    setBorrando(true);
     try {
       await eliminar.mutateAsync({ citaId: resena.citaId, resenaId: resena.id });
       haptica.exito();
-      cerrarTodo();
+      cerrarHoja();
       AccessibilityInfo.announceForAccessibility(nota.eliminada);
-      devolverFoco();
     } catch (fallo) {
       // Ya no existe (la borraron desde otro lado): se cierra y la lista se recarga sola.
       if (fallo instanceof ErrorApi && fallo.codigo === 'NO_ENCONTRADO') {
-        cerrarTodo();
-        devolverFoco();
+        cerrarHoja();
         return;
       }
       haptica.error();
+      setBorrando(false);
       setErrorEliminar(mensajeDeError(fallo));
     }
   };
@@ -148,7 +171,16 @@ export function SeccionResenas({
           ))}
         </FilaHorizontalDesvanecida>
       ) : null}
-      {consulta.isPending ? (
+      {sinConexionSinDatos ? (
+        <EstadoVacio
+          icono="sinConexion"
+          titulo={textos.sinConexion.titulo}
+          mensaje={textos.sinConexion.mensaje}
+          etiquetaAccion={textos.sinConexion.reintentar}
+          alAccionar={() => void reintentarConRed(() => consulta.refetch())}
+          testID="sin-conexion-resenas"
+        />
+      ) : cargando ? (
         <View
           accessibilityLabel={t.cargandoResenas}
           accessibilityRole="progressbar"
@@ -201,29 +233,25 @@ export function SeccionResenas({
         </>
       )}
       <HojaOpcionesResena
-        visible={opciones !== null}
-        editable={opciones?.editable ?? false}
+        visible={hoja === 'opciones'}
+        editable={elegida?.editable ?? false}
         alEditar={editar}
-        alEliminar={() => {
-          setErrorEliminar(null);
-          setConfirmando(true);
-        }}
-        alCerrar={cerrarTodo}
+        alEliminar={pedirConfirmacion}
+        alCerrar={() => cerrarHoja()}
+        alCerrada={cuandoSeCerro}
       />
       <HojaConfirmar
-        visible={confirmando}
+        visible={hoja === 'confirmar'}
         titulo={nota.hojaEliminar.titulo}
         texto={nota.hojaEliminar.texto}
         etiquetaConfirmar={nota.hojaEliminar.confirmar}
         etiquetaCancelar={nota.hojaEliminar.cancelar}
         destructiva
-        cargando={eliminar.isPending}
+        cargando={borrando}
         error={errorEliminar}
         alConfirmar={borrar}
-        alCerrar={() => {
-          setConfirmando(false);
-          setErrorEliminar(null);
-        }}
+        alCerrar={() => cerrarHoja()}
+        alCerrada={cuandoSeCerro}
         testID="hoja-eliminar-resena"
       />
     </View>

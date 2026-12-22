@@ -13,6 +13,8 @@ interface PropiedadesHojaOpcionesResena {
   alEditar: () => void;
   alEliminar: () => void;
   alCerrar: () => void;
+  // Cuando la hoja ya terminó de bajar.
+  alCerrada: () => void;
 }
 
 export function HojaOpcionesResena({
@@ -21,6 +23,7 @@ export function HojaOpcionesResena({
   alEditar,
   alEliminar,
   alCerrar,
+  alCerrada,
 }: PropiedadesHojaOpcionesResena) {
   const { colores } = useTema();
   const t = textos.resenasDetalle;
@@ -29,6 +32,7 @@ export function HojaOpcionesResena({
     <HojaInferior
       visible={visible}
       alCerrar={alCerrar}
+      alCerrada={alCerrada}
       etiquetaCerrar={t.cerrarOpciones}
       testID="hoja-opciones-resena"
     >

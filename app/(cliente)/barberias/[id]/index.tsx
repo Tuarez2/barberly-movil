@@ -125,10 +125,7 @@ function EstadoDetalle() {
       Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
     );
   };
-  // El círculo de deslizar solo sale cuando la persona desliza; las recargas de fondo no lo muestran (D-122).
-  const { refrescando, alRefrescar } = useRefrescoManual(() =>
-    reintentarConRed(() => Promise.all(consultas.map((c) => c.refetch()))),
-  );
+  const recargarConsultas = () => Promise.all(consultas.map((c) => c.refetch()));
 
   // BUS-10 (T3.7, D-122): «Reservar» sin servicio elegido abre el paso 1; con un servicio elegido en la
   // lista abre directo el paso 2 con él (tocar un servicio solo lo marca).
@@ -273,8 +270,7 @@ function EstadoDetalle() {
       barberos={barberos.data}
       desde={desde}
       enLinea={enLinea}
-      refrescando={refrescando}
-      alRefrescar={alRefrescar}
+      recargarConsultas={recargarConsultas}
       aviso={
         <>
           <BandaSinConexion actualizadoEn={detalle.dataUpdatedAt} zona={detalle.data.zonaHoraria} />
@@ -318,8 +314,8 @@ interface PropiedadesPantallaDetalle {
   barberos: BarberoBarberia[];
   desde: string | null;
   enLinea: boolean;
-  refrescando: boolean;
-  alRefrescar: () => void;
+  // Recarga la barbería, los servicios y los barberos; las demás recargas las suma la pantalla.
+  recargarConsultas: () => Promise<unknown>;
   aviso: ReactNode;
   alVolver: () => void;
   alReservar: () => void;
@@ -344,8 +340,7 @@ function PantallaDetalle({
   barberos,
   desde,
   enLinea,
-  refrescando,
-  alRefrescar,
+  recargarConsultas,
   aviso,
   alVolver,
   alReservar,
@@ -425,10 +420,14 @@ function PantallaDetalle({
   const seleccionAnterior = useRef<string | null>(null);
   // Al quitar al barbero porque no ofrece el servicio nuevo se anuncia todo junto, una sola vez.
   const anuncioPropio = useRef(false);
-  const refrescar = () => {
-    alRefrescar();
-    void turnos.refrescar();
-  };
+  // El círculo de deslizar solo sale cuando la persona desliza (D-122) y termina cuando terminan todas las
+  // recargas: barbería, turnos y, con la pestaña Reseñas abierta, la lista completa y la filtrada.
+  const { refrescando, alRefrescar } = useRefrescoManual(() =>
+    reintentarConRed(() =>
+      Promise.all([recargarConsultas(), turnos.refrescar(), resenas.refrescar()]),
+    ),
+  );
+  const refrescar = alRefrescar;
 
   useEffect(() => {
     const cambio = seleccionAnterior.current !== idSeleccionBarra;

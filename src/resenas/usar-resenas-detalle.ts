@@ -34,7 +34,15 @@ export function useResenasDetalle(barberiaId: string, activa: boolean) {
   const meta: MetaResenas | undefined = metaTodas ?? filtrada.data?.pages[0]?.meta;
   const resenas: Resena[] = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
 
+  // Deslizar para actualizar: la lista completa y, si hay filtro, la filtrada. Fuera de la pestaña no se
+  // piden reseñas. Si fallan, TanStack conserva los datos que ya se ven.
+  const refrescar = () =>
+    activa
+      ? Promise.all([todas.refetch(), filtro !== null ? filtrada.refetch() : undefined])
+      : Promise.resolve();
+
   return {
+    refrescar,
     filtro,
     // Tocar el barbero que ya está elegido vuelve a «Todas».
     elegirFiltro: (barberoId: string | null) =>
