@@ -436,7 +436,7 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
 
     expect(
       screen.getByRole('header', {
-        name: 'Confirmada, Mar 1 dic · 10:30, Degradado con Andrés · 45 min, Precio $18.00, En 3 h',
+        name: 'Confirmada, Martes 1 dic · 10:30, Degradado con Andrés · 45 min, Pagas en la barbería $18.00, En 3 h',
       }),
     ).toBeTruthy();
   });
@@ -522,10 +522,12 @@ describe('T10.65: acciones de la barra (D-101)', () => {
     });
   });
 
-  it('"Cancelar cita" es texto en color de error y abre la confirmación de siempre', async () => {
+  it('"Cancelar cita" es texto neutro (D-119) y abre la confirmación de siempre', async () => {
     await abrir(cita('CONFIRMADA'));
 
-    expect(screen.getByText('Cancelar cita')).toHaveStyle({ color: colores.claro.colorError });
+    expect(screen.getByText('Cancelar cita')).toHaveStyle({
+      color: colores.claro.colorTextoSecundario,
+    });
     expect(screen.getByTestId('boton-cancelar')).not.toHaveStyle({ borderWidth: 1 });
     await fireEvent.press(screen.getByTestId('boton-cancelar'));
     expect(screen.getByTestId('campo-motivo')).toBeTruthy();
