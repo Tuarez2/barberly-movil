@@ -20,12 +20,6 @@ const formatoHoraLocal = new Intl.DateTimeFormat(IDIOMA, {
   hourCycle: 'h23',
 });
 
-const formatoFechaCortaLocal = new Intl.DateTimeFormat(IDIOMA, {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-
 function inicioDelDiaLocal(fecha: Date): Date {
   return new Date(fecha.getFullYear(), fecha.getMonth(), fecha.getDate());
 }
@@ -70,10 +64,20 @@ export function agruparNotificaciones(
     }));
 }
 
+// D-126: hoy «17:00»; ayer «Ayer»; antes «15 dic» (con el año solo si es otro). Hora local del
+// dispositivo.
 export function formatearHoraNotificacion(creadoEn: string, ahora: Date = new Date()): string {
   const instante = new Date(creadoEn);
-  const hora = formatoHoraLocal.format(instante);
-  if (clasificarNotificacion(creadoEn, ahora) === 'hoy') return hora;
-  const fecha = formatoFechaCortaLocal.format(instante).replace(/\.$/, '');
-  return `${fecha}, ${hora}`;
+  const inicioHoy = inicioDelDiaLocal(ahora);
+  if (instante >= inicioHoy) return formatoHoraLocal.format(instante);
+  const inicioAyer = new Date(
+    inicioHoy.getFullYear(),
+    inicioHoy.getMonth(),
+    inicioHoy.getDate() - 1,
+  );
+  if (instante >= inicioAyer) return textos.notificaciones.ayer;
+  const fecha = `${instante.getDate()} ${textos.notificaciones.mesesCortos[instante.getMonth()]}`;
+  return instante.getFullYear() === ahora.getFullYear()
+    ? fecha
+    : `${fecha} ${instante.getFullYear()}`;
 }

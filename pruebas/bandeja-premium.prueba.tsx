@@ -286,9 +286,10 @@ describe('E4D.AF (T10.146, D-114): iconos y colores por tipo en claro y oscuro',
         icono: 'candado',
         color: paleta.colorError,
       });
+      // D-126: íconos en gris; rojo solo cancelada y bloqueo rechazado; latón solo la estrella.
       expect(presentacionIconoAviso('HORARIO_LIBERADO', paleta)).toEqual({
         icono: 'reloj',
-        color: paleta.colorAcentoTexto,
+        color: paleta.colorTextoSecundario,
       });
       expect(presentacionIconoAviso('RESENA_SOLICITADA', paleta)).toEqual({
         icono: 'estrella',
@@ -296,7 +297,7 @@ describe('E4D.AF (T10.146, D-114): iconos y colores por tipo en claro y oscuro',
       });
       expect(presentacionIconoAviso('TOCA_VOLVER', paleta)).toEqual({
         icono: 'tijera',
-        color: paleta.colorAcentoTexto,
+        color: paleta.colorTextoSecundario,
       });
       expect(presentacionIconoAviso('CITA_CREADA', paleta)).toEqual({
         icono: 'calendario',
@@ -326,7 +327,7 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     const vista1 = await renderConCliente(<PantallaNotificaciones />);
     const contador = await screen.findByTestId('contador-sin-leer');
     expect(contador).toHaveTextContent('12 sin leer');
-    expect(StyleSheet.flatten(contador.props.style).color).toBe(colores.claro.colorAcentoTexto);
+    expect(StyleSheet.flatten(contador.props.style).color).toBe(colores.claro.colorTextoSecundario);
     expect(screen.getByTestId('boton-marcar-todas')).toBeTruthy();
 
     // En 360 / letra 1,3, la barra permite envolver a dos líneas sin truncar.
@@ -347,7 +348,7 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     expect(await screen.findByTestId('contador-sin-leer')).toHaveTextContent('4 sin leer');
     await vista2.unmount();
 
-    // Con 1 sin leer usa singular «1 sin leer»; con 0 oculta contador y botón.
+    // Con 1 sin leer usa singular «1 sin leer»; con 0 dice «Todo leído» y no hay botón (D-126).
     fetchSimulado.mockResolvedValueOnce(
       respuesta(200, {
         datos: [aviso1],
@@ -367,7 +368,8 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     mockPerfil = crearPerfil(0);
     await renderConCliente(<PantallaNotificaciones />);
     expect(await screen.findByTestId('notificacion-n-2')).toBeTruthy();
-    expect(screen.queryByTestId('barra-sin-leer')).toBeNull();
+    expect(screen.getByTestId('barra-sin-leer')).toBeTruthy();
+    expect(screen.getByTestId('texto-todo-leido')).toHaveTextContent('Todo leído');
     expect(screen.queryByTestId('contador-sin-leer')).toBeNull();
     expect(screen.queryByTestId('boton-marcar-todas')).toBeNull();
   });
@@ -411,7 +413,7 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     ).toBeTruthy();
   });
 
-  it('maneja mezcla de leídas y no leídas sin separador pegado a tarjetas y marca la misma fila sin salto de altura', async () => {
+  it('filas iguales (sin tarjeta, con separador) leídas o no, y marca la misma fila sin que nada se mueva', async () => {
     const ahora = new Date();
     let avisoResena = crearAviso('n-1', {
       tipo: 'RESENA_SOLICITADA',
@@ -473,21 +475,30 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
       within(filaAntes).getByText('¿Cómo te fue?').props.style,
     );
 
-    // Separadores en mezcla: n-2 (leída entre dos no leídas) NO lleva separador; n-4 (leída seguida
-    // de leída) SÍ lleva separador; n-5 (última) NO lleva separador.
-    expect(screen.queryByTestId('separador-notificacion-n-1')).toBeNull();
-    expect(screen.queryByTestId('separador-notificacion-n-2')).toBeNull();
-    expect(screen.queryByTestId('separador-notificacion-n-3')).toBeNull();
-    expect(screen.getByTestId('separador-notificacion-n-4')).toBeTruthy();
+    // D-126: todas las filas son iguales y van separadas por una línea; la última no lleva.
+    for (const id of ['n-1', 'n-2', 'n-3', 'n-4']) {
+      expect(screen.getByTestId(`separador-notificacion-${id}`)).toBeTruthy();
+    }
     expect(screen.queryByTestId('separador-notificacion-n-5')).toBeNull();
 
+    // Sin tarjeta: ni fondo ni borde en ninguna fila, leída o no.
     expect(estiloAntes).toMatchObject({
-      backgroundColor: colores.claro.colorSuperficie,
-      borderColor: colores.claro.colorBorde,
-      borderWidth: 1,
+      backgroundColor: 'transparent',
       paddingVertical: espacios.espacio4,
-      paddingHorizontal: espacios.espacio4,
     });
+    expect(estiloAntes.borderWidth).toBeUndefined();
+    const estiloLeida = StyleSheet.flatten(screen.getByTestId('notificacion-n-2').props.style);
+    expect(estiloLeida).toEqual(estiloAntes);
+    // Sin leer: punto y título en negrita; leída: título normal.
+    expect(screen.getByTestId('punto-sin-leer-n-1')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId('punto-sin-leer-n-1').props.style)).toMatchObject({
+      backgroundColor: colores.claro.colorPrimario,
+    });
+    const tituloLeida = StyleSheet.flatten(
+      within(screen.getByTestId('notificacion-n-2')).getByText('Recordatorio').props.style,
+    );
+    expect(tituloAntes.fontFamily).toBe(tipografia.cuerpoFuerte.fontFamily);
+    expect(tituloLeida.fontFamily).toBe(tipografia.cuerpo.fontFamily);
     expect(tituloAntes.lineHeight).toBe(tipografia.cuerpoFuerte.lineHeight);
     expect(filaAntes.props.accessibilityLabel).toContain('Sin leer.');
     expect(filaAntes.props.accessibilityLabel).toContain('Calificar visita');
@@ -508,18 +519,15 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     );
 
     expect(estiloDespues.paddingVertical).toBe(estiloAntes.paddingVertical);
-    expect(estiloDespues.paddingHorizontal).toBe(estiloAntes.paddingHorizontal);
-    expect(estiloDespues.borderWidth).toBe(estiloAntes.borderWidth);
-    expect(estiloDespues.backgroundColor).toBe('transparent');
-    expect(estiloDespues.borderColor).toBe('transparent');
+    expect(estiloDespues).toEqual(estiloAntes);
     expect(tituloDespues.lineHeight).toBe(tituloAntes.lineHeight);
     expect(filaDespues.props.accessibilityLabel).not.toContain('Sin leer.');
     expect(filaDespues.props.accessibilityLabel).toContain('Abrir reseña');
-    // Ahora n-1 y n-2 son dos leídas consecutivas → aparece separador entre ellas.
+    // Nada se mueve al marcar: el separador de debajo sigue en su sitio.
     expect(screen.getByTestId('separador-notificacion-n-1')).toBeTruthy();
   });
 
-  it('Reservar de nuevo en una fila que no es la primera bloquea todas las filas, muestra error debajo sin separador y lo limpia al tocar otra', async () => {
+  it('Reservar de nuevo en una fila que no es la primera bloquea todas las filas, muestra error debajo y lo limpia al tocar otra', async () => {
     const ahora = new Date();
     const aviso1 = crearAviso('n-cita-1', {
       titulo: 'Primer aviso',
@@ -598,7 +606,6 @@ describe('E4D.AF (T10.146, D-114): Bandeja Premium', () => {
     // Error visible justo debajo de la segunda fila y sin separador en ese lugar.
     const avisoError = await screen.findByTestId('error-reservar-de-nuevo');
     expect(avisoError).toBeTruthy();
-    expect(screen.queryByTestId('separador-notificacion-n-volver-2')).toBeNull();
     const ordenNodos = screen
       .getAllByTestId(/^notificacion-n-|^error-reservar-de-nuevo$/)
       .map((nodo) => nodo.props.testID);
