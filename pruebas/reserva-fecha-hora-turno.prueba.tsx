@@ -18,9 +18,12 @@ const mockReemplazar = jest.fn();
 const mockDescartarHasta = jest.fn();
 const mockVolver = jest.fn();
 let mockParametros: Record<string, string> = {};
+// Simula que `setParams` no llega a la ruta: la hora no puede depender del parámetro del aviso.
+let mockIgnorarParametros = false;
 const mockOyentes = new Set<() => void>();
 // Como en expo-router, `setParams` mezcla los parámetros (undefined los quita) y vuelve a dibujar.
 const mockFijarParametros = (siguiente: Record<string, string | undefined>) => {
+  if (mockIgnorarParametros) return;
   const nuevo = { ...mockParametros, ...siguiente } as Record<string, string | undefined>;
   mockParametros = Object.fromEntries(
     Object.entries(nuevo).filter(([, valor]) => valor !== undefined),
@@ -48,6 +51,24 @@ jest.mock('expo-router', () => {
       setParams: mockFijarParametros,
       canGoBack: () => true,
     }),
+  };
+});
+// Registra cada dibujo de «Continuar» (D-124): ninguno puede salir habilitado con una hora sin comprobar.
+const mockDibujosContinuar: { deshabilitado: boolean; etiqueta: string }[] = [];
+jest.mock('@/componentes/boton', () => {
+  const real = jest.requireActual<typeof import('@/componentes/boton')>('@/componentes/boton');
+  const React = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...real,
+    Boton: (props: React.ComponentProps<typeof real.Boton>) => {
+      if (props.testID === 'boton-continuar') {
+        mockDibujosContinuar.push({
+          deshabilitado: Boolean(props.deshabilitado),
+          etiqueta: props.etiquetaAccesible ?? '',
+        });
+      }
+      return React.createElement(real.Boton, props);
+    },
   };
 });
 // T8.27: el botón de lista de espera consulta GET /lista-espera/mias solo con sesión.
@@ -93,7 +114,7 @@ const MARIO: BarberoBarberia = {
   miniaturasPortafolio: [],
 };
 
-function detalle(zonaHoraria: string): DetalleBarberia {
+function detalle(zonaHoraria: string, diasMaxAnticipacion = 60): DetalleBarberia {
   return {
     id: ID,
     nombre: 'La Navaja',
@@ -117,7 +138,7 @@ function detalle(zonaHoraria: string): DetalleBarberia {
     reglas: {
       minutosMinCancelacion: 120,
       minutosMinAnticipacion: 30,
-      diasMaxAnticipacion: 30,
+      diasMaxAnticipacion,
       maxCitasActivas: 3,
     },
   };
@@ -165,9 +186,12 @@ const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 
 interface OpcionesApi {
   zona?: string;
-  dias?: DiaDisponible[];
+  dias?: DiaDisponible[] | ((desde: string, hasta: string) => DiaDisponible[]);
   // Respuesta forzada de /disponibilidad (sin /dias).
   horarios?: (fecha: string) => Promise<Response>;
+  // Retiene /disponibilidad/dias hasta que se resuelva esta promesa.
+  diasRetenidos?: Promise<void>;
+  diasMaxAnticipacion?: number;
   // Cita devuelta por GET /citas/:id en modo reprogramar.
   cita?: { id: string; iniciaEn: string; barbero: { id: string; nombreVisible: string } };
 }
@@ -176,6 +200,8 @@ function api({
   zona = 'America/Guayaquil',
   dias = diasDiciembre(),
   horarios,
+  diasRetenidos,
+  diasMaxAnticipacion,
   cita,
 }: OpcionesApi = {}) {
   fetchSimulado.mockImplementation(async (url) => {
@@ -183,7 +209,15 @@ function api({
     if (cita && ruta === `/api/v1/citas/${cita.id}`) return respuesta(200, { datos: cita });
     if (ruta.endsWith('/servicios')) return respuesta(200, { datos: [CORTE, BARBA] });
     if (ruta.endsWith('/barberos')) return respuesta(200, { datos: [LUIS, MARIO] });
-    if (ruta.endsWith('/disponibilidad/dias')) return respuesta(200, { datos: dias });
+    if (ruta.endsWith('/disponibilidad/dias')) {
+      await diasRetenidos;
+      return respuesta(200, {
+        datos:
+          typeof dias === 'function'
+            ? dias(searchParams.get('desde') ?? '', searchParams.get('hasta') ?? '')
+            : dias,
+      });
+    }
     if (ruta.endsWith('/disponibilidad')) {
       const fecha = searchParams.get('fecha') ?? '';
       if (horarios) return horarios(fecha);
@@ -192,7 +226,9 @@ function api({
         datos: { fecha, horarios: lista.map((iniciaEn) => ({ iniciaEn })) },
       });
     }
-    if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: detalle(zona) });
+    if (ruta === `/api/v1/barberias/${ID}`) {
+      return respuesta(200, { datos: detalle(zona, diasMaxAnticipacion) });
+    }
     return errorApi(404, 'NO_ENCONTRADO');
   });
 }
@@ -238,6 +274,8 @@ describe('D-124: Fecha y hora comprueba la hora de «Reservar ese turno»', () =
     fetchSimulado.mockReset();
     globalThis.fetch = fetchSimulado as unknown as typeof fetch;
     mockParametros = { id: ID, servicioId: CORTE.id };
+    mockIgnorarParametros = false;
+    mockDibujosContinuar.length = 0;
   });
 
   const NUEVE = '2026-12-02T14:00:00.000Z';
@@ -485,5 +523,256 @@ describe('D-124: Fecha y hora comprueba la hora de «Reservar ese turno»', () =
     await screen.findByTestId('dia-2026-12-02');
 
     expect(screen.getByText('Mié 2 dic · 09:00')).toBeTruthy();
+  });
+
+  // Ningún dibujo de «Continuar» salió habilitado desde que se abrió la pantalla.
+  const nuncaHabilitado = () => mockDibujosContinuar.every((dibujo) => dibujo.deshabilitado);
+
+  describe('Abandono y veredicto (retoque)', () => {
+    it('cambiar de día mientras comprueba la abandona: sin hora y sin aviso; volver al día no la preelige', async () => {
+      mockParametros = { ...DESDE_TURNO };
+      const responder = conHorariosPendientes();
+      await renderConConsultas(<ReservaFechaHora />);
+      await screen.findByTestId('dia-2026-12-02');
+
+      await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+      await responder();
+      await screen.findByTestId('dia-2026-12-03');
+
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(screen.queryByTestId('aviso-cruce-cliente')).toBeNull();
+      expect(deshabilitado()).toBe(true);
+      expect(screen.getByText('Elige una hora')).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId('dia-2026-12-02'));
+      expect(await screen.findByTestId(`hora-${NUEVE}`)).toBeTruthy();
+      expect(screen.getByText('Elige una hora')).toBeTruthy();
+      expect(deshabilitado()).toBe(true);
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(nuncaHabilitado()).toBe(true);
+    });
+
+    it('cambiar de día tras un error también la abandona, y volver a ese día no preelige la hora', async () => {
+      mockParametros = { ...DESDE_TURNO };
+      let falla = true;
+      api({
+        horarios: async (fecha) =>
+          falla && fecha === '2026-12-02'
+            ? errorApi(500, 'ERROR_INTERNO')
+            : respuesta(200, {
+                datos: {
+                  fecha,
+                  horarios: (HORARIOS[fecha] ?? []).map((iniciaEn) => ({ iniciaEn })),
+                },
+              }),
+      });
+      await renderConConsultas(<ReservaFechaHora />);
+      expect(await screen.findByTestId('error-horarios')).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId('dia-2026-12-03'));
+      await waitFor(() =>
+        expect(
+          llamadas('/disponibilidad').some((u) => u.searchParams.get('fecha') === '2026-12-03'),
+        ).toBe(true),
+      );
+      await act(async () => {});
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(deshabilitado()).toBe(true);
+      falla = false;
+      await fireEvent.press(screen.getByTestId('dia-2026-12-02'));
+      expect(await screen.findByTestId(`hora-${NUEVE}`)).toBeTruthy();
+
+      expect(screen.getByText('Elige una hora')).toBeTruthy();
+      expect(deshabilitado()).toBe(true);
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(nuncaHabilitado()).toBe(true);
+    });
+
+    it('avanzar de tramo antes del veredicto la abandona sin aviso', async () => {
+      mockParametros = { ...DESDE_TURNO };
+      let liberar!: () => void;
+      const puerta = new Promise<void>((resolver) => {
+        liberar = resolver;
+      });
+      // Cada tramo trae sus propios días: el 2 de diciembre ya no existe en el segundo.
+      api({
+        diasMaxAnticipacion: 60,
+        dias: (desde, hasta) =>
+          diasDiciembre().filter((dia) => dia.fecha >= desde && dia.fecha <= hasta).length > 0
+            ? diasDiciembre()
+            : [
+                {
+                  fecha: desde,
+                  disponible: true,
+                  libres: 4,
+                  cerrado: false,
+                  primerInicio: `${desde}T14:00:00.000Z`,
+                },
+              ],
+        horarios: async (fecha) => {
+          await puerta;
+          return respuesta(200, {
+            datos: { fecha, horarios: (HORARIOS[fecha] ?? []).map((iniciaEn) => ({ iniciaEn })) },
+          });
+        },
+      });
+      await renderConConsultas(<ReservaFechaHora />);
+      await screen.findByTestId('dia-2026-12-02');
+
+      await fireEvent.press(screen.getByTestId('boton-mas-dias'));
+      await waitFor(() => expect(screen.queryByTestId('boton-dias-anteriores')).not.toBeNull());
+      await act(async () => {
+        liberar();
+      });
+      await act(async () => {});
+
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(screen.getByText('Elige una hora')).toBeTruthy();
+      expect(deshabilitado()).toBe(true);
+      expect(nuncaHabilitado()).toBe(true);
+    });
+
+    it('elegir otra hora antes del veredicto la deja como elegida y no se vuelve a comprobar', async () => {
+      mockParametros = { ...DESDE_TURNO };
+      const responder = conHorariosPendientes();
+      await renderConConsultas(<ReservaFechaHora />);
+      await screen.findByTestId('dia-2026-12-02');
+      await responder();
+      await fireEvent.press(await screen.findByTestId(`hora-${NUEVE_Y_CUARTO}`));
+
+      expect(await screen.findByText('Mié 2 dic · 09:15')).toBeTruthy();
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+    });
+
+    it('el día solo se da por perdido cuando de verdad no se puede elegir y nadie lo cambió', async () => {
+      mockParametros = { ...DESDE_TURNO };
+      api({
+        dias: diasDiciembre().map((dia) =>
+          dia.fecha === '2026-12-02'
+            ? { ...dia, cerrado: true, disponible: false, libres: 0 }
+            : dia,
+        ),
+      });
+      await renderConConsultas(<ReservaFechaHora />);
+
+      expect(await screen.findByTestId('aviso-hora-no-disponible')).toBeTruthy();
+      expect(nuncaHabilitado()).toBe(true);
+    });
+
+    it('con el día cerrado en la caché no se decide hasta recargar: si al recargar está abierto, queda la hora', async () => {
+      const cliente = crearClienteConsultas();
+      // Primera visita: el día 2 figura cerrado y queda así en la caché.
+      mockParametros = { id: ID, servicioId: CORTE.id };
+      api({
+        dias: diasDiciembre().map((dia) =>
+          dia.fecha === '2026-12-02'
+            ? { ...dia, cerrado: true, disponible: false, libres: 0 }
+            : dia,
+        ),
+      });
+      const primera = await renderConConsultas(<ReservaFechaHora />, cliente);
+      await screen.findByTestId('dia-2026-12-02');
+      await primera.unmount();
+      mockDibujosContinuar.length = 0;
+
+      // Segunda visita desde «Reservar ese turno»: /dias tarda y al llegar ya está abierto.
+      let abrir!: () => void;
+      const retenido = new Promise<void>((resolver) => {
+        abrir = resolver;
+      });
+      mockParametros = { ...DESDE_TURNO };
+      api({ diasRetenidos: retenido });
+      await renderConConsultas(<ReservaFechaHora />, cliente);
+      await screen.findByTestId('dia-2026-12-02');
+
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(deshabilitado()).toBe(true);
+
+      await act(async () => {
+        abrir();
+      });
+      expect(await screen.findByText('Mié 2 dic · 09:00')).toBeTruthy();
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(deshabilitado()).toBe(false);
+    });
+
+    it('con datos viejos tras una recarga fallida de los días no se decide nada', async () => {
+      const cliente = crearClienteConsultas();
+      mockParametros = { id: ID, servicioId: CORTE.id };
+      api({
+        dias: diasDiciembre().map((dia) =>
+          dia.fecha === '2026-12-02'
+            ? { ...dia, cerrado: true, disponible: false, libres: 0 }
+            : dia,
+        ),
+      });
+      const primera = await renderConConsultas(<ReservaFechaHora />, cliente);
+      await screen.findByTestId('dia-2026-12-02');
+      await primera.unmount();
+
+      mockParametros = { ...DESDE_TURNO };
+      api();
+      const base = fetchSimulado.getMockImplementation();
+      fetchSimulado.mockImplementation(async (url, init) =>
+        new URL(url).pathname.endsWith('/disponibilidad/dias')
+          ? errorApi(500, 'ERROR_INTERNO')
+          : (base as (u: string, i: RequestInit) => Promise<Response>)(url, init),
+      );
+      await renderConConsultas(<ReservaFechaHora />, cliente);
+      await screen.findByTestId('dia-2026-12-02');
+      await waitFor(() => expect(llamadas('/disponibilidad/dias').length).toBeGreaterThan(1));
+      await act(async () => {});
+
+      expect(screen.queryByTestId('aviso-hora-no-disponible')).toBeNull();
+      expect(deshabilitado()).toBe(true);
+    });
+
+    const SIN_NUEVE = (fecha: string) =>
+      respuesta(200, {
+        datos: { fecha, horarios: [{ iniciaEn: NUEVE_Y_CUARTO, cruzaConTuCita: false }] },
+      });
+    const NUEVE_CRUZADA = (fecha: string) =>
+      respuesta(200, {
+        datos: {
+          fecha,
+          horarios: [
+            { iniciaEn: NUEVE, cruzaConTuCita: true },
+            { iniciaEn: NUEVE_Y_CUARTO, cruzaConTuCita: false },
+          ],
+        },
+      });
+
+    it.each([
+      ['ya no está libre', 'no-libre', SIN_NUEVE, false],
+      ['ya no está libre (el parámetro no llega)', 'no-libre', SIN_NUEVE, true],
+      ['choca con otra cita del cliente', 'cruce', NUEVE_CRUZADA, false],
+      ['choca con otra cita del cliente (el parámetro no llega)', 'cruce', NUEVE_CRUZADA, true],
+    ])(
+      'cuando %s la hora queda en null en ese mismo paso: ningún dibujo habilita «Continuar»',
+      async (_nombre, tipo, responderHorarios, ignorar) => {
+        mockIgnorarParametros = ignorar;
+        mockParametros = { ...DESDE_TURNO };
+        api({ horarios: async (fecha) => responderHorarios(fecha) });
+        await renderConConsultas(<ReservaFechaHora />);
+        await screen.findByTestId(`hora-${NUEVE_Y_CUARTO}`);
+        await waitFor(() =>
+          expect(
+            llamadas('/disponibilidad').some((u) => u.searchParams.get('fecha') === '2026-12-02'),
+          ).toBe(true),
+        );
+        await act(async () => {});
+
+        expect(screen.getByText('Elige una hora')).toBeTruthy();
+        expect(deshabilitado()).toBe(true);
+        expect(nuncaHabilitado()).toBe(true);
+        if (!ignorar) {
+          expect(
+            screen.getByTestId(
+              tipo === 'cruce' ? 'aviso-cruce-cliente' : 'aviso-hora-no-disponible',
+            ),
+          ).toBeTruthy();
+        }
+      },
+    );
   });
 });

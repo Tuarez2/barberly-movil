@@ -116,8 +116,10 @@ const ANCHO_BASE_TEXTO_HORA = 52;
 const COLUMNAS_IDEALES = 4;
 const COLUMNAS_RESPALDO = 3;
 
-// D-124: veredicto de la hora que llega de «Reservar ese turno».
-type ResultadoTurno = 'libre' | 'no-libre' | 'cruce';
+// D-124: cómo termina la comprobación de la hora que llega de «Reservar ese turno». `abandonada`: la
+// persona eligió otro día, otro tramo u otra hora antes de que hubiera veredicto; no deja hora ni aviso.
+type VeredictoTurno = 'libre' | 'no-libre' | 'cruce';
+type ResultadoTurno = VeredictoTurno | 'abandonada';
 
 // Hora elegida: su inicio (ISO UTC), texto visible de la barra y etiqueta accesible de Continuar.
 interface HoraElegida {
@@ -197,16 +199,20 @@ export default function ReservaFechaHora() {
     [claveHoraInicial],
   );
   // Resultado de la comprobación (D-124): libre deja la hora elegida; si ya no está libre o choca con
-  // una cita del cliente (D-112) se abre ese día sin hora y con el aviso que ya existe. Una vez
-  // resuelta no se repite ni borra lo que la persona elija después.
+  // una cita del cliente (D-112) la hora queda en null en ese mismo paso (sin esperar al parámetro) y
+  // se abre ese día con el aviso que ya existe; abandonada: sin hora y sin aviso. Una vez resuelta no
+  // se repite (volver al día original no preelige la hora) ni borra lo que la persona elija después.
   const resolverTurno = useCallback(
     (clave: string, resultado: ResultadoTurno) => {
       setTurnoResuelto(clave);
-      if (seleccionHora?.clave === clave) return;
+      if (resultado === 'libre') return;
+      setSeleccionHora((previa) =>
+        resultado === 'abandonada' && previa?.clave === clave ? previa : { clave, valor: null },
+      );
       if (resultado === 'cruce') router.setParams({ cruce: '1' });
       else if (resultado === 'no-libre') router.setParams({ avisoHora: 'barbero' });
     },
-    [router, seleccionHora?.clave],
+    [router],
   );
   const [hojaBarbero, setHojaBarbero] = useState(false);
   const esReprogramar = Boolean(estado.reprogramarCitaId);
@@ -726,7 +732,13 @@ function ElegirFechaHora({
       : null);
   const horarios = useDisponibilidad(estado.barberiaId, fecha ? { ...base, fecha } : null);
 
+  // Elegir otro día, tramo u hora antes del veredicto abandona la comprobación (D-124).
+  const abandonarTurno = () => {
+    if (turno) alResolverTurno(turno.clave, 'abandonada');
+  };
+
   const irATramo = (nuevoIndice: number) => {
+    abandonarTurno();
     limpiarAvisosHora();
     alElegirHora(null);
     setSeleccion(null);
@@ -742,20 +754,22 @@ function ElegirFechaHora({
   }, [avisoHora, cruce, ocupado, alElegirHora]);
   const fechaHorarios = horarios.data?.fecha;
   const libres = horarios.data?.horarios;
-  // D-124: veredicto sobre la disponibilidad real de ese día (la misma consulta que muestra las
-  // horas, con las citas del cliente). Con datos de la caché aún sin recargar no se decide, y si la
-  // consulta falla no hay veredicto: la hora no queda elegida y Horarios ofrece reintentar.
+  // D-124: veredicto sobre la disponibilidad real (las mismas consultas que muestran los días y las
+  // horas, con las citas del cliente). Solo cuenta lo que se recargó al abrir la pantalla y terminó
+  // bien: ni la caché ni datos viejos de una recarga fallida deciden. Si una consulta falla no hay
+  // veredicto: la hora no queda elegida y la pantalla ofrece reintentar. Un día que la persona cambió
+  // no llega aquí: elegirlo abandona la comprobación.
   const fechaTurno = turno && zona ? fechaLocal(new Date(turno.iniciaEn), zona) : null;
-  let veredicto: ResultadoTurno | null = null;
-  if (turno && fechaTurno && dias.data) {
+  const diasActualizados =
+    dias.status === 'success' && dias.isFetchedAfterMount && !dias.isFetching;
+  const horariosActualizados =
+    horarios.status === 'success' && horarios.isFetchedAfterMount && !horarios.isFetching;
+  let veredicto: VeredictoTurno | null = null;
+  if (turno && fechaTurno && diasActualizados) {
     if (fecha !== fechaTurno) {
-      // El día ya no es elegible (cerrado o fuera del plazo): la hora no puede reservarse.
+      // El día del turno no se puede elegir (cerrado o fuera del plazo) y nadie lo cambió.
       veredicto = 'no-libre';
-    } else if (
-      horarios.isFetchedAfterMount &&
-      !horarios.isFetching &&
-      horarios.data?.fecha === fechaTurno
-    ) {
+    } else if (horariosActualizados && horarios.data?.fecha === fechaTurno) {
       const coincide = horarios.data.horarios.find((h) => h.iniciaEn === turno.iniciaEn);
       veredicto = !coincide ? 'no-libre' : coincide.cruzaConTuCita ? 'cruce' : 'libre';
     }
@@ -837,6 +851,7 @@ function ElegirFechaHora({
 
   const elegirLoMasPronto = () => {
     if (!masPronto) return;
+    abandonarTurno();
     limpiarAvisosHora();
     const partesPronto = partesFecha(masPronto.fecha);
     const textoHora = horaLocal(masPronto.primerInicio, zona);
@@ -980,6 +995,7 @@ function ElegirFechaHora({
                   disponible={dia.disponible}
                   seleccionado={dia.fecha === fecha}
                   alPresionar={() => {
+                    abandonarTurno();
                     limpiarAvisosHora();
                     alElegirHora(null);
                     setSeleccion({ inicial: fechaInicial, fecha: dia.fecha });
@@ -1026,6 +1042,7 @@ function ElegirFechaHora({
         elegida={hora?.iniciaEn ?? null}
         horaActualBloqueada={horaActualMismoBarbero}
         alElegir={(iniciaEn, textoHora) => {
+          abandonarTurno();
           limpiarAvisosHora();
           alElegirHora({
             iniciaEn,
