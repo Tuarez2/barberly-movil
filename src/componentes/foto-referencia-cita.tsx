@@ -11,7 +11,14 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
-import { useQuitarFotoReferencia, useSubirFotoReferencia } from '@/api/citas';
+import { useQueryClient } from '@tanstack/react-query';
+
+import {
+  claveCita,
+  obtenerCita,
+  useQuitarFotoReferencia,
+  useSubirFotoReferencia,
+} from '@/api/citas';
 import { urlArchivo } from '@/api/cliente';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -23,10 +30,11 @@ import { Boton } from './boton';
 import { HojaConfirmar } from './hoja-confirmar';
 import { Esqueleto } from './esqueleto';
 import { FotoReferencia } from './foto-referencia';
+import { VisorFotoReferencia } from './visor-foto-referencia';
 
 const t = textos.fotoReferencia;
 const tResumen = textos.reserva.resumen;
-const TAMANO_MINIATURA = 64;
+const TAMANO_MINIATURA = 88;
 const TAMANO_MINIATURA_RESUMEN = 56;
 const HIT_SLOP_QUITAR = { top: 10, bottom: 10, left: 10, right: 10 };
 
@@ -126,6 +134,8 @@ interface PropiedadesFotoReferenciaCita {
   deshabilitada?: boolean;
   error?: string | null;
   testID?: string;
+  // Abre la foto completa (D-119): solo si no se está subiendo ni quitando; la variante «resumen» no lo usa.
+  alVerCompleta?: () => void;
   // Dentro de otra tarjeta, la miniatura va sin borde ni fondo propios.
   sinMarco?: boolean;
   // Variante del Resumen Premium (D-110): botón con subtítulo y tarjeta compacta con miniatura 56.
@@ -142,12 +152,25 @@ export function FotoReferenciaCita({
   error,
   testID = 'foto-referencia',
   sinMarco = false,
+  alVerCompleta,
   variante = 'normal',
 }: PropiedadesFotoReferenciaCita) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const inactiva = deshabilitada || ocupada !== null;
   const esResumen = variante === 'resumen';
+  const miniatura = uri ? (
+    <Image
+      accessibilityLabel={t.etiquetaFoto}
+      source={{ uri: urlArchivo(uri) }}
+      contentFit="cover"
+      // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
+      cachePolicy="memory"
+      transition={reducir ? 0 : movimiento.duracionBase}
+      style={[estilos.miniatura, { backgroundColor: colores.colorFondo }]}
+      testID={`${testID}-miniatura`}
+    />
+  ) : null;
 
   return (
     <View style={estilos.seccion}>
@@ -238,16 +261,21 @@ export function FotoReferenciaCita({
             ]}
             testID={`${testID}-con-foto`}
           >
-            <Image
-              accessibilityLabel={t.etiquetaFoto}
-              source={{ uri: urlArchivo(uri) }}
-              contentFit="cover"
-              // Nunca en disco (RN-27 aplicada a esta foto): solo en memoria.
-              cachePolicy="memory"
-              transition={reducir ? 0 : movimiento.duracionBase}
-              style={[estilos.miniatura, { backgroundColor: colores.colorFondo }]}
-              testID={`${testID}-miniatura`}
-            />
+            {alVerCompleta && !inactiva ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.verCompleta}
+                onPress={() => {
+                  haptica.toque();
+                  alVerCompleta();
+                }}
+                testID={`${testID}-ver-completa`}
+              >
+                {miniatura}
+              </Pressable>
+            ) : (
+              miniatura
+            )}
             <View style={estilos.textos}>
               <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
                 {t.titulo}
@@ -275,14 +303,14 @@ export function FotoReferenciaCita({
               <View style={estilos.acciones}>
                 <Boton
                   etiqueta={t.cambiar}
-                  tipo="texto"
+                  tipo="textoTinta"
                   deshabilitado={inactiva}
                   alPresionar={alElegir}
                   testID={`${testID}-cambiar`}
                 />
                 <Boton
                   etiqueta={t.quitar}
-                  tipo="texto"
+                  tipo="textoNeutro"
                   deshabilitado={inactiva}
                   cargando={ocupada === 'quitando'}
                   alPresionar={alQuitar}
@@ -338,6 +366,8 @@ export function FotoReferenciaGuardada({
   // D-105: Quitar borra la foto en la API, así que primero se confirma dentro de una hoja.
   const [confirmandoQuitar, setConfirmandoQuitar] = useState(false);
   const [errorQuitar, setErrorQuitar] = useState<string | null>(null);
+  const [viendoCompleta, setViendoCompleta] = useState(false);
+  const clienteConsultas = useQueryClient();
   // Freno síncrono: la galería abierta o la subida en curso no admiten otro toque.
   const eligiendo = useRef(false);
   const ocupada = subir.isPending || enCamino ? 'subiendo' : quitar.isPending ? 'quitando' : null;
@@ -374,6 +404,20 @@ export function FotoReferenciaGuardada({
     }
   };
 
+  // La URL firmada dura 10 minutos: al fallar el visor se vuelve a pedir la cita y se toma la nueva.
+  const renovarUrl = async (): Promise<string | null> => {
+    try {
+      const cita = await clienteConsultas.fetchQuery({
+        queryKey: claveCita(citaId),
+        queryFn: () => obtenerCita(citaId),
+        staleTime: 0,
+      });
+      return cita.urlFotoReferencia;
+    } catch {
+      return null;
+    }
+  };
+
   const pedirQuitar = () => {
     if (ocupada) return;
     setError(null);
@@ -403,7 +447,15 @@ export function FotoReferenciaGuardada({
         error={error}
         testID={testID}
         sinMarco={sinMarco}
+        alVerCompleta={url ? () => setViendoCompleta(true) : undefined}
       />
+      {viendoCompleta && url && !ocupada ? (
+        <VisorFotoReferencia
+          uri={url}
+          alRenovar={renovarUrl}
+          alCerrar={() => setViendoCompleta(false)}
+        />
+      ) : null}
       <HojaConfirmar
         visible={confirmandoQuitar}
         titulo={t.hojaQuitar.titulo}
@@ -465,5 +517,12 @@ const estilos = StyleSheet.create({
   inactivo: { opacity: 0.5 },
   textos: { flex: 1, gap: espacios.espacio1 },
   subiendo: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
-  acciones: { flexDirection: 'row', gap: espacios.espacio2, marginLeft: -espacios.espacio3 },
+  // «Cambiar» y «Quitar»: 48 de alto y 16 de separación; con letra grande pasan a otra fila.
+  acciones: {
+    columnGap: espacios.espacio4,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginLeft: -espacios.espacio3,
+    rowGap: espacios.espacio1,
+  },
 });

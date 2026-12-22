@@ -47,10 +47,13 @@ export function useEscalaResorte() {
 export function TonoPresion({
   presion,
   inverso = false,
+  color,
   radio = 0,
 }: {
   presion: ReturnType<typeof usePresion>;
   inverso?: boolean;
+  // Tono propio cuando ni la tinta ni el velo se distinguen del fondo del botón (Boton `tinta`).
+  color?: string;
   radio?: number;
 }) {
   const { colores } = useTema();
@@ -61,7 +64,10 @@ export function TonoPresion({
       importantForAccessibility="no"
       style={[
         StyleSheet.absoluteFill,
-        { borderRadius: radio, backgroundColor: inverso ? colores.colorVelo : colores.colorTinta },
+        {
+          borderRadius: radio,
+          backgroundColor: color ?? (inverso ? colores.colorVelo : colores.colorTinta),
+        },
         presion.tono,
       ]}
     />

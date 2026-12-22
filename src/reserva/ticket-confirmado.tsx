@@ -13,10 +13,10 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import type { CitaEnCache } from '@/api/citas';
 import { CorteDiagonal } from '@/componentes/corte-diagonal';
-import { tonoEstadoCita } from '@/componentes/fila-cita';
 import { FilaDato } from '@/componentes/fila-dato';
 import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { Perforado } from '@/componentes/perforado';
+import { filasPago, textoFilasPago } from './pago-ticket';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
@@ -27,8 +27,8 @@ const RADIO_MUESCA = radios.radioTicket;
 const ALTO_CAIDA = espacios.espacio5;
 
 // Ticket de Cita lista (70:556). La variante "detalle" (D-101, 72:590) es la misma ficha quieta: sin
-// línea diagonal, sin animaciones ni vibración, con precio, sello según el estado y, si la cita está
-// cancelada, la fecha tachada.
+// línea diagonal, sin animaciones ni vibración ni resplandor de latón, con el pago, el sello según el
+// estado (D-119: tinta, error o gris) y, si la cita está cancelada, la fecha tachada.
 export function TicketConfirmado({
   cita,
   zona,
@@ -127,7 +127,7 @@ export function TicketConfirmado({
   });
 
   const partes = partesFecha(fechaLocal(new Date(cita.iniciaEn), zona));
-  const fecha = t.diaCorto(partes.diaSemana, partes.dia, partes.mesCorto);
+  const fecha = t.diaLargo(partes.diaSemanaLargo, partes.dia, partes.mesCorto);
   const hora = horaLocal(cita.iniciaEn, zona);
   const detalle = t.detalle(
     cita.servicio.nombre,
@@ -135,13 +135,13 @@ export function TicketConfirmado({
     textos.detalleBarberia.duracion(cita.duracionReserva),
   );
   const estado = t.estados[cita.estado];
-  const precio = textos.detalleBarberia.precio(cita.precioReserva);
+  const pago = enDetalle ? filasPago(cita) : [];
   const etiqueta = t.etiquetaTicket(estado, t.cuando(fecha, hora), detalle);
-  const tono = tonoEstadoCita(cita.estado);
+  // Sello del detalle (D-119): tinta si la cita está firme, rojo solo si se canceló y gris si espera.
   const colorEstado =
-    tono === 'exito'
-      ? colores.colorExito
-      : tono === 'error'
+    cita.estado === 'CONFIRMADA' || cita.estado === 'COMPLETADA'
+      ? colores.colorTinta
+      : cita.estado === 'CANCELADA'
         ? colores.colorError
         : colores.colorTextoSecundario;
   const tachada = enDetalle && cita.estado === 'CANCELADA';
@@ -149,25 +149,25 @@ export function TicketConfirmado({
 
   return (
     <View>
-      <View pointerEvents="none" style={estilos.resplandor}>
-        <Svg width="100%" height="100%" accessible={false}>
-          <Defs>
-            <RadialGradient id="laton-ticket" cx="50%" cy="50%" rx="50%" ry="50%">
-              <Stop offset="0" stopColor={colores.colorAcento} stopOpacity={0.24} />
-              <Stop offset="1" stopColor={colores.colorAcento} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill="url(#laton-ticket)" />
-        </Svg>
-      </View>
+      {enDetalle ? null : (
+        <View pointerEvents="none" style={estilos.resplandor} testID="resplandor-ticket">
+          <Svg width="100%" height="100%" accessible={false}>
+            <Defs>
+              <RadialGradient id="laton-ticket" cx="50%" cy="50%" rx="50%" ry="50%">
+                <Stop offset="0" stopColor={colores.colorAcento} stopOpacity={0.24} />
+                <Stop offset="1" stopColor={colores.colorAcento} stopOpacity={0} />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#laton-ticket)" />
+          </Svg>
+        </View>
+      )}
       <Animated.View
         accessible
         // En el detalle el ticket es el encabezado de la pantalla.
         accessibilityRole={enDetalle ? 'header' : undefined}
         accessibilityLabel={
-          enDetalle
-            ? [etiqueta, `${textos.detalleCita.precio} ${precio}`, falta].filter(Boolean).join(', ')
-            : etiqueta
+          enDetalle ? [etiqueta, textoFilasPago(pago), falta].filter(Boolean).join(', ') : etiqueta
         }
         onLayout={({ nativeEvent }) => setAncho(nativeEvent.layout.width)}
         style={[
@@ -184,7 +184,8 @@ export function TicketConfirmado({
           <View style={estilos.fecha}>
             <Text
               style={[
-                tipografia.etiqueta,
+                tipografia.textoChicoFuerte,
+                estilos.textoFecha,
                 { color: colores.colorTextoSecundario },
                 tachada && estilos.tachada,
               ]}
@@ -194,7 +195,11 @@ export function TicketConfirmado({
             </Text>
             {falta ? (
               <Text
-                style={[tipografia.etiqueta, { color: colores.colorTextoPrimario }]}
+                style={[
+                  tipografia.textoChicoFuerte,
+                  estilos.textoFecha,
+                  { color: colores.colorTextoPrimario },
+                ]}
                 testID="falta-ticket"
               >
                 {falta}
@@ -226,7 +231,19 @@ export function TicketConfirmado({
               textos.detalleBarberia.duracion(cita.duracionReserva),
             )}
           </Text>
-          {enDetalle ? <FilaDato etiqueta={textos.detalleCita.precio} valor={precio} /> : null}
+          {pago.map((fila) =>
+            fila.valor ? (
+              <FilaDato key={fila.etiqueta} etiqueta={fila.etiqueta} valor={fila.valor} />
+            ) : (
+              <Text
+                key={fila.etiqueta}
+                style={[tipografia.textoChicoFuerte, { color: colores.colorTextoSecundario }]}
+                testID="pago-completo"
+              >
+                {fila.etiqueta}
+              </Text>
+            ),
+          )}
         </View>
 
         <View>
@@ -290,6 +307,8 @@ const estilos = StyleSheet.create({
   ticket: { borderRadius: radios.radioTicket, borderWidth: 1, overflow: 'hidden' },
   informacion: { gap: espacios.espacio2, padding: espacios.espacio5 },
   tachada: { textDecorationLine: 'line-through' },
+  // Con letra grande la fecha y «Mañana» pasan a dos líneas sin cortarse.
+  textoFecha: { flexShrink: 1 },
   fecha: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -153,8 +153,12 @@ describe('T2.12: Explorar', () => {
     const conBusqueda = consultas().filter((c) => c.has('q'));
     expect(conBusqueda).toHaveLength(1);
     expect(conBusqueda[0]?.get('q')).toBe('CLÁS');
-    await waitFor(() => expect(screen.queryByText('Barber Sur')).toBeNull());
-    expect(screen.getByText('Clásica Norte')).toBeTruthy();
+    // Se espera el estado final (la lista ya con el resultado), no solo que Sur desaparezca: mientras
+    // carga la búsqueda tampoco hay tarjetas y la comprobación pasaba antes de tiempo.
+    await waitFor(() => {
+      expect(screen.getByText('Clásica Norte')).toBeTruthy();
+      expect(screen.queryByText('Barber Sur')).toBeNull();
+    });
   });
 
   it('BUS-03: el acceso rápido y la hoja de filtros filtran por abierta ahora y por servicio', async () => {

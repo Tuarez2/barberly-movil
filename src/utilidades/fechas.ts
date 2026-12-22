@@ -132,6 +132,7 @@ export function diferenciaDias(desde: string, hasta: string): number {
 
 const formatosFecha = {
   diaSemana: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', weekday: 'short' }),
+  diaSemanaLargo: new Intl.DateTimeFormat(IDIOMA, { timeZone: 'UTC', weekday: 'long' }),
   diaLargoNumero: new Intl.DateTimeFormat(IDIOMA, {
     timeZone: 'UTC',
     weekday: 'long',
@@ -155,6 +156,8 @@ export function mayuscula(texto: string): string {
 export interface PartesFecha {
   // "Mar", "Sáb": sin el punto que algunos motores agregan a la abreviatura.
   diaSemana: string;
+  // "Martes"
+  diaSemanaLargo: string;
   // "1"
   dia: string;
   // "martes 1" (sin coma, para etiquetas accesibles y mensajes cortos)
@@ -198,6 +201,7 @@ export function partesFecha(fecha: string): PartesFecha {
   const instante = mediodiaUtc(fecha);
   return {
     diaSemana: mayuscula(formatosFecha.diaSemana.format(instante).replace(/\.$/, '')),
+    diaSemanaLargo: mayuscula(formatosFecha.diaSemanaLargo.format(instante)),
     dia: String(instante.getUTCDate()),
     diaLargoNumero: formatosFecha.diaLargoNumero.format(instante).replace(/,/g, ''),
     completa: formatosFecha.completa.format(instante),
