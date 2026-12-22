@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import type { ServicioBarberia } from '@/api/contrato';
 import { FotoTarjeta } from '@/componentes/foto-tarjeta';
@@ -7,73 +7,146 @@ import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 
-interface PropiedadesFilaServicio {
-  servicio: ServicioBarberia;
-  // Con él toda la fila es un botón: en el detalle abre la reserva con este servicio (BUS-10).
-  alPresionar?: () => void;
-  pista?: string;
-  // Opcional si alguna pantalla quiere texto explícito a la derecha; en el detalle va sin "Reservar".
-  accion?: string;
+export const TAMANO_MINIATURA_SERVICIO = 72;
+export const ALTO_MINIMO_FILA_SERVICIO = 96;
+// Desde esta escala de letra el precio baja junto a la duración y la fila no se aprieta (D-122).
+export const ESCALA_LETRA_GRANDE = 1.3;
+const GROSOR_BORDE = 2;
+
+// La lista lleva columna de fotos solo si al menos un servicio tiene `urlMiniatura` (D-122).
+export function algunServicioConFoto(servicios: readonly Pick<ServicioBarberia, 'urlMiniatura'>[]) {
+  return servicios.some((servicio) => Boolean(servicio.urlMiniatura));
 }
 
-// Servicio del catálogo (App 2.0, Figma 56:162, BUS-06, E4B.P T8.59): nombre, descripción corta,
-// precio y duración; toda la fila es tocable sin repetir el botón rojo "Reservar".
-export function FilaServicio({ servicio, alPresionar, pista, accion }: PropiedadesFilaServicio) {
+interface PropiedadesFilaServicio {
+  servicio: ServicioBarberia;
+  // Con él toda la fila es un botón.
+  alPresionar?: () => void;
+  pista?: string;
+  // Filas elegibles: borde de tinta cuando está elegida. Sin él la fila no es elegible.
+  seleccionada?: boolean;
+  // `button` en el detalle (otro toque desmarca) y `radio` en los pasos de reserva y «Nueva cita».
+  rol?: 'button' | 'radio';
+  // Si hay columna de fotos en la lista; sin foto propia lleva un recuadro neutro del mismo tamaño.
+  conFoto?: boolean;
+  testID?: string;
+}
+
+// Servicio del catálogo, el mismo en el detalle de la barbería y en el paso Servicio (D-122): miniatura
+// de 72, nombre, descripción y duración al centro y el precio a la derecha, sin flecha.
+export function FilaServicio({
+  servicio,
+  alPresionar,
+  pista,
+  seleccionada,
+  rol = 'button',
+  conFoto = Boolean(servicio.urlMiniatura),
+  testID = `fila-servicio-${servicio.id}`,
+}: PropiedadesFilaServicio) {
   const { colores } = useTema();
+  const { fontScale } = useWindowDimensions();
+  const letraGrande = fontScale >= ESCALA_LETRA_GRANDE;
   const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
   const precio = textos.detalleBarberia.precio(servicio.precio);
+  const descripcion = servicio.descripcion?.trim();
+  const elegida = seleccionada === true;
 
   return (
     <FilaPresionable
       etiqueta={textos.detalleBarberia.etiquetaServicio(servicio.nombre, duracion, precio)}
       pista={pista}
       alPresionar={alPresionar}
-      testID={`fila-servicio-${servicio.id}`}
+      rol={rol}
+      seleccionada={seleccionada}
+      testID={testID}
       estilo={[
         estilos.tarjeta,
-        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        {
+          backgroundColor: colores.colorSuperficie,
+          // El grosor es siempre el mismo: al marcarla solo cambia el color y la fila no salta.
+          borderColor: elegida ? colores.colorTinta : colores.colorBorde,
+        },
       ]}
     >
-      <FotoTarjeta urls={[servicio.urlMiniatura]} testID={`foto-servicio-${servicio.id}`} />
-      <View style={estilos.fila}>
-        <View style={estilos.datos}>
-          <Text style={[tipografia.titulo, { color: colores.colorTinta }]}>{servicio.nombre}</Text>
-          {servicio.descripcion ? (
-            <Text
-              numberOfLines={2}
-              style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
+      {conFoto ? (
+        <FotoTarjeta
+          urls={[servicio.urlMiniatura]}
+          estilo={estilos.miniatura}
+          respaldo={
+            <View
+              style={[estilos.miniatura, estilos.vacia, { backgroundColor: colores.colorFondo }]}
+              testID={`foto-servicio-vacia-${servicio.id}`}
             >
-              {servicio.descripcion}
-            </Text>
-          ) : null}
-          <Text style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTinta }]}>
-            {textos.detalleBarberia.precioDuracion(precio, duracion)}
+              <Icono nombre="tijera" color={colores.colorTextoSecundario} tamano={24} />
+            </View>
+          }
+          testID={`foto-servicio-${servicio.id}`}
+        />
+      ) : null}
+      <View style={estilos.datos}>
+        <Text
+          numberOfLines={2}
+          style={[tipografia.titulo, { color: colores.colorTinta }]}
+          testID={`nombre-servicio-${servicio.id}`}
+        >
+          {servicio.nombre}
+        </Text>
+        {descripcion ? (
+          <Text
+            numberOfLines={2}
+            style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
+          >
+            {descripcion}
           </Text>
-        </View>
-        {accion ? (
-          <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTextoPrimario }]}>
-            {accion}
-          </Text>
-        ) : alPresionar ? (
-          <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={18} />
         ) : null}
+        {letraGrande ? (
+          <Text
+            style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTextoSecundario }]}
+            testID={`precio-duracion-${servicio.id}`}
+          >
+            <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
+              {precio}
+            </Text>
+            {` · ${duracion}`}
+          </Text>
+        ) : (
+          <Text
+            style={[tipografia.textoChico, estilos.cifra, { color: colores.colorTextoSecundario }]}
+          >
+            {duracion}
+          </Text>
+        )}
       </View>
+      {letraGrande ? null : (
+        <Text
+          style={[tipografia.cuerpoFuerte, estilos.precio, { color: colores.colorTinta }]}
+          testID={`precio-servicio-${servicio.id}`}
+        >
+          {precio}
+        </Text>
+      )}
     </FilaPresionable>
   );
 }
 
 const estilos = StyleSheet.create({
   tarjeta: {
-    borderRadius: radios.radioOpcion,
-    borderWidth: 1,
-    padding: espacios.espacio3,
-    gap: espacios.espacio3,
-  },
-  fila: {
     alignItems: 'center',
+    borderRadius: radios.radioOpcion,
+    borderWidth: GROSOR_BORDE,
     flexDirection: 'row',
     gap: espacios.espacio3,
+    minHeight: ALTO_MINIMO_FILA_SERVICIO,
+    padding: espacios.espacio3,
   },
-  datos: { flex: 1 },
+  miniatura: {
+    aspectRatio: 1,
+    borderRadius: radios.radioBoton,
+    height: TAMANO_MINIATURA_SERVICIO,
+    width: TAMANO_MINIATURA_SERVICIO,
+  },
+  vacia: { alignItems: 'center', justifyContent: 'center' },
+  datos: { flex: 1, flexShrink: 1 },
+  precio: { flexShrink: 0, fontVariant: ['tabular-nums'], textAlign: 'right' },
   cifra: { fontVariant: ['tabular-nums'] },
 });

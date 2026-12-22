@@ -28,6 +28,7 @@ import {
   irDirectoAResumenConPilaEnOrden,
   type NavegadorConReset,
 } from '@/reserva/navegacion-reserva';
+import { algunServicioConFoto } from '@/componentes/fila-servicio';
 import { OpcionServicioReserva } from '@/reserva/opcion-servicio-reserva';
 import {
   ContenidoConsultas,
@@ -291,6 +292,7 @@ export default function ReservaServicio() {
               />
             );
           }
+          const conFotos = algunServicioConFoto(opciones);
           return (
             <>
               {aviso === 'servicio-no-disponible' ? (
@@ -305,6 +307,7 @@ export default function ReservaServicio() {
                   <OpcionServicioReserva
                     key={servicio.id}
                     servicio={servicio}
+                    conFoto={conFotos}
                     seleccionada={servicio.id === elegidoId}
                     alPresionar={() => setElegidoId(servicio.id)}
                   />

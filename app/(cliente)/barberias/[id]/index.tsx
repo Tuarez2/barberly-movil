@@ -54,7 +54,7 @@ import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaBarbero } from '@/componentes/fila-barbero';
 import { EnlacesRedesSociales } from '@/componentes/enlaces-redes-sociales';
 import { PortadaVacia } from '@/componentes/fila-barberia';
-import { FilaServicio } from '@/componentes/fila-servicio';
+import { algunServicioConFoto, FilaServicio } from '@/componentes/fila-servicio';
 import { Icono } from '@/componentes/icono';
 import { LogoWhatsapp } from '@/componentes/logo-whatsapp';
 import { ALTO_SEGMENTADO, Segmentado } from '@/componentes/segmentado';
@@ -76,6 +76,7 @@ import {
 } from '@/tema';
 import { estadoAperturaBarberia, estadoHorarioBarberia } from '@/utilidades/apertura';
 import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 import { cuandoLocal, diaMesLocal, fechaLocal, sumarDias } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 import { agruparHorarioSemanal, pausaVisible } from '@/utilidades/horario-barberia';
@@ -129,9 +130,10 @@ function EstadoDetalle() {
       Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
     );
   };
-  const refrescar = () => {
-    void reintentarConRed(() => Promise.all(consultas.map((c) => c.refetch())));
-  };
+  // El círculo de deslizar solo sale cuando la persona desliza; las recargas de fondo no lo muestran (D-122).
+  const { refrescando, alRefrescar } = useRefrescoManual(() =>
+    reintentarConRed(() => Promise.all(consultas.map((c) => c.refetch()))),
+  );
 
   // BUS-10 (T3.7): Reservar abre el paso 1; un servicio abre directo el paso 2 con él elegido.
   const reservar = () => {
@@ -227,8 +229,8 @@ function EstadoDetalle() {
       barberos={barberos.data}
       desde={desde}
       enLinea={enLinea}
-      refrescando={consultas.some((c) => c.isRefetching)}
-      alRefrescar={refrescar}
+      refrescando={refrescando}
+      alRefrescar={alRefrescar}
       aviso={
         <>
           <BandaSinConexion actualizadoEn={detalle.dataUpdatedAt} zona={detalle.data.zonaHoraria} />
@@ -304,6 +306,9 @@ function PantallaDetalle({
   const pedirCuenta = usePedirCuenta();
   const [pestana, setPestana] = useState<Pestana>('servicios');
   const [resenaElegidaId, setResenaElegidaId] = useState<string | null>(null);
+  // Servicio marcado en la lista (D-122): vive aquí para conservarse al cambiar de pestaña y al volver
+  // desde elegir barbero.
+  const [servicioElegidoId, setServicioElegidoId] = useState<string | null>(null);
   const consultaResenas = useResenasBarberia(barberia.id, pestana === 'resenas');
   const resenas = consultaResenas.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const resenaElegida =
@@ -319,10 +324,20 @@ function PantallaDetalle({
           precio: t.precio(servicioElegido.precio),
         }
       : null;
-  const idCorteActivo = corteElegido?.resena.id ?? null;
+  // Prioridad de la barra: corte elegido en Reseñas, servicio elegido y «Desde $X».
+  const servicioMarcado = barberia.visibleParaClientes
+    ? servicios.find((servicio) => servicio.id === servicioElegidoId)
+    : undefined;
+  const idSeleccionBarra = corteElegido
+    ? `corte:${corteElegido.resena.id}`
+    : servicioMarcado
+      ? `servicio:${servicioMarcado.id}`
+      : null;
   const anuncioBarra = corteElegido
     ? t.anuncioReservaResena(corteElegido.nombre, corteElegido.precio)
-    : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
+    : servicioMarcado
+      ? t.anuncioReservaServicio(servicioMarcado.nombre, t.precio(servicioMarcado.precio))
+      : t.anuncioReservaNormal(desde ? t.precio(desde) : undefined);
   const seleccionAnterior = useRef<string | null>(null);
 
   useEffect(() => {
@@ -330,14 +345,22 @@ function PantallaDetalle({
   }, [enfocada]);
 
   useEffect(() => {
-    const cambio = seleccionAnterior.current !== idCorteActivo;
-    seleccionAnterior.current = idCorteActivo;
+    const cambio = seleccionAnterior.current !== idSeleccionBarra;
+    seleccionAnterior.current = idSeleccionBarra;
     if (enfocada && cambio) AccessibilityInfo.announceForAccessibility(anuncioBarra);
-  }, [anuncioBarra, enfocada, idCorteActivo]);
+  }, [anuncioBarra, enfocada, idSeleccionBarra]);
+
+  // Si el servicio elegido deja de existir tras una recarga, la selección se descarta.
+  const existeServicioElegido = servicios.some((servicio) => servicio.id === servicioElegidoId);
+  if (servicioElegidoId && !existeServicioElegido) setServicioElegidoId(null);
 
   const elegirPestana = (siguiente: Pestana) => {
     if (siguiente !== 'resenas') setResenaElegidaId(null);
     setPestana(siguiente);
+  };
+  const elegirServicio = (id: string) => {
+    haptica.toque();
+    setServicioElegidoId((actual) => (actual === id ? null : id));
   };
   const elegirResena = (id: string) => {
     haptica.toque();
@@ -413,8 +436,10 @@ function PantallaDetalle({
           alElegirPestana={elegirPestana}
           consultaResenas={consultaResenas}
           resenas={resenas}
-          idResenaElegida={idCorteActivo}
+          idResenaElegida={corteElegido?.resena.id ?? null}
           alElegirResena={elegirResena}
+          idServicioElegido={servicioElegidoId}
+          alElegirServicio={elegirServicio}
           alMedirPestanas={alMedirPestanas}
           altoPortada={altoPortada}
           alMedirPortada={alMedirPortada}
@@ -422,7 +447,6 @@ function PantallaDetalle({
           errorFavorita={favorita.isError ? favorita.error : null}
           aviso={aviso}
           alVolver={alVolver}
-          alReservarServicio={alReservarServicio}
           alAbrirAsesor={alAbrirAsesor}
           alVerTrabajos={alVerTrabajos}
         />
@@ -475,15 +499,30 @@ function PantallaDetalle({
         <BarraInferior
           compacta
           testID="barra-reserva-barberia"
-          etiqueta={corteElegido?.nombre ?? (desde ? t.desde : undefined)}
-          valor={corteElegido?.precio ?? (desde ? t.precio(desde) : undefined)}
-          lineasEtiqueta={corteElegido ? 2 : undefined}
+          etiqueta={
+            corteElegido?.nombre ?? servicioMarcado?.nombre ?? (desde ? t.desde : undefined)
+          }
+          valor={
+            corteElegido?.precio ??
+            (servicioMarcado
+              ? t.precio(servicioMarcado.precio)
+              : desde
+                ? t.precio(desde)
+                : undefined)
+          }
+          lineasEtiqueta={corteElegido || servicioMarcado ? 2 : undefined}
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton
             etiqueta={corteElegido ? t.reservarEsteCorte : t.reservar}
             deshabilitado={!enLinea}
-            alPresionar={corteElegido ? () => alReservarResena(corteElegido.resena) : alReservar}
+            alPresionar={
+              corteElegido
+                ? () => alReservarResena(corteElegido.resena)
+                : servicioMarcado
+                  ? () => alReservarServicio(servicioMarcado.id)
+                  : alReservar
+            }
             testID="boton-reservar"
           />
         </BarraInferior>
@@ -544,6 +583,8 @@ interface PropiedadesContenido {
   resenas: Resena[];
   idResenaElegida: string | null;
   alElegirResena: (id: string) => void;
+  idServicioElegido: string | null;
+  alElegirServicio: (id: string) => void;
   alMedirPestanas: (evento: LayoutChangeEvent) => void;
   altoPortada: number;
   alMedirPortada: (evento: LayoutChangeEvent) => void;
@@ -551,7 +592,6 @@ interface PropiedadesContenido {
   errorFavorita: unknown;
   aviso: ReactNode;
   alVolver: () => void;
-  alReservarServicio: (servicioId: string) => void;
   alAbrirAsesor: () => void;
   alVerTrabajos: (barbero: BarberoBarberia) => void;
 }
@@ -566,6 +606,8 @@ function Contenido({
   resenas,
   idResenaElegida,
   alElegirResena,
+  idServicioElegido,
+  alElegirServicio,
   alMedirPestanas,
   altoPortada,
   alMedirPortada,
@@ -573,7 +615,6 @@ function Contenido({
   errorFavorita,
   aviso,
   alVolver,
-  alReservarServicio,
   alAbrirAsesor,
   alVerTrabajos,
 }: PropiedadesContenido) {
@@ -584,6 +625,7 @@ function Contenido({
   const { fontScale } = useWindowDimensions();
   const tipoTitulo = fontScale > 1.3 ? tipografia.tituloDetalle : tipografia.nombrePortada;
   const nombresServicios = new Map(servicios.map((s) => [s.id, s.nombre]));
+  const serviciosConFoto = algunServicioConFoto(servicios);
   const pausada = !barberia.visibleParaClientes;
   const resenaSeleccionable = (resena: Resena) =>
     !pausada && nombresServicios.has(resena.servicio.id);
@@ -595,8 +637,6 @@ function Contenido({
     : null;
   const [errorEnlace, setErrorEnlace] = useState<string | null>(null);
   const intentoEnlace = useRef(0);
-  const [descripcionExpandida, setDescripcionExpandida] = useState(false);
-  const [descripcionTrunca, setDescripcionTrunca] = useState(false);
   const abrirUrl = async (url: string, mensaje: string) => {
     const intento = ++intentoEnlace.current;
     setErrorEnlace(null);
@@ -609,8 +649,6 @@ function Contenido({
   // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
   const comoLlegar = () => void abrirUrl(urlComoLlegar(barberia), t.sinApp);
   const whatsapp = urlWhatsappContacto(barberia.telefono);
-  const mostrarVerMas =
-    descripcionTrunca || Boolean(barberia.descripcion && barberia.descripcion.trim().length > 120);
   const trabajosRecientes = (() => {
     const vistos = new Set<string>();
     const lista: { id: string; url: string; barbero: BarberoBarberia }[] = [];
@@ -807,7 +845,7 @@ function Contenido({
               </Pressable>
             </View>
             <View style={estilos.meta}>
-              <Icono nombre="ubicacion" color={colores.colorAcentoTexto} tamano={16} />
+              <Icono nombre="ubicacion" color={colores.colorTextoSecundario} tamano={16} />
               <Text
                 style={[
                   tipografia.detalle,
@@ -820,14 +858,12 @@ function Contenido({
             </View>
             <View style={estilos.accionesRapidas}>
               <AccionChica
-                icono="ubicacion"
                 etiqueta={t.comoLlegar}
                 alPresionar={comoLlegar}
                 testID="boton-como-llegar"
               />
               {whatsapp ? (
-                <AccionChica
-                  icono="whatsapp"
+                <BotonWhatsapp
                   etiqueta={t.whatsapp}
                   alPresionar={() => void abrirUrl(whatsapp, t.sinWhatsapp)}
                   testID="boton-whatsapp-detalle"
@@ -838,34 +874,7 @@ function Contenido({
               <Aviso tipo="informacion" mensaje={errorEnlace} testID="aviso-sin-app" />
             ) : null}
             <EnlacesRedesSociales redes={[barberia.redesSociales]} variante="detalle-barberia" />
-            {barberia.descripcion ? (
-              <View style={estilos.bloqueDescripcion}>
-                <Text
-                  numberOfLines={descripcionExpandida ? undefined : 3}
-                  onTextLayout={(evento) => {
-                    if (!descripcionExpandida && evento.nativeEvent.lines.length > 3) {
-                      setDescripcionTrunca(true);
-                    }
-                  }}
-                  style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
-                  testID="descripcion-barberia"
-                >
-                  {barberia.descripcion}
-                </Text>
-                {mostrarVerMas ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => setDescripcionExpandida((actual) => !actual)}
-                    testID="boton-ver-mas-descripcion"
-                    style={estilos.verMas}
-                  >
-                    <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
-                      {descripcionExpandida ? t.verMenos : t.verMas}
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ) : null}
+            {barberia.descripcion ? <DescripcionBarberia texto={barberia.descripcion} /> : null}
           </View>
         </Entrada>
 
@@ -915,12 +924,6 @@ function Contenido({
           </Entrada>
         ) : null}
 
-        {!pausada ? (
-          <Entrada indice={1}>
-            <TarjetaAsesor origen="barberia" alAbrir={alAbrirAsesor} />
-          </Entrada>
-        ) : null}
-
         <View onLayout={alMedirPestanas}>
           <Entrada indice={1}>
             <Segmentado
@@ -943,11 +946,14 @@ function Contenido({
                   <FilaServicio
                     key={servicio.id}
                     servicio={servicio}
+                    conFoto={serviciosConFoto}
                     pista={pausada ? undefined : t.pistaServicio}
-                    alPresionar={pausada ? undefined : () => alReservarServicio(servicio.id)}
+                    seleccionada={pausada ? undefined : idServicioElegido === servicio.id}
+                    alPresionar={pausada ? undefined : () => alElegirServicio(servicio.id)}
                   />
                 ))
               )}
+              {!pausada ? <TarjetaAsesor origen="barberia" alAbrir={alAbrirAsesor} /> : null}
             </View>
           ) : pestana === 'barberos' ? (
             <Lista testID="seccion-barberos">
@@ -1049,12 +1055,10 @@ function Contenido({
 }
 
 function AccionChica({
-  icono,
   etiqueta,
   alPresionar,
   testID,
 }: {
-  icono: 'ubicacion' | 'whatsapp';
   etiqueta: string;
   alPresionar: () => void;
   testID: string;
@@ -1078,17 +1082,99 @@ function AccionChica({
         },
       ]}
     >
-      {icono === 'whatsapp' ? (
-        <LogoWhatsapp color={colores.colorTinta} tamano={16} />
-      ) : (
-        <Icono nombre={icono} color={colores.colorTinta} tamano={16} />
-      )}
+      <Icono nombre="ubicacion" color={colores.colorTinta} tamano={16} />
       <Text
         style={[tipografia.textoChicoFuerte, estilos.textoAccion, { color: colores.colorTinta }]}
       >
         {etiqueta}
       </Text>
     </Pressable>
+  );
+}
+
+// WhatsApp: botón redondo de 44 a la derecha de «Cómo llegar», solo ícono (D-122).
+function BotonWhatsapp({
+  etiqueta,
+  alPresionar,
+  testID,
+}: {
+  etiqueta: string;
+  alPresionar: () => void;
+  testID: string;
+}) {
+  const { colores } = useTema();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      testID={testID}
+      style={({ pressed }) => [
+        estilos.botonWhatsapp,
+        {
+          backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
+          borderColor: colores.colorBorde,
+        },
+      ]}
+    >
+      <LogoWhatsapp color={colores.colorTinta} tamano={20} />
+    </Pressable>
+  );
+}
+
+const LINEAS_DESCRIPCION = 2;
+
+// Descripción a 2 líneas con «Ver más». Las líneas reales se miden con una copia invisible del texto sin
+// límite, con el mismo ancho y tipografía: `onTextLayout` sobre el texto con `numberOfLines` puede
+// informar solo las líneas visibles según la plataforma. La copia se recalcula sola si cambian el
+// texto, el ancho o el tamaño de letra (D-122).
+function DescripcionBarberia({ texto }: { texto: string }) {
+  const { colores } = useTema();
+  const { fontScale } = useWindowDimensions();
+  const [expandida, setExpandida] = useState(false);
+  const [lineas, setLineas] = useState(0);
+  const mostrarVerMas = lineas > LINEAS_DESCRIPCION;
+
+  return (
+    <View style={estilos.bloqueDescripcion}>
+      <View style={estilos.marcoDescripcion}>
+        <Text
+          numberOfLines={expandida ? undefined : LINEAS_DESCRIPCION}
+          style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}
+          testID="descripcion-barberia"
+        >
+          {texto}
+        </Text>
+        <Text
+          key={`${fontScale}`}
+          accessible={false}
+          aria-hidden
+          importantForAccessibility="no-hide-descendants"
+          onTextLayout={(evento) => setLineas(evento.nativeEvent.lines.length)}
+          pointerEvents="none"
+          style={[tipografia.cuerpo, estilos.medidaDescripcion]}
+          testID="medida-descripcion"
+        >
+          {texto}
+        </Text>
+      </View>
+      {mostrarVerMas ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: expandida }}
+          onPress={() => setExpandida((actual) => !actual)}
+          testID="boton-ver-mas-descripcion"
+          style={estilos.verMas}
+        >
+          <Text style={[tipografia.ayudaFuerte, { color: colores.colorTinta }]}>
+            {expandida ? t.verMenos : t.verMas}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -1320,7 +1406,7 @@ function HorarioBarberia({ barberia }: { barberia: Detalle }) {
                   fontScale >= 1.3 && estilos.filaHorarioApilada,
                   {
                     backgroundColor: esHoy ? colores.colorSuperficie : colores.colorFondo,
-                    borderLeftColor: esHoy ? colores.colorAcentoTexto : colores.colorFondo,
+                    borderLeftColor: esHoy ? colores.colorTinta : colores.colorFondo,
                   },
                 ]}
               >
@@ -1422,8 +1508,13 @@ function EsqueletoDetalle({
         <Esqueleto alto={ALTO_SEGMENTADO} radio={radios.radioTotal} />
         {[0, 1, 2].map((fila) => (
           <View key={fila} style={estilos.filaEsqueleto}>
-            <Esqueleto ancho="50%" alto={tipografia.cuerpoFuerte.lineHeight} />
-            <Esqueleto ancho="80%" alto={tipografia.textoChico.lineHeight} />
+            <Esqueleto ancho={72} alto={72} radio={radios.radioBoton} />
+            <View style={estilos.datosEsqueleto}>
+              <Esqueleto ancho="60%" alto={tipografia.titulo.lineHeight} />
+              <Esqueleto ancho="90%" alto={tipografia.textoChico.lineHeight} />
+              <Esqueleto ancho="35%" alto={tipografia.textoChico.lineHeight} />
+            </View>
+            <Esqueleto ancho={48} alto={tipografia.cuerpoFuerte.lineHeight} />
           </View>
         ))}
       </View>
@@ -1489,18 +1580,24 @@ const estilos = StyleSheet.create({
   },
   presionado: { opacity: 0.72 },
   accionesRapidas: {
-    alignItems: 'stretch',
+    alignItems: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: espacios.espacio2,
     marginTop: espacios.espacio1,
+  },
+  botonWhatsapp: {
+    alignItems: 'center',
+    borderRadius: radios.radioTotal,
+    borderWidth: 1,
+    height: TAMANO_ATRAS,
+    justifyContent: 'center',
+    width: TAMANO_ATRAS,
   },
   accionChica: {
     alignItems: 'center',
     borderRadius: radios.radioTotal,
     borderWidth: 1,
     flexGrow: 1,
-    flexBasis: 128,
     flexShrink: 1,
     minWidth: 0,
     flexDirection: 'row',
@@ -1511,6 +1608,9 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacio2,
   },
   bloqueDescripcion: { gap: espacios.espacio1, marginTop: espacios.espacio1 },
+  marcoDescripcion: { overflow: 'hidden' },
+  // Copia invisible: no ocupa espacio, no recibe toques y el lector de pantalla no la ve.
+  medidaDescripcion: { left: 0, opacity: 0, position: 'absolute', right: 0, top: 0 },
   verMas: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: TAMANO_ATRAS },
   trabajos: { gap: espacios.espacio2 },
   tiraTrabajos: { gap: espacios.espacio2 },
@@ -1585,5 +1685,12 @@ const estilos = StyleSheet.create({
   horasHorario: { alignItems: 'flex-end' },
   horaHorario: { textAlign: 'right' },
   cifra: { fontVariant: ['tabular-nums'] },
-  filaEsqueleto: { gap: espacios.espacio2, paddingVertical: espacios.espacio2 },
+  filaEsqueleto: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    minHeight: 96,
+    padding: espacios.espacio3,
+  },
+  datosEsqueleto: { flex: 1, gap: espacios.espacio1 },
 });
