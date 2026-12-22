@@ -63,6 +63,10 @@ jest.mock('expo-device', () => ({ isDevice: false, modelName: 'Test' }));
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
+jest.mock('@/firebase/acceso', () => ({
+  ...jest.requireActual('@/firebase/acceso'),
+  tieneProveedorCorreo: () => true,
+}));
 jest.mock('@/api/cliente', () => ({
   ...jest.requireActual('@/api/cliente'),
   renovarSesion: jest.fn(async () => true),
@@ -166,6 +170,30 @@ beforeEach(() => {
     if (ruta === '/api/v1/usuarios/yo') return respuesta(200, { datos: mockPerfil });
     if (ruta === '/api/v1/usuarios/yo/token-push') return respuesta(204);
     if (ruta === '/api/v1/invitaciones/mias') return respuesta(200, { datos: [] });
+    if (ruta === '/api/v1/lista-espera/mias') return respuesta(200, { datos: [] });
+    if (ruta === '/api/v1/notificaciones') {
+      return respuesta(200, {
+        datos: [],
+        meta: { limite: 20, siguienteCursor: null, noLeidas: 0 },
+      });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/mis-redes`) {
+      return respuesta(200, { datos: { enlaces: {}, publicar: true } });
+    }
+    if (ruta === `/api/v1/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`) {
+      return respuesta(200, {
+        datos: {
+          nombreVisible: 'Ana',
+          urlFoto: null,
+          barberia: { id: BARBERIA_ID, nombre: 'Barbería Centro' },
+          aceptaReservas: true,
+          servicios: [],
+        },
+      });
+    }
+    if (ruta.endsWith('/portafolio')) {
+      return respuesta(200, { datos: [], meta: { total: 0, siguienteCursor: null } });
+    }
     if (ruta === '/api/v1/barberias') {
       return respuesta(200, { datos: [], meta: { pagina: 1, limite: 10, total: 0 } });
     }
@@ -319,4 +347,86 @@ describe('E4B.E (T8.14): rutas reales de Perfil 2.0', () => {
     expect(screen.getByTestId('boton-abrir-mi-disponibilidad')).toBeTruthy();
     expect(screen.queryByTestId('boton-abrir-lista-espera')).toBeNull();
   });
+});
+
+describe('T10.145 (D-114): rutas reales de cada acceso desde Perfil (cliente y barbero)', () => {
+  it.each([
+    ['Campana (Bandeja)', 'boton-notificaciones', 'pantalla-notificaciones', 'boton-volver'],
+    ['Editar perfil', 'boton-editar-perfil', 'seccion-foto-perfil', 'boton-volver'],
+    ['Cambiar rol', 'boton-abrir-cambiar-rol', 'opcion-rol-cliente', 'boton-volver'],
+    ['Favoritas', 'boton-abrir-favoritas', 'favoritas-vacio', 'boton-atras'],
+    ['Lista de espera', 'boton-abrir-lista-espera', 'pantalla-lista-espera', 'boton-volver'],
+    ['Avisos', 'boton-abrir-preferencias-notificaciones', 'switch-recordatorios', 'boton-volver'],
+    ['Contraseña', 'boton-abrir-cambiar-clave', 'campo-clave-actual', 'boton-volver'],
+    ['Invitaciones', 'boton-abrir-invitaciones', 'pantalla-invitaciones', 'boton-volver'],
+    ['Ayuda', 'boton-abrir-ayuda', 'faq-pregunta-0', 'boton-volver'],
+    ['Términos', 'boton-abrir-terminos', 'boton-volver-legal', 'boton-volver-legal'],
+    ['Política', 'boton-abrir-privacidad', 'boton-volver-legal', 'boton-volver-legal'],
+    [
+      'Eliminar mi cuenta',
+      'boton-abrir-eliminar-cuenta',
+      'campo-confirmacion-eliminar',
+      'boton-volver',
+    ],
+  ] as const)(
+    'cliente: %s abre su pantalla desde Perfil y atrás vuelve a Perfil',
+    async (_nombre, botonAcceso, marcadorDestino, botonAtras) => {
+      mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+      mockAlmacen.set('barberly.membresiaActiva', 'cliente');
+      await montarApp('/(cliente)/(pestanas)/perfil');
+
+      expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId(botonAcceso));
+      expect(await screen.findByTestId(marcadorDestino)).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId(botonAtras));
+      expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ['Campana (Bandeja)', 'boton-notificaciones', 'pantalla-notificaciones', 'boton-volver'],
+    ['Editar perfil', 'boton-editar-perfil', 'seccion-foto-perfil', 'boton-volver'],
+    ['Cambiar rol', 'boton-abrir-cambiar-rol', 'opcion-rol-cliente', 'boton-volver'],
+    [
+      'Mi disponibilidad',
+      'boton-abrir-mi-disponibilidad',
+      'pantalla-disponibilidad',
+      'boton-volver',
+    ],
+    ['Mi enlace', 'boton-abrir-mi-enlace', 'aviso-sin-base-publica', 'boton-volver'],
+    [
+      'Mis trabajos',
+      'boton-abrir-mis-trabajos',
+      'pantalla-mis-trabajos',
+      'boton-volver-mis-trabajos',
+    ],
+    ['Mis redes', 'boton-abrir-mis-redes', 'titulo-pantalla', 'boton-volver'],
+    ['Avisos', 'boton-abrir-preferencias-notificaciones', 'switch-recordatorios', 'boton-volver'],
+    ['Contraseña', 'boton-abrir-cambiar-clave', 'campo-clave-actual', 'boton-volver'],
+    ['Invitaciones', 'boton-abrir-invitaciones', 'pantalla-invitaciones', 'boton-volver'],
+    ['Ayuda', 'boton-abrir-ayuda', 'faq-pregunta-0', 'boton-volver'],
+    ['Términos', 'boton-abrir-terminos', 'boton-volver-legal', 'boton-volver-legal'],
+    ['Política', 'boton-abrir-privacidad', 'boton-volver-legal', 'boton-volver-legal'],
+    [
+      'Eliminar mi cuenta',
+      'boton-abrir-eliminar-cuenta',
+      'campo-confirmacion-eliminar',
+      'boton-volver',
+    ],
+  ] as const)(
+    'barbero: %s abre su pantalla desde Perfil y atrás vuelve a Perfil',
+    async (_nombre, botonAcceso, marcadorDestino, botonAtras) => {
+      mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+      mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+      await montarApp('/(barbero)/agenda/(pestanas)/perfil');
+
+      expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId(botonAcceso));
+      expect(await screen.findByTestId(marcadorDestino)).toBeTruthy();
+
+      await fireEvent.press(screen.getByTestId(botonAtras));
+      expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    },
+  );
 });

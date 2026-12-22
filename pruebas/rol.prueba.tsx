@@ -164,8 +164,9 @@ describe('T1.12: entrada según el rol', () => {
     mockSesion.perfil = perfilCon(['BARBERO']);
     await renderConConsultas(<Perfil />);
 
-    expect(screen.getByText('Barbería Centro')).toBeTruthy();
-    expect(screen.getByText('Barbero')).toBeTruthy();
+    expect(screen.getByText('Usas Barlis como')).toBeTruthy();
+    expect(screen.getByText('Cliente')).toBeTruthy();
+    expect(screen.getByTestId('boton-abrir-cambiar-rol')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-cerrar-sesion'));
     // D-105: cerrar sesión se confirma antes de salir; Volver no hace nada.
     expect(mockSesion.salir).not.toHaveBeenCalled();
