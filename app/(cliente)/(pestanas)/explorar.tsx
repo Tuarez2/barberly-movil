@@ -3,7 +3,7 @@
 // favoritas), hoja de filtros, tarjeta del asesor y carrusel con corazón de favorita, estrellas,
 // distancia y "Libre hoy" (BUS-01, BUS-02, BUS-03, BUS-04, BUS-09, RN-BUS-A, D-26, D-58).
 import { useFocusEffect, useRouter } from 'expo-router';
-import { type ComponentRef, useCallback, useRef, useState } from 'react';
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   FlatList,
@@ -53,8 +53,9 @@ import {
   cambiarFiltros,
   hayFiltrosActivos,
   esTodo,
+  fijarUbicacionPasiva,
   mostrarTodo,
-  reiniciarFiltros,
+  quitarFiltros as quitarTodosLosFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
 import { barberiasUnicas } from '@/explorar/tarjeta';
@@ -67,7 +68,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { useValorConRetardo } from '@/utilidades/retardo';
-import { obtenerUbicacion } from '@/utilidades/ubicacion';
+import { obtenerUbicacion, obtenerUbicacionSiHayPermiso } from '@/utilidades/ubicacion';
 
 // busqueda.md, Pantallas: se busca 300 ms después de la última tecla.
 const RETARDO_BUSQUEDA = 300;
@@ -130,6 +131,9 @@ export default function Explorar() {
   const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
   const buscandoRef = useRef(false);
   const solicitudUbicacion = useRef(0);
+  // Sube cada vez que se toca «Cerca de ti» para buscar: esa solicitud gana a la posición pasiva.
+  const versionCerca = useRef(0);
+  const montada = useRef(false);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
   // D-115: sin cuenta no hay favoritas; un filtro que quedó de otra sesión no se envía.
@@ -142,6 +146,28 @@ export default function Explorar() {
     habilitada: !invitado,
   });
   const favorita = useAlternarFavorita();
+
+  // D-118, RN-BUS-A: si el permiso ya estaba concedido, la distancia llega sola y en segundo plano;
+  // nunca se pide aquí (solo «Cerca de ti»). No cambia el orden ni marca ningún chip, y si «Cerca de
+  // ti» está buscando o se toca mientras tanto, esa solicitud gana y esta se descarta sin avisos.
+  const actualizarUbicacionPasiva = useCallback(async () => {
+    if (buscandoRef.current) return;
+    const version = versionCerca.current;
+    const resultado = await obtenerUbicacionSiHayPermiso();
+    if (resultado.estado !== 'ok') return;
+    if (!montada.current || buscandoRef.current || version !== versionCerca.current) return;
+    fijarUbicacionPasiva(resultado.coordenadas);
+  }, []);
+
+  useEffect(() => {
+    montada.current = true;
+    if (!filtros.ubicacion) void actualizarUbicacionPasiva();
+    return () => {
+      montada.current = false;
+    };
+    // Solo al abrir Explorar: el resto de renovaciones son el deslizar para actualizar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // D-115: el invitado no tiene perfil y Explorar le sirve igual.
   if (!perfil && !invitado) return <PantallaCarga />;
@@ -163,7 +189,7 @@ export default function Explorar() {
     buscandoRef.current = false;
     setBuscandoUbicacion(false);
     setAvisoUbicacion(undefined);
-    reiniciarFiltros();
+    quitarTodosLosFiltros();
   };
 
   const alternarFavorita = (barberia: BarberiaListada) => {
@@ -180,9 +206,11 @@ export default function Explorar() {
     if (buscandoRef.current) return;
     setAvisoUbicacion(undefined);
     if (filtros.orden === 'cercania') {
-      cambiarFiltros({ orden: 'nombre', ubicacion: undefined });
+      // D-118: la ubicación se conserva; solo se quita el orden por cercanía.
+      cambiarFiltros({ orden: 'nombre' });
       return;
     }
+    versionCerca.current += 1;
     const solicitud = (solicitudUbicacion.current += 1);
     buscandoRef.current = true;
     setBuscandoUbicacion(true);
@@ -343,7 +371,10 @@ export default function Explorar() {
         refreshControl={
           <RefreshControl
             refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
+            onRefresh={() => {
+              void actualizarUbicacionPasiva();
+              void consulta.refetch();
+            }}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}

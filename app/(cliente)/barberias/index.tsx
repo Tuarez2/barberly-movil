@@ -15,7 +15,7 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
   aConsulta,
   hayFiltrosActivos,
-  reiniciarFiltros,
+  quitarFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
 import { barberiasUnicas } from '@/explorar/tarjeta';
@@ -105,7 +105,7 @@ export default function VerTodasBarberias() {
           <Boton
             etiqueta={t.quitarFiltros}
             tipo="texto"
-            alPresionar={reiniciarFiltros}
+            alPresionar={quitarFiltros}
             testID="boton-quitar-filtros"
           />
         ) : null}

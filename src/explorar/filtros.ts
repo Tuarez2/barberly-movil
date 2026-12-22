@@ -38,6 +38,11 @@ export function useFiltrosExplorar(): EstadoFiltros {
   return useSyncExternalStore(suscribir, () => estado);
 }
 
+// Lectura puntual, fuera de un componente (pruebas y cierre de sesión).
+export function filtrosActuales(): EstadoFiltros {
+  return estado;
+}
+
 export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
   estado = { ...estado, ...cambios };
   oyentes.forEach((oyente) => oyente());
@@ -45,6 +50,21 @@ export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
 
 export function reiniciarFiltros(): void {
   estado = INICIAL;
+  oyentes.forEach((oyente) => oyente());
+}
+
+// D-118: la posición que llega sin que nadie toque «Cerca de ti». No cambia el orden ni marca chips,
+// y si es la misma que ya había no avisa a nadie (la consulta no se repite).
+export function fijarUbicacionPasiva(coordenadas: Coordenadas): void {
+  const actual = estado.ubicacion;
+  if (actual && actual.lat === coordenadas.lat && actual.lng === coordenadas.lng) return;
+  cambiarFiltros({ ubicacion: coordenadas });
+}
+
+// «Quitar filtros»: vacía texto, filtros y orden, pero conserva la ubicación que ya se tenía para que
+// las tarjetas sigan mostrando la distancia (D-118). Al cerrar sesión se usa reiniciarFiltros.
+export function quitarFiltros(): void {
+  estado = { ...INICIAL, ubicacion: estado.ubicacion };
   oyentes.forEach((oyente) => oyente());
 }
 
