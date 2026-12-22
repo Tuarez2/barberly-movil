@@ -412,11 +412,20 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
   });
 
   it('fila del panel web cubre los 6 casos (no propietario, propietario de 1 y de varias; con y sin URL) sin reordenar', async () => {
-    // 1) No propietario sin URL → no se muestra.
+    // 1) No propietario sin URL → no se muestra ni deja una Entrada vacía en el ScrollView.
     mockPerfil = crearPerfil({ membresias: [] });
     let vista = await renderConConsultas(<Perfil />);
     expect(screen.queryByTestId('tarjeta-tengo-barberia')).toBeNull();
     expect(screen.queryByTestId('fila-barberias-propietario')).toBeNull();
+    const raizJson = screen.toJSON() as {
+      children: { type: string; children?: { children?: { children?: unknown[] }[] }[] }[];
+    };
+    const scrollJson = raizJson.children.find((nodo) => nodo.type === 'RCTScrollView');
+    const hijosContenido = scrollJson?.children?.[0]?.children ?? [];
+    expect(hijosContenido.length).toBeGreaterThan(0);
+    expect(
+      hijosContenido.filter((nodo) => !nodo.children || nodo.children.length === 0),
+    ).toHaveLength(0);
     await vista.unmount();
 
     // 2) No propietario con URL → ¿Tienes una barbería? con enlace.

@@ -9,7 +9,7 @@ import { Platform } from 'react-native';
 
 import { borrarTokenPush, registrarTokenPush } from '@/api/notificaciones';
 import { textos } from '@/textos';
-import { esFechaLocalValida } from '@/utilidades/fechas';
+import { esFechaLocalValida, fechaLocal } from '@/utilidades/fechas';
 
 // Datos que la API pone en cada aviso:
 // - Citas (NOT-01, NOT-02, D-51): solo `tipo` y `citaId`.
@@ -225,6 +225,44 @@ export function citaDeAviso(datos: unknown, comoBarbero: boolean): string | null
   }
   if (datos.tipo === 'RECORDATORIO_CITA') return datos.citaId;
   if (datos.tipo === 'RESENA_SOLICITADA' && !comoBarbero) return datos.citaId;
+  return null;
+}
+
+export interface OpcionesAccionAviso {
+  comoBarbero: boolean;
+  leida: boolean;
+  ahora?: Date;
+  zona?: string;
+}
+
+function zonaLocalDispositivo(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Guayaquil';
+  } catch {
+    return 'America/Guayaquil';
+  }
+}
+
+// E4D.AF (D-114): texto de acción dentro de la fila de la bandeja, solo en modo cliente y con
+// datos válidos (reutiliza esDatosAviso sin duplicar validaciones). Para HORARIO_LIBERADO compara
+// contra el día local del dispositivo usando fechaLocal de @/utilidades/fechas (nunca UTC).
+export function accionDeAviso(datos: unknown, opciones: OpcionesAccionAviso): string | null {
+  if (opciones.comoBarbero || !esDatosAviso(datos)) return null;
+  if (datos.tipo === 'HORARIO_LIBERADO') {
+    const hoyLocal = fechaLocal(
+      opciones.ahora ?? new Date(),
+      opciones.zona ?? zonaLocalDispositivo(),
+    );
+    return datos.fecha >= hoyLocal ? textos.notificaciones.acciones.verHorarios : null;
+  }
+  if (datos.tipo === 'RESENA_SOLICITADA') {
+    return opciones.leida
+      ? textos.notificaciones.acciones.abrirResena
+      : textos.notificaciones.acciones.calificarVisita;
+  }
+  if (datos.tipo === 'TOCA_VOLVER') {
+    return textos.notificaciones.acciones.reservarDeNuevo;
+  }
   return null;
 }
 

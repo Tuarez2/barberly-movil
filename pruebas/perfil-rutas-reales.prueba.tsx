@@ -430,3 +430,61 @@ describe('T10.145 (D-114): rutas reales de cada acceso desde Perfil (cliente y b
     },
   );
 });
+
+describe('T10.146 (D-114): rutas reales de Bandeja Premium (ajustes → Avisos y sin historial)', () => {
+  it('cliente: Perfil → campana → ajustes → Avisos → atrás → Bandeja → atrás → Perfil', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-notificaciones'));
+    expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-ajustes-avisos'));
+    expect(await screen.findByTestId('switch-recordatorios')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+  });
+
+  it('barbero: Perfil → campana → ajustes → Avisos → atrás → Bandeja → atrás → Perfil', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/(pestanas)/perfil');
+
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-notificaciones'));
+    expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-ajustes-avisos'));
+    expect(await screen.findByTestId('switch-recordatorios')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+  });
+
+  it('cliente: bandeja abierta sin historial vuelve a Explorar', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/notificaciones');
+
+    expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+  });
+
+  it('barbero: bandeja abierta sin historial vuelve a Hoy', async () => {
+    mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
+    mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+    await montarApp('/(barbero)/agenda/notificaciones');
+
+    expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-volver'));
+    expect(await screen.findByTestId('titulo-agenda')).toBeTruthy();
+  });
+});

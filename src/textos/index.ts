@@ -1879,15 +1879,25 @@ export const textos = {
       noLeidas > 0
         ? `Notificaciones, ${noLeidas === 1 ? '1 sin leer' : `${noLeidas} sin leer`}`
         : 'Notificaciones',
-    // Bandeja compartida cliente y barbero (E4B.D, D-54).
+    // Bandeja compartida cliente y barbero (E4B.D, D-54, D-114).
     titulo: ['Tus ', 'notificaciones.'] as const,
+    ajustesAvisos: 'Elegir mis avisos',
+    contadorSinLeer: (cantidad: number) => (cantidad === 1 ? '1 sin leer' : `${cantidad} sin leer`),
     marcarTodas: 'Marcar todas como leídas',
     cargando: 'Cargando tus notificaciones',
     cargarMas: 'Cargar más',
     reintentar: 'Reintentar',
-    vacioTitulo: 'Sin notificaciones',
-    vacioTexto: 'Aquí verás los avisos de tus citas y horarios liberados.',
+    vacioTitulo: 'Estás al día.',
+    vacioTexto: 'Aquí verás los avisos de tus citas y los horarios que se liberen.',
+    vacioTextoBarbero:
+      'Aquí verás las citas nuevas, las canceladas y las respuestas a tus bloqueos.',
     sinLeer: 'Sin leer',
+    acciones: {
+      verHorarios: 'Ver horarios',
+      calificarVisita: 'Calificar visita',
+      abrirResena: 'Abrir reseña',
+      reservarDeNuevo: 'Reservar de nuevo',
+    },
     // E4B.L: la cita del aviso ya no existe (o ya no es tuya).
     destinoNoExiste: 'Ese aviso ya no tiene a dónde llevarte.',
     grupos: {

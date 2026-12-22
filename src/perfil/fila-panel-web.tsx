@@ -19,6 +19,13 @@ const TAMANO_ICONO = 22;
 const TAMANO_EXTERNO = 18;
 const ALTO_MINIMO = 48;
 
+export function muestraFilaPanelWeb(
+  membresias: readonly MembresiaUsuario[],
+  hayPanel: boolean,
+): boolean {
+  return hayPanel || membresias.some((membresia) => membresia.rol === 'PROPIETARIO');
+}
+
 export function FilaPanelWeb({ membresias, hayPanel, alAbrirPanel }: PropiedadesFilaPanelWeb) {
   const { colores } = useTema();
   const t = textos.perfil;

@@ -1,9 +1,9 @@
-// Bandeja de notificaciones compartida entre cliente y barbero (E4B.D, D-54, RN-NOT-C, T8.10).
-// Agrupa por Hoy, Esta semana y Anteriores en hora local del dispositivo; soporta cursor infinito,
-// pull-to-refresh, "Marcar todas como leídas" y navegación mediante destinoDeAviso.
+// Bandeja de notificaciones Premium compartida entre cliente y barbero (E4D.AF, D-114; E4B.D,
+// D-54, RN-NOT-C). Agrupa por Hoy, Esta semana y Anteriores en hora local del dispositivo; soporta
+// cursor infinito, pull-to-refresh, "Marcar todas como leídas" y navegación mediante destinoDeAviso.
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
@@ -25,11 +25,11 @@ import {
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
+import { EncabezadoPantalla } from '@/componentes/encabezado-pantalla';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
-import { Icono, type NombreIcono } from '@/componentes/icono';
-import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { Icono } from '@/componentes/icono';
 import { useReservarDeNuevo } from '@/reserva/reservar-de-nuevo';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -37,32 +37,18 @@ import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
-import { agruparNotificaciones, formatearHoraNotificacion } from './agrupar';
 import { abrirDestinoAviso } from './abrir-aviso';
-import { datosTocaVolver } from './push';
+import { agruparNotificaciones, formatearHoraNotificacion } from './agrupar';
+import { FilaNotificacion } from './fila-notificacion';
+import { accionDeAviso, datosTocaVolver } from './push';
 
 const t = textos.notificaciones;
-const TAMANO_ATRAS = 44;
-const MARGEN_TACTIL = 2;
+const TAMANO_BOTON_AJUSTES = 44;
 const TAMANO_ICONO = 20;
-const TAMANO_ICONO_AVISO = 18;
-const TAMANO_CIRCULO_AVISO = 36;
 const TAMANO_CIRCULO_VACIO = 56;
-const TAMANO_PUNTO = 8;
 const ALTO_ESQUELETO = 92;
 const UMBRAL_CARGA_SCROLL = 180;
-
-function iconoDeNotificacion(tipo: string): NombreIcono {
-  if (tipo === 'CITA_CANCELADA') return 'alerta';
-  if (tipo === 'CITA_SERVICIO_CAMBIADO') return 'tijera';
-  if (tipo === 'HORARIO_LIBERADO') return 'reloj';
-  if (tipo === 'RESENA_SOLICITADA') return 'estrella';
-  if (tipo === 'TOCA_VOLVER') return 'tijera';
-  if (tipo === 'BLOQUEO_RECHAZADO') return 'alerta';
-  if (tipo === 'BLOQUEO_CREADO' || tipo === 'BLOQUEO_POR_APROBAR') return 'reloj';
-  if (tipo === 'CITA_CREADA' || tipo === 'RECORDATORIO_CITA') return 'calendario';
-  return 'campana';
-}
+const ALTO_MINIMO_ACCION = 44;
 
 export function PantallaNotificaciones() {
   const router = useRouter();
@@ -70,13 +56,14 @@ export function PantallaNotificaciones() {
   const avisoBreve = useAvisoBreve();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const { activa } = useSesion();
+  const { perfil, activa } = useSesion();
   const esBarbero = activa !== null && activa !== undefined;
 
   const consulta = useNotificaciones();
   const marcarLeida = useMarcarNotificacionLeida();
   const marcarTodas = useMarcarTodasLeidas();
   const reservaDeNuevo = useReservarDeNuevo();
+  const [errorReservaId, setErrorReservaId] = useState<string | null>(null);
 
   const notificaciones = useMemo(() => {
     const vistas = new Set<string>();
@@ -93,26 +80,25 @@ export function PantallaNotificaciones() {
 
   const grupos = useMemo(() => agruparNotificaciones(notificaciones), [notificaciones]);
 
-  const noLeidasEnPrimeraPagina = consulta.data?.pages[0]?.meta.noLeidas ?? 0;
-  const hayNoLeidas =
-    noLeidasEnPrimeraPagina > 0 || notificaciones.some((item) => item.leidaEn === null);
-
-  const volver = () => {
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-    router.replace(esBarbero ? '/agenda/hoy' : '/explorar');
-  };
+  const noLeidasMeta = consulta.data?.pages[0]?.meta.noLeidas;
+  const totalNoLeidas =
+    noLeidasMeta !== undefined ? noLeidasMeta : (perfil?.notificacionesNoLeidas ?? 0);
+  const mostrarResumen =
+    !consulta.isPending && !(consulta.isError && !consulta.data) && totalNoLeidas > 0;
+  const reservando = reservaDeNuevo.cargandoId !== null;
 
   const alTocarNotificacion = (item: NotificacionUsuario) => {
+    if (reservaDeNuevo.cargandoId !== null) return;
     haptica.toque();
+    reservaDeNuevo.limpiarMensaje();
+    setErrorReservaId(null);
     if (item.leidaEn === null) {
       marcarLeida.mutate(item.id);
     }
     if (!esBarbero) {
       const tocaVolver = datosTocaVolver(item.datos);
       if (tocaVolver) {
+        setErrorReservaId(item.id);
         void reservaDeNuevo.reservar({
           id: item.id,
           barberia: { id: tocaVolver.barberiaId },
@@ -131,6 +117,7 @@ export function PantallaNotificaciones() {
 
   const alMarcarTodas = () => {
     if (marcarTodas.isPending) return;
+    haptica.toque();
     marcarTodas.mutate(undefined, {
       onSuccess: () => haptica.exito(),
       onError: () => haptica.error(),
@@ -151,13 +138,32 @@ export function PantallaNotificaciones() {
     }
   };
 
+  const botonAjustes = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t.ajustesAvisos}
+      onPress={() => {
+        haptica.toque();
+        router.push(
+          esBarbero
+            ? '/(barbero)/agenda/perfil/notificaciones'
+            : '/(cliente)/perfil/notificaciones',
+        );
+      }}
+      style={[estilos.botonAjustes, { backgroundColor: colores.colorSuperficie }]}
+      testID="boton-ajustes-avisos"
+    >
+      <Icono nombre="ajustes" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+    </Pressable>
+  );
+
   const contenido = () => {
     if (consulta.isPending) {
       return (
         <View
           accessibilityLabel={t.cargando}
           accessibilityRole="progressbar"
-          style={estilos.lista}
+          style={estilos.esqueletos}
           testID="esqueleto-notificaciones"
         >
           <Esqueleto alto={ALTO_ESQUELETO} radio={radios.radioTarjeta} />
@@ -169,7 +175,7 @@ export function PantallaNotificaciones() {
 
     if (consulta.isError && !consulta.data) {
       return (
-        <View style={estilos.lista} testID="error-notificaciones">
+        <View style={estilos.esqueletos} testID="error-notificaciones">
           <Aviso mensaje={mensajeDeError(consulta.error)} />
           <Boton
             etiqueta={t.reintentar}
@@ -192,7 +198,7 @@ export function PantallaNotificaciones() {
                 { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
               ]}
             >
-              <Icono nombre="campana" color={colores.colorTextoSecundario} tamano={24} />
+              <Icono nombre="campana" color={colores.colorAcentoTexto} tamano={24} />
             </View>
             <Text
               accessibilityRole="header"
@@ -201,7 +207,7 @@ export function PantallaNotificaciones() {
               {t.vacioTitulo}
             </Text>
             <Text style={[estilos.textoVacio, { color: colores.colorTextoSecundario }]}>
-              {t.vacioTexto}
+              {esBarbero ? t.vacioTextoBarbero : t.vacioTexto}
             </Text>
           </View>
         </Entrada>
@@ -213,89 +219,56 @@ export function PantallaNotificaciones() {
         {marcarTodas.isError ? (
           <Aviso mensaje={mensajeDeError(marcarTodas.error)} testID="error-marcar-todas" />
         ) : null}
-        {reservaDeNuevo.mensaje ? (
-          <Aviso mensaje={reservaDeNuevo.mensaje} testID="error-reservar-de-nuevo" />
-        ) : null}
+
         {grupos.map((grupo) => (
           <View key={grupo.clave} style={estilos.grupo} testID={`grupo-${grupo.clave}`}>
             <Text
               accessibilityRole="header"
-              style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}
+              style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
             >
               {grupo.titulo}
             </Text>
-            <View style={estilos.lista}>
-              {grupo.elementos.map((item) => {
+            <View style={estilos.listaGrupo}>
+              {grupo.elementos.map((item, indice) => {
+                const esUltima = indice === grupo.elementos.length - 1;
+                const siguiente = grupo.elementos[indice + 1];
                 const sinLeer = item.leidaEn === null;
+                const siguienteLeida = siguiente !== undefined && siguiente.leidaEn !== null;
+                const tieneErrorReserva =
+                  errorReservaId === item.id && Boolean(reservaDeNuevo.mensaje);
+                const mostrarSeparador = !sinLeer && siguienteLeida && !tieneErrorReserva;
                 const fecha = formatearHoraNotificacion(item.creadoEn);
-                const icono = iconoDeNotificacion(item.tipo);
-                const etiqueta = sinLeer
-                  ? `${t.sinLeer}. ${item.titulo}. ${item.cuerpo}. ${fecha}`
-                  : `${item.titulo}. ${item.cuerpo}. ${fecha}`;
+                const accion = accionDeAviso(item.datos, {
+                  comoBarbero: esBarbero,
+                  leida: !sinLeer,
+                });
 
                 return (
-                  <Pressable
-                    key={item.id}
-                    accessibilityRole="button"
-                    accessibilityLabel={etiqueta}
-                    onPress={() => alTocarNotificacion(item)}
-                    testID={`notificacion-${item.id}`}
-                    style={({ pressed }) => [
-                      estilos.tarjeta,
-                      {
-                        backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
-                        borderColor: colores.colorBorde,
-                      },
-                    ]}
-                  >
-                    <View
-                      style={[
-                        estilos.circuloIcono,
-                        {
-                          backgroundColor: colores.colorFondo,
-                          borderColor: colores.colorBorde,
-                        },
-                      ]}
-                    >
-                      <Icono
-                        nombre={icono}
-                        color={colores.colorTextoSecundario}
-                        tamano={TAMANO_ICONO_AVISO}
-                      />
-                    </View>
-                    <View style={estilos.cuerpoTarjeta}>
-                      <View style={estilos.filaSuperior}>
-                        <Text
-                          style={[
-                            sinLeer ? tipografia.cuerpoFuerte : tipografia.cuerpoMedio,
-                            estilos.tituloTarjeta,
-                            { color: colores.colorTinta },
-                          ]}
-                        >
-                          {item.titulo}
-                        </Text>
-                        <View style={estilos.marcaHora}>
-                          <Text
-                            style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}
-                          >
-                            {fecha}
-                          </Text>
-                          {sinLeer ? (
-                            <View
-                              style={[
-                                estilos.puntoSinLeer,
-                                { backgroundColor: colores.colorPrimario },
-                              ]}
-                              testID={`punto-sin-leer-${item.id}`}
-                            />
-                          ) : null}
-                        </View>
+                  <View key={item.id}>
+                    <FilaNotificacion
+                      item={item}
+                      fecha={fecha}
+                      accion={accion}
+                      ocupada={reservaDeNuevo.cargandoId === item.id}
+                      bloqueada={reservando}
+                      alPresionar={() => alTocarNotificacion(item)}
+                    />
+                    {tieneErrorReserva && reservaDeNuevo.mensaje ? (
+                      <View style={estilos.errorBajoFila}>
+                        <Aviso mensaje={reservaDeNuevo.mensaje} testID="error-reservar-de-nuevo" />
                       </View>
-                      <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                        {item.cuerpo}
-                      </Text>
-                    </View>
-                  </Pressable>
+                    ) : null}
+                    {!esUltima ? (
+                      <View style={estilos.espacioEntreFilas}>
+                        {mostrarSeparador ? (
+                          <View
+                            style={[estilos.separador, { backgroundColor: colores.colorBorde }]}
+                            testID={`separador-notificacion-${item.id}`}
+                          />
+                        ) : null}
+                      </View>
+                    ) : null}
+                  </View>
                 );
               })}
             </View>
@@ -344,39 +317,45 @@ export function PantallaNotificaciones() {
           },
         ]}
       >
-        <View style={estilos.encabezado}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={textos.volver}
-            hitSlop={MARGEN_TACTIL}
-            testID="boton-volver"
-            onPress={() => {
-              haptica.toque();
-              volver();
-            }}
-            style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
-          >
-            <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-          </Pressable>
-          <Entrada indice={0}>
-            <View style={estilos.cabeceraTexto}>
-              <TituloDestacado
-                tramos={[t.titulo[0], { texto: t.titulo[1] }]}
-                testID="titulo-pantalla"
-              />
-              {hayNoLeidas ? (
-                <View style={estilos.accionMarcarTodas}>
-                  <Boton
-                    etiqueta={t.marcarTodas}
-                    tipo="texto"
-                    cargando={marcarTodas.isPending}
-                    alPresionar={alMarcarTodas}
-                    testID="boton-marcar-todas"
-                  />
-                </View>
-              ) : null}
+        <View style={estilos.bloqueEncabezado}>
+          <EncabezadoPantalla
+            tramos={[t.titulo[0], { texto: t.titulo[1] }]}
+            accionDerecha={botonAjustes}
+            respaldoVolver={esBarbero ? '/agenda/hoy' : '/explorar'}
+          />
+          {mostrarResumen ? (
+            <View style={estilos.barraResumen} testID="barra-sin-leer">
+              <Text
+                style={[tipografia.textoChicoFuerte, { color: colores.colorAcentoTexto }]}
+                testID="contador-sin-leer"
+              >
+                {t.contadorSinLeer(totalNoLeidas)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t.marcarTodas}
+                accessibilityState={{
+                  disabled: marcarTodas.isPending,
+                  busy: marcarTodas.isPending,
+                }}
+                disabled={marcarTodas.isPending}
+                onPress={alMarcarTodas}
+                style={estilos.botonMarcarTodas}
+                testID="boton-marcar-todas"
+              >
+                <Text
+                  style={[
+                    tipografia.enlace,
+                    estilos.textoMarcarTodas,
+                    { color: colores.colorTinta },
+                    marcarTodas.isPending && estilos.cargandoMarcarTodas,
+                  ]}
+                >
+                  {t.marcarTodas}
+                </Text>
+              </Pressable>
             </View>
-          </Entrada>
+          ) : null}
         </View>
         {contenido()}
       </ScrollView>
@@ -387,48 +366,42 @@ export function PantallaNotificaciones() {
 const estilos = StyleSheet.create({
   raiz: { flex: 1 },
   contenido: { flexGrow: 1, gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
-  encabezado: { gap: espacios.espacio5 },
-  cabeceraTexto: { gap: espacios.espacio1 },
-  accionMarcarTodas: { alignSelf: 'flex-start', marginLeft: -espacios.espacio2 },
-  atras: {
+  bloqueEncabezado: { gap: espacios.espacio3 },
+  botonAjustes: {
     alignItems: 'center',
-    borderRadius: TAMANO_ATRAS / 2,
-    height: TAMANO_ATRAS,
+    borderRadius: TAMANO_BOTON_AJUSTES / 2,
+    height: TAMANO_BOTON_AJUSTES,
     justifyContent: 'center',
-    width: TAMANO_ATRAS,
+    width: TAMANO_BOTON_AJUSTES,
   },
+  barraResumen: {
+    alignItems: 'center',
+    columnGap: espacios.espacio3,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: espacios.espacio2,
+  },
+  botonMarcarTodas: {
+    justifyContent: 'center',
+    minHeight: ALTO_MINIMO_ACCION,
+  },
+  textoMarcarTodas: { textDecorationLine: 'underline' },
+  cargandoMarcarTodas: { opacity: 0.5 },
+  esqueletos: { gap: espacios.espacioOpcion },
   grupos: { gap: espacios.espacio5 },
   grupo: { gap: espacios.espacio3 },
-  lista: { gap: espacios.espacioOpcion },
-  tarjeta: {
-    alignItems: 'flex-start',
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-    padding: espacios.espacio4,
-  },
-  circuloIcono: {
-    alignItems: 'center',
-    borderRadius: TAMANO_CIRCULO_AVISO / 2,
-    borderWidth: 1,
-    height: TAMANO_CIRCULO_AVISO,
+  listaGrupo: {},
+  espacioEntreFilas: {
+    height: espacios.espacio2,
     justifyContent: 'center',
-    width: TAMANO_CIRCULO_AVISO,
   },
-  cuerpoTarjeta: { flex: 1, gap: espacios.espacioIcono },
-  filaSuperior: {
-    alignItems: 'flex-start',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-    justifyContent: 'space-between',
+  separador: {
+    height: 1,
+    marginHorizontal: espacios.espacio4,
   },
-  tituloTarjeta: { flex: 1 },
-  marcaHora: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio1 },
-  puntoSinLeer: {
-    borderRadius: TAMANO_PUNTO / 2,
-    height: TAMANO_PUNTO,
-    width: TAMANO_PUNTO,
+  errorBajoFila: {
+    marginTop: espacios.espacio2,
   },
   vacio: {
     alignItems: 'center',
