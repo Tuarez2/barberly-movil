@@ -1,5 +1,5 @@
 // Bienvenida (54:18, T10.59) con "Continuar con Google" (AUT-01, AUT-02, D-40).
-import { useIsFocused, useRouter } from 'expo-router';
+import { type Href, useIsFocused, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -23,6 +23,8 @@ import { useInicio } from '@/componentes/inicio/contexto-inicio';
 import { LogoBarberly } from '@/componentes/logo-barberly';
 import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
+import { consumirDestinoPendiente } from '@/sesion/destino-pendiente';
+import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { esCodigo, esDemasiadosIntentos, MENSAJES_ACCESO, mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
@@ -38,6 +40,7 @@ export default function Bienvenida() {
   const router = useRouter();
   const { colores } = useTema();
   const enfocada = useIsFocused();
+  const { entrarComoInvitado } = useSesion();
   const margenes = useSafeAreaInsets();
   const { width: ancho } = useWindowDimensions();
   const google = useAcceso(entrarConGoogle);
@@ -71,6 +74,14 @@ export default function Bienvenida() {
   }, [fuentesListas, logoLayoutListo, medirLogo, splashActivo]);
 
   const altoVeloSuperior = margenes.top + espacios.espacio5;
+
+  // D-115: «Explorar sin cuenta» abre Explorar o, si un enlace o QR (D-82, D-109) esperaba, ese destino.
+  const explorarSinCuenta = () => {
+    haptica.toque();
+    const pendiente = consumirDestinoPendiente();
+    entrarComoInvitado();
+    router.replace((pendiente ?? '/explorar') as Href);
+  };
 
   const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
@@ -228,6 +239,24 @@ export default function Bienvenida() {
                 <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTextoPrimario }]}>
                   {textos.bienvenida.crearCuentaAccion}
                 </Text>
+              </Text>
+            </Pressable>
+          </Entrada>
+          <Entrada
+            indice={indiceBase + 5}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={textos.bienvenida.explorarSinCuenta}
+              onPress={explorarSinCuenta}
+              style={estilos.enlace}
+              testID="boton-explorar-sin-cuenta"
+            >
+              <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+                {textos.bienvenida.explorarSinCuenta}
               </Text>
             </Pressable>
           </Entrada>

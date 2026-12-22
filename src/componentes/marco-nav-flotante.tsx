@@ -59,6 +59,8 @@ export function useMargenNavFlotante(): number {
 interface PropiedadesMarco<Seccion extends string> extends BottomTabBarProps {
   pestanas: readonly Pestana<Seccion>[];
   alAccionar?: () => void;
+  // D-115: el modo invitado intercepta pestañas que piden cuenta; true = ya se atendió el toque.
+  alIntentar?: (seccion: Seccion) => boolean;
 }
 
 export function MarcoNavFlotante<Seccion extends string>({
@@ -67,6 +69,7 @@ export function MarcoNavFlotante<Seccion extends string>({
   navigateToTab,
   pestanas,
   alAccionar,
+  alIntentar,
 }: PropiedadesMarco<Seccion>) {
   const { modo } = useTema();
   const camaraVisible = useContext(ContextoCamaraVisible);
@@ -74,6 +77,7 @@ export function MarcoNavFlotante<Seccion extends string>({
   const activa = pestanas.find((pestana) => pestana.seccion === nombreActivo)?.seccion;
 
   const alElegir = (destino: Seccion) => {
+    if (alIntentar?.(destino)) return;
     if (pestanas.some((pestana) => pestana.seccion === destino && pestana.esAccion)) {
       alAccionar?.();
       return;

@@ -54,6 +54,7 @@ import {
   reiniciarFiltros,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
+import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { esPropietario, primerNombre } from '@/sesion/rol';
 import { textos } from '@/textos';
@@ -82,7 +83,8 @@ const MENSAJES_UBICACION = {
 } as const;
 
 export default function Explorar() {
-  const { perfil } = useSesion();
+  const { perfil, invitado } = useSesion();
+  const pedirCuenta = usePedirCuenta();
   const router = useRouter();
   const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
@@ -101,11 +103,19 @@ export default function Explorar() {
   const solicitudUbicacion = useRef(0);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
-  const consulta = useBarberias(aConsulta(filtros, busqueda));
-  const proximas = useMisCitas({ estados: ESTADOS_PROXIMAS, desdeAhora: true });
+  // D-115: sin cuenta no hay favoritas; un filtro que quedó de otra sesión no se envía.
+  const consulta = useBarberias(
+    aConsulta(invitado ? { ...filtros, favoritas: false } : filtros, busqueda),
+  );
+  const proximas = useMisCitas({
+    estados: ESTADOS_PROXIMAS,
+    desdeAhora: true,
+    habilitada: !invitado,
+  });
   const favorita = useAlternarFavorita();
 
-  if (!perfil) return <PantallaCarga />;
+  // D-115: el invitado no tiene perfil y Explorar le sirve igual.
+  if (!perfil && !invitado) return <PantallaCarga />;
 
   const barberias = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const hayFiltros = hayFiltrosActivos(filtros, busqueda);
@@ -127,11 +137,13 @@ export default function Explorar() {
     reiniciarFiltros();
   };
 
-  const alternarFavorita = (barberia: BarberiaListada) =>
+  const alternarFavorita = (barberia: BarberiaListada) => {
+    if (pedirCuenta('favoritas')) return;
     favorita.mutate(
       { id: barberia.id, esFavorita: !barberia.esFavorita },
       { onError: () => haptica.error() },
     );
+  };
 
   // RN-BUS-A: el permiso se pide solo aquí, al tocar "Cerca de ti"; la posición queda en memoria.
   const alternarCerca = async () => {
@@ -314,14 +326,14 @@ export default function Explorar() {
           <View style={[estilos.margen, estilos.cabecera]}>
             <View style={estilos.saludo}>
               <Text style={[tipografia.textoChicoMedio, { color: colores.colorTextoSecundario }]}>
-                {t.saludo(primerNombre(perfil))}
+                {perfil ? t.saludo(primerNombre(perfil)) : t.saludoInvitado}
               </Text>
               <TituloDestacado
                 tramos={[linea1, { texto: te }, { texto: haces, resaltado: true }, { texto: hoy }]}
                 estilo={tipografia.tituloDetalle}
               />
             </View>
-            <CampanaNotificaciones destino="/(cliente)/notificaciones" />
+            {invitado ? null : <CampanaNotificaciones destino="/(cliente)/notificaciones" />}
           </View>
         </Entrada>
 
@@ -331,7 +343,7 @@ export default function Explorar() {
           </View>
         ) : null}
 
-        {esPropietario(perfil) ? (
+        {perfil && esPropietario(perfil) ? (
           <Entrada
             indice={1}
             paso={pasoEntrada}
@@ -385,7 +397,7 @@ export default function Explorar() {
           </View>
         </Entrada>
 
-        {proxima ? (
+        {proxima && !invitado ? (
           <Entrada
             indice={2}
             paso={pasoEntrada}
@@ -444,8 +456,12 @@ export default function Explorar() {
             <Chip
               acento
               etiqueta={t.accesoFavoritas}
-              seleccionado={filtros.favoritas}
-              alPresionar={() => cambiarFiltros({ favoritas: !filtros.favoritas })}
+              seleccionado={!invitado && filtros.favoritas}
+              alPresionar={() => {
+                // D-115: las favoritas son de una cuenta.
+                if (pedirCuenta('favoritas')) return;
+                cambiarFiltros({ favoritas: !filtros.favoritas });
+              }}
               testID="chip-favoritas"
             />
           </FilaHorizontalDesvanecida>
@@ -471,7 +487,12 @@ export default function Explorar() {
           duracion={duracionEntrada}
           activo={contenidoListoParaEntrar}
         >
-          <TarjetaAsesor alAbrir={() => router.push('/(cliente)/(pestanas)/asesor')} />
+          <TarjetaAsesor
+            alAbrir={() => {
+              if (pedirCuenta('asesor')) return;
+              router.push('/(cliente)/(pestanas)/asesor');
+            }}
+          />
         </Entrada>
 
         <View style={estilos.seccion}>

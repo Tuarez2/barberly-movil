@@ -152,11 +152,15 @@ interface PaginaMisCitas {
 export function useMisCitas({
   estados,
   desdeAhora = false,
+  habilitada = true,
 }: {
   estados: readonly EstadoCita[];
   desdeAhora?: boolean;
+  // D-115: quien explora sin cuenta no lanza esta consulta privada.
+  habilitada?: boolean;
 }) {
   return useInfiniteQuery({
+    enabled: habilitada,
     queryKey: [...CLAVE_MIS_CITAS, { estados, desdeAhora }],
     queryFn: async ({ pageParam }) => {
       const desde = desdeAhora ? (pageParam.desde ?? new Date().toISOString()) : undefined;

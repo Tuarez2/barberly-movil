@@ -3,14 +3,40 @@ import { useReducedMotion } from 'react-native-reanimated';
 
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { esRutaPerfilBarberoDeepLink, guardarDestinoPendiente } from '@/sesion/destino-pendiente';
+import { rutaPermitidaParaInvitado } from '@/sesion/modo-invitado';
+import { ProveedorPedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
 
 // Rutas protegidas (AUT-08): sin sesión, a la Bienvenida; sin teléfono, a Completa tu perfil (D-40).
 // D-82, D-109: guarda un destino válido cuando el acceso interrumpe un enlace directo.
 export default function LayoutCliente() {
-  const { estado, perfil } = useSesion();
+  const { estado, perfil, invitado } = useSesion();
   const rutaActual = usePathname();
   const reducir = useReducedMotion();
+  const opcionesPila = ({ route }: { route: { name: string } }) =>
+    route.name === 'barberias/[id]/index'
+      ? {
+          headerShown: false,
+          animation: 'none' as const,
+          // La escena anterior sigue visible durante el fundido del detalle.
+          presentation: 'transparentModal' as const,
+          gestureEnabled: false,
+          contentStyle: { backgroundColor: 'transparent' },
+        }
+      : { headerShown: false, animation: reducir ? ('none' as const) : ('default' as const) };
+  // D-115: sin cuenta solo se entra a Explorar, Ver todas, Detalle, Perfil del barbero y sus
+  // trabajos; todo lo demás (incluida la reserva por enlace directo) vuelve a la Bienvenida.
+  if (invitado) {
+    if (!rutaPermitidaParaInvitado(rutaActual)) {
+      guardarDestinoPendiente(rutaActual);
+      return <Redirect href="/bienvenida" />;
+    }
+    return (
+      <ProveedorPedirCuenta>
+        <Stack screenOptions={opcionesPila} />
+      </ProveedorPedirCuenta>
+    );
+  }
   if (estado === 'cargando') return <PantallaCarga />;
   if (estado === 'sin-conexion' && esRutaPerfilBarberoDeepLink(rutaActual)) {
     guardarDestinoPendiente(rutaActual);
@@ -25,20 +51,5 @@ export default function LayoutCliente() {
     guardarDestinoPendiente(rutaActual);
     return <Redirect href={perfil.perfilCompleto ? '/aceptar-terminos' : '/completar-perfil'} />;
   }
-  return (
-    <Stack
-      screenOptions={({ route }) =>
-        route.name === 'barberias/[id]/index'
-          ? {
-              headerShown: false,
-              animation: 'none',
-              // La escena anterior sigue visible durante el fundido del detalle.
-              presentation: 'transparentModal',
-              gestureEnabled: false,
-              contentStyle: { backgroundColor: 'transparent' },
-            }
-          : { headerShown: false, animation: reducir ? 'none' : 'default' }
-      }
-    />
-  );
+  return <Stack screenOptions={opcionesPila} />;
 }

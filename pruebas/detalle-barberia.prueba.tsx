@@ -5,6 +5,7 @@ import { act, fireEvent, screen, within } from '@testing-library/react-native';
 import { Linking } from 'react-native';
 
 import type { BarberoBarberia, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
+import { ProveedorPedirCuenta } from '@/sesion/pedir-cuenta';
 import { urlWhatsappContacto } from '@/utilidades/contacto-barberia';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
@@ -485,5 +486,42 @@ describe('T2.13: Detalle de barbería', () => {
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
       params: { id: ID, servicioId: CORTE.id, sinPasoServicio: '1' },
     });
+  });
+});
+
+describe('D-115: Detalle de barbería sin cuenta', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockAviso = undefined;
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  const renderComoInvitado = () =>
+    renderConConsultas(
+      <ProveedorPedirCuenta>
+        <Detalle />
+      </ProveedorPedirCuenta>,
+    );
+
+  it('Reservar, el asesor y la favorita piden la cuenta y no abren nada ni llaman a la API', async () => {
+    api();
+    await renderComoInvitado();
+    await screen.findByText('Clásica Norte');
+    const llamadas = fetchSimulado.mock.calls.length;
+
+    await fireEvent.press(screen.getByTestId('boton-reservar'));
+    expect(screen.getByLabelText('Crea tu cuenta para reservar')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-asesor'));
+    expect(screen.getByLabelText('Crea tu cuenta para usar el asesor')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('hoja-pedir-cuenta-ahora-no'));
+
+    await fireEvent.press(screen.getByTestId('boton-favorita'));
+    expect(screen.getByLabelText('Crea tu cuenta para guardar favoritas')).toBeTruthy();
+
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    expect(fetchSimulado.mock.calls).toHaveLength(llamadas);
   });
 });

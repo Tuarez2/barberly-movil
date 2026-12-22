@@ -46,6 +46,10 @@ interface Sesion {
   estado: EstadoSesion;
   perfil: PerfilUsuario | undefined;
   errorPerfil: unknown;
+  // D-115: «Explorar sin cuenta». Solo en memoria: no se guarda y al reabrir la app vuelve la
+  // Bienvenida. Es verdadero solo sin sesión; entrar, salir o invalidarse la sesión lo limpian.
+  invitado: boolean;
+  entrarComoInvitado: () => void;
   // AUT-09: undefined mientras carga; null = rol cliente; si no, la membresía BARBERO elegida.
   activa: MembresiaActiva | undefined;
   // D-44, ADM-12: verdadero solo si la membresía BARBERO activa puede editar su horario.
@@ -74,6 +78,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const enLinea = useEnLinea();
   const [estado, setEstado] = useState<EstadoSesion>('cargando');
   const [intento, setIntento] = useState(0);
+  const [invitadoActivo, setInvitadoActivo] = useState(false);
   // Elección guardada en expo-secure-store; undefined mientras se lee.
   const [guardada, setGuardada] = useState<string | null | undefined>(undefined);
   // D-73: verdadero si se arrancó sin red con el perfil guardado y falta renovar el token.
@@ -180,6 +185,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       descartarFlujoAsesor();
       void borrarCacheUsuario(idActual);
       setGuardada(undefined);
+      // D-115: una sesión vencida lleva a la Bienvenida, nunca al modo invitado.
+      setInvitadoActivo(false);
       setEstado('sin-sesion');
     });
     escucharTerminosPendientes(() => {
@@ -310,6 +317,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       fijarRenovacionPendiente(false);
       marcarEnLinea();
       await clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+      setInvitadoActivo(false);
       setEstado('con-sesion');
     },
     [clienteConsultas],
@@ -332,8 +340,15 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     descartarFlujoAsesor();
     await borrarCacheUsuario(idActual);
     setGuardada(undefined);
+    // D-115: cerrar sesión lleva siempre a la Bienvenida, nunca al modo invitado.
+    setInvitadoActivo(false);
     setEstado('sin-sesion');
   }, [clienteConsultas]);
+
+  // D-115: solo se puede explorar sin cuenta cuando no hay sesión; no toca almacenamiento ni red.
+  const entrarComoInvitado = useCallback(() => {
+    setInvitadoActivo(true);
+  }, []);
 
   const reintentar = useCallback(() => {
     setEstado('cargando');
@@ -345,6 +360,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       estado,
       perfil,
       errorPerfil: consultaPerfil.error,
+      invitado: invitadoActivo && estado === 'sin-sesion',
+      entrarComoInvitado,
       activa,
       puedeEditarHorario,
       eleccionUsoPendiente,
@@ -359,6 +376,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       estado,
       perfil,
       consultaPerfil.error,
+      invitadoActivo,
+      entrarComoInvitado,
       activa,
       puedeEditarHorario,
       eleccionUsoPendiente,

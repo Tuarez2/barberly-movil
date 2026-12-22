@@ -36,8 +36,24 @@ export const textos = {
     crearCuentaPrefijo: '¿No tienes cuenta? ',
     crearCuentaAccion: 'Crear cuenta',
     crearCuenta: '¿No tienes cuenta? Crear cuenta',
+    // D-115: enlace discreto para mirar Explorar sin cuenta.
+    explorarSinCuenta: 'Explorar sin cuenta',
     // D-40: acceso con la cuenta de Google, por Firebase.
     google: 'Continuar con Google',
+  },
+  // D-115: hoja que pide crear la cuenta cuando el invitado toca algo que necesita sesión.
+  invitado: {
+    titulos: {
+      // La segunda parte va destacada; juntas dan el título completo.
+      reservar: ['Crea tu cuenta para ', 'reservar'],
+      favoritas: ['Crea tu cuenta para ', 'guardar favoritas'],
+      asesor: ['Crea tu cuenta para ', 'usar el asesor'],
+      citas: ['Crea tu cuenta para ', 'ver tus citas'],
+    },
+    texto: 'Es gratis y toma menos de un minuto.',
+    crearCuenta: 'Crear cuenta',
+    iniciarSesion: 'Ya tengo cuenta',
+    ahoraNo: 'Ahora no',
   },
   inicioSesion: {
     titulo: 'Hola de nuevo',
@@ -163,6 +179,8 @@ export const textos = {
     'Eres propietario: administra tu barbería, tu equipo y tus estadísticas desde el panel web de Barlis.',
   explorar: {
     saludo: (nombre: string) => `Hola, ${nombre}`,
+    // D-115: el invitado no tiene nombre.
+    saludoInvitado: 'Hola',
     // App 2.0 (56:24): "¿Qué corte" y, en cursiva, "te haces hoy?" con "haces" en rojo.
     titulo: ['¿Qué corte\n', 'te ', 'haces ', 'hoy?'] as const,
     seccionBarberias: 'Barberías',
