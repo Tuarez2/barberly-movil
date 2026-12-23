@@ -264,8 +264,8 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
       `Bearer ${jwtFresco}`,
     );
     expect(mockBorrados).toEqual([
-      'file:///cache/Camera/selfie-app.jpg',
       'file:///cache/ImageManipulator/comprimida-app.jpg',
+      'file:///cache/Camera/selfie-app.jpg',
     ]);
     expect(fotoAsesor(AMBITO_ASESOR_APP)).toBe(FOTO_MEMORIA);
   });
