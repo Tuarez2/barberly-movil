@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { DeslizadorAntesDespues } from '@/componentes/deslizador-antes-despues';
 import { Icono } from '@/componentes/icono';
+import { urlArchivo } from '@/api/cliente';
 import { textos } from '@/textos';
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 
@@ -17,7 +18,7 @@ interface PropiedadesMarcoImagen {
   // URI data: de la foto del cliente y de la simulación.
   foto: string | null;
   simulada: string | null;
-  // Foto real del portafolio de este estilo, ya como URL completa.
+  // Foto real del portafolio de este estilo, como la entrega la API.
   referencia: string | null;
   generando: boolean;
   alFallarReferencia: () => void;
@@ -57,7 +58,7 @@ export function MarcoImagen({
         <Image
           accessible
           accessibilityLabel={t.fotoReferencia}
-          source={{ uri: referencia }}
+          source={{ uri: urlArchivo(referencia) }}
           cachePolicy="disk"
           contentFit="cover"
           onError={alFallarReferencia}

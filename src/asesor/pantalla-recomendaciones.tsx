@@ -25,7 +25,7 @@ import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { type RasgosConsultaEstilo, useGenerarPruebatelo } from '@/api/asesor';
-import { ErrorApi, urlArchivo } from '@/api/cliente';
+import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { descartarFlujoAsesor, vigilarSegundoPlano } from '@/asesor/flujo-asesor';
 import { useFotoAsesor } from '@/asesor/foto-asesor';
@@ -421,7 +421,7 @@ export function PantallaRecomendaciones({
 
   const referenciaDe = (elemento: ElementoRecomendacion) => {
     const referencia = elemento.fotoReferencia;
-    return referencia && !fotosFallidas[referencia.id] ? urlArchivo(referencia.url) : null;
+    return referencia && !fotosFallidas[referencia.id] ? referencia.url : null;
   };
 
   const ejecutarAccionPrincipal = () => {

@@ -5,6 +5,7 @@ import { Image } from 'expo-image';
 import { Image as ImagenEnMemoria, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CodigoEstiloCorte } from '@/api/asesor';
+import { urlArchivo } from '@/api/cliente';
 import { MarcoImagen } from '@/asesor/marco-imagen';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
@@ -191,7 +192,7 @@ function Compacta({
         ) : referencia ? (
           <Image
             accessible={false}
-            source={{ uri: referencia }}
+            source={{ uri: urlArchivo(referencia) }}
             cachePolicy="disk"
             contentFit="cover"
             onError={alFallarReferencia}
