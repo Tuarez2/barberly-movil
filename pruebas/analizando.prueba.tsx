@@ -535,6 +535,36 @@ describe.each(FLUJOS)('D-129: al abrir los resultados %s', (_flujo, Pantalla) =>
     expect(screen.queryByTestId('asesor-analizando')).toBeNull();
   });
 
+  it('si la navegación falla, la pantalla no se queda atascada', async () => {
+    jest.useFakeTimers();
+    await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder();
+    mockEmpujar.mockImplementationOnce(() => {
+      throw new Error('sin ruta');
+    });
+
+    // El error se atrapa dentro de `act`: si sale de él, React deja de aplicar los cambios.
+    await act(async () => {
+      expect(() => jest.advanceTimersByTime(PAUSA_RESULTADO_MS)).toThrow('sin ruta');
+    });
+    await avanzar(RETENCION_RESULTADOS_MS);
+
+    expect(screen.getByTestId('camara-asesor')).toBeTruthy();
+  });
+
+  it('al pasar a segundo plano con los resultados abiertos se suelta sin esperar', async () => {
+    jest.useFakeTimers();
+    await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder();
+    await avanzar(PAUSA_RESULTADO_MS);
+
+    await cambiarEstado('background');
+
+    expect(screen.queryByTestId('asesor-analizando')).toBeNull();
+  });
+
   it('si los resultados se abren al recuperar el foco, tampoco se monta la cámara', async () => {
     jest.useFakeTimers();
     const { rerender } = await montar(Pantalla);
@@ -551,6 +581,8 @@ describe.each(FLUJOS)('D-129: al abrir los resultados %s', (_flujo, Pantalla) =>
     await rerender();
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
     sigueElAnalisis();
+    // RN-27: la foto no se quedó pintada mientras esperaba sin foco.
+    expect(screen.queryByTestId('foto-analisis', { includeHiddenElements: true })).toBeNull();
 
     mockEnfocada = false;
     await rerender();

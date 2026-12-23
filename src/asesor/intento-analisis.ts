@@ -62,13 +62,15 @@ class Intento implements ControlIntento {
 export type FaseAnalisis =
   | { tipo: 'libre' }
   // `enviada`: copia comprimida de frente que ya va camino de la API. `listo`: hay respuesta y se
-  // muestran los pasos completos. `abiertos`: ya se abrieron los resultados encima.
+  // muestran los pasos completos. `abiertos`: ya se abrieron los resultados encima. `sinFoto`: los
+  // resultados esperan a que vuelva el foco y la foto ya no se pinta (RN-27).
   | {
       tipo: 'analizando';
       fotos: FotosAsesor;
       enviada: string | null;
       listo: boolean;
       abiertos: boolean;
+      sinFoto: boolean;
     }
   // Error con salida. `fotos` es null cuando ya no se puede reintentar con las mismas.
   | { tipo: 'fallo'; fallo: FalloAnalisis; fotos: FotosAsesor | null };
@@ -118,11 +120,29 @@ export function useIntentoAnalisis() {
     [borrarOriginales],
   );
 
+  const marcarAbiertos = useCallback(
+    () =>
+      setFase((previa) => (previa.tipo === 'analizando' ? { ...previa, abiertos: true } : previa)),
+    [],
+  );
+  const quitarFoto = useCallback(
+    () =>
+      setFase((previa) => (previa.tipo === 'analizando' ? { ...previa, sinFoto: true } : previa)),
+    [],
+  );
+  // Deja la pantalla de analisis una vez abiertos los resultados. Antes de eso no hace nada.
+  const soltar = useCallback(
+    () => setFase((previa) => (previa.tipo === 'analizando' && previa.abiertos ? LIBRE : previa)),
+    [],
+  );
+
   // En segundo plano el analisis sigue; al volver se comprueba el limite. En la pantalla de error,
   // pasar a segundo plano borra las fotos (RN-27).
   useEffect(() => {
     const suscripcion = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') actual.current?.vigente();
+      // Android detiene el segundo de espera: la foto pintada no espera a la vuelta (RN-27).
+      if (estado === 'background') soltar();
       // Con la respuesta ya recibida no se reintenta: las originales no esperan a que acabe la pausa.
       if (estado === 'background' && actual.current?.terminado) borrarOriginales();
       if (estado === 'background' && enFallo.current) {
@@ -131,7 +151,7 @@ export function useIntentoAnalisis() {
       }
     });
     return () => suscripcion.remove();
-  }, [borrarOriginales]);
+  }, [borrarOriginales, soltar]);
 
   // Muestra el error. Las fotos se conservan para reintentar, salvo con el tope de intentos o si la
   // app ya esta en segundo plano.
@@ -141,17 +161,6 @@ export function useIntentoAnalisis() {
     enFallo.current = true;
     setFase({ tipo: 'fallo', fallo, fotos: conservar ? fotos : null });
   };
-
-  const marcarAbiertos = useCallback(
-    () =>
-      setFase((previa) => (previa.tipo === 'analizando' ? { ...previa, abiertos: true } : previa)),
-    [],
-  );
-  // Deja la pantalla de analisis una vez abiertos los resultados. Antes de eso no hace nada.
-  const soltar = useCallback(
-    () => setFase((previa) => (previa.tipo === 'analizando' && previa.abiertos ? LIBRE : previa)),
-    [],
-  );
 
   const enCurso = useCallback(() => actual.current !== null, []);
   // Hay algo que descartar: un análisis sin respuesta o un error a la vista. Con la respuesta ya
@@ -181,6 +190,7 @@ export function useIntentoAnalisis() {
       enviada: null,
       listo: false,
       abiertos: false,
+      sinFoto: false,
     } as const;
     setFase(analizando);
     let enviada: string | null = null;
@@ -231,5 +241,5 @@ export function useIntentoAnalisis() {
     );
   };
 
-  return { fase, enviar, descartar, enCurso, cancelable, marcarAbiertos, soltar };
+  return { fase, enviar, descartar, enCurso, cancelable, marcarAbiertos, quitarFoto, soltar };
 }

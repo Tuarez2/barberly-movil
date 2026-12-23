@@ -207,6 +207,7 @@ export function PantallaAsesor({
     descartar: descartarAnalisis,
     cancelable: analisisCancelable,
     marcarAbiertos,
+    quitarFoto,
     soltar: soltarAnalisis,
   } = analisis;
   const resultadosAbiertos = analisis.fase.tipo === 'analizando' && analisis.fase.abiertos;
@@ -425,14 +426,17 @@ export function PantallaAsesor({
     const abrirResultados = (abrir: () => void) => {
       const alAbrir = () => {
         haptica.exito();
-        abrir();
+        // Antes de abrir: si la navegación falla, el segundo de espera suelta la pantalla igual.
         marcarAbiertos();
+        abrir();
       };
       // Sin foco no se empuja nada encima de la otra pantalla.
       if (conFoco.current) alAbrir();
       else {
         porAbrir.current = alAbrir;
         vigilanciaPorAbrir.current = vigilarSegundoPlano();
+        // La espera puede ser larga: el rostro pintado se suelta ya.
+        quitarFoto();
       }
       return true;
     };
@@ -901,11 +905,11 @@ export function PantallaAsesor({
     const nombreMostrar = nombreBarberia ?? t.estaBarberia;
 
     if (analisis.fase.tipo === 'analizando') {
-      const { fotos: enviadas, enviada, listo } = analisis.fase;
+      const { fotos: enviadas, enviada, listo, sinFoto } = analisis.fase;
       return marco(
         <PantallaAnalizando
           enviada={enviada}
-          foto={enviadas.frente}
+          foto={sinFoto ? null : enviadas.frente}
           listo={listo}
           pasos={barberiaId ? t.pasosAnalisis(nombreMostrar) : t.pasosAnalisisApp}
         />,

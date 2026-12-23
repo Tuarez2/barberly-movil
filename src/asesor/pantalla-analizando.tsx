@@ -37,8 +37,8 @@ export const DEMORAS_MS = [8_000, 20_000] as const;
 export const ESPERA_DETECCION_MS = 600;
 
 export interface PropiedadesAnalizando {
-  // Archivo temporal de la foto de frente.
-  foto: string;
+  // Archivo temporal de la foto de frente, o null si ya no se debe pintar (ni sus puntos).
+  foto: string | null;
   // Copia comprimida que ya se está enviando, o null si aún no salió.
   enviada: string | null;
   pasos: readonly string[];
@@ -131,16 +131,18 @@ export function PantallaAnalizando({ foto, enviada, pasos, listo }: PropiedadesA
         ]}
         testID="ovalo-analisis"
       >
-        <Image
-          cachePolicy="none"
-          contentFit="cover"
-          onDisplay={() => setPintada(true)}
-          source={{ uri: foto }}
-          style={StyleSheet.absoluteFill}
-          testID="foto-analisis"
-          transition={0}
-        />
-        {rostro
+        {foto ? (
+          <Image
+            cachePolicy="none"
+            contentFit="cover"
+            onDisplay={() => setPintada(true)}
+            source={{ uri: foto }}
+            style={StyleSheet.absoluteFill}
+            testID="foto-analisis"
+            transition={0}
+          />
+        ) : null}
+        {foto && rostro
           ? puntosEnOvalo(rostro, interior.ancho, interior.alto).map((punto, indice) => (
               <View
                 key={indice}
