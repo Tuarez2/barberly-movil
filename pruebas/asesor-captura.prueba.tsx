@@ -256,7 +256,8 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await tomarSelfie();
 
     await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,Rk9UTw=='));
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    // D-129: la original se borra al abrir los resultados, tras la pausa.
+    await waitFor(() => expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]));
     const enCache = JSON.stringify([
       cliente
         .getQueryCache()
@@ -290,7 +291,7 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
 
     await tomarSelfie();
 
-    await waitFor(() => expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]));
+    await waitFor(() => expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]));
   });
 
   it('una foto de la galería sigue el mismo camino; si se cancela no se envía nada', async () => {
@@ -306,7 +307,7 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await omitirPerfilYNuca();
 
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
-    await waitFor(() => expect(mockBorrados).toEqual([FOTO_GALERIA, FOTO_COMPRIMIDA]));
+    await waitFor(() => expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_GALERIA]));
   });
 
   it('sin permiso de cámara lo pide y deja elegir de la galería', async () => {
@@ -335,9 +336,12 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
   });
 
   it('D-26: mientras la API responde se ve la animación de análisis', async () => {
-    fetchSimulado.mockImplementation((url) =>
+    fetchSimulado.mockImplementation((url, opciones) =>
       url.endsWith('/asesor-estilo')
-        ? new Promise<Response>(() => undefined)
+        ? // Como el fetch real, al abortar se rechaza: al desmontar no queda nada pendiente.
+          new Promise<Response>((_resolver, rechazar) =>
+            opciones.signal?.addEventListener('abort', () => rechazar(new Error('AbortError'))),
+          )
         : Promise.resolve(respuesta(200, { datos: { id: 'b1', nombre: 'Barbería Urdesa' } })),
     );
     await renderConConsultas(<Asesor />);
@@ -345,7 +349,13 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await tomarSelfie();
 
     expect(await screen.findByTestId('asesor-analizando')).toBeTruthy();
-    expect(screen.getByText('Análisis')).toBeTruthy();
+    // D-129: solo el título, sin X, subtítulo ni distintivo.
+    expect(screen.getByText('Asesor de estilo')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Analizando tu estilo' })).toBeTruthy();
+    expect(screen.queryByText('Análisis')).toBeNull();
+    expect(screen.queryByText('IA')).toBeNull();
+    expect(screen.queryByTestId('nombre-barberia')).toBeNull();
+    expect(screen.queryByTestId('boton-cerrar-asesor')).toBeNull();
   });
 });
 
@@ -358,7 +368,7 @@ describe('T5.4: estados del asesor', () => {
 
     expect(await screen.findByTestId('asesor-foto-no-valida')).toBeTruthy();
     expect(screen.queryByText('crudo')).toBeNull();
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
 
     await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
@@ -409,7 +419,7 @@ describe('T5.4: estados del asesor', () => {
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
   });
 
-  it('salir en el mismo ciclo que «Analizar» no deja el envío bloqueado', async () => {
+  it('D-129: salir en el mismo ciclo que «Analizar» cancela el envío y no deja bloqueado el siguiente', async () => {
     api(error('IMAGEN_NO_VALIDA', 422));
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
@@ -421,11 +431,13 @@ describe('T5.4: estados del asesor', () => {
       void fireEvent.press(analizar);
       void fireEvent.press(salida);
     });
-    await screen.findByTestId('asesor-foto-no-valida');
+    // Cancelado antes de salir del teléfono: no se envía nada y la foto se borra.
+    await waitFor(() => expect(mockBorrados).toContain(FOTO_CAMARA));
+    expect(llamadasConsulta()).toHaveLength(0);
+    expect(screen.queryByTestId('asesor-foto-no-valida')).toBeNull();
 
-    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
     await tomarSelfie();
-    await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
   });
 
   it('RN-29, D-128: LIMITE_IA_ALCANZADO dice los análisis de hoy con el número de la API (74:726)', async () => {
@@ -462,19 +474,25 @@ describe('T5.4: estados del asesor', () => {
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
   });
 
-  it('CU-16 A4: IA_NO_DISPONIBLE muestra que el asesor no responde y Reintentar vuelve a la cámara (74:753)', async () => {
+  it('CU-16 A4, D-129: IA_NO_DISPONIBLE muestra que el asesor no responde y conserva la foto (74:753)', async () => {
     api(error('IA_NO_DISPONIBLE', 503));
     await renderConConsultas(<Asesor />);
 
     await tomarSelfie();
 
-    expect(await screen.findByTestId('asesor-no-disponible')).toBeTruthy();
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
-    await fireEvent.press(screen.getByTestId('boton-reintentar'));
+    expect(await screen.findByTestId('asesor-error-analisis')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'No pudimos analizar tus fotos. Este intento no cuenta en tu límite de hoy.',
+      ),
+    ).toBeTruthy();
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA]);
+    await fireEvent.press(screen.getByTestId('boton-otras-fotos'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
   });
 
-  it('otro error (sin conexión) se avisa sobre la cámara con su texto', async () => {
+  it('D-129: sin conexión se muestra la pantalla de error, sin decir que no se descontó', async () => {
     fetchSimulado.mockImplementation((url) =>
       url.endsWith('/asesor-estilo')
         ? Promise.reject(new Error('red'))
@@ -484,11 +502,10 @@ describe('T5.4: estados del asesor', () => {
 
     await tomarSelfie();
 
-    expect(await screen.findByTestId('aviso-asesor')).toBeTruthy();
-    expect(
-      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
-    ).toBeTruthy();
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    expect(await screen.findByTestId('asesor-error-analisis')).toBeTruthy();
+    expect(screen.getByText('Revisa tu internet e inténtalo de nuevo.')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA]);
   });
 });
 
@@ -658,12 +675,12 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     // RN-27: se borran las 3 originales y sus versiones comprimidas.
     await waitFor(() =>
       expect(mockBorrados).toEqual([
+        FOTO_COMPRIMIDA,
+        FOTO_COMPRIMIDA,
+        FOTO_COMPRIMIDA,
         FOTO_CAMARA,
         FOTO_PERFIL,
         FOTO_NUCA,
-        FOTO_COMPRIMIDA,
-        FOTO_COMPRIMIDA,
-        FOTO_COMPRIMIDA,
       ]),
     );
   });

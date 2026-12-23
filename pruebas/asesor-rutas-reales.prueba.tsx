@@ -223,7 +223,10 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
-    await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
+    // D-129: tras la respuesta se ven los pasos completos antes de abrir los resultados.
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'), {
+      timeout: 5_000,
+    });
     expect(await screen.findByText('Tu corte ideal')).toBeTruthy();
     expect(screen.getByText('Fade bajo')).toBeTruthy();
     expect(screen.getByText('Pompadour')).toBeTruthy();
@@ -263,7 +266,7 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     );
   });
 
-  it('cuando la consulta falla por red, vuelve a la cámara mostrando el aviso visible encima de la cámara', async () => {
+  it('con un error sin reintento, vuelve a la cámara mostrando el aviso visible encima de la cámara', async () => {
     fetchSimulado.mockImplementation(async (url, opciones) => {
       const { pathname } = new URL(url);
       if (pathname === '/api/v1/autenticacion/renovar') {
@@ -274,7 +277,7 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
       if (pathname === '/api/v1/usuarios/yo') return respuesta(200, { datos: PERFIL });
       if (pathname === '/api/v1/usuarios/yo/token-push') return respuesta(204);
       if (pathname === '/api/v1/asesor-estilo' && opciones?.method === 'POST') {
-        throw new TypeError('Network request failed');
+        return respuesta(422, { error: { codigo: 'DATOS_INVALIDOS', mensaje: 'x' } });
       }
       return respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: 'x' } });
     });
@@ -295,9 +298,7 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
     expect(await screen.findByTestId('aviso-asesor')).toBeTruthy();
-    expect(
-      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Revisa los datos marcados.')).toBeTruthy();
     // T10.83: el aviso va en una hoja inferior, completo, y la cámara sigue montada detrás.
     expect(screen.getByTestId('camara-asesor')).toBeTruthy();
     expect(screen.getByTestId('hoja-aviso-asesor')).toBeTruthy();

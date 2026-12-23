@@ -94,6 +94,21 @@ describe('T10.81: descarte del flujo del asesor (RN-27)', () => {
     parar();
   });
 
+  it('D-129: si se monta con la app ya en segundo plano, el plazo corre desde ese momento', () => {
+    llenarFlujo();
+    // En las pruebas `currentState` es un doble de Jest: se fija y se restaura a mano.
+    const estado = AppState as { currentState: unknown };
+    const anterior = estado.currentState;
+    estado.currentState = 'background';
+    const parar = vigilarSegundoPlano();
+
+    jest.advanceTimersByTime(MAXIMO_SEGUNDO_PLANO_MS);
+
+    expect(estaVacio()).toBe(true);
+    estado.currentState = anterior;
+    parar();
+  });
+
   it('si el temporizador no corrió en segundo plano, al volver pasados 10 minutos se descarta', () => {
     llenarFlujo();
     const reloj = jest.spyOn(Date, 'now');
