@@ -22,7 +22,7 @@ import { publicarBrillo, publicarExposicion, publicarRostros } from './lecturas'
 // 2 sin análisis: modo manual.
 export type NivelAnalisis = 0 | 1 | 2;
 
-// Resoluciones moderadas (D-103): la foto de ~1280×720 (la app igual la reduce a ~768 px) y el análisis de
+// Resoluciones moderadas (D-103): la foto de ~1280×720 (la app sube hasta 1024 px y no agranda) y el análisis de
 // ~640×480 admiten más combinaciones en frontales de gama baja que el valor por defecto de la librería.
 export const RESOLUCION_FOTO = CommonResolutions.HD_16_9;
 export const RESOLUCION_ANALISIS = CommonResolutions.VGA_4_3;
