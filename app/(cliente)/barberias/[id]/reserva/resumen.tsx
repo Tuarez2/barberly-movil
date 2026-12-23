@@ -41,6 +41,8 @@ import {
   prepararFotoPruebateloParaSubir,
   useFotoPruebateloReserva,
 } from '@/asesor/foto-pruebatelo-reserva';
+import { marcarNotaTocada, notaParaElResumen, useNotaSugerida } from '@/asesor/notas-asesor';
+import { noPreguntarPorSimulaciones } from '@/asesor/simulaciones-asesor';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
@@ -251,11 +253,25 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const fotoBorrador = useFotoBorrador(estado.barberiaId);
   const fotoPruebatelo = useFotoPruebateloReserva(estado.consultaEstiloId);
 
-  const { control, handleSubmit, setError } = useForm<EntradaNotas, unknown, SalidaNotas>({
+  const { control, handleSubmit, setError, setValue, getValues } = useForm<
+    EntradaNotas,
+    unknown,
+    SalidaNotas
+  >({
     resolver: zodResolver(esquemaNotas),
     defaultValues: { notas: obtenerNotasBorrador(estado.barberiaId) },
   });
   const notas = useWatch({ control, name: 'notas' }) ?? '';
+  // D-128: «Dile a tu barbero» del asesor llega escrito; nunca pisa lo que el cliente escribió y
+  // se quita si la reserva deja de ser la de esa consulta.
+  const notaSugerida = useNotaSugerida();
+  useEffect(() => {
+    if (notasBloqueadas) return;
+    const nueva = notaParaElResumen(estado.consultaEstiloId, getValues('notas') ?? '');
+    if (nueva === null) return;
+    setValue('notas', nueva);
+    guardarNotasBorrador(estado.barberiaId, nueva);
+  }, [estado.consultaEstiloId, estado.barberiaId, notasBloqueadas, getValues, setValue]);
 
   const uriFoto = fotoBorrador?.uri ?? fotoPruebatelo?.dataUri ?? null;
   const ocupado =
@@ -400,6 +416,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         const simulacion = elegida ? null : fotoPruebateloReserva(estado.consultaEstiloId);
         limpiarBorradorReserva();
         descartarFotoPruebateloReserva();
+        // D-128: con la cita hecha ya no se pregunta por las simulaciones sin guardar.
+        noPreguntarPorSimulaciones();
         let fotoParaSubir = elegida;
         let falloFoto = false;
         if (!fotoParaSubir && simulacion) {
@@ -862,6 +880,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
                   // La API rechaza saltos de línea en notas (RN / contrato): limpia texto pegado.
                   const limpio = texto.replace(/[\r\n]+/g, ' ');
                   field.onChange(limpio);
+                  marcarNotaTocada();
                   guardarNotasBorrador(estado.barberiaId, limpio);
                 }}
                 onBlur={field.onBlur}
@@ -870,6 +889,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
               />
             )}
           />
+          {notas !== '' && notas === notaSugerida ? (
+            <Text
+              style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+              testID="nota-sugerida"
+            >
+              {textos.asesor.notaSugerida}
+            </Text>
+          ) : null}
           <Text
             accessibilityLabel={t.etiquetaContador(notas.length, MAXIMO_NOTAS_CITA)}
             style={[tipografia.ayuda, estilos.contador, { color: colores.colorTextoSecundario }]}

@@ -138,6 +138,9 @@ const RESULTADO_APP: DatosConsultaEstiloApp = {
         descripcion: 'Degradado que empieza sobre la oreja',
       },
       motivo: 'Suaviza los laterales y equilibra tu rostro',
+      indicacionBarbero: 'Degradado bajo en los lados y arriba corto con textura.',
+      semanasMantenimiento: 2,
+      minutosPeinado: 3,
     },
     {
       estilo: {
@@ -146,6 +149,9 @@ const RESULTADO_APP: DatosConsultaEstiloApp = {
         descripcion: 'Volumen alto hacia arriba y atrás',
       },
       motivo: 'Aprovecha tu cabello ondulado',
+      indicacionBarbero: 'Lados cortos a tijera y volumen arriba hacia atrás.',
+      semanasMantenimiento: 3,
+      minutosPeinado: 10,
     },
   ],
   pruebasRestantes: 4,
@@ -264,7 +270,7 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
     expect(fotoAsesor(AMBITO_ASESOR_APP)).toBe(FOTO_MEMORIA);
   });
 
-  it('T5.13 y T8.60: RecomendacionesApp muestra rasgos sin borde, carrusel con puntos, fotos de portafolio, "Ver más" abierto por defecto y botón fijo dinámico (RN-27)', async () => {
+  it('D-128: RecomendacionesApp muestra la foto de referencia, la ficha del corte y el botón fijo que sigue a la opción abierta (RN-27)', async () => {
     guardarFotoAsesor(AMBITO_ASESOR_APP, FOTO_MEMORIA);
     const cliente = crearClienteConsultas();
     cliente.setQueryData(claveResultadoAsesorApp, RESULTADO_APP);
@@ -278,6 +284,7 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
                   ...OPCION_CENTRO,
                   fotosPortafolio: [
                     { id: 'fp-1', url: 'https://archivos.prueba/fade-1.jpg', estilo: 'fade-bajo' },
+                    { id: 'fp-2', url: 'https://archivos.prueba/fade-2.jpg', estilo: 'fade-bajo' },
                   ],
                 },
               ]
@@ -297,48 +304,35 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
       }
       return respuesta(404, {});
     });
+    // La simulación automática ya se pidió para este análisis: aquí se prueba el botón.
+    reclamarSimulacionAutomatica(RESULTADO_APP.consultaId);
 
     const anexar = jest.spyOn(FormData.prototype, 'append');
     await renderConConsultas(<RecomendacionesApp />, cliente);
 
-    // Rasgos como datos sin borde; notas ocultas hasta tocar "Ver análisis".
-    expect(await screen.findByText('Fade bajo')).toBeTruthy();
-    expect(screen.getByTestId('chip-rasgo-rostro')).toHaveTextContent(/Ovalado/);
-    expect(screen.getByTestId('chip-rasgo-cabello')).toHaveTextContent(/Ondulado/);
-    expect(screen.getByTestId('chip-rasgo-largo')).toHaveTextContent(/Medio/);
-    expect(screen.queryByTestId('analisis-notas')).toBeNull();
-    await fireEvent.press(screen.getByTestId('boton-ver-analisis'));
-    expect(screen.getByTestId('analisis-notas')).toHaveTextContent('Buen volumen arriba');
-
-    // Fotos de portafolio en fade-bajo; sin galería en pompadour (decisión 5).
-    expect(await screen.findByTestId('fotos-recomendacion-fade-bajo')).toBeTruthy();
-    expect(screen.queryByTestId('fotos-recomendacion-pompadour')).toBeNull();
-
-    // Carrusel con puntos (sin flechas ni "1 de 2") y "Ver más" abierto por defecto.
+    expect(await screen.findByTestId('opcion-abierta-fade-bajo')).toBeTruthy();
+    expect(screen.getByTestId('chip-rasgo-rostro')).toHaveTextContent('Rostro ovalado');
     expect(screen.getByTestId('etiqueta-mejor-opcion')).toHaveTextContent('Mejor opción');
-    expect(screen.getByTestId('puntos-carrusel').props.accessibilityLabel).toBe('Estilo 1 de 2');
-    expect(screen.queryByTestId('indicador-carrusel')).toBeNull();
-    expect(screen.queryByTestId('carrusel-siguiente')).toBeNull();
     expect(screen.getByText('Suaviza los laterales y equilibra tu rostro')).toBeTruthy();
-    expect(screen.getByTestId('descripcion-fade-bajo')).toHaveTextContent(
-      'Degradado que empieza sobre la oreja',
+    expect(screen.getByTestId('mantenimiento-fade-bajo')).toHaveTextContent(/cada 2 semanas/);
+    expect(screen.getByTestId('peinado-fade-bajo')).toHaveTextContent(/3 minutos/);
+    expect(screen.getByTestId('dile-a-tu-barbero-fade-bajo')).toHaveTextContent(
+      /Degradado bajo en los lados/,
     );
-    await fireEvent.press(screen.getByTestId('boton-ver-mas-fade-bajo'));
-    expect(screen.queryByTestId('descripcion-fade-bajo')).toBeNull();
+    // Una sola foto real de referencia; el estilo sin fotos no deja marco.
+    expect(await screen.findByTestId('foto-referencia-fade-bajo')).toBeTruthy();
+    expect(screen.getAllByTestId(/^foto-referencia-/)).toHaveLength(1);
+    expect(screen.queryByTestId('miniatura-referencia-pompadour')).toBeNull();
     expect(screen.getByTestId('boton-donde-hacertelo')).toHaveTextContent(
       'Dónde hacerme un Fade bajo',
     );
 
-    // Un solo botón Pruébatelo para el estilo visible.
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-fade-bajo'));
     expect(await screen.findByTestId('pruebatelo-resultado-fade-bajo')).toBeTruthy();
     expect(anexar).toHaveBeenCalledWith('estilo', 'fade-bajo');
     anexar.mockRestore();
 
-    // Al avanzar al segundo estilo mediante el punto del carrusel, cambia el botón fijo.
-    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-    expect(screen.getByTestId('puntos-carrusel').props.accessibilityLabel).toBe('Estilo 2 de 2');
-    expect(screen.queryByTestId('etiqueta-mejor-opcion')).toBeNull();
+    await fireEvent.press(screen.getByTestId('abrir-pompadour'));
     expect(screen.getByTestId('boton-donde-hacertelo')).toHaveTextContent(
       'Dónde hacerme un Pompadour',
     );

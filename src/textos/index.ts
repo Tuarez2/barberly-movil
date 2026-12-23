@@ -1,3 +1,10 @@
+// «Cabello liso» aunque la IA responda «liso» o «cabello liso».
+function conRasgo(nombre: string, valor: string, repetido: RegExp): string {
+  const limpio = valor.trim().replace(repetido, '').toLocaleLowerCase('es');
+  const texto = nombre ? `${nombre} ${limpio}` : limpio;
+  return texto.charAt(0).toLocaleUpperCase('es') + texto.slice(1);
+}
+
 export const textos = {
   perfilBarberoReserva: {
     servicios: 'Servicios',
@@ -573,8 +580,15 @@ export const textos = {
           : `Te quedan ${cantidad} simulaciones este mes`,
     // Tope antiabuso diario (74:726; LIMITE_IA_ALCANZADO, RN-29, D-102): se renueva a medianoche.
     limiteTitulo: ['Por hoy, ', 'es todo.'] as const,
-    limite: (fecha: string) => `Hiciste muchos análisis hoy. Vuelve a intentarlo el ${fecha}.`,
-    limiteSinHora: 'Hiciste muchos análisis hoy. Vuelve a intentarlo mañana.',
+    // D-128: con el número que envía la API.
+    limite: (analisis?: number) =>
+      analisis
+        ? `Llegaste a tus ${analisis} análisis de hoy. Vuelve mañana.`
+        : 'Llegaste a tu límite de análisis de hoy. Vuelve mañana.',
+    limitesDelAsesor: (analisis: number, simulaciones: number) =>
+      `${analisis} análisis al día y ${simulaciones} simulaciones al mes.`,
+    limitesAnalisis: (analisis: number) => `${analisis} análisis al día.`,
+    limitesUsaSimulacion: 'Cada análisis usa una simulación para mostrarte la primera opción.',
     // Sin coincidencias (74:705; RN-30).
     sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
     sinCoincidencias:
@@ -590,37 +604,15 @@ export const textos = {
     explorarBarberias: 'Explorar barberías',
     // Recomendaciones (59:139; T5.5, T5.12, T5.13; IA-04, IA-05, RES-13, D-48, D-49).
     recomendacionesTitulo: 'Tu corte ideal',
-    resumenRasgos: (forma: string, cabello: string) =>
-      `Rostro ${forma.toLocaleLowerCase('es')} · pelo ${cabello.toLocaleLowerCase('es')}`,
-    chipRostro: (forma: string) => `Rostro ${forma.toLocaleLowerCase('es')}`,
-    chipCabello: (tipo: string) => `Cabello ${tipo.toLocaleLowerCase('es')}`,
-    chipLargo: (largo: string) => `Largo ${largo.toLocaleLowerCase('es')}`,
-    verAnalisis: 'Ver análisis',
-    ocultarAnalisis: 'Ocultar análisis',
+    // D-128: rasgos con su nombre, sin repetirlo si la IA ya lo dice.
+    rasgoRostro: (forma: string) => conRasgo('Rostro', forma, /^(forma |rostro |cara )+/i),
+    rasgoCabello: (tipo: string) => conRasgo('Cabello', tipo, /^(cabello |pelo )+/i),
+    rasgoLargo: (largo: string) => conRasgo('', largo, /^(largo |cabello |pelo )+/i),
     mejorOpcion: 'Mejor opción',
-    indicadorPagina: (actual: number, total: number) => `${actual} de ${total}`,
-    estiloPosicion: (actual: number, total: number) => `Estilo ${actual} de ${total}`,
-    estiloAnterior: 'Estilo anterior',
-    estiloSiguiente: 'Siguiente estilo',
-    verMas: 'Ver más',
-    verMenos: 'Ver menos',
-    tusRasgos: 'Tus rasgos',
-    formaRostro: 'Forma del rostro',
-    tipoCabello: 'Tipo de cabello',
-    largoCabello: 'Largo del cabello',
-    notas: 'Notas',
     orientativo:
       'Recomendación orientativa generada por IA. El resultado depende de tu cabello y de tu barbero.',
-    teRecomendamos: 'Te recomendamos',
     conBarberos: (nombres: string[]) => `Con ${nombres.join(', ')}`,
-    pistaRecomendacion: 'Elige este corte para reservarlo',
-    pistaRecomendacionEstilo: 'Elige este estilo para ver dónde hacértelo',
-    reservarCorte: 'Reservar este corte',
     reservarEstilo: (nombre: string) => `Reservar ${nombre}`,
-    reservarEstiloEnBarberia: (nombre: string, barberia: string) =>
-      `Reservar ${nombre} en ${barberia}`,
-    trabajosEstilo: 'Trabajos de este estilo',
-    dondeHacertelo: 'Dónde hacértelo',
     dondeHacermeEstilo: (estilo: string) => `Dónde hacerme un ${estilo}`,
     sinResultadosMensaje: 'No pudimos mostrar tus resultados, intenta de nuevo.',
     volverAsesor: 'Volver al asesor',
@@ -632,22 +624,37 @@ export const textos = {
       'Ninguna barbería publicada ofrece este estilo todavía. Prueba con otro corte o explora todas las barberías.',
     dondeHacerteloDesde: (precio: string, duracion: string) => `Desde ${precio} · ${duracion}`,
     dondeHacerteloPista: 'Abre la reserva en esta barbería con el servicio elegido',
-    // Pruébatelo (sin nodo; IA-10, D-36, RN-IA-B): imagen simulada, solo en memoria.
-    pruebatelo: 'Pruébatelo',
-    // D-102: esqueleto de la tarjeta mientras se genera la simulación automática o manual.
-    pruebateloGenerando: 'Generando tu simulación…',
-    pruebasRestantes: (cantidad: number) =>
-      cantidad === 1 ? 'Te queda 1 prueba este mes' : `Te quedan ${cantidad} pruebas este mes`,
-    pruebasAgotadas: (fecha: string) => `Usaste tus pruebas de este mes. Se renuevan el ${fecha}.`,
-    pruebasAgotadasSinHora: 'Usaste tus pruebas de este mes. Se renuevan el 1 del próximo mes.',
-    ultimaPrueba: (fecha: string) => `Esta fue tu última prueba del mes. Se renuevan el ${fecha}.`,
-    ultimaPruebaSinHora: 'Esta fue tu última prueba del mes. Se renuevan el 1 del próximo mes.',
+    // Tu corte ideal (D-128): la imagen simulada vive solo en memoria (RN-IA-B).
+    verComoQuedaria: 'Ver cómo me quedaría',
+    reintentarSimulacion: 'Reintentar',
+    preparandoSimulacion: 'Preparando cómo te quedaría…',
+    fotoReferencia: 'Foto de referencia',
+    mantenimiento: 'Mantenimiento',
+    peinado: 'Peinado',
+    cadaSemanas: (semanas: number) => (semanas === 1 ? 'cada semana' : `cada ${semanas} semanas`),
+    minutosPeinado: (minutos: number) => (minutos === 1 ? '1 minuto' : `${minutos} minutos`),
+    dileATuBarbero: 'Dile a tu barbero',
+    otrasOpciones: 'Otras opciones para ti',
+    otrasOpcionesAyuda: 'Mira cómo te quedaría la que más te guste',
+    pistaAbrirOpcion: 'Abre esta opción',
+    pruebasAgotadas: (fecha: string, limite?: number) =>
+      `Usaste tus ${limite ? `${limite} ` : ''}simulaciones de este mes. Se renuevan el ${fecha}.`,
+    pruebasAgotadasSinHora: (limite?: number) =>
+      `Usaste tus ${limite ? `${limite} ` : ''}simulaciones de este mes. Se renuevan el 1 del próximo mes.`,
+    notaSugerida: 'Lo sugirió el asesor. Puedes cambiarlo o borrarlo',
+    salirTitulo: ['¿Salir sin guardar ', 'tu simulación?'] as const,
+    salirTexto: 'Si sales ahora, la imagen simulada se borra.',
+    guardarYSalir: 'Guardar y salir',
+    salirSinGuardar: 'Salir sin guardar',
+    seguirAqui: 'Seguir aquí',
     // IA_NO_DISPONIBLE (también por saldo agotado del proveedor, D-102): aviso amable, sin descuento.
     pruebateloNoDisponible: 'La simulación no está disponible ahora. No se descontó tu prueba.',
     // DATOS_INVALIDOS en Pruébatelo: la foto no sirve; se vuelve a tomar en el asesor.
     pruebateloFotoInvalida: 'No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.',
-    // D-72: guardar la simulación de Pruébatelo en la galería del cliente por decisión explícita.
-    guardarEnGaleria: 'Guardar en mi galería',
+    // D-72: guardar la simulación en la galería del cliente por decisión explícita.
+    guardar: 'Guardar',
+    guardada: 'Guardada',
+    etiquetaGuardar: 'Guardar la simulación en tu galería',
     guardadaEnGaleria: 'Imagen guardada en tu galería.',
     sinPermisoGaleria: 'Sin permiso para guardar en tu galería. Puedes activarlo en ajustes.',
     errorGuardarGaleria: 'No pudimos guardar la imagen en tu galería. Intenta de nuevo.',

@@ -54,7 +54,7 @@ import { lineaDeApoyo, MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { AccionesRevision, RevisionFotos } from '@/asesor/revision-fotos';
-import { renovacionDe, ZONA_LIMITE_IA } from '@/asesor/pruebatelo';
+import { simulacionDisponibleRecordada, textoLimites } from '@/asesor/limites';
 import { GuiaPose } from '@/asesor/silueta-pose';
 import { AnalisisAsesor } from '@/componentes/analisis-asesor';
 import { Aviso } from '@/componentes/aviso';
@@ -85,7 +85,6 @@ import {
   tipografia,
   useTema,
 } from '@/tema';
-import { diaMesLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.asesor;
@@ -109,8 +108,6 @@ const TAMANO_CIRCULO = 144;
 const TAMANO_ANILLO = 172;
 const ALFA_CIRCULO_ERROR = 0.22;
 const TAMANO_CONSEJO = 36;
-// D-102: el contador visible son las simulaciones del mes (6 rayas); el análisis no tiene contador.
-const SIMULACIONES_MENSUALES = 6;
 // Flash de pantalla de la frontal: luz física, no tema. Debe ser blanco puro en claro y oscuro,
 // por eso es una constante propia y no un token de color.
 const BLANCO_FLASH = '#FFFFFF';
@@ -786,13 +783,12 @@ export function PantallaAsesor({
   }
 
   const pantallaLimite = () => {
-    // D-102: tope antiabuso diario; la hora de renovación llega solo en el error.
-    const renuevaEn = renovacionDe(consulta.error);
+    // D-102, D-128: tope diario, con el número que envía la API.
     return marco(
       <EstadoAsesor
         icono="reloj"
         titulo={t.limiteTitulo}
-        mensaje={renuevaEn ? t.limite(diaMesLocal(renuevaEn, ZONA_LIMITE_IA)) : t.limiteSinHora}
+        mensaje={t.limite(perfil.limitesIa?.analisisDiarios)}
         testID="asesor-limite"
       />,
       barberiaId ? (
@@ -815,6 +811,12 @@ export function PantallaAsesor({
       { soloCerrar: true },
     );
   };
+
+  // D-128: sin simulaciones (o con la bandera apagada) no se dice que el análisis usa una.
+  const textoDeLimites = textoLimites(perfil.limitesIa, {
+    simulacion: simulacionDisponibleRecordada(),
+    usaUna: perfil.pruebasIaRestantes > 0,
+  });
 
   const privacidad = (
     <Entrada indice={2}>
@@ -971,6 +973,8 @@ export function PantallaAsesor({
         />,
         <AccionesRevision
           simulaciones={perfil.pruebasIaRestantes}
+          renuevaEn={perfil.renuevaEn}
+          limites={perfil.limitesIa}
           alAnalizar={() => {
             // Mientras se consulta, tocar otra vez enviaría dos veces (dos consultas del mes).
             if (consulta.isPending || !enLinea) return;
@@ -1280,7 +1284,18 @@ export function PantallaAsesor({
       <Entrada indice={1}>
         <View style={estilos.encabezadoDescubre}>
           <TituloDestacado tramos={[t.descubre[0], { texto: t.descubre[1] }]} />
-          <ContadorSimulaciones restantes={perfil.pruebasIaRestantes} />
+          <ContadorSimulaciones
+            restantes={perfil.pruebasIaRestantes}
+            limite={perfil.limitesIa?.simulacionesMensuales}
+          />
+          {textoDeLimites ? (
+            <Text
+              style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+              testID="limites-asesor"
+            >
+              {textoDeLimites}
+            </Text>
+          ) : null}
         </View>
       </Entrada>
       {privacidad}
@@ -1340,10 +1355,11 @@ export function PantallaAsesor({
 
 const ICONOS_CONSEJO: readonly NombreIcono[] = ['usuario', 'camara', 'tijera'];
 
-function ContadorSimulaciones({ restantes }: { restantes: number }) {
+function ContadorSimulaciones({ restantes, limite }: { restantes: number; limite?: number }) {
   const { colores } = useTema();
   const texto = t.simulacionesRestantes(restantes);
-  const rayas = Math.max(SIMULACIONES_MENSUALES, restantes);
+  // D-128: tantas rayas como el límite de la API; sin él (perfil sin conexión), solo el texto.
+  const rayas = limite ? Math.max(limite, restantes) : 0;
   return (
     <View
       accessible

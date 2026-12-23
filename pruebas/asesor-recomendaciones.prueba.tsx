@@ -3,23 +3,31 @@
 // y la consulta, y sin resultado vuelve al asesor sin llamar a la API.
 // T5.7: Pruébatelo (IA-10, D-36, RN-27, RN-IA-B) con la API simulada en cada estado.
 import { File } from 'expo-file-system';
-import { guardarRestantes, guardarSimulacion, simulacionesDe } from '@/asesor/simulaciones-asesor';
+import {
+  guardarRestantes,
+  guardarSimulacion,
+  noPreguntarPorSimulaciones,
+  simulacionesDe,
+} from '@/asesor/simulaciones-asesor';
 import 'react-native-gesture-handler/jestSetup';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { AccessibilityInfo, ScrollView } from 'react-native';
+import * as MediaLibrary from 'expo-media-library';
+import { AccessibilityInfo, BackHandler, ScrollView } from 'react-native';
 
 import {
   claveResultadoAsesor,
   type CodigoEstiloCorte,
   type DatosConsultaEstilo,
 } from '@/api/asesor';
+import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
 import { descartarFotoAsesor, fotoAsesor, guardarFotoAsesor } from '@/asesor/foto-asesor';
 import {
   olvidarSimulacionesAutomaticas,
   reclamarSimulacionAutomatica,
 } from '@/asesor/simulacion-automatica';
 import { rutaPaso } from '@/reserva/estado-reserva';
+import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 import { colores } from '@/tema';
 
 import Recomendaciones from '../app/(cliente)/barberias/[id]/asesor/recomendaciones';
@@ -40,6 +48,10 @@ jest.mock('expo-router', () => ({
   // Sin navegador real: el efecto corre al montar, como al recibir el foco.
   useFocusEffect: (efecto: () => void | (() => void)) =>
     jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
+}));
+jest.mock('expo-media-library', () => ({
+  requestPermissionsAsync: jest.fn(),
+  Asset: { create: jest.fn(async () => ({})) },
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -74,6 +86,9 @@ function recomendacion(
       etiquetasEstilo,
     },
     motivo: `Motivo de ${nombre}`,
+    indicacionBarbero: null as string | null,
+    semanasMantenimiento: null as number | null,
+    minutosPeinado: null as number | null,
     barberos: barberos.map((nombreVisible, indice) => ({
       id: `${id}-br${indice}`,
       nombreVisible,
@@ -121,6 +136,7 @@ beforeEach(() => {
     }
     return respuesta(404, {});
   });
+  descartarFlujoAsesor();
   descartarFotoAsesor();
   olvidarSimulacionesAutomaticas();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
@@ -140,29 +156,65 @@ function responderPruebatelo(manejador: () => Promise<Response>) {
 }
 
 describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
-  it('IA-04, T5.13 y T8.60: muestra rasgos sin borde, "Ver análisis" oculto, carrusel con puntos y botón con barbería', async () => {
+  it('D-128: etiquetas de rasgos, una sola opción abierta (la primera) y las demás compactas en su orden', async () => {
     await renderConResultado();
 
     expect(await screen.findByText('Tu corte ideal')).toBeTruthy();
-    expect(screen.getByTestId('chip-rasgo-rostro')).toHaveTextContent(/Ovalado/);
-    expect(screen.getByTestId('chip-rasgo-cabello')).toHaveTextContent(/Ondulado/);
-    expect(screen.getByTestId('chip-rasgo-largo')).toHaveTextContent(/Medio/);
-    expect(screen.queryByTestId('rasgos-asesor')).toBeNull();
-    expect(screen.queryByTestId('analisis-notas')).toBeNull();
-    await fireEvent.press(screen.getByTestId('boton-ver-analisis'));
-    expect(screen.getByTestId('analisis-notas')).toHaveTextContent('Remolino en la coronilla');
+    expect(screen.getByTestId('chip-rasgo-rostro')).toHaveTextContent('Rostro ovalado');
+    expect(screen.getByTestId('chip-rasgo-cabello')).toHaveTextContent('Cabello ondulado');
+    expect(screen.getByTestId('chip-rasgo-largo')).toHaveTextContent('Medio');
+    expect(screen.queryByText('Ver análisis')).toBeNull();
+    expect(screen.queryByText('Remolino en la coronilla')).toBeNull();
+    expect(screen.queryByTestId('carrusel-estilos')).toBeNull();
 
-    expect(screen.getByTestId('etiqueta-mejor-opcion')).toHaveTextContent('Mejor opción');
-    expect(screen.getByTestId('puntos-carrusel').props.accessibilityLabel).toBe('Estilo 1 de 3');
-    expect(screen.queryByTestId('indicador-carrusel')).toBeNull();
-    expect(screen.queryByTestId('carrusel-siguiente')).toBeNull();
-    expect(screen.getByTestId('aviso-orientativo')).toBeTruthy();
+    expect(screen.getAllByTestId(/^opcion-abierta-/)).toHaveLength(1);
+    expect(screen.getByTestId('opcion-abierta-s1')).toBeTruthy();
+    expect(screen.getAllByTestId('etiqueta-mejor-opcion')).toHaveLength(1);
+    expect(screen.getByText('Otras opciones para ti')).toBeTruthy();
     expect(screen.getByText('Motivo de Textured crop')).toBeTruthy();
-    expect(screen.getAllByText('$8.00 · 30 min')).toHaveLength(3);
+    expect(screen.getByText('Motivo de Mid fade').props.numberOfLines).toBe(2);
+    // Precio, duración y barberos van en la opción abierta.
+    expect(screen.getAllByText('$8.00 · 30 min')).toHaveLength(1);
     expect(screen.getByText('Con Luis, Mario')).toBeTruthy();
-    expect(screen.getByText('Quiff corto')).toBeTruthy();
     expect(screen.queryByText('Cuarto corte')).toBeNull();
-    expect(await screen.findByText('Reservar Textured crop en Barbería Norte')).toBeTruthy();
+    expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar Textured crop');
+    expect(screen.getByTestId('aviso-orientativo')).toBeTruthy();
+    // Sin perfil guardado no hay números de límites que escribir.
+    expect(screen.queryByTestId('limites-asesor')).toBeNull();
+  });
+
+  it('D-128: mantenimiento, peinado y «Dile a tu barbero»; con rasgos ya nombrados no se repiten', async () => {
+    await renderConResultado({
+      ...RESULTADO,
+      rasgos: {
+        formaRostro: 'rostro cuadrado',
+        tipoCabello: 'Cabello liso',
+        largoCabello: 'largo corto',
+        notas: null,
+      },
+      recomendaciones: [
+        {
+          ...recomendacion('s1', 'Fade bajo', []),
+          indicacionBarbero: 'Degradado bajo y arriba con textura.',
+          semanasMantenimiento: 2,
+          minutosPeinado: 1,
+        },
+        recomendacion('s2', 'Sin ficha', []),
+      ],
+    });
+
+    expect(await screen.findByTestId('chip-rasgo-rostro')).toHaveTextContent('Rostro cuadrado');
+    expect(screen.getByTestId('chip-rasgo-cabello')).toHaveTextContent('Cabello liso');
+    expect(screen.getByTestId('chip-rasgo-largo')).toHaveTextContent('Corto');
+    expect(screen.getByTestId('mantenimiento-s1')).toHaveTextContent(/cada 2 semanas/);
+    expect(screen.getByTestId('peinado-s1')).toHaveTextContent(/1 minuto/);
+    expect(screen.getByTestId('dile-a-tu-barbero-s1')).toHaveTextContent(
+      /Degradado bajo y arriba con textura\./,
+    );
+    // Sin ficha ni indicación no se muestra nada de eso.
+    await fireEvent.press(screen.getByTestId('abrir-s2'));
+    expect(screen.queryByTestId('mantenimiento-s2')).toBeNull();
+    expect(screen.queryByTestId('dile-a-tu-barbero-s2')).toBeNull();
   });
 
   it('T10.62: en claro, Tu corte ideal usa el tema y el latón va en su tono con contraste (D-100)', async () => {
@@ -177,21 +229,30 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
     });
   });
 
-  it('IA-05, RES-13, T5.13: deslizar al segundo corte anuncia "Estilo 2 de 3", actualiza el botón y reserva con ese servicio', async () => {
+  it('IA-05, RES-13, D-128: abrir la segunda compacta la primera, se desplaza y el botón rojo la sigue', async () => {
     const anunciar = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => undefined);
+    const desplazar = jest
+      .spyOn(ScrollView.prototype, 'scrollTo')
+      .mockImplementation(() => undefined);
     try {
       await renderConResultado();
-      await screen.findByText('Reservar Textured crop en Barbería Norte');
+      await screen.findByTestId('opcion-abierta-s1');
 
-      await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-      expect(screen.getByTestId('puntos-carrusel').props.accessibilityLabel).toBe('Estilo 2 de 3');
-      expect(screen.queryByTestId('etiqueta-mejor-opcion')).toBeNull();
-      expect(anunciar).toHaveBeenCalledWith('Estilo 2 de 3');
-      expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent(
-        'Reservar Mid fade en Barbería Norte',
-      );
+      await fireEvent.press(screen.getByTestId('abrir-s2'));
+      await fireEvent(screen.getByTestId('recomendacion-s2'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 400, width: 300, height: 500 } },
+      });
+
+      expect(screen.getAllByTestId(/^opcion-abierta-/)).toHaveLength(1);
+      expect(screen.getByTestId('opcion-abierta-s2')).toBeTruthy();
+      // La primera sigue siendo «Mejor opción», ahora compacta.
+      expect(screen.getByTestId('abrir-s1')).toBeTruthy();
+      expect(screen.getByTestId('etiqueta-mejor-opcion')).toBeTruthy();
+      expect(anunciar).toHaveBeenCalledWith('Mid fade');
+      expect(desplazar).toHaveBeenCalledWith({ y: 388, animated: true });
+      expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar Mid fade');
 
       await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
 
@@ -207,30 +268,25 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
       });
     } finally {
       anunciar.mockRestore();
+      desplazar.mockRestore();
     }
   });
 
-  it('T5.13: respeta reducir movimiento al cambiar de página y actualiza al deslizar con el dedo', async () => {
+  it('D-128: con «reducir movimiento» el desplazamiento no se anima', async () => {
     mockReducir = true;
     const desplazar = jest
       .spyOn(ScrollView.prototype, 'scrollTo')
       .mockImplementation(() => undefined);
     try {
       await renderConResultado();
-      await screen.findByText('Reservar Textured crop en Barbería Norte');
+      await screen.findByTestId('opcion-abierta-s1');
 
-      await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-      expect(desplazar).toHaveBeenCalledWith(expect.objectContaining({ animated: false }));
-
-      // Simula deslizar con el dedo hasta la tercera página.
-      const carrusel = screen.getByTestId('carrusel-estilos');
-      await fireEvent(carrusel, 'momentumScrollEnd', {
-        nativeEvent: { contentOffset: { x: 1500, y: 0 } },
+      await fireEvent.press(screen.getByTestId('abrir-s3'));
+      await fireEvent(screen.getByTestId('recomendacion-s3'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 700, width: 300, height: 500 } },
       });
-      expect(screen.getByTestId('puntos-carrusel').props.accessibilityLabel).toBe('Estilo 3 de 3');
-      expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent(
-        'Reservar Quiff corto en Barbería Norte',
-      );
+
+      expect(desplazar).toHaveBeenCalledWith({ y: 688, animated: false });
     } finally {
       desplazar.mockRestore();
     }
@@ -329,7 +385,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     await renderPruebatelo(RESULTADO);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
     expect(screen.queryByText('Pruébatelo')).toBeNull();
   });
 
@@ -339,7 +395,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     await renderConConsultas(<Recomendaciones />, cliente);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
   });
 
   it('la foto de otra barbería no se usa', async () => {
@@ -349,7 +405,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     await renderConConsultas(<Recomendaciones />, cliente);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
   });
 
   it('IA-10, T5.13: un solo botón genera con la foto en memoria y muestra el comparador y las pruebas restantes', async () => {
@@ -358,12 +414,12 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     responderPruebatelo(() => new Promise<Response>((resolver) => (responder = resolver)));
     const { cliente } = await renderPruebatelo();
 
-    expect(screen.getAllByTestId('boton-pruebatelo')).toHaveLength(1);
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    expect(screen.getByTestId('boton-ver-como-s1')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
-    // Generando: aviso corto de 1 línea sobre el botón en estado cargando.
+    // Generando: el aviso va dentro del marco de la imagen.
     expect(await screen.findByTestId('pruebatelo-generando-s1')).toBeTruthy();
-    expect(screen.getByText('Generando tu simulación…')).toBeTruthy();
+    expect(screen.getByText('Preparando cómo te quedaría…')).toBeTruthy();
     const [[url, opciones]] = llamadasPruebatelo() as [[string, RequestInit]];
     expect(url).toBe('http://api.prueba/api/v1/asesor-estilo/pruebatelo');
     expect(opciones.method).toBe('POST');
@@ -387,10 +443,11 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
       uri: `data:image/png;base64,${SIMULADA_BASE64}`,
     });
     expect(screen.getByTestId('deslizador-s1-aviso')).toBeTruthy();
-    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent('Te queda 1 prueba este mes');
-    // Al pasar al siguiente corte todavía queda 1 prueba y aparece el botón para ese corte.
-    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent(
+      'Te queda 1 simulación este mes',
+    );
+    // Todavía queda 1 y los demás cortes conservan su botón.
+    expect(screen.getByTestId('boton-ver-como-s2')).toBeTruthy();
     // RN-IA-B: ni la foto ni la imagen simulada quedan en la caché de consultas ni de mutaciones.
     const enCache = JSON.stringify([
       cliente
@@ -406,17 +463,53 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     expect(enCache).not.toContain(FOTO);
   });
 
+  it('D-128: tocar la tarjeta solo la abre; su botón la abre y genera, una sola a la vez', async () => {
+    let responder: (valor: Response) => void = () => undefined;
+    responderPruebatelo(() => new Promise<Response>((resolver) => (responder = resolver)));
+    await renderPruebatelo();
+
+    await fireEvent.press(screen.getByTestId('abrir-s2'));
+    expect(screen.getByTestId('opcion-abierta-s2')).toBeTruthy();
+    expect(llamadasPruebatelo()).toHaveLength(0);
+
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s3'));
+    expect(screen.getByTestId('opcion-abierta-s3')).toBeTruthy();
+    expect(await screen.findByTestId('pruebatelo-generando-s3')).toBeTruthy();
+    for (const clave of ['s1', 's2']) {
+      expect(screen.getByTestId(`boton-ver-como-${clave}`).props.accessibilityState).toMatchObject({
+        disabled: true,
+      });
+    }
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
+    expect(llamadasPruebatelo()).toHaveLength(1);
+
+    await act(async () => responder(exito(4)));
+
+    expect(await screen.findByTestId('pruebatelo-resultado-s3')).toBeTruthy();
+    expect(screen.queryByTestId('boton-ver-como-s3')).toBeNull();
+    // Compacta, la miniatura muestra su simulación y no vuelve el botón.
+    await fireEvent.press(screen.getByTestId('abrir-s1'));
+    expect(screen.getByTestId('miniatura-simulada-s3').props.source).toEqual({
+      uri: `data:image/png;base64,${SIMULADA_BASE64}`,
+    });
+    expect(screen.queryByTestId('boton-ver-como-s3')).toBeNull();
+    // Con más de 2 restantes no se avisa nada.
+    expect(screen.queryByTestId('pruebas-restantes')).toBeNull();
+  });
+
   it('con 0 pruebas restantes muestra cuándo se renuevan y oculta el botón en los demás cortes', async () => {
     responderPruebatelo(async () => exito(0));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
     expect(await screen.findByTestId('pruebas-restantes')).toHaveTextContent(
-      'Esta fue tu última prueba del mes. Se renuevan el 1 de enero.',
+      'Usaste tus simulaciones de este mes. Se renuevan el 1 de enero.',
     );
-    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryAllByTestId(/^boton-ver-como-/)).toHaveLength(0);
+    // Los cortes y la reserva siguen disponibles.
+    expect(screen.getByTestId('recomendacion-s2')).toBeTruthy();
+    expect(screen.getByTestId('boton-reservar-corte')).toBeTruthy();
   });
 
   it('LIMITE_IA_ALCANZADO: avisa con la hora de renovación y oculta el botón', async () => {
@@ -425,13 +518,12 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     );
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
-    expect(await screen.findByTestId('pruebatelo-limite-s1')).toBeTruthy();
-    expect(
-      screen.getByText('Usaste tus pruebas de este mes. Se renuevan el 1 de enero.'),
-    ).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(await screen.findByTestId('pruebas-restantes')).toHaveTextContent(
+      'Usaste tus simulaciones de este mes. Se renuevan el 1 de enero.',
+    );
+    expect(screen.queryAllByTestId(/^boton-ver-como-/)).toHaveLength(0);
     expect(screen.queryByText('crudo')).toBeNull();
   });
 
@@ -439,18 +531,16 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     responderPruebatelo(async () => fallo('NO_ENCONTRADO', 404));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
     expect(await screen.findByTestId('pruebatelo-apagado-s1')).toBeTruthy();
     expect(
       screen.getByText('La simulación no está disponible ahora. No se descontó tu prueba.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
-    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryAllByTestId(/^boton-ver-como-/)).toHaveLength(0);
   });
 
-  it('IA_NO_DISPONIBLE: aviso corto sobre el mismo botón Pruébatelo (sin botón Reintentar aparte) y reintenta al tocarlo', async () => {
+  it('IA_NO_DISPONIBLE: aviso y «Reintentar» en la misma tarjeta, sin afectar a las demás', async () => {
     let intento = 0;
     responderPruebatelo(async () => {
       intento += 1;
@@ -458,12 +548,14 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     });
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
     expect(await screen.findByTestId('pruebatelo-noDisponible-s1')).toBeTruthy();
-    expect(screen.queryByText('Reintentar')).toBeNull();
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    expect(screen.getByTestId('boton-ver-como-s1')).toHaveTextContent('Reintentar');
+    expect(screen.getByTestId('boton-ver-como-s2')).toHaveTextContent('Ver cómo me quedaría');
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
     expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
+    expect(screen.queryByTestId('pruebatelo-noDisponible-s1')).toBeNull();
     expect(llamadasPruebatelo()).toHaveLength(2);
   });
 
@@ -473,27 +565,26 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     });
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
     expect(await screen.findByTestId('pruebatelo-error-s1')).toBeTruthy();
     expect(
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
-    expect(screen.queryByText('Reintentar')).toBeNull();
-    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    expect(screen.getByTestId('boton-ver-como-s1')).toHaveTextContent('Reintentar');
   });
 
   it('DATOS_INVALIDOS: pide volver a tomar la foto y oculta el botón', async () => {
     responderPruebatelo(async () => fallo('DATOS_INVALIDOS', 400));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
     expect(await screen.findByTestId('pruebatelo-fotoInvalida-s1')).toBeTruthy();
     expect(
       screen.getByText('No pudimos usar esta foto. Vuelve a tomar la foto en el asesor.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
   });
 
@@ -501,17 +592,17 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     responderPruebatelo(async () => fallo('CONSENTIMIENTO_IA_REQUERIDO', 403));
     await renderPruebatelo();
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
 
     expect(await screen.findByTestId('pruebatelo-consentimiento-s1')).toBeTruthy();
     expect(
       screen.getByText('Para usar el asesor, primero acepta que una IA analice tu foto.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
     expect(screen.queryByText('crudo')).toBeNull();
   });
 
-  it('D-50: si el servicio visible no tiene etiquetasEstilo oculta el botón y lo muestra al pasar a uno que sí tiene', async () => {
+  it('D-50: un servicio sin etiquetasEstilo no ofrece simulación; los que sí la tienen, sí', async () => {
     const sinEtiquetas: DatosConsultaEstilo = {
       ...CON_PRUEBATELO,
       recomendaciones: [
@@ -522,9 +613,8 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     await renderPruebatelo(sinEtiquetas);
 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
-    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
+    expect(screen.getByTestId('boton-ver-como-s2')).toBeTruthy();
   });
 
   it('RN-27: al salir de la pantalla se descarta la foto en memoria', async () => {
@@ -539,7 +629,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
   it('T10.81: reservar conserva la foto y la simulación (se puede volver); salir del asesor las descarta (RN-27)', async () => {
     responderPruebatelo(async () => exito(1));
     await renderPruebatelo();
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
     expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
@@ -547,7 +637,7 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     expect(mockEmpujar).toHaveBeenCalled();
     expect(fotoAsesor('b1')).not.toBeNull();
     expect(screen.getByTestId('pruebatelo-resultado-s1')).toBeTruthy();
-    // El botón de guardar en la galería sigue visible bajo la imagen.
+    // «Guardar» sigue en el encabezado.
     expect(screen.getByTestId('boton-guardar-galeria')).toBeTruthy();
 
     await screen.unmount();
@@ -573,8 +663,8 @@ describe('T10.81: la simulación sobrevive al flujo del asesor (D-103, D-72, RN-
     expect(screen.getByTestId('deslizador-s1-despues').props.source).toEqual({
       uri: `data:image/png;base64,${SIMULADA_BASE64}`,
     });
-    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent(/3/);
-    // «Guardar en mi galería» está a la vista y no se pidió ninguna simulación nueva.
+    // Con 3 restantes aún no se avisa. «Guardar» está a la vista y no se pidió ninguna nueva.
+    expect(screen.queryByTestId('pruebas-restantes')).toBeNull();
     expect(screen.getByTestId('boton-guardar-galeria')).toBeTruthy();
     expect(llamadasPruebatelo()).toHaveLength(0);
   });
@@ -584,7 +674,7 @@ describe('T10.81: la simulación sobrevive al flujo del asesor (D-103, D-72, RN-
     const crear = jest.spyOn(File.prototype, 'create');
     responderPruebatelo(async () => exito(1));
     await renderPruebatelo();
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
     expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
 
     expect(simulacionesDe('c1').s1?.base64).toBe(SIMULADA_BASE64);
@@ -606,35 +696,33 @@ describe('T10.81: la simulación sobrevive al flujo del asesor (D-103, D-72, RN-
 describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)', () => {
   const AUTOMATICA = { automatica: true } as const;
 
-  it('pide sola la simulación del primer corte con la foto en memoria, muestra el esqueleto y luego el antes/después, sin tocar nada', async () => {
+  it('pide sola la simulación del primer corte con la foto en memoria, muestra que se prepara y luego el antes/después, sin tocar nada', async () => {
     let responder: (valor: Response) => void = () => undefined;
     responderPruebatelo(() => new Promise<Response>((resolver) => (responder = resolver)));
     await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
 
-    const esqueleto = await screen.findByTestId('pruebatelo-esqueleto-s1');
-    expect(esqueleto).toBeTruthy();
-    expect(screen.getByTestId('pruebatelo-generando-s1')).toHaveTextContent(
-      'Generando tu simulación…',
+    expect(await screen.findByTestId('pruebatelo-generando-s1')).toHaveTextContent(
+      'Preparando cómo te quedaría…',
     );
+    expect(screen.getByTestId('marco-imagen-s1')).toBeTruthy();
     // Las tres tarjetas ya están: los cortes no esperan a la simulación (RNF-19).
     expect(screen.getByTestId('recomendacion-s1')).toBeTruthy();
-    expect(screen.getByTestId('puntos-carrusel')).toBeTruthy();
+    expect(screen.getByTestId('recomendacion-s3')).toBeTruthy();
     expect(llamadasPruebatelo()).toHaveLength(1);
 
-    await act(async () => responder(exito(3)));
+    await act(async () => responder(exito(2)));
 
     expect(await screen.findByTestId('pruebatelo-resultado-s1')).toBeTruthy();
-    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+    expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
     expect(screen.getByTestId('deslizador-s1-despues').props.source).toEqual({
       uri: `data:image/png;base64,${SIMULADA_BASE64}`,
     });
     expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent(
-      'Te quedan 3 pruebas este mes',
+      'Te quedan 2 simulaciones este mes',
     );
-    expect(llamadasPruebatelo()).toHaveLength(1);
-    // «Ver opción 2 / 3» sigue bajo demanda: pasar al siguiente corte no pide nada.
-    await fireEvent.press(screen.getByTestId('punto-carrusel-1'));
-    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    // Abrir y cerrar opciones no repite la automática ni la cobra.
+    await fireEvent.press(screen.getByTestId('abrir-s2'));
+    await fireEvent.press(screen.getByTestId('abrir-s1'));
     expect(llamadasPruebatelo()).toHaveLength(1);
   });
 
@@ -655,9 +743,9 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     await act(async () => undefined);
 
     expect(llamadasPruebatelo()).toHaveLength(1);
-    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
-    // El reintento es manual, con el mismo botón.
-    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
+    // El reintento es manual, desde la tarjeta.
+    expect(screen.getByTestId('boton-ver-como-s1')).toBeTruthy();
     anexar.mockRestore();
   });
 
@@ -675,7 +763,7 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     let responder: (valor: Response) => void = () => undefined;
     responderPruebatelo(() => new Promise<Response>((resolver) => (responder = resolver)));
     const { vista } = await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
-    await screen.findByTestId('pruebatelo-esqueleto-s1');
+    await screen.findByTestId('pruebatelo-generando-s1');
     const [[, opciones]] = llamadasPruebatelo() as [[string, RequestInit]];
     expect(opciones.signal?.aborted).toBe(false);
 
@@ -688,7 +776,7 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     expect(fotoAsesor('b1')).toBeNull();
   });
 
-  it('IA_NO_DISPONIBLE (también por saldo agotado): aviso amable, sin esqueleto girando y con Pruébatelo manual', async () => {
+  it('IA_NO_DISPONIBLE (también por saldo agotado): aviso amable, sin «preparando» y con botón para reintentar', async () => {
     responderPruebatelo(async () => fallo('IA_NO_DISPONIBLE', 503));
     await renderPruebatelo(CON_PRUEBATELO, AUTOMATICA);
 
@@ -696,9 +784,9 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     expect(
       screen.getByText('La simulación no está disponible ahora. No se descontó tu prueba.'),
     ).toBeTruthy();
-    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
     expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
-    expect(screen.getByTestId('boton-pruebatelo')).toBeTruthy();
+    expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
+    expect(screen.getByTestId('boton-ver-como-s1')).toBeTruthy();
     // Los cortes y la reserva no se bloquean.
     expect(screen.getByTestId('recomendacion-s1')).toBeTruthy();
     expect(screen.getByTestId('boton-reservar-corte')).toBeTruthy();
@@ -708,14 +796,13 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     responderPruebatelo(async () => exito(0));
     await renderPruebatelo({ ...CON_PRUEBATELO, pruebasRestantes: 0 }, AUTOMATICA);
 
-    expect(await screen.findByTestId('pruebatelo-limite-s1')).toBeTruthy();
-    expect(
-      screen.getByText('Usaste tus pruebas de este mes. Se renuevan el 1 de enero.'),
-    ).toBeTruthy();
+    expect(await screen.findByTestId('pruebas-restantes')).toHaveTextContent(
+      'Usaste tus simulaciones de este mes. Se renuevan el 1 de enero.',
+    );
     await act(async () => undefined);
     expect(llamadasPruebatelo()).toHaveLength(0);
-    expect(screen.queryByTestId('boton-pruebatelo')).toBeNull();
-    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+    expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
+    expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
   });
 
   it('con la bandera apagada no pide nada', async () => {
@@ -725,7 +812,7 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
     await act(async () => undefined);
     expect(llamadasPruebatelo()).toHaveLength(0);
-    expect(screen.queryByTestId('pruebatelo-esqueleto-s1')).toBeNull();
+    expect(screen.queryByTestId('pruebatelo-generando-s1')).toBeNull();
   });
 
   it('sin la foto en memoria no pide nada y no gasta la clave del análisis', async () => {
@@ -758,5 +845,232 @@ describe('T10.69: simulación automática del primer corte (D-102, IA-10, RN-27)
     ]);
     expect(enCache).not.toContain(SIMULADA_BASE64);
     expect(enCache).not.toContain(FOTO);
+  });
+});
+
+const PERFIL = { limitesIa: { analisisDiarios: 5, simulacionesMensuales: 6 } };
+const SIMULACION = {
+  dataUri: `data:image/png;base64,${SIMULADA_BASE64}`,
+  base64: SIMULADA_BASE64,
+  tipoMime: 'image/png',
+};
+
+async function renderConPerfil(resultado: DatosConsultaEstilo) {
+  reclamarSimulacionAutomatica(resultado.consultaId);
+  guardarFotoAsesor('b1', FOTO);
+  const cliente = crearClienteConsultas();
+  cliente.setQueryData(claveResultadoAsesor('b1'), resultado);
+  cliente.setQueryData(CLAVE_PERFIL, PERFIL);
+  await renderConConsultas(<Recomendaciones />, cliente);
+  await screen.findByTestId('opcion-abierta-s1');
+}
+
+describe('D-128, T10.214: límites claros con los números de la API', () => {
+  const USA_UNA = 'Cada análisis usa una simulación para mostrarte la primera opción.';
+  const LIMITES = '5 análisis al día y 6 simulaciones al mes.';
+
+  it('al final dice los límites y que el análisis usa una simulación', async () => {
+    await renderConPerfil(CON_PRUEBATELO);
+
+    expect(screen.getByTestId('limites-asesor')).toHaveTextContent(`${LIMITES} ${USA_UNA}`);
+  });
+
+  it('con la bandera apagada habla solo de los análisis', async () => {
+    await renderConPerfil(RESULTADO);
+
+    expect(screen.getByTestId('limites-asesor')).toHaveTextContent('5 análisis al día.');
+    expect(screen.queryByTestId('pruebas-restantes')).toBeNull();
+    expect(screen.queryByText(/simulaci/i)).toBeNull();
+  });
+
+  it('sin restantes dice cuántas eran y no dice que el análisis usa una', async () => {
+    await renderConPerfil({ ...CON_PRUEBATELO, pruebasRestantes: 0 });
+
+    expect(screen.getByTestId('pruebas-restantes')).toHaveTextContent(
+      'Usaste tus 6 simulaciones de este mes. Se renuevan el 1 de enero.',
+    );
+    expect(screen.getByTestId('limites-asesor').props.children).toBe(LIMITES);
+  });
+
+  it('si la primera opción no se puede simular, tampoco lo dice', async () => {
+    await renderConPerfil({
+      ...CON_PRUEBATELO,
+      recomendaciones: [
+        recomendacion('s1', 'Corte sin etiquetas', [], []),
+        recomendacion('s2', 'Degradado', [], ['fade']),
+      ],
+    });
+
+    expect(screen.getByTestId('limites-asesor').props.children).toBe(LIMITES);
+  });
+});
+
+describe('D-128, T10.213: imagen de cada opción', () => {
+  const conFotos = (miniaturas: { id: string; url: string; estilo: string }[]) => {
+    fetchSimulado.mockImplementation(async (url) => {
+      if (String(url).includes('/barberias/b1/barberos')) {
+        return respuesta(200, {
+          datos: [{ id: 'br1', nombreVisible: 'Luis', miniaturasPortafolio: miniaturas }],
+        });
+      }
+      return respuesta(404, {});
+    });
+  };
+  const FOTOS = [
+    { id: 'f1', url: '/archivos/f1.jpg', estilo: 'texturizado' },
+    { id: 'f2', url: '/archivos/f2.jpg', estilo: 'texturizado' },
+  ];
+
+  it('sin simulación muestra una sola foto de referencia; si no carga, no queda hueco', async () => {
+    conFotos(FOTOS);
+    await renderConResultado();
+
+    const foto = await screen.findByTestId('foto-referencia-s1');
+    expect(screen.getByText('Foto de referencia')).toBeTruthy();
+    expect(screen.getAllByTestId(/^foto-referencia-/)).toHaveLength(1);
+    expect(screen.getByTestId('miniatura-referencia-s2')).toBeTruthy();
+
+    await fireEvent(foto, 'error', { nativeEvent: { error: 'no carga' } });
+
+    expect(screen.queryByTestId('marco-imagen-s1')).toBeNull();
+    expect(screen.queryByTestId('miniatura-referencia-s2')).toBeNull();
+  });
+
+  it('sin fotos del estilo no hay marco ni miniatura', async () => {
+    await renderConResultado();
+    await screen.findByTestId('opcion-abierta-s1');
+    await act(async () => undefined);
+
+    expect(screen.queryByTestId('marco-imagen-s1')).toBeNull();
+    expect(screen.queryByTestId('miniatura-referencia-s2')).toBeNull();
+  });
+
+  it('si falla la simulación vuelve la foto de referencia junto al mensaje', async () => {
+    fetchSimulado.mockImplementation(async (url) => {
+      if (String(url).endsWith('/asesor-estilo/pruebatelo')) return fallo('IA_NO_DISPONIBLE', 503);
+      if (String(url).includes('/barberias/b1/barberos')) {
+        return respuesta(200, { datos: [{ id: 'br1', miniaturasPortafolio: FOTOS }] });
+      }
+      return respuesta(404, {});
+    });
+    await renderPruebatelo();
+    await fireEvent.press(screen.getByTestId('boton-ver-como-s1'));
+
+    expect(await screen.findByTestId('pruebatelo-noDisponible-s1')).toBeTruthy();
+    expect(screen.getByTestId('foto-referencia-s1')).toBeTruthy();
+  });
+});
+
+describe('D-128, T10.213: salir con simulaciones sin guardar', () => {
+  let atras: Parameters<typeof BackHandler.addEventListener>[1][] = [];
+  let escuchar: jest.SpyInstance;
+
+  beforeEach(() => {
+    atras = [];
+    escuchar = jest
+      .spyOn(BackHandler, 'addEventListener')
+      .mockImplementation((_evento, manejar) => {
+        atras.push(manejar);
+        return { remove: () => undefined };
+      });
+    jest.mocked(MediaLibrary.requestPermissionsAsync).mockResolvedValue({
+      granted: true,
+    } as Awaited<ReturnType<typeof MediaLibrary.requestPermissionsAsync>>);
+  });
+
+  afterEach(() => escuchar.mockRestore());
+
+  const pulsarAtras = async () => {
+    let atendido: boolean | null | undefined = false;
+    await act(async () => {
+      atendido = atras.at(-1)?.({} as never);
+    });
+    return atendido;
+  };
+
+  async function renderConSimulaciones() {
+    guardarSimulacion('c1', 's1', SIMULACION);
+    guardarSimulacion('c1', 's2', SIMULACION);
+    await renderPruebatelo();
+  }
+
+  it('sin nada pendiente, volver y el «atrás» salen sin preguntar', async () => {
+    await renderPruebatelo();
+
+    expect(await pulsarAtras()).toBe(false);
+    await fireEvent.press(screen.getByTestId('boton-volver-recomendaciones'));
+
+    expect(mockVolver).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Guardar y salir')).toBeNull();
+  });
+
+  it('el botón de volver pregunta; «Salir sin guardar» sale sin guardar nada', async () => {
+    await renderConSimulaciones();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-recomendaciones'));
+    expect(mockVolver).not.toHaveBeenCalled();
+    expect(screen.getByText('Guardar y salir')).toBeTruthy();
+
+    await fireEvent.press(screen.getByTestId('hoja-salir-asesor-cancelar'));
+
+    expect(mockVolver).toHaveBeenCalledTimes(1);
+    expect(MediaLibrary.Asset.create).not.toHaveBeenCalled();
+  });
+
+  it('el «atrás» de Android pregunta y «Guardar y salir» guarda las pendientes antes de salir', async () => {
+    await renderConSimulaciones();
+
+    expect(await pulsarAtras()).toBe(true);
+    await fireEvent.press(screen.getByTestId('hoja-salir-asesor-confirmar'));
+
+    await waitFor(() => expect(mockVolver).toHaveBeenCalledTimes(1));
+    expect(MediaLibrary.Asset.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('si no se puede guardar, se queda y lo explica', async () => {
+    jest.mocked(MediaLibrary.requestPermissionsAsync).mockResolvedValue({
+      granted: false,
+    } as Awaited<ReturnType<typeof MediaLibrary.requestPermissionsAsync>>);
+    await renderConSimulaciones();
+
+    await fireEvent.press(screen.getByTestId('boton-volver-recomendaciones'));
+    await fireEvent.press(screen.getByTestId('hoja-salir-asesor-confirmar'));
+
+    expect(await screen.findByTestId('hoja-salir-asesor-error')).toHaveTextContent(
+      /Sin permiso para guardar en tu galería/,
+    );
+    expect(mockVolver).not.toHaveBeenCalled();
+  });
+
+  it('tras «Guardar» en el encabezado pasa a «Guardada» y ya no pregunta', async () => {
+    guardarSimulacion('c1', 's1', SIMULACION);
+    await renderPruebatelo();
+    expect(screen.getByTestId('boton-guardar-galeria')).toHaveTextContent('Guardar');
+
+    await fireEvent.press(screen.getByTestId('boton-guardar-galeria'));
+    await waitFor(() =>
+      expect(screen.getByTestId('boton-guardar-galeria')).toHaveTextContent('Guardada'),
+    );
+    await fireEvent.press(screen.getByTestId('boton-volver-recomendaciones'));
+
+    expect(mockVolver).toHaveBeenCalledTimes(1);
+  });
+
+  it('reservar no pregunta, y con la cita ya hecha tampoco al volver', async () => {
+    await renderConSimulaciones();
+
+    await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
+    expect(screen.queryByText('Guardar y salir')).toBeNull();
+
+    noPreguntarPorSimulaciones();
+    expect(await pulsarAtras()).toBe(false);
+  });
+
+  it('al cerrar sesión (se descarta el flujo) no queda nada que preguntar', async () => {
+    await renderConSimulaciones();
+
+    await act(async () => descartarFlujoAsesor());
+
+    expect(await pulsarAtras()).toBe(false);
   });
 });

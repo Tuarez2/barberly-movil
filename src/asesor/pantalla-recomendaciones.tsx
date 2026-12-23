@@ -1,95 +1,71 @@
-// Vista compartida de "Tu corte ideal" para el asesor de la app y desde barbería (App 2.0, 59:139;
-// T5.5, T5.7, T5.12, T5.13; IA-04, IA-05, IA-10, D-48 a D-50, RN-27, RN-IA-B).
-// - Rasgos en 3 chips bajo el título y notas en "Ver análisis" desplegable (oculto por defecto).
-// - Carrusel horizontal (1 estilo por página) con "1 de N", "Mejor opción" en el primero, motivo en
-//   máximo 2 líneas y descripción en "Ver más". Respeta reducir movimiento y anuncia "Estilo X de N".
-// - Un solo botón "Pruébatelo" para el estilo visible; aviso corto de 1 línea sobre el botón al
-//   fallar (el mismo botón reintenta, sin botón Reintentar aparte).
-// - Aviso orientativo al final en texto pequeño y botón fijo inferior dinámico según el estilo visible.
-// - D-102: al llegar, la app pide sola la simulación del primer corte (una vez por consultaId, con la
-//   foto en memoria) y muestra el esqueleto «Generando tu simulación…»; si el cliente sale antes de
-//   que termine, la petición se cancela y se descartan resultado y foto.
-// - D-103 (T10.81): la foto y la simulación viven solo en memoria mientras el cliente siga en el flujo
-//   del asesor (ir a «Dónde hacértelo» o a reservar y volver no las pierde); se descartan al salir del
-//   asesor, al cerrar sesión o tras 10 minutos en segundo plano (`flujo-asesor.ts`).
-import { Image } from 'expo-image';
-import { type ComponentRef, useEffect, useRef, useState } from 'react';
+// Vista compartida de «Tu corte ideal» para el asesor de la app y desde barbería (D-128; IA-04,
+// IA-05, IA-10, D-48 a D-50, RN-27, RN-IA-B).
+// - Encabezado con volver, título y «Guardar» de la opción abierta; rasgos en etiquetas.
+// - Lista vertical con exactamente una opción abierta (empieza la primera, «Mejor opción»). El orden
+//   no cambia; al abrir otra, la anterior se compacta y la pantalla se desplaza hasta la nueva.
+// - Un solo botón principal fijo, el de la opción abierta.
+// - D-102: al llegar, la app pide sola la simulación de la primera opción (una vez por consultaId, con
+//   la foto en memoria); si el cliente sale antes de que termine, se cancela y se descarta.
+// - D-103: la foto y las simulaciones viven solo en memoria mientras el cliente siga en el flujo del
+//   asesor (ir a «Dónde hacértelo» o a reservar y volver no las pierde). Salir con simulaciones sin
+//   guardar pregunta antes (T10.213).
+import { useFocusEffect } from 'expo-router';
+import { type ComponentRef, Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
+  BackHandler,
+  type LayoutChangeEvent,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import {
-  type CodigoEstiloCorte,
-  type RasgosConsultaEstilo,
-  useGenerarPruebatelo,
-} from '@/api/asesor';
+import { type RasgosConsultaEstilo, useGenerarPruebatelo } from '@/api/asesor';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { descartarFlujoAsesor, vigilarSegundoPlano } from '@/asesor/flujo-asesor';
 import { useFotoAsesor } from '@/asesor/foto-asesor';
 import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
 import {
+  recordarSimulacionDisponible,
+  textoLimites,
+  textoRestantes,
+  useLimitesIa,
+} from '@/asesor/limites';
+import { proponerNotaAsesor } from '@/asesor/notas-asesor';
+import { type FalloPrueba, falloPruebateloDe, renovacionDe } from '@/asesor/pruebatelo';
+import { reclamarSimulacionAutomatica } from '@/asesor/simulacion-automatica';
+import {
   guardarRestantes,
   guardarSimulacion,
+  marcarSimulacionGuardada,
+  type SimulacionGuardada,
+  simulacionesSinGuardar,
   useRestantesAsesor,
   useSimulacionesAsesor,
 } from '@/asesor/simulaciones-asesor';
-import {
-  type FalloPrueba,
-  falloPruebateloDe,
-  renovacionDe,
-  textoAgotadas,
-  textoUltimaPrueba,
-} from '@/asesor/pruebatelo';
-import { reclamarSimulacionAutomatica } from '@/asesor/simulacion-automatica';
+import { type ElementoRecomendacion, TarjetaOpcion } from '@/asesor/tarjeta-opcion';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
-import { DeslizadorAntesDespues } from '@/componentes/deslizador-antes-despues';
 import { Entrada } from '@/componentes/entrada';
+import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+export type { ElementoRecomendacion } from '@/asesor/tarjeta-opcion';
+
 const t = textos.asesor;
 const TAMANO_TACTIL = 48;
-const TAMANO_PUNTO = 6;
-const ANCHO_PUNTO_ACTIVO = 18;
 
-export interface SimulacionPruebatelo {
-  dataUri: string;
-  base64: string;
-  tipoMime: string;
-}
-
-export interface FotoTrabajoRecomendacion {
-  id: string;
-  url: string;
-}
-
-export interface ElementoRecomendacion {
-  clave: string;
-  nombre: string;
-  motivo: string;
-  descripcion: string | null;
-  estiloPruebatelo: CodigoEstiloCorte | null;
-  precioDuracion?: string;
-  barberosTexto?: string | null;
-  fotos?: readonly FotoTrabajoRecomendacion[];
-  testID: string;
-}
+export type SimulacionPruebatelo = Pick<SimulacionGuardada, 'dataUri' | 'base64' | 'tipoMime'>;
 
 interface PropiedadesPantallaRecomendaciones {
   ambitoFoto: string;
@@ -112,6 +88,20 @@ interface PropiedadesPantallaRecomendaciones {
   testIDAccionPrincipal: string;
 }
 
+// D-128: el «atrás» de Android pregunta solo si hay algo que perder; si no, sigue su camino.
+function useAtrasConSimulaciones(consultaId: string, preguntar: () => void): void {
+  useFocusEffect(
+    useCallback(() => {
+      const suscripcion = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (simulacionesSinGuardar(consultaId).length === 0) return false;
+        preguntar();
+        return true;
+      });
+      return () => suscripcion.remove();
+    }, [consultaId, preguntar]),
+  );
+}
+
 export function PantallaRecomendaciones({
   ambitoFoto,
   consultaId,
@@ -131,25 +121,25 @@ export function PantallaRecomendaciones({
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
-  const { width: anchoVentana } = useWindowDimensions();
   const reducirMovimiento = useReducedMotion();
-  const carruselRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const limites = useLimitesIa();
+  const listaRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Posición de cada tarjeta en la lista y la que hay que mostrar cuando termine de crecer.
+  const posiciones = useRef<Record<string, number>>({});
+  const porMostrar = useRef<string | null>(null);
 
-  const [indiceActivo, setIndiceActivo] = useState(0);
-  const [analisisAbierto, setAnalisisAbierto] = useState(false);
-  // T8.60: "Ver más" abierto por defecto; solo se guarda cuando el usuario colapsa una tarjeta.
-  const [descripcionesCerradas, setDescripcionesCerradas] = useState<Record<string, boolean>>({});
+  const [indiceAbierto, setIndiceAbierto] = useState(0);
   // T10.81: en memoria fuera del componente, para que sobrevivan a ir a «Dónde hacértelo» y volver.
   const simuladas = useSimulacionesAsesor(consultaId);
   const restantes = useRestantesAsesor(consultaId);
-  const [fallo, setFallo] = useState<FalloPrueba | null>(null);
+  // Cada opción guarda su propio fallo.
+  const [fallos, setFallos] = useState<Record<string, FalloPrueba>>({});
   const [apagado, setApagado] = useState(false);
-  const [guardandoGaleria, setGuardandoGaleria] = useState(false);
-  const [avisoGaleria, setAvisoGaleria] = useState<{
-    clave: string;
-    tipo: 'exito' | 'aviso';
-    mensaje: string;
-  } | null>(null);
+  const [fotosFallidas, setFotosFallidas] = useState<Record<string, boolean>>({});
+  const [guardando, setGuardando] = useState(false);
+  const [errorGuardar, setErrorGuardar] = useState<{ clave: string; mensaje: string } | null>(null);
+  const [preguntarSalida, setPreguntarSalida] = useState(false);
+  const [errorSalida, setErrorSalida] = useState<string | null>(null);
   const guardandoRef = useRef(false);
   // D-102: al salir de la pantalla, la época sube y se aborta la petición en curso; lo que llegue de
   // una época anterior se ignora (no se muestra y no queda foto).
@@ -160,8 +150,8 @@ export function PantallaRecomendaciones({
   const pruebatelo = useGenerarPruebatelo(ambitoFoto);
 
   // RN-27, RN-IA-B: al salir del asesor (la pantalla se desmonta) se cancela la petición en curso y se
-  // descarta todo lo que el flujo guarda en memoria: la foto del rostro, las simulaciones y la elegida
-  // para reservar. Perder el foco (ir a «Dónde hacértelo» o a reservar) NO descarta nada (D-103).
+  // descarta todo lo que el flujo guarda en memoria: la foto del rostro, las simulaciones, la elegida
+  // para reservar y la nota. Perder el foco (ir a «Dónde hacértelo» o a reservar) NO descarta nada.
   useEffect(
     () => () => {
       epoca.current += 1;
@@ -174,6 +164,16 @@ export function PantallaRecomendaciones({
 
   // D-103: pasados 10 minutos en segundo plano se descarta todo (se comprueba también al volver).
   useEffect(() => vigilarSegundoPlano(), []);
+
+  useEffect(() => {
+    if (rasgos) recordarSimulacionDisponible(pruebateloDisponible);
+  }, [rasgos, pruebateloDisponible]);
+
+  const preguntarAntesDeSalir = useCallback(() => {
+    setErrorSalida(null);
+    setPreguntarSalida(true);
+  }, [setErrorSalida, setPreguntarSalida]);
+  useAtrasConSimulaciones(consultaId, preguntarAntesDeSalir);
 
   const primero = elementos[0];
   const cantidadRestante = restantes?.cantidad ?? pruebasRestantes;
@@ -201,7 +201,6 @@ export function PantallaRecomendaciones({
             base64: datos.imagen,
             tipoMime: datos.tipoMime,
           });
-          setAvisoGaleria((previo) => (previo?.clave === elemento.clave ? null : previo));
           guardarRestantes(consultaId, {
             clave: elemento.clave,
             cantidad: datos.pruebasRestantes,
@@ -213,7 +212,7 @@ export function PantallaRecomendaciones({
           if (epoca.current !== epocaInicial) return;
           haptica.error();
           const nuevo = falloPruebateloDe(elemento.clave, error);
-          setFallo(nuevo);
+          setFallos((previos) => ({ ...previos, [elemento.clave]: nuevo }));
           if (nuevo.tipo === 'apagado') setApagado(true);
           if (nuevo.tipo === 'limite') {
             guardarRestantes(consultaId, {
@@ -227,14 +226,8 @@ export function PantallaRecomendaciones({
     );
   };
 
-  const probar = (elemento: ElementoRecomendacion) => {
-    if (!foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
-    setFallo(null);
-    lanzarPruebatelo(elemento);
-  };
-
-  // D-102: simulación automática del primer corte, una sola vez por consultaId. La clave se reclama
-  // antes de pedir: volver a la pantalla, volver a mostrarla o reintentar no la repite. Sin
+  // D-102: simulación automática de la primera opción, una sola vez por consultaId. La clave se reclama
+  // antes de pedir: volver a la pantalla, abrir o cerrar opciones o reintentar no la repite. Sin
   // simulaciones, con la bandera apagada o sin conexión no se pide (sin conexión se espera).
   useEffect(() => {
     if (!foto || !pruebateloDisponible || agotadas || !enLinea || pruebatelo.isPending) return;
@@ -244,19 +237,41 @@ export function PantallaRecomendaciones({
   });
 
   const total = elementos.length;
-  const indiceSeguro = total > 0 ? Math.min(indiceActivo, total - 1) : 0;
-  const actual = elementos[indiceSeguro];
-  // Con más de un estilo, se muestra un borde (peek) de la siguiente tarjeta.
-  const anchoTarjeta =
-    total > 1
-      ? Math.max(260, anchoVentana - espacios.espacio5 * 2 - espacios.espacio3)
-      : Math.max(260, anchoVentana - espacios.espacio4 * 2);
-  const pasoCarrusel = anchoTarjeta + espacios.espacio3;
+  const abierto = total > 0 ? Math.min(indiceAbierto, total - 1) : 0;
+  const actual = elementos[abierto];
+
+  const salir = () => {
+    setPreguntarSalida(false);
+    alVolver();
+  };
 
   const volver = () => {
     haptica.toque();
-    alVolver();
+    if (simulacionesSinGuardar(consultaId).length === 0) alVolver();
+    else preguntarAntesDeSalir();
   };
+
+  const botonVolver = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={textos.volver}
+      onPress={volver}
+      style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
+      testID="boton-volver-recomendaciones"
+    >
+      <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
+    </Pressable>
+  );
+  const titulo = (
+    <View style={estilos.titulo}>
+      <Text
+        accessibilityRole="header"
+        style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+      >
+        {t.recomendacionesTitulo}
+      </Text>
+    </View>
+  );
 
   if (!rasgos || !actual) {
     return (
@@ -265,23 +280,8 @@ export function PantallaRecomendaciones({
         testID={testIDSinResultado}
       >
         <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={textos.volver}
-            onPress={volver}
-            style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
-            testID="boton-volver-recomendaciones"
-          >
-            <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
-          </Pressable>
-          <View style={estilos.titulo}>
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
-            >
-              {t.recomendacionesTitulo}
-            </Text>
-          </View>
+          {botonVolver}
+          {titulo}
         </View>
         <View style={estilos.sinResultado}>
           <Aviso mensaje={t.sinResultadosMensaje} testID="aviso-sin-resultados" />
@@ -291,185 +291,163 @@ export function PantallaRecomendaciones({
     );
   }
 
-  const anunciarPosicion = (indice: number) => {
-    AccessibilityInfo.announceForAccessibility?.(t.estiloPosicion(indice + 1, total));
-  };
-
-  const cambiarIndice = (nuevoIndice: number, desplazarCarrusel: boolean) => {
-    const acotado = Math.max(0, Math.min(total - 1, nuevoIndice));
-    if (acotado === indiceSeguro) return;
-    haptica.toque();
-    setIndiceActivo(acotado);
-    anunciarPosicion(acotado);
-    if (desplazarCarrusel) {
-      carruselRef.current?.scrollTo({
-        x: acotado * pasoCarrusel,
-        animated: !reducirMovimiento,
-      });
+  // Devuelve el motivo si no se pudo guardar.
+  const guardarUna = async (
+    clave: string,
+    simulacion: SimulacionGuardada,
+  ): Promise<string | null> => {
+    try {
+      const resultado = await guardarSimulacionEnGaleria(simulacion.base64, simulacion.tipoMime);
+      if (resultado === 'sin-permiso') return t.sinPermisoGaleria;
+      marcarSimulacionGuardada(consultaId, clave);
+      return null;
+    } catch {
+      return t.errorGuardarGaleria;
     }
   };
 
-  const alTerminarDeslizar = (evento: NativeSyntheticEvent<NativeScrollEvent>) => {
-    if (pasoCarrusel <= 0) return;
-    const calculado = Math.round(evento.nativeEvent.contentOffset.x / pasoCarrusel);
-    cambiarIndice(calculado, false);
-  };
-
-  const ejecutarAccionPrincipal = () => {
-    const simulacionActual = simuladas[actual.clave] ?? null;
-    haptica.toque();
-    // T10.81: la foto y las simulaciones se conservan: se puede volver de «Dónde hacértelo» y seguir.
-    setFallo(null);
-    setAvisoGaleria(null);
-    alAccionPrincipal(actual, simulacionActual);
-  };
-
-  const guardarEnGaleria = async (clave: string, simulada: SimulacionPruebatelo) => {
+  // Un solo guardado a la vez, venga del encabezado o de la hoja de salida.
+  const conGuardado = async (tarea: () => Promise<void>) => {
     if (guardandoRef.current) return;
     guardandoRef.current = true;
-    setGuardandoGaleria(true);
-    setAvisoGaleria(null);
+    setGuardando(true);
     try {
-      const resultado = await guardarSimulacionEnGaleria(simulada.base64, simulada.tipoMime);
-      if (resultado === 'sin-permiso') {
+      await tarea();
+    } finally {
+      guardandoRef.current = false;
+      setGuardando(false);
+    }
+  };
+
+  const guardarAbierta = () =>
+    conGuardado(async () => {
+      const simulacion = simuladas[actual.clave];
+      if (!simulacion) return;
+      setErrorGuardar(null);
+      const mensaje = await guardarUna(actual.clave, simulacion);
+      if (mensaje) {
         haptica.error();
-        setAvisoGaleria({ clave, tipo: 'aviso', mensaje: t.sinPermisoGaleria });
+        setErrorGuardar({ clave: actual.clave, mensaje });
         return;
       }
       haptica.exito();
       avisoBreve.mostrar(t.guardadaEnGaleria);
-      setAvisoGaleria({ clave, tipo: 'exito', mensaje: t.guardadaEnGaleria });
-    } catch {
-      haptica.error();
-      setAvisoGaleria({ clave, tipo: 'aviso', mensaje: t.errorGuardarGaleria });
-    } finally {
-      guardandoRef.current = false;
-      setGuardandoGaleria(false);
-    }
+    });
+
+  // «Guardar y salir»: guarda todas las pendientes; si alguna falla, se queda y lo explica.
+  const guardarYSalir = () =>
+    conGuardado(async () => {
+      setErrorSalida(null);
+      for (const [clave, simulacion] of simulacionesSinGuardar(consultaId)) {
+        const mensaje = await guardarUna(clave, simulacion);
+        if (mensaje) {
+          haptica.error();
+          setErrorSalida(mensaje);
+          return;
+        }
+      }
+      haptica.exito();
+      avisoBreve.mostrar(t.guardadaEnGaleria);
+      salir();
+    });
+
+  const desplazarA = (clave: string) => {
+    const y = posiciones.current[clave];
+    if (y === undefined) return;
+    listaRef.current?.scrollTo({
+      y: Math.max(0, y - espacios.espacio3),
+      animated: !reducirMovimiento,
+    });
   };
 
-  const renderPruebatelo = () => {
-    if (!pruebateloDisponible || !actual.estiloPruebatelo || !foto) return null;
+  const alMedirTarjeta = (clave: string, evento: LayoutChangeEvent) => {
+    posiciones.current[clave] = evento.nativeEvent.layout.y;
+    if (porMostrar.current !== clave) return;
+    porMostrar.current = null;
+    desplazarA(clave);
+  };
 
-    const simulada = simuladas[actual.clave];
-    if (simulada) {
-      const avisoEste = avisoGaleria?.clave === actual.clave ? avisoGaleria : null;
-      return (
-        <View style={estilos.bloquePruebatelo} testID={`pruebatelo-resultado-${actual.clave}`}>
-          <DeslizadorAntesDespues
-            antes={foto}
-            despues={simulada.dataUri}
-            testID={`deslizador-${actual.clave}`}
-          />
-          {/* D-72: «Guardar en mi galería» va justo bajo la imagen, siempre a la vista mientras exista. */}
-          <Boton
-            etiqueta={t.guardarEnGaleria}
-            tipo="secundario"
-            cargando={guardandoGaleria}
-            deshabilitado={guardandoGaleria}
-            alPresionar={() => void guardarEnGaleria(actual.clave, simulada)}
-            testID="boton-guardar-galeria"
-          />
-          {restantes?.clave === actual.clave ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              style={[tipografia.ayuda, estilos.numeros, { color: colores.colorTextoSecundario }]}
-              testID="pruebas-restantes"
-            >
-              {restantes.cantidad > 0
-                ? t.pruebasRestantes(restantes.cantidad)
-                : textoUltimaPrueba(restantes.renuevaEn)}
-            </Text>
-          ) : null}
-          {avisoEste ? (
-            <Text
-              accessibilityRole={avisoEste.tipo === 'aviso' ? 'alert' : 'text'}
-              accessibilityLiveRegion="polite"
-              style={[
-                tipografia.ayuda,
-                {
-                  color: avisoEste.tipo === 'exito' ? colores.colorExito : colores.colorAcentoTexto,
-                },
-              ]}
-              testID={
-                avisoEste.tipo === 'exito' ? 'aviso-guardada-galeria' : 'aviso-guardar-galeria'
-              }
-            >
-              {avisoEste.mensaje}
-            </Text>
-          ) : null}
-        </View>
-      );
-    }
+  const abrir = (indice: number) => {
+    const elemento = elementos[indice];
+    if (!elemento || indice === abierto) return;
+    haptica.toque();
+    porMostrar.current = elemento.clave;
+    setIndiceAbierto(indice);
+    setErrorGuardar(null);
+    AccessibilityInfo.announceForAccessibility?.(elemento.nombre);
+  };
 
-    const generandoEste = pruebatelo.isPending && pruebatelo.variables?.clave === actual.clave;
-    // D-102: sin simulaciones al llegar, los resultados salen sin simulación y con el aviso de
-    // cuándo se renuevan (el mismo aviso que tras un LIMITE_IA_ALCANZADO).
-    const falloEste: FalloPrueba | null =
-      fallo?.clave === actual.clave
-        ? fallo
-        : agotadas
-          ? { clave: actual.clave, tipo: 'limite', mensaje: textoAgotadas(renovacion) }
-          : null;
-    const noReintentable =
-      falloEste !== null && falloEste.tipo !== 'noDisponible' && falloEste.tipo !== 'error';
-    const mostrarBoton = !noReintentable && !apagado && !agotadas;
+  const generar = (indice: number) => {
+    const elemento = elementos[indice];
+    if (!elemento || !foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
+    abrir(indice);
+    setFallos((previos) => {
+      const resto = { ...previos };
+      delete resto[elemento.clave];
+      return resto;
+    });
+    lanzarPruebatelo(elemento);
+  };
 
-    if (!generandoEste && !falloEste && !mostrarBoton) return null;
+  const conSimulacion = (elemento: ElementoRecomendacion) =>
+    pruebateloDisponible && Boolean(foto) && elemento.estiloPruebatelo !== null;
 
-    return (
-      <View style={estilos.bloquePruebatelo}>
-        {generandoEste ? (
-          <View
-            accessible
-            accessibilityLabel={t.pruebateloGenerando}
-            accessibilityLiveRegion="polite"
-            style={[
-              estilos.esqueleto,
-              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-            ]}
-            testID={`pruebatelo-esqueleto-${actual.clave}`}
-          >
-            <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={20} />
-            <Text
-              style={[tipografia.ayuda, { color: colores.colorAcentoTexto }]}
-              testID={`pruebatelo-generando-${actual.clave}`}
-            >
-              {t.pruebateloGenerando}
-            </Text>
-          </View>
-        ) : null}
-        {!generandoEste && falloEste ? (
-          <Text
-            accessibilityRole="alert"
-            accessibilityLiveRegion="polite"
-            style={[
-              tipografia.ayuda,
-              {
-                color: falloEste.tipo === 'limite' ? colores.colorAcentoTexto : colores.colorError,
-              },
-            ]}
-            testID={`pruebatelo-${falloEste.tipo}-${actual.clave}`}
-          >
-            {falloEste.mensaje}
-          </Text>
-        ) : null}
-        {mostrarBoton || generandoEste ? (
-          <>
-            <Boton
-              etiqueta={t.pruebatelo}
-              tipo="secundario"
-              cargando={generandoEste}
-              deshabilitado={!enLinea || pruebatelo.isPending}
-              alPresionar={() => probar(actual)}
-              testID="boton-pruebatelo"
-            />
-            <NotaSinConexion testID="aviso-pruebatelo-sin-conexion" />
-          </>
-        ) : null}
-      </View>
+  const avisoSimulaciones = elementos.some(conSimulacion)
+    ? textoRestantes(cantidadRestante, renovacion, limites)
+    : null;
+  // El aviso va una sola vez: junto al botón de la opción abierta o, si no lo tiene, bajo «Otras
+  // opciones para ti».
+  const avisoEnAbierta = conSimulacion(actual) && !simuladas[actual.clave];
+
+  const simulacionDe = (elemento: ElementoRecomendacion, estaAbierta: boolean) => {
+    const simulada = simuladas[elemento.clave]?.dataUri ?? null;
+    const generando = pruebatelo.isPending && pruebatelo.variables?.clave === elemento.clave;
+    const posible = conSimulacion(elemento) && !simulada;
+    const guardado = fallos[elemento.clave] ?? null;
+    // Agotadas se dice una sola vez, con el aviso común.
+    const fallo = posible && !(agotadas && guardado?.tipo === 'limite') ? guardado : null;
+    const reintentable = !fallo || fallo.tipo === 'noDisponible' || fallo.tipo === 'error';
+    return {
+      foto,
+      simulada,
+      generando,
+      conBoton: posible && (generando || (reintentable && !apagado && !agotadas)),
+      botonActivo: enLinea && !pruebatelo.isPending,
+      fallo,
+      aviso: estaAbierta && avisoEnAbierta ? avisoSimulaciones : null,
+      errorGuardar: errorGuardar?.clave === elemento.clave ? errorGuardar.mensaje : null,
+    };
+  };
+
+  const referenciaDe = (elemento: ElementoRecomendacion) => {
+    const referencia = elemento.fotoReferencia;
+    return referencia && !fotosFallidas[referencia.id] ? urlArchivo(referencia.url) : null;
+  };
+
+  const ejecutarAccionPrincipal = () => {
+    const simulacion = simuladas[actual.clave];
+    haptica.toque();
+    // T10.81: la foto y las simulaciones se conservan: se puede volver de «Dónde hacértelo» y seguir.
+    setErrorGuardar(null);
+    proponerNotaAsesor(consultaId, actual.nombre, actual.indicacion);
+    alAccionPrincipal(
+      actual,
+      simulacion
+        ? {
+            dataUri: simulacion.dataUri,
+            base64: simulacion.base64,
+            tipoMime: simulacion.tipoMime,
+          }
+        : null,
     );
   };
+
+  const simulacionAbierta = simuladas[actual.clave];
+  const textoDeLimites = textoLimites(limites, {
+    simulacion: pruebateloDisponible,
+    // No se dice que el análisis usa una simulación si la primera opción no puede simularse.
+    usaUna: !agotadas && primero?.estiloPruebatelo !== null,
+  });
 
   return (
     <View
@@ -477,296 +455,117 @@ export function PantallaRecomendaciones({
       testID={testIDPantalla}
     >
       <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={textos.volver}
-          onPress={volver}
-          style={[estilos.volver, { backgroundColor: colores.colorSuperficie }]}
-          testID="boton-volver-recomendaciones"
-        >
-          <Icono nombre="atras" color={colores.colorTinta} tamano={20} />
-        </Pressable>
-        <View style={estilos.titulo}>
-          <Text
-            accessibilityRole="header"
-            style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
-          >
-            {t.recomendacionesTitulo}
-          </Text>
-        </View>
+        {botonVolver}
+        {titulo}
+        {simulacionAbierta ? (
+          <Boton
+            etiqueta={simulacionAbierta.guardada ? t.guardada : t.guardar}
+            etiquetaAccesible={simulacionAbierta.guardada ? t.guardada : t.etiquetaGuardar}
+            tipo="textoTinta"
+            cargando={guardando}
+            deshabilitado={simulacionAbierta.guardada}
+            iconoIzquierdo={
+              <Icono
+                nombre={simulacionAbierta.guardada ? 'check' : 'descargar'}
+                color={colores.colorTinta}
+                tamano={18}
+              />
+            }
+            alPresionar={() => void guardarAbierta()}
+            testID="boton-guardar-galeria"
+          />
+        ) : null}
       </View>
 
-      <ScrollView contentContainerStyle={estilos.contenido}>
+      <ScrollView ref={listaRef} contentContainerStyle={estilos.contenido} testID="lista-opciones">
         <Entrada indice={0}>
-          <View style={estilos.bloqueRasgos}>
-            <View style={estilos.filaRasgos} testID="chips-rasgos">
+          <View style={[estilos.filaRasgos, estilos.margen]} testID="chips-rasgos">
+            {(
+              [
+                ['rostro', t.rasgoRostro(rasgos.formaRostro)],
+                ['cabello', t.rasgoCabello(rasgos.tipoCabello)],
+                ['largo', t.rasgoLargo(rasgos.largoCabello)],
+              ] as const
+            ).map(([clave, texto]) => (
               <View
-                accessible
-                accessibilityLabel={`${t.formaRostro}: ${rasgos.formaRostro}`}
-                style={estilos.datoRasgo}
-                testID="chip-rasgo-rostro"
+                key={clave}
+                style={[
+                  estilos.rasgo,
+                  { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+                ]}
+                testID={`chip-rasgo-${clave}`}
               >
-                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                  {t.formaRostro}
-                </Text>
                 <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
-                  {rasgos.formaRostro}
+                  {texto}
                 </Text>
               </View>
-              <View
-                accessible
-                accessibilityLabel={`${t.tipoCabello}: ${rasgos.tipoCabello}`}
-                style={estilos.datoRasgo}
-                testID="chip-rasgo-cabello"
-              >
-                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                  {t.tipoCabello}
-                </Text>
-                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
-                  {rasgos.tipoCabello}
-                </Text>
-              </View>
-              <View
-                accessible
-                accessibilityLabel={`${t.largoCabello}: ${rasgos.largoCabello}`}
-                style={estilos.datoRasgo}
-                testID="chip-rasgo-largo"
-              >
-                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                  {t.largoCabello}
-                </Text>
-                <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
-                  {rasgos.largoCabello}
-                </Text>
-              </View>
-            </View>
+            ))}
+          </View>
+        </Entrada>
 
-            {rasgos.notas ? (
-              <View style={estilos.bloqueAnalisis}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: analisisAbierto }}
-                  onPress={() => {
-                    haptica.toque();
-                    setAnalisisAbierto((abierto) => !abierto);
-                  }}
-                  style={estilos.botonDesplegable}
-                  testID="boton-ver-analisis"
+        {elementos.map((elemento, indice) => (
+          <Fragment key={elemento.clave}>
+            <View
+              onLayout={(evento) => alMedirTarjeta(elemento.clave, evento)}
+              style={estilos.margen}
+            >
+              <TarjetaOpcion
+                elemento={elemento}
+                mejor={indice === 0}
+                abierta={indice === abierto}
+                referencia={referenciaDe(elemento)}
+                simulacion={simulacionDe(elemento, indice === abierto)}
+                alAbrir={() => abrir(indice)}
+                alGenerar={() => generar(indice)}
+                alFallarReferencia={() => {
+                  const id = elemento.fotoReferencia?.id;
+                  if (id) setFotosFallidas((previas) => ({ ...previas, [id]: true }));
+                }}
+              />
+            </View>
+            {/* El encabezado queda tras la primera: el orden de las opciones no cambia. */}
+            {indice === 0 && total > 1 ? (
+              <View style={[estilos.otras, estilos.margen]} testID="otras-opciones">
+                <Text
+                  accessibilityRole="header"
+                  style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
                 >
-                  <Text style={[tipografia.detalleFuerte, { color: colores.colorAcentoTexto }]}>
-                    {analisisAbierto ? t.ocultarAnalisis : t.verAnalisis}
-                  </Text>
-                  <Icono
-                    nombre={analisisAbierto ? 'arriba' : 'abajo'}
-                    color={colores.colorAcentoTexto}
-                    tamano={16}
-                  />
-                </Pressable>
-                {analisisAbierto ? (
-                  <Text
-                    style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
-                    testID="analisis-notas"
-                  >
-                    {rasgos.notas}
+                  {t.otrasOpciones}
+                </Text>
+                {elementos.some(conSimulacion) ? (
+                  <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                    {t.otrasOpcionesAyuda}
                   </Text>
                 ) : null}
               </View>
             ) : null}
-          </View>
-        </Entrada>
-
-        <Entrada indice={1}>
-          <View style={estilos.bloqueCarrusel}>
-            {indiceSeguro === 0 ? (
-              <View style={estilos.barraIndicador}>
-                <View
-                  style={[
-                    estilos.etiquetaMejor,
-                    {
-                      backgroundColor: colores.colorSuperficie,
-                      borderColor: colores.colorAcentoTexto,
-                    },
-                  ]}
-                  testID="etiqueta-mejor-opcion"
-                >
-                  <Icono nombre="destello" color={colores.colorAcentoTexto} tamano={14} />
-                  <Text style={[tipografia.ayudaFuerte, { color: colores.colorAcentoTexto }]}>
-                    {t.mejorOpcion}
-                  </Text>
-                </View>
-              </View>
-            ) : null}
-
-            <ScrollView
-              ref={carruselRef}
-              horizontal
-              snapToInterval={pasoCarrusel}
-              snapToAlignment="start"
-              decelerationRate="fast"
-              showsHorizontalScrollIndicator={false}
-              onMomentumScrollEnd={alTerminarDeslizar}
-              contentContainerStyle={estilos.carruselContenido}
-              testID="carrusel-estilos"
-            >
-              {elementos.map((elemento, indice) => {
-                const descripcionAbierta = !descripcionesCerradas[elemento.clave];
-                const fotosEstilo = elemento.fotos ?? [];
-                return (
-                  <View key={elemento.clave} style={{ width: anchoTarjeta }}>
-                    <View
-                      style={[
-                        estilos.tarjetaEstilo,
-                        {
-                          backgroundColor: colores.colorSuperficie,
-                          borderColor:
-                            indice === indiceSeguro ? colores.colorAcentoTexto : colores.colorBorde,
-                        },
-                      ]}
-                      testID={elemento.testID}
-                    >
-                      <Text
-                        accessibilityRole="header"
-                        style={[tipografia.titulo, { color: colores.colorTinta }]}
-                      >
-                        {elemento.nombre}
-                      </Text>
-                      <Text
-                        style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
-                      >
-                        {elemento.motivo}
-                      </Text>
-                      {fotosEstilo.length > 0 ? (
-                        <View
-                          style={estilos.filaFotosEstilo}
-                          testID={`fotos-recomendacion-${elemento.clave}`}
-                        >
-                          {fotosEstilo.slice(0, 3).map((fotoEstilo) => (
-                            <Image
-                              key={fotoEstilo.id}
-                              accessible={false}
-                              source={{ uri: urlArchivo(fotoEstilo.url) }}
-                              cachePolicy="disk"
-                              contentFit="cover"
-                              style={[
-                                estilos.fotoEstilo,
-                                {
-                                  backgroundColor: colores.colorFondo,
-                                  borderColor: colores.colorBorde,
-                                },
-                              ]}
-                              testID={`foto-recomendacion-${fotoEstilo.id}`}
-                            />
-                          ))}
-                        </View>
-                      ) : null}
-                      {elemento.precioDuracion ? (
-                        <Text
-                          style={[
-                            tipografia.detalleFuerte,
-                            estilos.numeros,
-                            { color: colores.colorAcentoTexto },
-                          ]}
-                        >
-                          {elemento.precioDuracion}
-                        </Text>
-                      ) : null}
-                      {elemento.barberosTexto ? (
-                        <View style={estilos.barberos}>
-                          <Icono
-                            nombre="usuario"
-                            color={colores.colorTextoSecundario}
-                            tamano={14}
-                          />
-                          <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                            {elemento.barberosTexto}
-                          </Text>
-                        </View>
-                      ) : null}
-                      {elemento.descripcion ? (
-                        <View style={estilos.bloqueVerMas}>
-                          {descripcionAbierta ? (
-                            <Text
-                              style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
-                              testID={`descripcion-${elemento.clave}`}
-                            >
-                              {elemento.descripcion}
-                            </Text>
-                          ) : null}
-                          <Pressable
-                            accessibilityRole="button"
-                            accessibilityState={{ expanded: descripcionAbierta }}
-                            onPress={() => {
-                              haptica.toque();
-                              setDescripcionesCerradas((previas) => ({
-                                ...previas,
-                                [elemento.clave]: !previas[elemento.clave],
-                              }));
-                            }}
-                            style={estilos.botonDesplegable}
-                            testID={`boton-ver-mas-${elemento.clave}`}
-                          >
-                            <Text
-                              style={[
-                                tipografia.detalleFuerte,
-                                { color: colores.colorAcentoTexto },
-                              ]}
-                            >
-                              {descripcionAbierta ? t.verMenos : t.verMas}
-                            </Text>
-                            <Icono
-                              nombre={descripcionAbierta ? 'arriba' : 'abajo'}
-                              color={colores.colorAcentoTexto}
-                              tamano={16}
-                            />
-                          </Pressable>
-                        </View>
-                      ) : null}
-                    </View>
-                  </View>
-                );
-              })}
-            </ScrollView>
-
-            {total > 1 ? (
-              <View
-                accessibilityLabel={t.estiloPosicion(indiceSeguro + 1, total)}
-                style={estilos.puntos}
-                testID="puntos-carrusel"
+            {indice === 0 && avisoSimulaciones && !avisoEnAbierta ? (
+              <Text
+                style={[tipografia.ayuda, estilos.margen, { color: colores.colorTextoSecundario }]}
+                testID="pruebas-restantes"
               >
-                {elementos.map((elemento, indice) => (
-                  <Pressable
-                    key={elemento.clave}
-                    accessibilityRole="button"
-                    accessibilityLabel={t.estiloPosicion(indice + 1, total)}
-                    accessibilityState={{ selected: indice === indiceSeguro }}
-                    hitSlop={espacios.espacio2}
-                    onPress={() => cambiarIndice(indice, true)}
-                    testID={`punto-carrusel-${indice}`}
-                    style={[
-                      estilos.punto,
-                      {
-                        backgroundColor:
-                          indice === indiceSeguro ? colores.colorAcentoTexto : colores.colorBorde,
-                        width: indice === indiceSeguro ? ANCHO_PUNTO_ACTIVO : TAMANO_PUNTO,
-                      },
-                    ]}
-                  />
-                ))}
-              </View>
+                {avisoSimulaciones}
+              </Text>
             ) : null}
-          </View>
-        </Entrada>
+          </Fragment>
+        ))}
 
-        <Entrada indice={2}>{renderPruebatelo()}</Entrada>
-
-        <Entrada indice={3}>
+        <View style={[estilos.cierre, estilos.margen]}>
           <Text
-            style={[tipografia.ayuda, estilos.orientativo, { color: colores.colorTextoSecundario }]}
+            style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
             testID="aviso-orientativo"
           >
             {t.orientativo}
           </Text>
-        </Entrada>
+          {textoDeLimites ? (
+            <Text
+              style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
+              testID="limites-asesor"
+            >
+              {textoDeLimites}
+            </Text>
+          ) : null}
+        </View>
       </ScrollView>
 
       <View
@@ -786,6 +585,21 @@ export function PantallaRecomendaciones({
           testID={testIDAccionPrincipal}
         />
       </View>
+
+      <HojaConfirmar
+        visible={preguntarSalida}
+        titulo={t.salirTitulo}
+        texto={t.salirTexto}
+        etiquetaConfirmar={t.guardarYSalir}
+        etiquetaCancelar={t.salirSinGuardar}
+        etiquetaCerrar={t.seguirAqui}
+        alConfirmar={guardarYSalir}
+        alCancelar={salir}
+        alCerrar={() => setPreguntarSalida(false)}
+        cargando={guardando}
+        error={errorSalida}
+        testID="hoja-salir-asesor"
+      />
     </View>
   );
 }
@@ -805,95 +619,23 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_TACTIL,
   },
-  titulo: { flexShrink: 1 },
+  titulo: { flex: 1 },
   contenido: {
-    gap: espacios.espacio4,
+    gap: espacios.espacio3,
     paddingBottom: espacios.espacio5,
     paddingTop: espacios.espacio3,
   },
-  bloqueRasgos: {
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio4,
-  },
-  filaRasgos: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: espacios.espacio4,
-  },
-  datoRasgo: {
-    gap: 2,
-  },
-  bloqueAnalisis: { gap: espacios.espacio1 },
-  botonDesplegable: {
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    flexDirection: 'row',
-    gap: espacios.espacio1,
-    minHeight: TAMANO_TACTIL,
-  },
-  bloqueCarrusel: { gap: espacios.espacio3 },
-  barraIndicador: {
-    alignItems: 'flex-start',
-    paddingHorizontal: espacios.espacio4,
-  },
-  etiquetaMejor: {
-    alignItems: 'center',
+  margen: { marginHorizontal: espacios.espacio4 },
+  filaRasgos: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
+  rasgo: {
     borderRadius: radios.radioTotal,
     borderWidth: 1,
-    flexDirection: 'row',
-    gap: espacios.espacio1,
-    paddingHorizontal: espacios.espacioCompacto,
-    paddingVertical: espacios.espacio1,
+    paddingHorizontal: espacios.espacio3,
+    paddingVertical: espacios.espacioIcono,
   },
-  carruselContenido: {
-    gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
-  },
-  filaFotosEstilo: {
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-  },
-  fotoEstilo: {
-    aspectRatio: 1,
-    borderRadius: radios.radioHora,
-    borderWidth: 1,
-    flex: 1,
-    maxWidth: 96,
-  },
-  tarjetaEstilo: {
-    borderRadius: radios.radioOpcion,
-    borderWidth: 1.5,
-    gap: espacios.espacio3,
-    padding: espacios.espacio5,
-  },
-  barberos: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
-  bloqueVerMas: { gap: espacios.espacio1 },
-  puntos: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacioIcono,
-    justifyContent: 'center',
-  },
-  punto: { borderRadius: radios.radioTotal, height: TAMANO_PUNTO },
-  bloquePruebatelo: {
-    gap: espacios.espacio2,
-    paddingHorizontal: espacios.espacio4,
-  },
-  // D-102: esqueleto con la proporción del antes/después mientras se genera la simulación.
-  esqueleto: {
-    alignItems: 'center',
-    aspectRatio: 3 / 4,
-    borderRadius: radios.radioPestana,
-    borderWidth: 1,
-    gap: espacios.espacio2,
-    justifyContent: 'center',
-    width: '100%',
-  },
-  orientativo: {
-    paddingHorizontal: espacios.espacio4,
-    textAlign: 'center',
-  },
-  numeros: { fontVariant: ['tabular-nums'] },
+  otras: { gap: espacios.espacio1, marginTop: espacios.espacio2 },
+  cierre: { gap: espacios.espacio2, marginTop: espacios.espacio2 },
+  centrado: { textAlign: 'center' },
   sinResultado: {
     flex: 1,
     gap: espacios.espacio4,

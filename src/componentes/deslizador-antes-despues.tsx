@@ -31,7 +31,6 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { Aviso } from './aviso';
 import { Icono } from './icono';
 
 export const TEXTOS_DESLIZADOR = {
@@ -189,13 +188,19 @@ export function DeslizadorAntesDespues({
           </View>
         </GestureDetector>
       </GestureHandlerRootView>
-      <Aviso tipo="informacion" mensaje={textos.aviso} testID={`${testID}-aviso`} />
+      <Text
+        style={[tipografia.ayuda, estilos.nota, { color: colores.colorTextoSecundario }]}
+        testID={`${testID}-aviso`}
+      >
+        {textos.aviso}
+      </Text>
     </Animated.View>
   );
 }
 
 const estilos = StyleSheet.create({
-  contenedor: { gap: espacios.espacio3 },
+  contenedor: { gap: espacios.espacio2 },
+  nota: { textAlign: 'center' },
   marco: {
     aspectRatio: PROPORCION,
     borderRadius: radios.radioTicket,

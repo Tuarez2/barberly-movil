@@ -1,6 +1,6 @@
 // Recomendaciones del asesor de la app (App 2.0, base 59:139; T5.12, T5.13; IA-04, IA-10,
-// D-48 a D-50). Muestra hasta 3 estilos de ESTILOS_CORTE en carrusel horizontal con un solo
-// Pruébatelo para el estilo visible y el botón fijo "Dónde hacerme un <estilo>".
+// D-48 a D-50, D-128). Muestra hasta 3 estilos de ESTILOS_CORTE en lista, con uno abierto, y el
+// botón fijo "Dónde hacerme un <estilo>".
 import { useQueries } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 
@@ -13,7 +13,6 @@ import {
 } from '@/asesor/foto-pruebatelo-reserva';
 import {
   type ElementoRecomendacion,
-  type FotoTrabajoRecomendacion,
   PantallaRecomendaciones,
   type SimulacionPruebatelo,
 } from '@/asesor/pantalla-recomendaciones';
@@ -21,7 +20,8 @@ import { textos } from '@/textos';
 
 const t = textos.asesor;
 const MAXIMO_RECOMENDACIONES = 3;
-const MAXIMO_FOTOS_ESTILO = 3;
+// Una sola foto de referencia por estilo (D-128): basta la primera barbería que la tenga.
+const BARBERIAS_PARA_FOTO = 3;
 
 export default function RecomendacionesApp() {
   const router = useRouter();
@@ -29,11 +29,11 @@ export default function RecomendacionesApp() {
   const { data: resultado } = useResultadoAsesorApp();
   const recomendaciones = resultado?.recomendaciones.slice(0, MAXIMO_RECOMENDACIONES) ?? [];
 
-  // D-74 / T8.60: fotos reales de portafolio del estilo; si no hay, no se muestra galería.
+  // D-74, D-128: foto real de portafolio del estilo; si no hay, la opción va sin imagen.
   const consultasFotos = useQueries({
     queries: recomendaciones.map((recomendacion) => ({
       queryKey: ['asesor', 'fotos-estilo', recomendacion.estilo.codigo],
-      queryFn: () => listarBarberiasPorEstilo(recomendacion.estilo.codigo, 1, MAXIMO_FOTOS_ESTILO),
+      queryFn: () => listarBarberiasPorEstilo(recomendacion.estilo.codigo, 1, BARBERIAS_PARA_FOTO),
       enabled: Boolean(resultado && enLinea),
       retry: false,
       staleTime: 60_000,
@@ -41,28 +41,19 @@ export default function RecomendacionesApp() {
   });
 
   const elementos: ElementoRecomendacion[] = recomendaciones.map((recomendacion, indice) => {
-    const vistos = new Set<string>();
-    const fotos: FotoTrabajoRecomendacion[] = [];
     const lista = consultasFotos[indice]?.data?.datos;
-    if (Array.isArray(lista)) {
-      for (const opcion of lista) {
-        if (!Array.isArray(opcion?.fotosPortafolio)) continue;
-        for (const foto of opcion.fotosPortafolio) {
-          if (vistos.has(foto.id)) continue;
-          vistos.add(foto.id);
-          fotos.push({ id: foto.id, url: foto.url });
-          if (fotos.length >= MAXIMO_FOTOS_ESTILO) break;
-        }
-        if (fotos.length >= MAXIMO_FOTOS_ESTILO) break;
-      }
-    }
+    const fotoReferencia = Array.isArray(lista)
+      ? lista.flatMap((opcion) => opcion?.fotosPortafolio ?? [])[0]
+      : undefined;
     return {
       clave: recomendacion.estilo.codigo,
       nombre: recomendacion.estilo.nombre,
       motivo: recomendacion.motivo,
-      descripcion: recomendacion.estilo.descripcion,
       estiloPruebatelo: recomendacion.estilo.codigo,
-      fotos,
+      indicacion: recomendacion.indicacionBarbero ?? null,
+      semanas: recomendacion.semanasMantenimiento ?? null,
+      minutos: recomendacion.minutosPeinado ?? null,
+      fotoReferencia: fotoReferencia ? { id: fotoReferencia.id, url: fotoReferencia.url } : null,
       testID: `recomendacion-estilo-${recomendacion.estilo.codigo}`,
     };
   });

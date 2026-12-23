@@ -20,14 +20,11 @@ export interface PruebasRestantes {
   renuevaEn: string | null;
 }
 
-export function textoAgotadas(renuevaEn: string | null): string {
+// D-128: con el número que envía la API; sin él (perfil guardado sin conexión), sin número.
+export function textoAgotadas(renuevaEn: string | null, limite?: number): string {
   return renuevaEn
-    ? t.pruebasAgotadas(diaMesLocal(renuevaEn, ZONA_LIMITE_IA))
-    : t.pruebasAgotadasSinHora;
-}
-
-export function textoUltimaPrueba(renuevaEn: string | null): string {
-  return renuevaEn ? t.ultimaPrueba(diaMesLocal(renuevaEn, ZONA_LIMITE_IA)) : t.ultimaPruebaSinHora;
+    ? t.pruebasAgotadas(diaMesLocal(renuevaEn, ZONA_LIMITE_IA), limite)
+    : t.pruebasAgotadasSinHora(limite);
 }
 
 export function renovacionDe(error: unknown): string | null {
