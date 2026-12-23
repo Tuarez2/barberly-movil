@@ -126,6 +126,7 @@ const RESULTADO: DatosConsultaEstilo = {
         duracionMinutos: 30,
         etiquetasEstilo: ['texturizado'],
       },
+      estilo: null,
       motivo: 'Equilibra el rostro ovalado',
       indicacionBarbero: null,
       semanasMantenimiento: null,
@@ -1122,7 +1123,7 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
   });
 });
 
-describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, RN-IA-B)', () => {
+describe('T8.36, D-131: la foto de Pruébatelo depende de la vista del corte (IA-10, RN-IA-B)', () => {
   const FOTO_PERFIL = 'file:///cache/Camera/perfil.jpg';
   const BASE64_PERFIL = 'UEVSRklM';
 
@@ -1136,7 +1137,7 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
 
   afterEach(() => mockGuardar.mockReset());
 
-  it('con frente y perfil guarda en memoria la de perfil y solo pide base64 para ella', async () => {
+  it('con frente y perfil guarda las dos en memoria y cada corte usa la de su vista', async () => {
     mockTomarFoto
       .mockResolvedValueOnce({ uri: FOTO_CAMARA })
       .mockResolvedValueOnce({ uri: FOTO_PERFIL });
@@ -1148,8 +1149,12 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
-    await waitFor(() => expect(fotoAsesor('b1')).toBe(`data:image/jpeg;base64,${BASE64_PERFIL}`));
-    expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([false, true]);
+    // Edgar se ve de frente; el taper, de lado.
+    await waitFor(() =>
+      expect(fotoAsesor('b1', 'taper')).toBe(`data:image/jpeg;base64,${BASE64_PERFIL}`),
+    );
+    expect(fotoAsesor('b1', 'edgar')).toBe('data:image/jpeg;base64,RlJFTlRF');
+    expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true, true]);
   });
 
   it('con frente y nuca, sin perfil, usa la de frente y la nuca no se pide en base64', async () => {
@@ -1166,7 +1171,7 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     await agregarNucaConCamara();
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
-    await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,RlJFTlRF'));
+    await waitFor(() => expect(fotoAsesor('b1', 'taper')).toBe('data:image/jpeg;base64,RlJFTlRF'));
     expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true, false]);
     await waitFor(() =>
       expect(mockBorrados).toEqual(
@@ -1175,14 +1180,14 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     );
   });
 
-  it('sin perfil (recomendado, no obligatorio) usa la de frente', async () => {
+  it('sin perfil (recomendado, no obligatorio), un corte de lado usa la de frente', async () => {
     mockGuardar.mockImplementation(() => ({ base64: 'RlJFTlRF' }));
     api({ status: 200, cuerpo: { datos: { ...RESULTADO, pruebateloDisponible: true } } });
     await renderConConsultas(<Asesor />);
 
     await tomarSelfie();
 
-    await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,RlJFTlRF'));
+    await waitFor(() => expect(fotoAsesor('b1', 'taper')).toBe('data:image/jpeg;base64,RlJFTlRF'));
     expect(mockGuardar.mock.calls.map(([opciones]) => opciones.base64)).toEqual([true]);
   });
 });

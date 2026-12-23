@@ -85,6 +85,7 @@ function recomendacion(
       duracionMinutos: 30,
       etiquetasEstilo,
     },
+    estilo: null as DatosConsultaEstilo['recomendaciones'][number]['estilo'],
     motivo: `Motivo de ${nombre}`,
     indicacionBarbero: null as string | null,
     semanasMantenimiento: null as number | null,
@@ -181,6 +182,32 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
     expect(screen.getByTestId('aviso-orientativo')).toBeTruthy();
     // Sin perfil guardado no hay números de límites que escribir.
     expect(screen.queryByTestId('limites-asesor')).toBeNull();
+  });
+
+  it('D-131: la opción es el corte, con su servicio debajo; reservar lleva ese servicio y ese corte', async () => {
+    const corte = { codigo: 'french-crop' as const, nombre: 'French crop', descripcion: 'd' };
+    await renderConResultado({
+      ...RESULTADO,
+      recomendaciones: [
+        {
+          ...recomendacion('s1', 'Corte completo', [], ['fade-bajo', 'french-crop']),
+          estilo: corte,
+        },
+      ],
+    });
+
+    expect(await screen.findByTestId('recomendacion-french-crop')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'French crop' })).toBeTruthy();
+    expect(screen.getByText('Corte completo · $8.00 · 30 min')).toBeTruthy();
+    expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar French crop');
+
+    await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
+
+    expect(mockEmpujar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ servicioId: 's1', estilo: 'french-crop' }),
+      }),
+    );
   });
 
   it('D-128: mantenimiento, peinado y «Dile a tu barbero»; con rasgos ya nombrados no se repiten', async () => {
@@ -407,6 +434,40 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     expect(await screen.findByTestId('recomendacion-s1')).toBeTruthy();
     expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
   });
+
+  // D-131: el taper se ve de lado; el edgar, de frente.
+  it.each([
+    ['taper', 'Taper', 'data:image/jpeg;base64,TEFETw==', 'con la de perfil'],
+    ['edgar', 'Edgar', FOTO, 'con la de frente'],
+  ] as const)(
+    'D-131: %s se simula %s y «Antes» es esa misma foto (%s)',
+    async (codigo, nombre, esperada, _vista) => {
+      responderPruebatelo(async () => exito(2));
+      reclamarSimulacionAutomatica('c1');
+      guardarFotoAsesor('b1', FOTO, 'data:image/jpeg;base64,TEFETw==');
+      const cliente = crearClienteConsultas();
+      cliente.setQueryData(claveResultadoAsesor('b1'), {
+        ...CON_PRUEBATELO,
+        recomendaciones: [
+          {
+            ...recomendacion('s1', 'Corte', [], [codigo]),
+            estilo: { codigo, nombre, descripcion: 'd' },
+          },
+        ],
+      });
+      await renderConConsultas(<Recomendaciones />, cliente);
+      const anexar = jest.spyOn(FormData.prototype, 'append');
+
+      await fireEvent.press(await screen.findByTestId(`boton-ver-como-${codigo}`));
+
+      const antes = await screen.findByTestId(`deslizador-${codigo}-antes`);
+      expect(antes.props.source).toEqual({ uri: esperada });
+      const [, imagen] = anexar.mock.calls.find(([campo]) => campo === 'imagen') ?? [];
+      const bytes = await (imagen as unknown as { bytes: () => Promise<Uint8Array> }).bytes();
+      expect(btoa(String.fromCharCode(...bytes))).toBe(esperada.split(',')[1]);
+      anexar.mockRestore();
+    },
+  );
 
   it('IA-10, T5.13: un solo botón genera con la foto en memoria y muestra el comparador y las pruebas restantes', async () => {
     const anexar = jest.spyOn(FormData.prototype, 'append');

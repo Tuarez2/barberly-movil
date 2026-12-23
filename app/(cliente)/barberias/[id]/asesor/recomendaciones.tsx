@@ -1,12 +1,14 @@
 // Recomendaciones del asesor desde una barbería (App 2.0, nodo 59:139; T5.5, T5.7, T5.12, T5.13;
-// IA-04, IA-05, IA-10, RES-13, D-50, D-128). Envía la primera etiqueta de `etiquetasEstilo` del
-// servicio a POST /asesor-estilo/pruebatelo; sin etiquetas no se ofrece la simulación.
+// IA-04, IA-05, IA-10, RES-13, D-50, D-128, D-131). Cada opción es el corte que dice la API, con el
+// servicio que lo lleva debajo. Sin cortes marcados en la barbería, la opción es el servicio y se
+// simula su primera etiqueta recomendable; sin ninguna no se ofrece la simulación.
 import { useQueries } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
 import { useResultadoAsesor } from '@/api/asesor';
 import { claveBarberos, listarBarberosBarberia } from '@/api/barberias';
 import { useEnLinea } from '@/api/conexion';
+import { type CodigoEstiloCorte, ESTILOS_CORTE, type RecomendacionEstilo } from '@/api/contrato';
 import {
   descartarFotoPruebateloReserva,
   guardarFotoPruebateloReserva,
@@ -22,6 +24,19 @@ import { textos } from '@/textos';
 const t = textos.asesor;
 const tDetalle = textos.detalleBarberia;
 const MAXIMO_RECOMENDACIONES = 3;
+const RECOMENDABLES = new Set<CodigoEstiloCorte>(
+  ESTILOS_CORTE.filter((estilo) => estilo.recomendable).map((estilo) => estilo.codigo),
+);
+
+// El corte que se muestra y se simula. Una consulta guardada en memoria antes de D-131 no trae
+// `estilo`: se trata como la de una barbería sin cortes.
+function corteDe(recomendacion: RecomendacionEstilo): CodigoEstiloCorte | null {
+  return (
+    recomendacion.estilo?.codigo ??
+    recomendacion.servicio.etiquetasEstilo.find((codigo) => RECOMENDABLES.has(codigo)) ??
+    null
+  );
+}
 
 export default function Recomendaciones() {
   const parametros = useLocalSearchParams<{ id: string }>();
@@ -34,9 +49,7 @@ export default function Recomendaciones() {
   // D-74, D-128: foto real del portafolio de esta barbería por estilo; sin fotos, sin imagen.
   const estilosUnicos = Array.from(
     new Set(
-      recomendaciones
-        .map((recomendacion) => recomendacion.servicio.etiquetasEstilo[0])
-        .filter((estilo): estilo is NonNullable<typeof estilo> => Boolean(estilo)),
+      recomendaciones.map(corteDe).filter((estilo): estilo is CodigoEstiloCorte => estilo !== null),
     ),
   );
   const consultasFotos = useQueries({
@@ -53,7 +66,13 @@ export default function Recomendaciones() {
   );
 
   const elementos: ElementoRecomendacion[] = recomendaciones.map((recomendacion) => {
-    const estilo = recomendacion.servicio.etiquetasEstilo[0] ?? null;
+    const estilo = corteDe(recomendacion);
+    const corte = recomendacion.estilo ?? null;
+    const clave = corte?.codigo ?? recomendacion.servicio.id;
+    const precioDuracion = tDetalle.precioDuracion(
+      tDetalle.precio(recomendacion.servicio.precio),
+      tDetalle.duracion(recomendacion.servicio.duracionMinutos),
+    );
     const listaBarberos = estilo ? barberosPorEstilo.get(estilo) : undefined;
     const fotoReferencia = Array.isArray(listaBarberos)
       ? listaBarberos
@@ -61,22 +80,22 @@ export default function Recomendaciones() {
           .find((foto) => foto.estilo === estilo)
       : undefined;
     return {
-      clave: recomendacion.servicio.id,
-      nombre: recomendacion.servicio.nombre,
+      clave,
+      servicioId: recomendacion.servicio.id,
+      nombre: corte?.nombre ?? recomendacion.servicio.nombre,
       motivo: recomendacion.motivo,
       estiloPruebatelo: estilo,
       indicacion: recomendacion.indicacionBarbero ?? null,
       semanas: recomendacion.semanasMantenimiento ?? null,
       minutos: recomendacion.minutosPeinado ?? null,
-      precioDuracion: tDetalle.precioDuracion(
-        tDetalle.precio(recomendacion.servicio.precio),
-        tDetalle.duracion(recomendacion.servicio.duracionMinutos),
-      ),
+      precioDuracion: corte
+        ? t.servicioDelCorte(recomendacion.servicio.nombre, precioDuracion)
+        : precioDuracion,
       barberosTexto: recomendacion.barberos.length
         ? t.conBarberos(recomendacion.barberos.map((barbero) => barbero.nombreVisible))
         : null,
       fotoReferencia: fotoReferencia ? { id: fotoReferencia.id, url: fotoReferencia.url } : null,
-      testID: `recomendacion-${recomendacion.servicio.id}`,
+      testID: `recomendacion-${clave}`,
     };
   });
 
@@ -98,7 +117,7 @@ export default function Recomendaciones() {
     router.push(
       rutaPaso('barbero', {
         barberiaId: id,
-        servicioId: elemento.clave,
+        servicioId: elemento.servicioId ?? elemento.clave,
         barberoId: null,
         consultaEstiloId: resultado.consultaId,
         estilo: elemento.estiloPruebatelo ?? undefined,

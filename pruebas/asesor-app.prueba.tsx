@@ -236,6 +236,9 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
           datos: { tokenAcceso: jwtFresco, tokenRenovacion: 'renovacion-2' },
         });
       }
+      if (url.endsWith('/asesor-estilo/cortes-disponibles')) {
+        return respuesta(200, { datos: { hayCortes: true } });
+      }
       if (url.endsWith('/asesor-estilo')) {
         return respuesta(200, { datos: RESULTADO_APP });
       }
@@ -256,10 +259,11 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
     );
     const urls = fetchSimulado.mock.calls.map(([url]) => url);
     expect(urls).toEqual([
+      'http://api.prueba/api/v1/asesor-estilo/cortes-disponibles',
       'http://api.prueba/api/v1/autenticacion/renovar',
       'http://api.prueba/api/v1/asesor-estilo',
     ]);
-    const opcionesAsesor = fetchSimulado.mock.calls[1]?.[1];
+    const opcionesAsesor = fetchSimulado.mock.calls[2]?.[1];
     expect((opcionesAsesor?.headers as Record<string, string>).Authorization).toBe(
       `Bearer ${jwtFresco}`,
     );
@@ -385,5 +389,63 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     expect(await screen.findByTestId('donde-hacertelo-vacio')).toBeTruthy();
     expect(screen.getByText('Aún no hay barberías con este estilo')).toBeTruthy();
+  });
+});
+
+describe('D-131: el asesor sin barbería pregunta antes si hay cortes que recomendar', () => {
+  const sinSesion = async () => {
+    await almacenSesion.guardar({
+      tokenAcceso: crearJwt(Math.floor(Date.now() / 1000) + 900),
+      tokenRenovacion: 'renovacion-1',
+    });
+  };
+
+  it('sin cortes lo dice al entrar, sin cámara ni fotos, y lleva a Explorar', async () => {
+    await sinSesion();
+    fetchSimulado.mockImplementation(async () => respuesta(200, { datos: { hayCortes: false } }));
+
+    await renderConConsultas(<PestanaAsesor />);
+
+    expect(await screen.findByTestId('asesor-sin-cortes')).toBeTruthy();
+    expect(screen.queryByTestId('boton-capturar')).toBeNull();
+    expect(screen.queryByTestId('casilla-consentimiento')).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-explorar-barberias'));
+    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/(pestanas)/explorar');
+  });
+
+  it('si no se puede leer, deja entrar', async () => {
+    await sinSesion();
+    fetchSimulado.mockImplementation(async () =>
+      respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'x' } }),
+    );
+
+    await renderConConsultas(<PestanaAsesor />);
+
+    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(screen.queryByTestId('asesor-sin-cortes')).toBeNull();
+  });
+
+  it('SIN_CORTES_DISPONIBLES al enviar muestra el mismo aviso y borra las fotos (RN-27)', async () => {
+    await sinSesion();
+    mockTomarFoto.mockResolvedValueOnce({ uri: 'file:///cache/Camera/selfie-app.jpg' });
+    fetchSimulado.mockImplementation(async (url) => {
+      if (url.endsWith('/asesor-estilo/cortes-disponibles')) {
+        return respuesta(200, { datos: { hayCortes: true } });
+      }
+      return respuesta(409, {
+        error: { codigo: 'SIN_CORTES_DISPONIBLES', mensaje: 'Todavía no hay cortes' },
+      });
+    });
+
+    await renderConConsultas(<PestanaAsesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('guia-perfil');
+    await act(async () => camara.alSinAnalisis?.('front'));
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+
+    expect(await screen.findByTestId('asesor-sin-cortes')).toBeTruthy();
+    expect(mockBorrados).toContain('file:///cache/Camera/selfie-app.jpg');
+    expect(fotoAsesor(AMBITO_ASESOR_APP)).toBeNull();
   });
 });

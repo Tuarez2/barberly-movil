@@ -28,11 +28,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
   borrarTemporales,
+  CLAVE_CORTES_DISPONIBLES,
   type FotosAsesor,
   type PoseAsesor,
   useCambiarConsentimientoIa,
   useConsultarEstilo,
   useConsultarEstiloApp,
+  useCortesDisponibles,
 } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
@@ -133,9 +135,15 @@ const SIGUIENTE_FLASH_TRASERO: Record<ModoFlash, ModoFlash> = {
 const SIGUIENTE_FLASH_FRONTAL: Record<ModoFlash, ModoFlash> = { off: 'on', on: 'off', auto: 'off' };
 const RAYA = { ancho: 16, alto: 6 } as const;
 
-type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'fallo';
+type Vista =
+  'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'sinCortes' | 'fallo';
 
-function vistaDe(fase: FaseAnalisis, error: unknown, sinCoincidencias: boolean): Vista {
+function vistaDe(
+  fase: FaseAnalisis,
+  error: unknown,
+  sinCoincidencias: boolean,
+  sinCortes: boolean,
+): Vista {
   if (fase.tipo === 'analizando') return 'analizando';
   if (fase.tipo === 'fallo') return 'fallo';
   if (sinCoincidencias) return 'sinCoincidencias';
@@ -143,7 +151,7 @@ function vistaDe(fase: FaseAnalisis, error: unknown, sinCoincidencias: boolean):
     if (error.codigo === 'IMAGEN_NO_VALIDA') return 'noValida';
     if (error.codigo === 'LIMITE_IA_ALCANZADO') return 'limite';
   }
-  return 'camara';
+  return sinCortes ? 'sinCortes' : 'camara';
 }
 
 export interface PropiedadesPantallaAsesor {
@@ -254,6 +262,10 @@ export function PantallaAsesor({
   const eligiendoGaleria = useRef(false);
   const enfocada = useIsFocused();
   const clienteConsultas = useQueryClient();
+  // D-131: solo sin barbería. `false` es la única respuesta que cierra el paso; si una lectura
+  // posterior falla, se deja entrar.
+  const cortes = useCortesDisponibles(!barberiaId && enfocada);
+  const sinCortes = !barberiaId && cortes.data === false && !cortes.isError;
 
   // D-129: abiertos los resultados, la pantalla de análisis se queda mientras entran, sin asomar la
   // cámara. Si en 1 s no perdió el foco, no queda atascada; si lo perdió, se suelta ya tapada (al
@@ -354,7 +366,12 @@ export function PantallaAsesor({
     if (hayAvisoCamara) scrollRef.current?.scrollTo({ y: 0, animated: true });
   }, [hayAvisoCamara]);
 
-  const vista = vistaDe(analisis.fase, consulta.error, Boolean(consulta.data?.sinCoincidencias));
+  const vista = vistaDe(
+    analisis.fase,
+    consulta.error,
+    Boolean(consulta.data?.sinCoincidencias),
+    sinCortes,
+  );
   const camaraVisible =
     !noEncontrada &&
     Boolean(perfil?.consentimientoIaEn) &&
@@ -375,6 +392,8 @@ export function PantallaAsesor({
   const pestanaPrevia = usePestanaPrevia();
 
   if (!perfil) return <PantallaCarga />;
+  // Solo la primera vez: un reintento posterior no quita lo que ya está en pantalla.
+  if (!barberiaId && cortes.isLoading && cortes.errorUpdateCount === 0) return <PantallaCarga />;
 
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
   const conConsentimiento = perfil.consentimientoIaEn !== null;
@@ -404,6 +423,12 @@ export function PantallaAsesor({
     haptica.error();
     if (error instanceof ErrorApi && error.codigo === 'CONSENTIMIENTO_IA_REQUERIDO') {
       void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
+    }
+    // D-131: la última barbería dejó de ofrecer cortes entre la entrada y el envío.
+    if (error instanceof ErrorApi && error.codigo === 'SIN_CORTES_DISPONIBLES') {
+      clienteConsultas.setQueryData(CLAVE_CORTES_DISPONIBLES, false);
+      // Si luego vuelve a haber cortes, este error no debe reaparecer.
+      consulta.reset();
     }
   };
 
@@ -900,6 +925,23 @@ export function PantallaAsesor({
       </View>
     </Entrada>
   );
+
+  if (vista === 'sinCortes') {
+    return marco(
+      <EstadoAsesor
+        icono="tijera"
+        titulo={t.sinCortesTitulo}
+        mensaje={t.sinCortes}
+        testID="asesor-sin-cortes"
+      />,
+      <Boton
+        etiqueta={t.explorarBarberias}
+        alPresionar={irAExplorar}
+        testID="boton-explorar-barberias"
+      />,
+      { soloCerrar: true },
+    );
+  }
 
   if (conConsentimiento) {
     const nombreMostrar = nombreBarberia ?? t.estaBarberia;

@@ -13,6 +13,7 @@ import type { FotoPortafolio } from '@/api/contrato';
 import { clavePortafolio } from '@/api/portafolio';
 import { ProveedorAvisoBreve } from '@/componentes/aviso-breve';
 
+import { HojaEstiloCorte } from '@/componentes/hoja-estilo-corte';
 import MisTrabajos from '../app/(barbero)/agenda/perfil/trabajos';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
@@ -203,6 +204,13 @@ afterEach(async () => {
   }
 });
 
+// D-131: el estilo se elige en su hoja; aquí, buscándolo.
+async function elegirEstilo(codigo: string, nombre: string) {
+  await fireEvent.press(await screen.findByTestId('boton-elegir-estilo'));
+  await fireEvent.changeText(await screen.findByTestId('campo-buscar-estilo'), nombre);
+  await fireEvent.press(screen.getByTestId(`estilo-busqueda-${codigo}`));
+}
+
 describe('T10.24 (D-74): Perfil barbero y pantalla Mis trabajos', () => {
   it('en Perfil del barbero muestra "Mis trabajos" y abre /(barbero)/agenda/perfil/trabajos', async () => {
     await renderConConsultas(<Perfil />);
@@ -238,7 +246,7 @@ describe('T10.24 (D-74): Perfil barbero y pantalla Mis trabajos', () => {
     await waitFor(() => expect(comprimirFoto).toHaveBeenCalled());
 
     // Elegir estilo y escribir descripcion; aun sin consentimiento sigue deshabilitado.
-    await fireEvent.press(screen.getByTestId('chip-estilo-fade-bajo'));
+    await elegirEstilo('fade-bajo', 'Fade bajo');
     await fireEvent.changeText(screen.getByTestId('campo-descripcion-portafolio'), 'Corte limpio');
     expect(screen.getByTestId('boton-publicar-trabajo').props.accessibilityState?.disabled).toBe(
       true,
@@ -411,11 +419,11 @@ describe('T10.102 (D-106): visor, edición y borrado individual', () => {
     await renderConConsultas(<MisTrabajos />);
     await abrirPrimeraFoto();
     await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
-    await fireEvent.press(await screen.findByTestId('chip-estilo-mullet'));
+    await elegirEstilo('mullet', 'Mullet');
     (pedir as jest.Mock).mockRejectedValueOnce(new ErrorApi('INTERNO', 500, 'Fallo de prueba'));
     await fireEvent.press(screen.getByTestId('boton-guardar-trabajo'));
     expect(await screen.findByTestId('error-edicion-portafolio')).toBeTruthy();
-    expect(screen.getByTestId('chip-estilo-mullet').props.accessibilityState.selected).toBe(true);
+    expect(screen.getByTestId('boton-elegir-estilo')).toHaveTextContent('Mullet');
     expect(screen.getByTestId('boton-guardar-trabajo').props.accessibilityState.disabled).toBe(
       false,
     );
@@ -458,7 +466,7 @@ describe('T10.102 (D-106): visor, edición y borrado individual', () => {
 
         if (metodo === 'PATCH') {
           await fireEvent.press(screen.getByTestId('boton-editar-trabajo'));
-          await fireEvent.press(await screen.findByTestId('chip-estilo-taper'));
+          await elegirEstilo('taper', 'Taper');
           await fireEvent.press(screen.getByTestId('boton-guardar-trabajo'));
         } else {
           await fireEvent.press(screen.getByTestId('boton-eliminar-trabajo'));
@@ -623,19 +631,19 @@ describe('T8.47 (E4B.M, D-77): Sugerencia con IA en Mis trabajos', () => {
     await fireEvent.press(screen.getByTestId('boton-foto-galeria'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('chip-estilo-taper').props.accessibilityState?.selected).toBe(true);
+      expect(screen.getByTestId('boton-elegir-estilo')).toHaveTextContent('Taper');
       expect(screen.getByTestId('campo-descripcion-portafolio').props.value).toBe(
         'Taper limpio en sienes con textura superior.',
       );
     });
 
     // El barbero puede cambiar el estilo y la descripcion antes de publicar.
-    await fireEvent.press(screen.getByTestId('chip-estilo-fade'));
+    await elegirEstilo('fade', 'Fade medio');
     await fireEvent.changeText(
       screen.getByTestId('campo-descripcion-portafolio'),
       'Fade editado manualmente',
     );
-    expect(screen.getByTestId('chip-estilo-fade').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByTestId('boton-elegir-estilo')).toHaveTextContent('Fade medio');
     expect(screen.getByTestId('campo-descripcion-portafolio').props.value).toBe(
       'Fade editado manualmente',
     );
@@ -667,7 +675,7 @@ describe('T8.47 (E4B.M, D-77): Sugerencia con IA en Mis trabajos', () => {
     await waitFor(() => expect(screen.getByTestId('vista-previa-trabajo')).toBeTruthy());
     expect(screen.queryByTestId('error-subida-portafolio')).toBeNull();
 
-    await fireEvent.press(screen.getByTestId('chip-estilo-fade'));
+    await elegirEstilo('fade', 'Fade medio');
     await fireEvent.press(screen.getByTestId('casilla-consentimiento-portafolio'));
     await fireEvent.press(screen.getByTestId('boton-publicar-trabajo'));
 
@@ -705,7 +713,7 @@ describe('T8.47 (E4B.M, D-77): Sugerencia con IA en Mis trabajos', () => {
     await fireEvent.press(screen.getByTestId('boton-foto-galeria'));
     await waitFor(() => expect(screen.getByTestId('estado-analizando-portafolio')).toBeTruthy());
 
-    await fireEvent.press(screen.getByTestId('chip-estilo-fade'));
+    await elegirEstilo('fade', 'Fade medio');
     await fireEvent.press(screen.getByTestId('casilla-consentimiento-portafolio'));
     await fireEvent.press(screen.getByTestId('boton-publicar-trabajo'));
 
@@ -748,7 +756,7 @@ describe('T8.48 (E4B.M, D-77): Aviso de rostro frontal en Mis trabajos', () => {
     expect(await screen.findByText('Se ve la cara: mejor de lado o de espalda')).toBeTruthy();
 
     // Con estilo pero sin consentimiento, publicar sigue bloqueado por el consentimiento obligatorio.
-    await fireEvent.press(screen.getByTestId('chip-estilo-fade'));
+    await elegirEstilo('fade', 'Fade medio');
     expect(screen.getByTestId('boton-publicar-trabajo').props.accessibilityState?.disabled).toBe(
       true,
     );
@@ -797,5 +805,50 @@ describe('T8.48 (E4B.M, D-77): Aviso de rostro frontal en Mis trabajos', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('aviso-rostro-frontal-portafolio')).toBeNull();
     });
+  });
+});
+
+describe('D-131: la hoja para elegir el estilo del trabajo', () => {
+  const abrir = async (
+    sugerido: 'taper' | null = null,
+    alElegir: (codigo: string) => void = () => undefined,
+  ) => {
+    await renderConConsultas(
+      <HojaEstiloCorte
+        visible
+        elegido={null}
+        sugerido={sugerido}
+        alElegir={alElegir}
+        alCerrar={() => undefined}
+      />,
+    );
+  };
+
+  it('pone primero lo que sugiere la IA y luego los más pedidos, con las familias plegadas', async () => {
+    await abrir('taper');
+
+    expect(screen.getByRole('header', { name: 'Sugerido por la IA' })).toBeTruthy();
+    expect(screen.getByTestId('estilo-sugerido-taper')).toBeTruthy();
+    expect(screen.getByTestId('estilo-popular-fade-bajo')).toBeTruthy();
+    expect(screen.queryByTestId('estilo-familia-fade-bajo')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('familia-estilo-0'));
+
+    expect(screen.getByTestId('estilo-familia-fade-bajo')).toBeTruthy();
+  });
+
+  it('sin sugerencia no hay esa sección; busca sin tildes y elige uno', async () => {
+    const alElegir = jest.fn();
+    await abrir(null, alElegir);
+    expect(screen.queryByText('Sugerido por la IA')).toBeNull();
+
+    await fireEvent.changeText(screen.getByTestId('campo-buscar-estilo'), 'zzz');
+    expect(screen.getByText('No hay cortes con ese nombre.')).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByTestId('campo-buscar-estilo'), 'CESAR');
+    expect(screen.queryByTestId('estilo-popular-fade-bajo')).toBeNull();
+    await fireEvent.press(screen.getByTestId('estilo-busqueda-cesar'));
+
+    expect(alElegir).toHaveBeenCalledWith('cesar');
   });
 });

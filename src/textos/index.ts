@@ -595,6 +595,13 @@ export const textos = {
     limitesAnalisis: (analisis: number) => `${analisis} análisis al día.`,
     limitesUsaSimulacion: 'Cada análisis usa una simulación para mostrarte la primera opción.',
     // Sin coincidencias (74:705; RN-30).
+    // D-131: sin ninguna barbería que ofrezca cortes, el asesor sin barbería no pide fotos.
+    sinCortesTitulo: ['Aún no hay ', 'cortes.'] as const,
+    sinCortes:
+      'Todavía ninguna barbería ofrece cortes para recomendarte. Explora las barberías y reserva con la que prefieras.',
+    // D-131: bajo el nombre del corte, el servicio que lo lleva.
+    servicioDelCorte: (servicio: string, precioDuracion: string) =>
+      `${servicio} · ${precioDuracion}`,
     sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
     sinCoincidencias:
       'No hay un servicio de esta barbería para tu foto. Tu barbero puede ayudarte a decidir en persona.',
@@ -2423,6 +2430,14 @@ export const textos = {
     editadaExito: 'Cambios guardados.',
     borradaExito: 'Foto eliminada de tu portafolio.',
     galeriaTitulo: (nombre: string) => `Trabajos de ${nombre}`,
+    // D-131: hoja para elegir uno de los cortes.
+    hojaEstilo: {
+      buscar: 'Buscar corte o apodo',
+      sugerido: 'Sugerido por la IA',
+      populares: 'Los más pedidos',
+      sinResultados: 'No hay cortes con ese nombre.',
+      cerrar: 'Cerrar la lista de cortes',
+    },
     hojaAgregar: {
       titulo: ['Agregar ', 'trabajo.'] as const,
       sugerenciaSinRostro: 'Mejor de lado o de espalda, sin rostro',
@@ -2434,6 +2449,8 @@ export const textos = {
       permisoCamaraDenegado: 'Activa el permiso de cámara en tu teléfono para tomar la foto.',
       errorFoto: 'No pudimos cargar esa imagen. Prueba con otra foto JPEG o PNG.',
       estilo: 'Estilo de corte',
+      elegirEstilo: 'Elegir estilo',
+      pistaElegirEstilo: 'Abre la lista de cortes',
       analizandoFoto: 'Analizando foto…',
       descripcion: 'Descripción (opcional)',
       placeholderDescripcion: 'Ej. Fade bajo con textura en la parte superior',

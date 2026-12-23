@@ -49,6 +49,13 @@ export default function GaleriaBarbero() {
   const [estiloActivo, setEstiloActivo] = useState<CodigoEstiloCorte | undefined>(undefined);
 
   const consulta = usePortafolioBarbero(barberiaId, perfilId, estiloActivo);
+  // D-131: solo se ofrecen los estilos con fotos. Sale de la consulta sin filtro, que no cambia al
+  // elegir uno.
+  const sinFiltro = usePortafolioBarbero(barberiaId, perfilId);
+  const conFotos = new Set(sinFiltro.data?.pages[0]?.meta.estilosConFotos);
+  const filtros = ESTILOS_CORTE.filter(
+    (estilo) => estilo.codigo === estiloActivo || conFotos.has(estilo.codigo),
+  );
   const fotos = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const total = consulta.data?.pages[0]?.meta.total ?? fotos.length;
 
@@ -117,7 +124,7 @@ export default function GaleriaBarbero() {
                   alPresionar={() => setEstiloActivo(undefined)}
                   testID="filtro-estilo-todos"
                 />
-                {ESTILOS_CORTE.map((estilo) => (
+                {filtros.map((estilo) => (
                   <Chip
                     key={estilo.codigo}
                     etiqueta={estilo.nombre}
