@@ -62,8 +62,14 @@ class Intento implements ControlIntento {
 export type FaseAnalisis =
   | { tipo: 'libre' }
   // `enviada`: copia comprimida de frente que ya va camino de la API. `listo`: hay respuesta y se
-  // muestran los pasos completos un momento antes de abrir los resultados.
-  | { tipo: 'analizando'; fotos: FotosAsesor; enviada: string | null; listo: boolean }
+  // muestran los pasos completos. `abiertos`: ya se abrieron los resultados encima.
+  | {
+      tipo: 'analizando';
+      fotos: FotosAsesor;
+      enviada: string | null;
+      listo: boolean;
+      abiertos: boolean;
+    }
   // Error con salida. `fotos` es null cuando ya no se puede reintentar con las mismas.
   | { tipo: 'fallo'; fallo: FalloAnalisis; fotos: FotosAsesor | null };
 
@@ -73,7 +79,8 @@ interface OpcionesEnvio<D> {
   consultar: (envio: EnvioAnalisis) => Promise<D>;
   // Milisegundos con los pasos completos a la vista antes de `alResponder`.
   pausa: (datos: D) => number;
-  alResponder: (datos: D) => void;
+  // Devuelve true si abre resultados (ahora o al volver): la pantalla se queda hasta `soltar`.
+  alResponder: (datos: D) => boolean;
   // Tambien al vencer los 45 s, sin error.
   alFallar: (error?: unknown) => void;
 }
@@ -135,6 +142,17 @@ export function useIntentoAnalisis() {
     setFase({ tipo: 'fallo', fallo, fotos: conservar ? fotos : null });
   };
 
+  const marcarAbiertos = useCallback(
+    () =>
+      setFase((previa) => (previa.tipo === 'analizando' ? { ...previa, abiertos: true } : previa)),
+    [],
+  );
+  // Deja la pantalla de analisis una vez abiertos los resultados. Antes de eso no hace nada.
+  const soltar = useCallback(
+    () => setFase((previa) => (previa.tipo === 'analizando' && previa.abiertos ? LIBRE : previa)),
+    [],
+  );
+
   const enCurso = useCallback(() => actual.current !== null, []);
   // Hay algo que descartar: un análisis sin respuesta o un error a la vista. Con la respuesta ya
   // recibida (el análisis cuenta) no hay nada que cancelar.
@@ -157,7 +175,13 @@ export function useIntentoAnalisis() {
     actual.current = intento;
     enFallo.current = false;
     originales.current = POSES_ASESOR.flatMap((pose) => fotos[pose] ?? []);
-    const analizando = { tipo: 'analizando', fotos, enviada: null, listo: false } as const;
+    const analizando = {
+      tipo: 'analizando',
+      fotos,
+      enviada: null,
+      listo: false,
+      abiertos: false,
+    } as const;
     setFase(analizando);
     let enviada: string | null = null;
     // La respuesta de un intento cancelado, vencido o anterior se ignora por completo.
@@ -166,7 +190,6 @@ export function useIntentoAnalisis() {
       intento.terminar();
       actual.current = null;
       borrarOriginales();
-      setFase(LIBRE);
     };
     const alEnviar = (frente: string) => {
       if (actual.current !== intento) return;
@@ -177,16 +200,19 @@ export function useIntentoAnalisis() {
       (datos) => {
         if (!esElActual()) return;
         intento.terminar();
+        const completa = { ...analizando, enviada, listo: true };
         const terminar = () => {
           cerrar();
-          alResponder(datos);
+          // Antes de `alResponder`, que marca los resultados como abiertos.
+          setFase(completa);
+          if (!alResponder(datos)) setFase(LIBRE);
         };
         const espera = pausa(datos);
         if (espera <= 0) {
           terminar();
           return;
         }
-        setFase({ ...analizando, enviada, listo: true });
+        setFase(completa);
         enPausa.current = setTimeout(terminar, espera);
       },
       (error: unknown) => {
@@ -198,11 +224,12 @@ export function useIntentoAnalisis() {
           fallar(fotos, fallo);
         } else {
           cerrar();
+          setFase(LIBRE);
         }
         alFallar(error);
       },
     );
   };
 
-  return { fase, enviar, descartar, enCurso, cancelable };
+  return { fase, enviar, descartar, enCurso, cancelable, marcarAbiertos, soltar };
 }
