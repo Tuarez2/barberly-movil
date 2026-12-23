@@ -2,8 +2,10 @@
 // imágenes en memoria (URI data:), las etiquetas, el aviso de simulación siempre visible y se ajusta
 // con las acciones de accesibilidad.
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import { DeslizadorAntesDespues, TEXTOS_DESLIZADOR } from '@/componentes/deslizador-antes-despues';
+import { colores, ForzarModo, type ModoTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 let mockReducir = false;
@@ -85,5 +87,41 @@ describe('DeslizadorAntesDespues (IA-10, RN-27)', () => {
     expect(screen.getByRole('adjustable').props.accessibilityValue).toEqual({
       text: TEXTOS_DESLIZADOR.valor(100),
     });
+  });
+});
+
+// Contraste de WCAG entre dos colores #RRGGBB.
+function contraste(a: string, b: string): number {
+  const luminancia = (hex: string) => {
+    const canal = (inicio: number) => {
+      const valor = parseInt(hex.slice(inicio, inicio + 2), 16) / 255;
+      return valor <= 0.03928 ? valor / 12.92 : ((valor + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * canal(1) + 0.7152 * canal(3) + 0.0722 * canal(5);
+  };
+  const [claro, oscuro] = [luminancia(a), luminancia(b)].sort((x, y) => y - x) as [number, number];
+  return (claro + 0.05) / (oscuro + 0.05);
+}
+
+describe.each<ModoTema>(['claro', 'oscuro'])('D-134: flechas del deslizador en tema %s', (modo) => {
+  it('las flechas y el borde se ven sobre el círculo (4,5:1)', async () => {
+    await render(
+      <ForzarModo modo={modo}>
+        <DeslizadorAntesDespues antes={ANTES} despues={DESPUES} />
+      </ForzarModo>,
+    );
+    const oculto = { includeHiddenElements: true };
+    const asa = StyleSheet.flatten(
+      screen.getByTestId('deslizador-antes-despues-asa', oculto).props.style,
+    ) as { backgroundColor: string; borderColor: string };
+
+    expect(asa.backgroundColor).toBe(colores[modo].colorSobrePrimario);
+    expect(contraste(asa.borderColor, asa.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    for (const nombre of ['icono-atras', 'icono-siguiente']) {
+      const flecha = screen.getByTestId(nombre, oculto);
+      const color = (flecha.props.stroke ?? flecha.props.color) as string;
+      expect(color).toBe(colores[modo].colorVelo);
+      expect(contraste(color, asa.backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
