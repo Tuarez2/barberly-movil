@@ -4,7 +4,7 @@
 // temporales se borran siempre.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, AppState, type AppStateStatus } from 'react-native';
 
 import { claveResultadoAsesor, comprimirFoto, type DatosConsultaEstilo } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
@@ -23,7 +23,9 @@ const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
 // D-133: por defecto la foto pasa tal cual; el recorte tiene sus propias pruebas.
-const mockRecortar = jest.fn((uri: string) => Promise.resolve(uri));
+const mockRecortar = jest.fn((uri: string, _intento: { current: string[] }) =>
+  Promise.resolve(uri),
+);
 let mockEnfocada = true;
 
 const FOTO_CAMARA = 'file:///cache/Camera/selfie.jpg';
@@ -51,7 +53,7 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('@/asesor/recortar-foto', () => ({
-  recortarACabeza: (uri: string) => mockRecortar(uri),
+  recortarACabeza: (uri: string, intento: { current: string[] }) => mockRecortar(uri, intento),
 }));
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
@@ -1400,7 +1402,7 @@ describe('D-133: mientras la foto se recorta', () => {
     await agregarNucaConCamara();
 
     await screen.findByTestId('revision-nuca');
-    expect(mockRecortar.mock.calls).toEqual([[FOTO_CAMARA], [PERFIL]]);
+    expect(mockRecortar.mock.calls.map(([uri]) => uri)).toEqual([FOTO_CAMARA, PERFIL]);
     expect(screen.getByTestId('imagen-frente').props.source).toEqual([{ uri: RECORTADA }]);
   });
 
@@ -1432,6 +1434,30 @@ describe('D-133: mientras la foto se recorta', () => {
     expect(mockBorrados).toEqual([RECORTADA]);
     expect(screen.queryByTestId('guia-perfil')).toBeNull();
     expect(llamadasConsulta()).toHaveLength(0);
+  });
+
+  it('RN-27: al pasar a segundo plano se borra al momento lo anotado, sin esperar al recorte', async () => {
+    const escuchas: ((estado: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_tipo, escucha) => {
+      escuchas.push(escucha);
+      return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
+    });
+    mockRecortar.mockImplementationOnce((uri, intento) => {
+      intento.current.push(uri);
+      return new Promise<string>((resolver) => {
+        terminarRecorte = (recortada) => act(async () => resolver(recortada));
+      });
+    });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await waitFor(() => expect(mockRecortar).toHaveBeenCalled());
+
+    await act(async () => escuchas.forEach((escucha) => escucha('background')));
+    expect(mockBorrados).toEqual([FOTO_CAMARA]);
+
+    await terminarRecorte(RECORTADA);
+    expect(mockBorrados).toEqual([FOTO_CAMARA, RECORTADA]);
+    expect(screen.queryByTestId('guia-perfil')).toBeNull();
   });
 
   it('en la revisión no se analiza mientras entra una foto de la galería', async () => {

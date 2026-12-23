@@ -172,8 +172,11 @@ describe('D-133: el recorte, sobre la foto ya derecha', () => {
 });
 
 describe('D-133, RN-27: qué archivos quedan al recortar', () => {
+  const intento = { current: [] as string[] };
+
   beforeEach(() => {
     jest.clearAllMocks();
+    intento.current = [];
     mockBorrados.length = 0;
     mockOriginal = { width: 3000, height: 4000 };
     mockGuardar.mockImplementation((paso) =>
@@ -184,7 +187,7 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
   });
 
   it('devuelve la recortada y borra la copia de detección y la original', async () => {
-    await expect(recortarACabeza(GALERIA)).resolves.toBe(RECORTADA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(RECORTADA);
 
     expect(mockDetectar).toHaveBeenCalledWith(REDUCIDA);
     // Las cajas vuelven a píxeles de la original.
@@ -195,7 +198,7 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
   });
 
   it('busca rostros desde el 5 % del ancho', async () => {
-    await recortarACabeza(GALERIA);
+    await recortarACabeza(GALERIA, intento);
     // El detector se crea una vez y se reutiliza.
     for (const [opciones] of mockCrearDetector.mock.calls) {
       expect(opciones).toMatchObject({ minFaceSize: 0.05 });
@@ -203,12 +206,12 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
   });
 
   it('nunca agranda: solo reduce un recorte de más de 1024 px', async () => {
-    await recortarACabeza(GALERIA);
+    await recortarACabeza(GALERIA, intento);
     expect(mockReducciones.mock.calls).toEqual([['original', 1024]]);
 
     mockReducciones.mockClear();
     mockOriginal = { width: 6000, height: 8000 };
-    await recortarACabeza(GALERIA);
+    await recortarACabeza(GALERIA, intento);
     expect(mockReducciones.mock.calls).toEqual([
       ['original', 1024],
       ['recortada', 1024],
@@ -217,7 +220,7 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
 
   it('sin rostro devuelve la original, que no se borra', async () => {
     mockDetectar.mockReturnValue([]);
-    await expect(recortarACabeza(GALERIA)).resolves.toBe(GALERIA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(GALERIA);
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 
@@ -225,7 +228,7 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
     mockDetectar.mockImplementation(() => {
       throw new Error('sin detector');
     });
-    await expect(recortarACabeza(GALERIA)).resolves.toBe(GALERIA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(GALERIA);
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 
@@ -235,13 +238,27 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
         ? Promise.reject(new Error('sin espacio'))
         : Promise.resolve({ uri: REDUCIDA }),
     );
-    await expect(recortarACabeza(GALERIA)).resolves.toBe(GALERIA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(GALERIA);
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 
   it('nunca borra un archivo de fuera de la caché de la app', async () => {
     const deLaGaleria = 'file:///storage/emulated/0/DCIM/yo.jpg';
-    await expect(recortarACabeza(deLaGaleria)).resolves.toBe(RECORTADA);
+    await expect(recortarACabeza(deLaGaleria, intento)).resolves.toBe(RECORTADA);
     expect(mockBorrados).toEqual([REDUCIDA]);
+  });
+
+  it('cada archivo está anotado en el intento mientras existe, y al terminar no queda ninguno', async () => {
+    const anotados: string[][] = [];
+    mockDetectar.mockImplementation(() => {
+      anotados.push([...intento.current]);
+      return [{ bounds: rostro(461, 512, 102.4, 123) }];
+    });
+    intento.current = ['file:///cache/Camera/antes.jpg'];
+
+    await recortarACabeza(GALERIA, intento);
+
+    expect(anotados).toEqual([['file:///cache/Camera/antes.jpg', GALERIA, REDUCIDA]]);
+    expect(intento.current).toEqual(['file:///cache/Camera/antes.jpg']);
   });
 });

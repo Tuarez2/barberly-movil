@@ -530,9 +530,12 @@ export function PantallaAsesor({
     setReinicioEscaneo((n) => n + 1);
   };
 
-  // D-133: frente y lado se recortan a cabeza y hombros; la nuca no tiene rostro que buscar.
-  const recortarSiHaceFalta = (uri: string, destino: PoseAsesor) =>
-    destino === 'nuca' ? Promise.resolve(uri) : recortarACabeza(uri);
+  // D-133: frente y lado se recortan a cabeza y hombros; la nuca no tiene rostro que buscar. Una
+  // foto de un intento ya descartado no se recorta: `registrarFoto` la borra.
+  const recortarSiHaceFalta = (uri: string, destino: PoseAsesor, numero: number) =>
+    destino === 'nuca' || !montado.current || numero !== numeroIntento.current
+      ? Promise.resolve(uri)
+      : recortarACabeza(uri, temporalesIntento);
 
   // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false. Una foto
   // nueva de una pose que ya existía reemplaza solo esa y borra el archivo anterior.
@@ -606,7 +609,7 @@ export function PantallaAsesor({
         haptica.error();
         return false;
       }
-      const entro = registrarFoto(await recortarSiHaceFalta(foto.uri, pose), numero);
+      const entro = registrarFoto(await recortarSiHaceFalta(foto.uri, pose, numero), numero);
       // T10.80: cada foto que entra da háptica y una señal visible clara, con cualquier cámara.
       if (entro) {
         haptica.exito();
@@ -676,7 +679,7 @@ export function PantallaAsesor({
       capturaEnCurso.current = true;
       setCapturando(true);
       try {
-        const uri = await recortarSiHaceFalta(foto.uri, destino);
+        const uri = await recortarSiHaceFalta(foto.uri, destino, numero);
         if (registrarFoto(uri, numero, destino, aRevision)) {
           // Desde «foto no válida»: con una foto nueva se limpia el error y sigue el flujo normal.
           consulta.reset();
