@@ -1,11 +1,12 @@
-// Fila de la bandeja de notificaciones Premium (E4D.AF, D-114).
-// Mantiene exactamente las mismas métricas (padding, borderWidth, lineHeight 24 en el título y
-// reserva del punto rojo) entre no leída y leída para evitar saltos de altura al marcar como leída.
+// Fila de la bandeja de notificaciones (E4D.AF, D-114; E4D.AR, D-126).
+// Todas las filas son iguales: sin tarjeta, con las mismas medidas (padding, lineHeight 24 en el
+// título y reserva del punto) entre no leída y leída, así al marcar nada se mueve. No leída: punto
+// `colorPrimario` y título en negrita; leída: título normal. Los separadores los pone la lista.
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { NotificacionUsuario } from '@/api/contrato';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { espacios, radios, type Tema, tipografia, useTema } from '@/tema';
+import { espacios, type Tema, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 
 export interface PropiedadesFilaNotificacion {
@@ -23,6 +24,8 @@ const TAMANO_CIRCULO_AVISO = 40;
 const TAMANO_PUNTO = 8;
 const TAMANO_FLECHA_ACCION = 16;
 
+// D-126: los íconos van en `colorTextoSecundario`; el rojo solo en la cancelada y el bloqueo
+// rechazado, y el latón solo en la estrella de calificar.
 export function presentacionIconoAviso(
   tipo: string,
   colores: Tema['colores'],
@@ -33,23 +36,17 @@ export function presentacionIconoAviso(
   if (tipo === 'BLOQUEO_RECHAZADO') {
     return { icono: 'candado', color: colores.colorError };
   }
-  if (tipo === 'HORARIO_LIBERADO') {
-    return { icono: 'reloj', color: colores.colorAcentoTexto };
-  }
   if (tipo === 'RESENA_SOLICITADA') {
     return { icono: 'estrella', color: colores.colorAcentoTexto };
   }
-  if (tipo === 'TOCA_VOLVER') {
-    return { icono: 'tijera', color: colores.colorAcentoTexto };
+  if (tipo === 'HORARIO_LIBERADO') {
+    return { icono: 'reloj', color: colores.colorTextoSecundario };
+  }
+  if (tipo === 'TOCA_VOLVER' || tipo === 'CITA_SERVICIO_CAMBIADO') {
+    return { icono: 'tijera', color: colores.colorTextoSecundario };
   }
   if (tipo === 'CITA_CREADA') {
     return { icono: 'calendario', color: colores.colorTextoSecundario };
-  }
-  if (tipo === 'RECORDATORIO_CITA') {
-    return { icono: 'campana', color: colores.colorTextoSecundario };
-  }
-  if (tipo === 'CITA_SERVICIO_CAMBIADO') {
-    return { icono: 'tijera', color: colores.colorTextoSecundario };
   }
   if (tipo === 'BLOQUEO_CREADO' || tipo === 'BLOQUEO_POR_APROBAR') {
     return { icono: 'reloj', color: colores.colorTextoSecundario };
@@ -85,25 +82,14 @@ export function FilaNotificacion({
       testID={`notificacion-${item.id}`}
       style={({ pressed }) => [
         estilos.fila,
-        sinLeer
-          ? {
-              backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
-              borderColor: colores.colorBorde,
-            }
-          : {
-              backgroundColor: pressed ? colores.colorSuperficie : 'transparent',
-              borderColor: 'transparent',
-            },
+        { backgroundColor: pressed ? colores.colorSuperficie : 'transparent' },
         ocupada && estilos.ocupada,
       ]}
     >
       <View
         style={[
           estilos.circuloIcono,
-          {
-            backgroundColor: sinLeer ? colores.colorFondo : colores.colorSuperficie,
-            borderColor: colores.colorBorde,
-          },
+          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
         ]}
       >
         <Icono nombre={icono} color={colorIcono} tamano={TAMANO_ICONO_AVISO} />
@@ -147,7 +133,7 @@ export function FilaNotificacion({
             <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>{accion}</Text>
             <Icono
               nombre="siguiente"
-              color={colores.colorTextoPrimario}
+              color={colores.colorTextoSecundario}
               tamano={TAMANO_FLECHA_ACCION}
             />
           </View>
@@ -160,11 +146,8 @@ export function FilaNotificacion({
 const estilos = StyleSheet.create({
   fila: {
     alignItems: 'flex-start',
-    borderRadius: radios.radioTarjeta,
-    borderWidth: 1,
     flexDirection: 'row',
     gap: espacios.espacio3,
-    paddingHorizontal: espacios.espacio4,
     paddingVertical: espacios.espacio4,
   },
   ocupada: { opacity: 0.7 },

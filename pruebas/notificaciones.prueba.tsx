@@ -718,6 +718,22 @@ describe('E4B.L, D-80: el aviso tocado se marca leído y abre su destino', () =>
     expect(obtenerCita).toHaveBeenCalledWith(CITA);
   });
 
+  it('D-126: un push cuyo aviso ya fue reemplazado (404) abre la cita sin error', async () => {
+    jest
+      .mocked(marcarNotificacionLeida)
+      .mockRejectedValue(new ErrorApi('NO_ENCONTRADO', 404, 'No encontramos lo que buscas.'));
+    jest
+      .mocked(Notifications.useLastNotificationResponse)
+      .mockReturnValue(
+        respuestaCon({ tipo: 'CITA_CREADA', citaId: CITA, notificacionId: NOTIFICACION }),
+      );
+    await renderConSesion(<Sesion />);
+
+    await waitFor(() => expect(mockNavegar).toHaveBeenCalledWith(`/citas/${CITA}`));
+    expect(marcarNotificacionLeida).toHaveBeenCalledWith(NOTIFICACION);
+    expect(screen.queryByText(/No encontramos lo que buscas/)).toBeNull();
+  });
+
   it('si marcar leído falla, abre el destino igual', async () => {
     jest.mocked(marcarNotificacionLeida).mockRejectedValue(new Error('sin conexión'));
     jest

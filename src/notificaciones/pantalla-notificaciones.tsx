@@ -1,6 +1,7 @@
-// Bandeja de notificaciones Premium compartida entre cliente y barbero (E4D.AF, D-114; E4B.D,
-// D-54, RN-NOT-C). Agrupa por Hoy, Esta semana y Anteriores en hora local del dispositivo; soporta
-// cursor infinito, pull-to-refresh, "Marcar todas como leídas" y navegación mediante destinoDeAviso.
+// Bandeja de notificaciones compartida entre cliente y barbero (E4D.AF, D-114; E4B.D, D-54,
+// RN-NOT-C; E4D.AR, D-126). Agrupa por Hoy, Esta semana y Anteriores en hora local del dispositivo;
+// filas iguales separadas por una línea, barra superior con «N sin leer» y «Marcar leídas», cursor
+// infinito, refresco solo al deslizar y navegación mediante destinoDeAviso.
 import { useQueryClient } from '@tanstack/react-query';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -36,6 +37,7 @@ import { espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 
 import { abrirDestinoAviso } from './abrir-aviso';
 import { agruparNotificaciones, formatearHoraNotificacion } from './agrupar';
@@ -45,6 +47,7 @@ import { accionDeAviso, datosTocaVolver } from './push';
 const t = textos.notificaciones;
 const TAMANO_BOTON_AJUSTES = 44;
 const TAMANO_ICONO = 20;
+const TAMANO_ICONO_BARRA = 18;
 const TAMANO_CIRCULO_VACIO = 56;
 const ALTO_ESQUELETO = 92;
 const UMBRAL_CARGA_SCROLL = 180;
@@ -60,6 +63,7 @@ export function PantallaNotificaciones() {
   const esBarbero = activa !== null && activa !== undefined;
 
   const consulta = useNotificaciones();
+  const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const marcarLeida = useMarcarNotificacionLeida();
   const marcarTodas = useMarcarTodasLeidas();
   const reservaDeNuevo = useReservarDeNuevo();
@@ -92,8 +96,9 @@ export function PantallaNotificaciones() {
   const noLeidasMeta = consulta.data?.pages[0]?.meta.noLeidas;
   const totalNoLeidas =
     noLeidasMeta !== undefined ? noLeidasMeta : (perfil?.notificacionesNoLeidas ?? 0);
+  // D-126: la barra se ve siempre que haya avisos: «N sin leer» o «Todo leído» con el mismo alto.
   const mostrarResumen =
-    !consulta.isPending && !(consulta.isError && !consulta.data) && totalNoLeidas > 0;
+    !consulta.isPending && !(consulta.isError && !consulta.data) && notificaciones.length > 0;
   const reservando = reservaDeNuevo.cargandoId !== null;
 
   const alTocarNotificacion = (item: NotificacionUsuario) => {
@@ -172,7 +177,7 @@ export function PantallaNotificaciones() {
       style={[estilos.botonAjustes, { backgroundColor: colores.colorSuperficie }]}
       testID="boton-ajustes-avisos"
     >
-      <Icono nombre="ajustes" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+      <Icono nombre="tuerca" color={colores.colorTinta} tamano={TAMANO_ICONO} />
     </Pressable>
   );
 
@@ -217,7 +222,7 @@ export function PantallaNotificaciones() {
                 { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
               ]}
             >
-              <Icono nombre="campana" color={colores.colorAcentoTexto} tamano={24} />
+              <Icono nombre="campana" color={colores.colorTextoSecundario} tamano={24} />
             </View>
             <Text
               accessibilityRole="header"
@@ -250,12 +255,9 @@ export function PantallaNotificaciones() {
             <View>
               {grupo.elementos.map((item, indice) => {
                 const esUltima = indice === grupo.elementos.length - 1;
-                const siguiente = grupo.elementos[indice + 1];
                 const sinLeer = item.leidaEn === null;
-                const siguienteLeida = siguiente !== undefined && siguiente.leidaEn !== null;
                 const tieneErrorReserva =
                   errorReservaId === item.id && Boolean(reservaDeNuevo.mensaje);
-                const mostrarSeparador = !sinLeer && siguienteLeida && !tieneErrorReserva;
                 const fecha = formatearHoraNotificacion(item.creadoEn);
                 const accion = accionDeAviso(item.datos, {
                   comoBarbero: esBarbero,
@@ -278,14 +280,10 @@ export function PantallaNotificaciones() {
                       </View>
                     ) : null}
                     {!esUltima ? (
-                      <View style={estilos.espacioEntreFilas}>
-                        {mostrarSeparador ? (
-                          <View
-                            style={[estilos.separador, { backgroundColor: colores.colorBorde }]}
-                            testID={`separador-notificacion-${item.id}`}
-                          />
-                        ) : null}
-                      </View>
+                      <View
+                        style={[estilos.separador, { backgroundColor: colores.colorBorde }]}
+                        testID={`separador-notificacion-${item.id}`}
+                      />
                     ) : null}
                   </View>
                 );
@@ -321,8 +319,8 @@ export function PantallaNotificaciones() {
         scrollEventThrottle={120}
         refreshControl={
           <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
@@ -344,35 +342,47 @@ export function PantallaNotificaciones() {
           />
           {mostrarResumen ? (
             <View style={estilos.barraResumen} testID="barra-sin-leer">
-              <Text
-                style={[tipografia.textoChicoFuerte, { color: colores.colorAcentoTexto }]}
-                testID="contador-sin-leer"
-              >
-                {t.contadorSinLeer(totalNoLeidas)}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={t.marcarTodas}
-                accessibilityState={{
-                  disabled: marcarTodas.isPending,
-                  busy: marcarTodas.isPending,
-                }}
-                disabled={marcarTodas.isPending}
-                onPress={alMarcarTodas}
-                style={estilos.botonMarcarTodas}
-                testID="boton-marcar-todas"
-              >
+              {totalNoLeidas > 0 ? (
+                <>
+                  <Text
+                    style={[tipografia.textoChicoFuerte, { color: colores.colorTextoSecundario }]}
+                    testID="contador-sin-leer"
+                  >
+                    {t.contadorSinLeer(totalNoLeidas)}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t.marcarTodas}
+                    accessibilityState={{
+                      disabled: marcarTodas.isPending,
+                      busy: marcarTodas.isPending,
+                    }}
+                    disabled={marcarTodas.isPending}
+                    onPress={alMarcarTodas}
+                    style={[
+                      estilos.botonMarcarTodas,
+                      marcarTodas.isPending && estilos.cargandoMarcarTodas,
+                    ]}
+                    testID="boton-marcar-todas"
+                  >
+                    <Icono
+                      nombre="dobleCheck"
+                      color={colores.colorTinta}
+                      tamano={TAMANO_ICONO_BARRA}
+                    />
+                    <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>
+                      {t.marcarLeidas}
+                    </Text>
+                  </Pressable>
+                </>
+              ) : (
                 <Text
-                  style={[
-                    tipografia.enlace,
-                    estilos.textoMarcarTodas,
-                    { color: colores.colorTinta },
-                    marcarTodas.isPending && estilos.cargandoMarcarTodas,
-                  ]}
+                  style={[tipografia.textoChicoFuerte, { color: colores.colorTextoSecundario }]}
+                  testID="texto-todo-leido"
                 >
-                  {t.marcarTodas}
+                  {t.todoLeido}
                 </Text>
-              </Pressable>
+              )}
             </View>
           ) : null}
         </View>
@@ -399,25 +409,21 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-between',
+    minHeight: ALTO_MINIMO_ACCION,
     rowGap: espacios.espacio2,
   },
   botonMarcarTodas: {
+    alignItems: 'center',
+    columnGap: espacios.espacio1,
+    flexDirection: 'row',
     justifyContent: 'center',
     minHeight: ALTO_MINIMO_ACCION,
   },
-  textoMarcarTodas: { textDecorationLine: 'underline' },
   cargandoMarcarTodas: { opacity: 0.5 },
   esqueletos: { gap: espacios.espacioOpcion },
   grupos: { gap: espacios.espacio5 },
   grupo: { gap: espacios.espacio3 },
-  espacioEntreFilas: {
-    height: espacios.espacio2,
-    justifyContent: 'center',
-  },
-  separador: {
-    height: 1,
-    marginHorizontal: espacios.espacio4,
-  },
+  separador: { height: StyleSheet.hairlineWidth },
   errorBajoFila: {
     marginTop: espacios.espacio2,
   },
