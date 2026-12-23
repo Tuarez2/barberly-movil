@@ -207,6 +207,12 @@ async function irADeLado(trasera = false) {
 // Trazo claro de la guía (encima de la sombra).
 const ovalo = () =>
   within(screen.getByTestId('trazo-guia', OCULTOS)).getByTestId('ovalo-guia', OCULTOS);
+// La misma forma en la capa de la sombra o en la del trazo claro.
+const ovaloEn = (capa: 'sombra-guia' | 'trazo-guia') =>
+  within(screen.getByTestId(capa, OCULTOS)).getByTestId('ovalo-guia', OCULTOS).props;
+// Tramo casi nulo con punta redonda (1): puntos, no rayas.
+const PUNTOS = [0.01, 1.9];
+const tramos = (capa: 'sombra-guia' | 'trazo-guia') => ovaloEn(capa).strokeDasharray?.map(Number);
 const colorDe = (token: string) => ({ type: 0, payload: processColor(token) });
 
 // El reloj lo mueve la prueba a partir de ahora.
@@ -261,8 +267,11 @@ describe('D-127: una sola guía fija por pose', () => {
     expect(screen.getByTestId('guia-frente', OCULTOS)).toBeTruthy();
     expect(ovalo().props.strokeDasharray).toBeTruthy();
     expect(ovalo().props.stroke).toEqual(colorDe(colores.oscuro.colorTinta));
-    // Debajo, el trazo oscuro suave para que se vea sobre fondos claros.
-    expect(screen.getByTestId('sombra-guia', OCULTOS)).toBeTruthy();
+    // Debajo, una sombra oscura fina y suave, punteada igual, para que se vea sobre fondos claros.
+    expect(tramos('trazo-guia')).toEqual(PUNTOS);
+    expect(tramos('sombra-guia')).toEqual(PUNTOS);
+    expect(ovaloEn('trazo-guia').strokeLinecap).toBe(1);
+    expect(Number(ovaloEn('sombra-guia').strokeWidth)).toBeCloseTo(1.3);
     for (const retirado of ['escaneo-esquinas', 'escaneo-diagonal', 'escaneo-flecha']) {
       expect(screen.queryByTestId(retirado, OCULTOS)).toBeNull();
     }
@@ -282,6 +291,7 @@ describe('D-127: una sola guía fija por pose', () => {
     await esperarIndicacion('Perfecto, no te muevas');
     expect(ovalo().props.stroke).toEqual(colorDe(colores.oscuro.colorExito));
     expect(ovalo().props.strokeDasharray).toBeFalsy();
+    expect(ovaloEn('sombra-guia').strokeDasharray).toBeFalsy();
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 

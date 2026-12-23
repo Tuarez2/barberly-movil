@@ -318,6 +318,19 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     expect(screen.getByTestId('boton-galeria')).toBeEnabled();
   });
 
+  it('sin permiso, con la foto de frente elegida, «Revisar mis fotos» sale de inmediato', async () => {
+    camara.permiso = { hasPermission: false, canRequestPermission: false };
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('boton-galeria');
+    expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-galeria'));
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+
+    expect(await screen.findByTestId('boton-analizar-fotos')).toBeTruthy();
+  });
+
   it('D-26: mientras la API responde se ve la animación de análisis', async () => {
     fetchSimulado.mockImplementation((url) =>
       url.endsWith('/asesor-estilo')
@@ -346,6 +359,70 @@ describe('T5.4: estados del asesor', () => {
 
     await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+  });
+
+  it('en «foto no válida», la galería limpia el error y sigue: frente, lado y revisión', async () => {
+    api(error('IMAGEN_NO_VALIDA', 422));
+    await renderConConsultas(<Asesor />);
+    await tomarSelfie();
+    await screen.findByTestId('asesor-foto-no-valida');
+
+    // Cancelar la galería deja la pantalla como estaba.
+    mockGaleria.mockResolvedValueOnce({ canceled: true, assets: null });
+    await fireEvent.press(screen.getByTestId('boton-elegir-galeria'));
+    expect(screen.getByTestId('asesor-foto-no-valida')).toBeTruthy();
+
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    await fireEvent.press(screen.getByTestId('boton-elegir-galeria'));
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
+    expect(screen.queryByTestId('asesor-foto-no-valida')).toBeNull();
+    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+
+    mockGaleria.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: 'file:///cache/ImagePicker/de-lado.jpg' }],
+    });
+    await fireEvent.press(screen.getByTestId('boton-galeria'));
+    expect(await screen.findByTestId('boton-analizar-fotos')).toBeTruthy();
+  });
+
+  it('dos toques en «Analizar» en el mismo ciclo envían una vez; si falla, se puede volver a enviar', async () => {
+    api(error('IMAGEN_NO_VALIDA', 422));
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
+    const analizar = await screen.findByTestId('boton-analizar-fotos');
+
+    // Los dos dentro del mismo `act`: la pantalla no se vuelve a dibujar entre uno y otro.
+    await act(async () => {
+      void fireEvent.press(analizar);
+      void fireEvent.press(analizar);
+    });
+    await screen.findByTestId('asesor-foto-no-valida');
+    expect(llamadasConsulta()).toHaveLength(1);
+
+    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
+    await tomarSelfie();
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
+  });
+
+  it('salir en el mismo ciclo que «Analizar» no deja el envío bloqueado', async () => {
+    api(error('IMAGEN_NO_VALIDA', 422));
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
+    const analizar = await screen.findByTestId('boton-analizar-fotos');
+    const salida = screen.getByTestId('boton-cerrar-asesor');
+
+    await act(async () => {
+      void fireEvent.press(analizar);
+      void fireEvent.press(salida);
+    });
+    await screen.findByTestId('asesor-foto-no-valida');
+
+    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
+    await tomarSelfie();
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
   });
 
   it('RN-29: LIMITE_IA_ALCANZADO dice qué día se renueva (D-76), en hora de Ecuador (74:726)', async () => {

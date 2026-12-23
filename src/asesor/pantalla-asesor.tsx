@@ -196,6 +196,8 @@ export function PantallaAsesor({
     [],
   );
   const sinAnalisis = sinAnalisisLados[lado];
+  // D-127: bloqueo inmediato contra el doble envío; `isPending` llega recién en el siguiente render.
+  const envioEnCurso = useRef(false);
   // T10.80: señal visible de cada captura (junto con la háptica), para quien sostiene el teléfono.
   const [fotoTomada, setFotoTomada] = useState(0);
   // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
@@ -367,7 +369,16 @@ export function PantallaAsesor({
   // RN-27: las fotos van de los archivos temporales a la API; el hook los borra en finally.
   const enviar = (tomadas: Partial<FotosAsesor>) => {
     const { frente, perfil: deperfil, nuca } = tomadas;
-    if (!frente) return;
+    if (!frente || envioEnCurso.current) return;
+    envioEnCurso.current = true;
+    // Se libera con la promesa del envío: los avisos de `mutate` no llegan si la consulta se
+    // reinicia mientras sigue en vuelo, y el bloqueo quedaría puesto.
+    const alTerminar = (consultando: Promise<unknown>) =>
+      void consultando
+        .catch(() => undefined)
+        .finally(() => {
+          envioEnCurso.current = false;
+        });
     const envio: FotosAsesor = {
       frente,
       ...(deperfil ? { perfil: deperfil } : {}),
@@ -378,35 +389,39 @@ export function PantallaAsesor({
     reiniciarIntento();
     setFallaFoto(false);
     if (barberiaId) {
-      consultaBarberia.mutate(envio, {
+      alTerminar(
+        consultaBarberia.mutateAsync(envio, {
+          onSuccess: (datos) => {
+            if (datos.sinCoincidencias) {
+              haptica.error();
+              return;
+            }
+            haptica.exito();
+            router.push({
+              pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
+              params: { id: barberiaId },
+            });
+            consultaBarberia.reset();
+          },
+          onError: alFallarConsulta,
+        }),
+      );
+      return;
+    }
+    alTerminar(
+      consultaApp.mutateAsync(envio, {
         onSuccess: (datos) => {
           if (datos.sinCoincidencias) {
             haptica.error();
             return;
           }
           haptica.exito();
-          router.push({
-            pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
-            params: { id: barberiaId },
-          });
-          consultaBarberia.reset();
+          router.push('/(cliente)/asesor/recomendaciones');
+          consultaApp.reset();
         },
         onError: alFallarConsulta,
-      });
-      return;
-    }
-    consultaApp.mutate(envio, {
-      onSuccess: (datos) => {
-        if (datos.sinCoincidencias) {
-          haptica.error();
-          return;
-        }
-        haptica.exito();
-        router.push('/(cliente)/asesor/recomendaciones');
-        consultaApp.reset();
-      },
-      onError: alFallarConsulta,
-    });
+      }),
+    );
   };
 
   // T10.84: del frente se pasa solo al perfil; al terminar el perfil se abre la revisión.
@@ -553,7 +568,7 @@ export function PantallaAsesor({
 
   // `destino` y `aRevision` los fija la revisión al agregar o repetir una pose desde la galería.
   const elegirGaleria = async (destino: PoseAsesor = pose, aRevision: boolean = desdeRevision) => {
-    if (capturaEnCurso.current || consulta.isPending || eligiendoGaleria.current) return;
+    if (capturaEnCurso.current || envioEnCurso.current || eligiendoGaleria.current) return;
     haptica.toque();
     eligiendoGaleria.current = true;
     const numero = numeroIntento.current;
@@ -567,6 +582,9 @@ export function PantallaAsesor({
       });
       const foto = eleccion.canceled ? undefined : eleccion.assets[0];
       if (foto && registrarFoto(foto.uri, numero, destino, aRevision)) {
+        // Desde «foto no válida»: con una foto nueva se limpia el error y sigue el flujo normal.
+        consulta.reset();
+        setFallaFoto(false);
         haptica.exito();
         setFotoTomada((n) => n + 1);
       }
@@ -612,7 +630,7 @@ export function PantallaAsesor({
     }
     // RN-27: se borran las fotos del intento sin preguntar.
     descartarIntento();
-    if (!consulta.isPending) consulta.reset();
+    if (!envioEnCurso.current) consulta.reset();
     if (!barberiaId) {
       const previa = pestanaPrevia();
       router.navigate(
@@ -985,12 +1003,12 @@ export function PantallaAsesor({
     const paso = desdeRevision || pose === 'nuca' ? null : pose === 'frente' ? 1 : 2;
     const nombrePose = t.poses[pose].nombre;
     // «Revisar mis fotos» no es un atajo para saltarse la foto de lado: sale a los 20 s sin captura
-    // (o si esta cámara no puede escanear) y con la de frente ya tomada.
+    // (o enseguida sin permiso de cámara o si esta no puede escanear) y con la de frente ya tomada.
     const puedeRevisar =
       pose === 'perfil' &&
       !desdeRevision &&
       Boolean(fotos.frente) &&
-      (ofrecerRevisar || sinAnalisis);
+      (ofrecerRevisar || sinAnalisis || !conPermiso);
     const apoyo = lineaDeApoyo({
       pose,
       trasera: lado === 'back',
