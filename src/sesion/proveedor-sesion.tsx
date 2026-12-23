@@ -14,6 +14,7 @@ import {
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { cerrarSesion, consultarPerfil } from '@/api/autenticacion';
+import { olvidarSimulacionRecordada } from '@/asesor/bandera-simulacion';
 import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
 import { reiniciarFiltros } from '@/explorar/filtros';
 import { limpiarDestinoPendiente } from './destino-pendiente';
@@ -186,6 +187,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       clienteConsultas.clear();
       // D-103: lo que el asesor guarda en memoria (foto, simulaciones) se va con la sesión.
       descartarFlujoAsesor();
+      olvidarSimulacionRecordada();
       // D-118, RN-BUS-A: la ubicación en memoria también.
       reiniciarFiltros();
       void borrarCacheUsuario(idActual);
@@ -314,6 +316,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       if (anterior !== datos.usuario.id) {
         if (!desdeInvitado) clienteConsultas.clear();
         descartarFlujoAsesor();
+        olvidarSimulacionRecordada();
         // La ubicación de otra cuenta no pasa a esta (el invitado que se registra conserva la suya).
         if (!desdeInvitado) reiniciarFiltros();
       }
@@ -352,6 +355,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
     clienteConsultas.clear();
     // D-103: al cerrar sesión se descartan la foto y las simulaciones del asesor (RN-27).
     descartarFlujoAsesor();
+    olvidarSimulacionRecordada();
     // D-118, RN-BUS-A: y los filtros de Explorar con la ubicación que guardan en memoria.
     reiniciarFiltros();
     await borrarCacheUsuario(idActual);

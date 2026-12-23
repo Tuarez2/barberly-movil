@@ -1189,6 +1189,29 @@ describe('D-128, T10.215: «Dile a tu barbero» en las notas del Resumen', () =>
     expect(notas()).toBe('');
   });
 
+  it('si la reserva deja de ser la de esa consulta, se retira lo que puso el asesor', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    await vista.unmount();
+
+    await abrirResumen(false);
+    await waitFor(() => expect(notas()).toBe(''));
+  });
+
+  it('descartado el flujo (10 min en segundo plano), sigue en su reserva y se retira si cambia', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    await act(async () => descartarFlujoAsesor());
+    expect(notas()).toBe(SUGERIDA);
+    expect(screen.getByText(PIE)).toBeTruthy();
+    await vista.unmount();
+
+    await abrirResumen(false);
+    await waitFor(() => expect(notas()).toBe(''));
+  });
+
   it('cabe en el máximo de las notas, cortada en una palabra', () => {
     const texto = textoDeSugerencia('Fade bajo', 'muy corto a los lados '.repeat(20));
 

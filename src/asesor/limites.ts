@@ -15,18 +15,6 @@ export function useLimitesIa(): LimitesIa | undefined {
   return useQueryClient().getQueryData<PerfilUsuario>(CLAVE_PERFIL)?.limitesIa;
 }
 
-// La bandera de la simulación solo llega con un resultado: se recuerda el último visto para que las
-// pantallas previas al análisis no hablen de simulaciones si está apagada.
-let simulacionApagada = false;
-
-export function recordarSimulacionDisponible(disponible: boolean): void {
-  simulacionApagada = !disponible;
-}
-
-export function simulacionDisponibleRecordada(): boolean {
-  return !simulacionApagada;
-}
-
 // «5 análisis al día y 6 simulaciones al mes.» y, solo si la primera opción puede simularse, que cada
 // análisis usa una.
 export function textoLimites(

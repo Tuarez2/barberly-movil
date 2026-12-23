@@ -30,12 +30,8 @@ import { useEnLinea } from '@/api/conexion';
 import { descartarFlujoAsesor, vigilarSegundoPlano } from '@/asesor/flujo-asesor';
 import { useFotoAsesor } from '@/asesor/foto-asesor';
 import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
-import {
-  recordarSimulacionDisponible,
-  textoLimites,
-  textoRestantes,
-  useLimitesIa,
-} from '@/asesor/limites';
+import { recordarSimulacionDisponible } from '@/asesor/bandera-simulacion';
+import { textoLimites, textoRestantes, useLimitesIa } from '@/asesor/limites';
 import { proponerNotaAsesor } from '@/asesor/notas-asesor';
 import { type FalloPrueba, falloPruebateloDe, renovacionDe } from '@/asesor/pruebatelo';
 import { reclamarSimulacionAutomatica } from '@/asesor/simulacion-automatica';
@@ -338,7 +334,11 @@ export function PantallaRecomendaciones({
   const guardarYSalir = () =>
     conGuardado(async () => {
       setErrorSalida(null);
-      for (const [clave, simulacion] of simulacionesSinGuardar(consultaId)) {
+      // Se vuelve a mirar tras cada guardado: otra puede haber terminado mientras tanto.
+      for (;;) {
+        const pendiente = simulacionesSinGuardar(consultaId)[0];
+        if (!pendiente) break;
+        const [clave, simulacion] = pendiente;
         const mensaje = await guardarUna(clave, simulacion);
         if (mensaje) {
           haptica.error();

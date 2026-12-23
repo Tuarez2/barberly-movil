@@ -14,6 +14,8 @@ interface Sugerencia {
   // Lo que se escribió por última vez en las notas; null si no se puso nada.
   aplicada: string | null;
   tocada: boolean;
+  // El flujo del asesor ya se descartó: no vuelve a escribir, solo puede quitar lo que puso.
+  descartada?: boolean;
 }
 
 let actual: Sugerencia | null = null;
@@ -52,7 +54,7 @@ export function proponerNotaAsesor(
 ): void {
   const texto = indicacion ? textoDeSugerencia(nombre, indicacion) : null;
   cambiar(
-    actual?.consultaEstiloId === consultaEstiloId
+    actual && !actual.descartada && actual.consultaEstiloId === consultaEstiloId
       ? { ...actual, texto }
       : { consultaEstiloId, texto, aplicada: null, tocada: false },
   );
@@ -67,6 +69,12 @@ export function notaParaElResumen(
 ): string | null {
   if (!actual || actual.tocada) return null;
   if (notas !== '' && notas !== actual.aplicada) return null;
+  if (actual.descartada) {
+    // La nota sigue mientras la reserva sea la de esa consulta; si cambia, se retira.
+    if (consultaEstiloId === actual.consultaEstiloId || notas === '') return null;
+    cambiar(null);
+    return '';
+  }
   const sugerida = consultaEstiloId === actual.consultaEstiloId ? actual.texto : null;
   const siguiente = sugerida ?? '';
   if (actual.aplicada !== sugerida) cambiar({ ...actual, aplicada: sugerida });
@@ -79,8 +87,10 @@ export function marcarNotaTocada(): void {
   cambiar({ ...actual, tocada: true });
 }
 
+// Si la sugerencia ya está escrita en unas notas, se recuerda solo para poder retirarla.
 export function descartarNotaAsesor(): void {
-  if (actual) cambiar(null);
+  if (!actual) return;
+  cambiar(actual.aplicada && !actual.tocada ? { ...actual, descartada: true } : null);
 }
 
 // La sugerencia puesta y sin tocar, para el pie «Lo sugirió el asesor».

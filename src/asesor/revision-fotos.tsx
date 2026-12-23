@@ -9,7 +9,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FotosAsesor, PoseAsesor } from '@/api/asesor';
 import type { LimitesIa } from '@/api/contrato';
-import { simulacionDisponibleRecordada, textoLimites, textoRestantes } from '@/asesor/limites';
+import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
+import { textoLimites, textoRestantes } from '@/asesor/limites';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { HojaInferior } from '@/componentes/hoja-inferior';
