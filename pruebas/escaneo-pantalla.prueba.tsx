@@ -71,6 +71,10 @@ jest.mock('@/asesor/escaneo/disparador', () => {
     },
   };
 });
+// D-133: el recorte tiene sus propias pruebas (recortar-foto); aquí la foto pasa tal cual.
+jest.mock('@/asesor/recortar-foto', () => ({
+  recortarACabeza: (uri: string) => Promise.resolve(uri),
+}));
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
 }));
