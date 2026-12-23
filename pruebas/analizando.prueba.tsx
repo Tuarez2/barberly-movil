@@ -10,7 +10,7 @@ import { textoDelFallo } from '@/asesor/error-analisis';
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
 import { AMBITO_ASESOR_APP, descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
 import { LIMITE_ANALISIS_MS } from '@/asesor/intento-analisis';
-import { PAUSA_RESULTADO_MS } from '@/asesor/pantalla-asesor';
+import { PAUSA_RESULTADO_MS, RETENCION_RESULTADOS_MS } from '@/asesor/pantalla-asesor';
 import { DURACION_PASO_MS, ESPERA_DETECCION_MS } from '@/asesor/pantalla-analizando';
 import { puntosEnOvalo } from '@/asesor/puntos-rostro';
 
@@ -467,6 +467,96 @@ describe('D-129: la pantalla «Analizando tu estilo»', () => {
     await envio.responder();
 
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe.each(FLUJOS)('D-129: al abrir los resultados %s', (_flujo, Pantalla) => {
+  const sigueElAnalisis = () => {
+    expect(screen.getByTestId('asesor-analizando')).toBeTruthy();
+    // El último paso, marcado (su nombre cambia según el flujo).
+    expect(screen.getByTestId('paso-analisis-2').props.accessibilityLabel).toMatch(/, listo$/);
+    expect(screen.queryByTestId('camara-asesor')).toBeNull();
+  };
+
+  it.each([
+    ['con animaciones', false],
+    ['con movimiento reducido', true],
+  ])('%s: la cámara no se monta y al volver aparece', async (_nombre, reducir) => {
+    mockReducir = reducir;
+    jest.useFakeTimers();
+    const { rerender } = await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder();
+    if (!reducir) await avanzar(PAUSA_RESULTADO_MS);
+
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+    sigueElAnalisis();
+    expect(mockBorrados).toContain(FOTO);
+
+    mockEnfocada = false;
+    await rerender();
+    sigueElAnalisis();
+
+    mockEnfocada = true;
+    await rerender();
+    expect(screen.getByTestId('camara-asesor')).toBeTruthy();
+    expect(screen.queryByTestId('asesor-analizando')).toBeNull();
+  });
+
+  it('ya tapada, se suelta pasado un segundo de perder el foco', async () => {
+    jest.useFakeTimers();
+    const { rerender } = await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder();
+    await avanzar(PAUSA_RESULTADO_MS);
+    await avanzar(RETENCION_RESULTADOS_MS - 100);
+
+    mockEnfocada = false;
+    await rerender();
+    await avanzar(RETENCION_RESULTADOS_MS - 100);
+    sigueElAnalisis();
+    await avanzar(100);
+
+    expect(screen.queryByTestId('asesor-analizando')).toBeNull();
+  });
+
+  it('si la navegación no quita el foco, en 1 s vuelve a la cámara', async () => {
+    jest.useFakeTimers();
+    await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder();
+    await avanzar(PAUSA_RESULTADO_MS);
+
+    await avanzar(RETENCION_RESULTADOS_MS - 1);
+    sigueElAnalisis();
+    await avanzar(1);
+
+    expect(screen.getByTestId('camara-asesor')).toBeTruthy();
+    expect(screen.queryByTestId('asesor-analizando')).toBeNull();
+  });
+
+  it('si los resultados se abren al recuperar el foco, tampoco se monta la cámara', async () => {
+    jest.useFakeTimers();
+    const { rerender } = await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder();
+    mockEnfocada = false;
+    await rerender();
+    await avanzar(PAUSA_RESULTADO_MS);
+    await avanzar(RETENCION_RESULTADOS_MS * 3);
+    sigueElAnalisis();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    mockEnfocada = true;
+    await rerender();
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+    sigueElAnalisis();
+
+    mockEnfocada = false;
+    await rerender();
+    mockEnfocada = true;
+    await rerender();
+    expect(screen.getByTestId('camara-asesor')).toBeTruthy();
   });
 });
 

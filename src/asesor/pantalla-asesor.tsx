@@ -119,6 +119,8 @@ const BLANCO_FLASH = '#FFFFFF';
 const TIEMPO_ILUMINAR_MS = 150;
 // D-129: los tres pasos completos a la vista antes de abrir los resultados.
 export const PAUSA_RESULTADO_MS = 400;
+// D-129: lo más que se queda «Analizando tu estilo» después de abrir los resultados.
+export const RETENCION_RESULTADOS_MS = 1000;
 // Si onShow del Modal no llegara, se sigue igual pasado este tope para no dejar la captura colgada.
 const TOPE_VELO_MS = 1000;
 // Trasera: flash del teléfono con automático. Frontal: solo apagado o encendido (velo de pantalla
@@ -201,7 +203,13 @@ export function PantallaAsesor({
   const sinAnalisis = sinAnalisisLados[lado];
   // D-129: el envío en curso, con su cancelación y sus 45 s; un segundo toque no envía otra vez.
   const analisis = useIntentoAnalisis();
-  const { descartar: descartarAnalisis, cancelable: analisisCancelable } = analisis;
+  const {
+    descartar: descartarAnalisis,
+    cancelable: analisisCancelable,
+    marcarAbiertos,
+    soltar: soltarAnalisis,
+  } = analisis;
+  const resultadosAbiertos = analisis.fase.tipo === 'analizando' && analisis.fase.abiertos;
   const reducirMovimiento = useReducedMotion();
   // D-129: resultados que llegaron con la pantalla sin foco: se abren al volver.
   const porAbrir = useRef<(() => void) | null>(null);
@@ -246,6 +254,15 @@ export function PantallaAsesor({
   const enfocada = useIsFocused();
   const clienteConsultas = useQueryClient();
 
+  // D-129: abiertos los resultados, la pantalla de análisis se queda mientras entran, sin asomar la
+  // cámara. Si en 1 s no perdió el foco, no queda atascada; si lo perdió, se suelta ya tapada (al
+  // cambiar `enfocada` el segundo vuelve a contar, así la transición termina antes).
+  useEffect(() => {
+    if (!resultadosAbiertos) return;
+    const espera = setTimeout(soltarAnalisis, RETENCION_RESULTADOS_MS);
+    return () => clearTimeout(espera);
+  }, [enfocada, resultadosAbiertos, soltarAnalisis]);
+
   // RN-27: un intento a medias (fotos tomadas sin enviar) se borra al salir de la pantalla, al
   // perder el foco (otra pestaña) o al pasar la app a segundo plano.
   const descartarIntento = useCallback(() => {
@@ -280,6 +297,9 @@ export function PantallaAsesor({
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
       setCamaraLista(false);
       setVeloFlash(false);
+    } else {
+      // D-129: al volver de los resultados se ve el inicio de la cámara.
+      soltarAnalisis();
     }
   }
   const reiniciarConsulta = consulta.reset;
@@ -406,6 +426,7 @@ export function PantallaAsesor({
       const alAbrir = () => {
         haptica.exito();
         abrir();
+        marcarAbiertos();
       };
       // Sin foco no se empuja nada encima de la otra pantalla.
       if (conFoco.current) alAbrir();
@@ -413,6 +434,7 @@ export function PantallaAsesor({
         porAbrir.current = alAbrir;
         vigilanciaPorAbrir.current = vigilarSegundoPlano();
       }
+      return true;
     };
     if (barberiaId) {
       analisis.enviar(envio, {
@@ -421,9 +443,9 @@ export function PantallaAsesor({
         alResponder: (datos) => {
           if (datos.sinCoincidencias) {
             haptica.error();
-            return;
+            return false;
           }
-          abrirResultados(() => {
+          return abrirResultados(() => {
             router.push({
               pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
               params: { id: barberiaId },
@@ -441,9 +463,9 @@ export function PantallaAsesor({
       alResponder: (datos) => {
         if (datos.sinCoincidencias) {
           haptica.error();
-          return;
+          return false;
         }
-        abrirResultados(() => {
+        return abrirResultados(() => {
           router.push('/(cliente)/asesor/recomendaciones');
           consultaApp.reset();
         });
