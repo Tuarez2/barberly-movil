@@ -12,8 +12,8 @@ export type { LadoPerfil, PoseEscaneo } from './geometria';
 export interface ConfigEscaneo {
   // Frente: el giro debe ser menor que este valor (grados), para no aceptar una cara girada.
   frente: { giroMaximo: number };
-  // Perfil: el giro, hacia cualquiera de los dos lados, debe ser de al menos este valor (grados);
-  // no hay tope: vale mientras el detector siga encontrando la cara (T10.83).
+  // Foto de lado con la trasera: el giro, hacia cualquiera de los dos lados, debe ser de al menos
+  // este valor (grados); no hay tope: vale mientras el detector siga encontrando la cara (T10.83).
   perfil: { giroMinimo: number };
   // Cuántos grados puede moverse el yaw entre dos lecturas y seguir contando como «estable».
   saltoMaximoYaw: number;
@@ -37,6 +37,11 @@ export interface ConfigEscaneo {
   espacioNuca: number;
   // Solo de frente: inclinación máxima de la cabeza (grados, valor absoluto de `roll`).
   inclinacionMaxima: number;
+  // Foto de lado en selfie, a medio lado (ver `esMedioLado`): giro mínimo, ancho y alto de la zona
+  // del centro alrededor del óvalo y tiempo de estabilidad.
+  selfieGiroMinimo: number;
+  selfieZona: number;
+  selfieEstableMs: number;
 }
 
 function valoresIniciales(): ConfigEscaneo {
@@ -45,7 +50,7 @@ function valoresIniciales(): ConfigEscaneo {
     perfil: { giroMinimo: 35 },
     saltoMaximoYaw: 4,
     estableMs: 600,
-    esperaRevisarMs: 20_000,
+    esperaRevisarMs: 10_000,
     brilloMinimo: 70,
     zonaCentral: 0.3,
     zonaCentralLado: 0.4,
@@ -55,6 +60,9 @@ function valoresIniciales(): ConfigEscaneo {
     toleranciaCostado: 0.1,
     espacioNuca: 0.08,
     inclinacionMaxima: 12,
+    selfieGiroMinimo: 25,
+    selfieZona: 0.4,
+    selfieEstableMs: 400,
   };
 }
 
@@ -74,25 +82,31 @@ export type UmbralAjustable =
   | 'margenCabello'
   | 'toleranciaCostado'
   | 'espacioNuca'
-  | 'inclinacionMaxima';
+  | 'inclinacionMaxima'
+  | 'selfieGiroMinimo'
+  | 'selfieZona'
+  | 'selfieEstableMs';
 
 export const UMBRALES_AJUSTABLES: Record<
   UmbralAjustable,
   { nombre: string; paso: number; unidad: string }
 > = {
   frenteGiroMaximo: { nombre: 'Frente <', paso: 1, unidad: '°' },
-  perfilGiroMinimo: { nombre: 'Perfil desde', paso: 1, unidad: '°' },
+  perfilGiroMinimo: { nombre: 'Trasera lado desde', paso: 1, unidad: '°' },
   saltoMaximoYaw: { nombre: 'Salto máx.', paso: 1, unidad: '°' },
   estableMs: { nombre: 'Estable', paso: 100, unidad: ' ms' },
   brilloMinimo: { nombre: 'Brillo mín.', paso: 5, unidad: '' },
   zonaCentral: { nombre: 'Zona frente', paso: 0.05, unidad: '' },
-  zonaCentralLado: { nombre: 'Zona lado', paso: 0.05, unidad: '' },
+  zonaCentralLado: { nombre: 'Trasera zona lado', paso: 0.05, unidad: '' },
   tamanoMinimo: { nombre: 'Tamaño mín.', paso: 0.05, unidad: '' },
   tamanoMaximo: { nombre: 'Tamaño máx.', paso: 0.05, unidad: '' },
   margenCabello: { nombre: 'Cabello', paso: 0.05, unidad: '' },
   toleranciaCostado: { nombre: 'Costado', paso: 0.05, unidad: '' },
   espacioNuca: { nombre: 'Nuca', paso: 0.02, unidad: '' },
   inclinacionMaxima: { nombre: 'Inclinación máx.', paso: 1, unidad: '°' },
+  selfieGiroMinimo: { nombre: 'Selfie lado desde', paso: 1, unidad: '°' },
+  selfieZona: { nombre: 'Selfie zona lado', paso: 0.05, unidad: '' },
+  selfieEstableMs: { nombre: 'Selfie estable', paso: 100, unidad: ' ms' },
 };
 
 export function leerUmbral(clave: UmbralAjustable): number {
@@ -186,7 +200,7 @@ export interface EstadoEscaneo {
   pose: PoseEscaneo;
   // Se escanea con la cámara trasera: el yaw no va en espejo.
   trasera: boolean;
-  // Marca de tiempo en que empezó esta pose (para «Revisar mis fotos» a los 20 s).
+  // Marca de tiempo en que empezó esta pose (para «Revisar mis fotos» a los 10 s).
   desde: number;
   // Desde cuándo se cumplen seguidas todas las condiciones; null si no se cumplen.
   cumpleDesde: number | null;
@@ -223,7 +237,7 @@ export interface Diagnostico {
   indicacion: Indicacion;
   // Se puede disparar ahora mismo.
   disparar: boolean;
-  // Pasaron 20 s sin captura: ofrecer «Revisar mis fotos» (solo el paso de lado lo usa).
+  // Pasaron 10 s sin captura: ofrecer «Revisar mis fotos» (solo el paso de lado lo usa).
   ofrecerRevisar: boolean;
   // Avance de la estabilidad, 0–1 (para el anillo del disparador).
   progreso: number;
@@ -254,21 +268,33 @@ export function hayLuz(lectura: Pick<LecturaEscaneo, 'brillo' | 'luzRespaldo'>):
   return lectura.luzRespaldo === 'suficiente';
 }
 
+// La foto de lado depende de la cámara (D-127): en selfie es de medio lado, con el óvalo de frente,
+// porque de perfil la persona deja de ver la pantalla; con la trasera, de perfil con la silueta.
+export function esMedioLado(pose: PoseEscaneo | 'nuca', trasera: boolean): boolean {
+  return pose === 'perfil' && !trasera;
+}
+
 // Rango de giro (grados, en valor absoluto) que vale en la pose: frente de 0 a `giroMaximo` (sin
-// incluirlo), perfil desde `giroMinimo` sin tope (`maximo` es null).
-export function rangoGiro(pose: PoseEscaneo): { minimo: number; maximo: number | null } {
+// incluirlo); de lado desde el mínimo de su cámara, sin tope (`maximo` es null).
+export function rangoGiro(
+  pose: PoseEscaneo,
+  trasera = false,
+): { minimo: number; maximo: number | null } {
   if (pose === 'frente') return { minimo: 0, maximo: CONFIG_ESCANEO.frente.giroMaximo };
-  return { minimo: CONFIG_ESCANEO.perfil.giroMinimo, maximo: null };
+  const minimo = esMedioLado(pose, trasera)
+    ? CONFIG_ESCANEO.selfieGiroMinimo
+    : CONFIG_ESCANEO.perfil.giroMinimo;
+  return { minimo, maximo: null };
 }
 
 // Cuánto tiempo (ms) tras un giro grande se atribuye a «giró demasiado» que la cara desaparezca.
 export const PERDIDA_POR_GIRO_MS = 1500;
 
-function indicacionDeYaw(pose: PoseEscaneo, yaw: number): Indicacion | null {
+function indicacionDeYaw(pose: PoseEscaneo, trasera: boolean, yaw: number): Indicacion | null {
   const giro = Math.abs(yaw);
   if (pose === 'frente') return giro < CONFIG_ESCANEO.frente.giroMaximo ? null : 'mirarFrente';
   // Aún sin girar: «a un lado»; ya girando pero sin llegar: «un poco más».
-  if (giro < CONFIG_ESCANEO.perfil.giroMinimo) {
+  if (giro < rangoGiro(pose, trasera).minimo) {
     return giro >= GIRO_PARA_SABER_LADO ? 'giraMas' : 'girarLado';
   }
   return null;
@@ -302,8 +328,10 @@ export function evaluarEscaneo(
     lectura.rostros === 1 && lectura.yaw !== null
       ? { ...previo, giroVisto: Math.abs(lectura.yaw), giroVistoEn: ahora }
       : previo;
+  const medioLado = esMedioLado(previo.pose, previo.trasera);
+  // Solo la silueta de la trasera tiene lado: en selfie de lado la guía es el óvalo.
   const lado =
-    previo.pose === 'perfil' && lectura.rostros === 1 && lectura.yaw !== null
+    previo.pose === 'perfil' && !medioLado && lectura.rostros === 1 && lectura.yaw !== null
       ? ladoDeGiro(lectura.yaw, previo.trasera, lectura.narizDesvio ?? null)
       : null;
   const estado = conLado(conGiro, lado);
@@ -333,7 +361,7 @@ export function evaluarEscaneo(
     const giroDemasiado =
       estado.pose === 'perfil' &&
       estado.giroVisto !== null &&
-      estado.giroVisto >= CONFIG_ESCANEO.perfil.giroMinimo &&
+      estado.giroVisto >= rangoGiro(estado.pose, estado.trasera).minimo &&
       ahora - estado.giroVistoEn <= PERDIDA_POR_GIRO_MS;
     return sinCumplir(giroDemasiado ? 'giraMenos' : 'sinRostro');
   }
@@ -345,15 +373,16 @@ export function evaluarEscaneo(
   }
   if (tamano < CONFIG_ESCANEO.tamanoMinimo) return sinCumplir('acercar');
   if (tamano > CONFIG_ESCANEO.tamanoMaximo) return sinCumplir('alejar');
-  // La cara dentro de la guía y de la foto (geometria.ts).
+  // La cara dentro de la guía y de la foto (geometria.ts). A medio lado valen las reglas del óvalo
+  // (sin centro hacia la nariz ni espacio de nuca), con su propia zona.
   const falla = fallaDeEncuadre(
     { cx: centroX, cy: centroY, alto: tamano, ancho: lectura.anchoCara ?? null },
-    estado.pose,
+    medioLado ? 'frente' : estado.pose,
     estado.ladoGuia,
-    CONFIG_ESCANEO,
+    medioLado ? { ...CONFIG_ESCANEO, zonaCentral: CONFIG_ESCANEO.selfieZona } : CONFIG_ESCANEO,
   );
   if (falla) return sinCumplir(falla);
-  const deYaw = indicacionDeYaw(estado.pose, yaw);
+  const deYaw = indicacionDeYaw(estado.pose, estado.trasera, yaw);
   if (deYaw) return sinCumplir(deYaw);
   const roll = lectura.inclinacion ?? null;
   if (
@@ -370,7 +399,8 @@ export function evaluarEscaneo(
 
   const cumpleDesde = estado.cumpleDesde ?? ahora;
   const transcurrido = ahora - cumpleDesde;
-  const disparar = transcurrido >= CONFIG_ESCANEO.estableMs;
+  const estableMs = medioLado ? CONFIG_ESCANEO.selfieEstableMs : CONFIG_ESCANEO.estableMs;
+  const disparar = transcurrido >= estableMs;
   const siguiente: EstadoEscaneo = {
     ...estado,
     cumpleDesde,
@@ -383,13 +413,13 @@ export function evaluarEscaneo(
       indicacion: disparar ? 'listo' : 'quieto',
       disparar,
       ofrecerRevisar: disparar ? false : ofrecerRevisar,
-      progreso: Math.min(1, transcurrido / CONFIG_ESCANEO.estableMs),
+      progreso: Math.min(1, transcurrido / estableMs),
       ladoGiro,
     },
   };
 }
 
-// Pasa a otra pose (o repite la actual): el reloj de los 20 s y la estabilidad empiezan de cero.
+// Pasa a otra pose (o repite la actual): el reloj de los 10 s y la estabilidad empiezan de cero.
 export function reiniciarPose(
   estado: EstadoEscaneo,
   pose: PoseEscaneo,

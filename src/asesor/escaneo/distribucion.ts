@@ -39,7 +39,7 @@ export function altoMensajeGuia(escalaFuente: number): number {
   return altoDeLineas(INTERLINEADO_MENSAJE, LINEAS_RESERVADAS, escalaFuente);
 }
 
-// Alto reservado para la línea de apoyo, que a los 20 s cede su sitio a «Revisar mis fotos».
+// Alto reservado para la línea de apoyo, que a los 10 s cede su sitio a «Revisar mis fotos».
 export function altoLineaApoyo(escalaFuente: number): number {
   return Math.max(
     ALTO_ENLACE_MINIMO,

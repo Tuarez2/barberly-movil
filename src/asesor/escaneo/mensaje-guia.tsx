@@ -9,7 +9,7 @@ import { tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 
 import { ANUNCIO_MINIMO_MS, type EstadoAnuncio, SIN_ANUNCIOS, siguienteAnuncio } from './anuncio';
-import type { Indicacion } from './logica';
+import { esMedioLado, type Indicacion } from './logica';
 
 const t = textos.asesor;
 
@@ -20,9 +20,11 @@ export function textoDeIndicacion(
   pose: PoseAsesor = 'frente',
 ): string {
   const grupo = trasera ? t.escaneo.trasera : t.escaneo;
+  const medioLado = esMedioLado(pose, trasera);
   if (indicacion === 'sinRostro' || indicacion === 'centrar') {
-    return pose === 'perfil' ? grupo.ubicaSilueta : grupo.centraOvalo;
+    return pose === 'perfil' && !medioLado ? grupo.ubicaSilueta : grupo.centraOvalo;
   }
+  if (indicacion === 'girarLado' && medioLado) return t.escaneo.girarPoco;
   if (indicacion === 'listo') return grupo.quieto;
   return grupo[indicacion];
 }
@@ -50,8 +52,9 @@ export function lineaDeApoyo({
   // Con poca luz no hay captura automática, pero el flash alumbra al tocar el botón.
   if (indicacion === 'sinLuz' && conFlash) return t.apoyo.flash;
   if (pose === 'frente') return trasera ? t.apoyo.trasera.frente : t.apoyo.frente;
-  if (simulaciones <= 0) return t.apoyo.sinSimulaciones;
-  return trasera ? t.apoyo.trasera.lado : t.apoyo.lado;
+  // A medio lado la persona casi no ve la pantalla: se le avisa que la foto se siente.
+  if (esMedioLado(pose, trasera)) return t.apoyo.selfieLado;
+  return simulaciones <= 0 ? t.apoyo.sinSimulaciones : t.apoyo.trasera.lado;
 }
 
 interface Props {

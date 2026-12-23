@@ -449,7 +449,7 @@ export const textos = {
     // Línea de apoyo bajo la instrucción (D-127).
     apoyo: {
       frente: 'Sin gorra, que se vea todo tu cabello',
-      lado: 'Con esta foto verás cómo te quedaría el corte',
+      selfieLado: 'Vibrará cuando la foto esté lista',
       sinSimulaciones: 'Así vemos los lados y la nuca',
       flash: 'Toca el botón para tomarla con flash',
       sinAnalisis: 'Toca el botón para tomar la foto',
@@ -498,6 +498,7 @@ export const textos = {
       cabello: 'Aléjate un poco, que se vea tu cabello',
       mirarFrente: 'Mira al frente',
       girarLado: 'Gira la cabeza de lado',
+      girarPoco: 'Gira un poco la cabeza, sin dejar de mirar la pantalla',
       giraMas: 'Gira un poco más',
       giraMenos: 'Gira un poco menos',
       enderezar: 'Endereza la cabeza',

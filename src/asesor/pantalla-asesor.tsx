@@ -49,7 +49,7 @@ import {
   medidasVista,
 } from '@/asesor/escaneo/distribucion';
 import { GuiaEscaneo } from '@/asesor/escaneo/guia-escaneo';
-import type { Indicacion } from '@/asesor/escaneo/logica';
+import { esMedioLado, type Indicacion } from '@/asesor/escaneo/logica';
 import { lineaDeApoyo, MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
@@ -174,7 +174,7 @@ export function PantallaAsesor({
   const [camaraLista, setCamaraLista] = useState(false);
   const alIniciarCamara = useCallback(() => setCamaraLista(true), []);
   const alDetenerCamara = useCallback(() => setCamaraLista(false), []);
-  // D-127: a los 20 s sin captura, el paso de lado puede ofrecer «Revisar mis fotos».
+  // D-127: a los 10 s sin captura, el paso de lado puede ofrecer «Revisar mis fotos».
   const [ofrecerRevisar, setOfrecerRevisar] = useState(false);
   // T10.83: indicación de la guía (el mensaje vive en la zona fija bajo la cámara) y panel de desarrollo.
   const [indicacionGuia, setIndicacionGuia] = useState<Indicacion | null>(null);
@@ -493,11 +493,13 @@ export function PantallaAsesor({
   };
 
   // Devuelve true solo si la foto entró en el intento.
-  const tomarYRegistrar = async (): Promise<boolean> => {
+  const tomarYRegistrar = async (automatica: boolean): Promise<boolean> => {
     if (!camara.current || !camaraLista || consulta.isPending || eligiendoGaleria.current) {
       return false;
     }
-    haptica.toque();
+    // A medio lado la persona se guía por la vibración: tras el toque de «en posición», lo siguiente
+    // que siente es el de la foto tomada.
+    if (!(automatica && esMedioLado(pose, lado === 'back'))) haptica.toque();
     setCapturando(true);
     const numero = numeroIntento.current;
     try {
@@ -539,12 +541,12 @@ export function PantallaAsesor({
 
   // Lo llaman el botón y la captura automática. Si no entra ninguna foto (falló, llegó tarde o la
   // cámara no estaba lista), la guía empieza de nuevo la pose.
-  const capturar = async () => {
+  const capturar = async (automatica = false) => {
     if (capturaEnCurso.current) return;
     capturaEnCurso.current = true;
     let entro = false;
     try {
-      entro = await tomarYRegistrar();
+      entro = await tomarYRegistrar(automatica);
     } finally {
       capturaEnCurso.current = false;
     }
@@ -1002,7 +1004,7 @@ export function PantallaAsesor({
     // «Paso X de 2» solo en el recorrido normal: con la nuca o al repetir va el nombre de la foto.
     const paso = desdeRevision || pose === 'nuca' ? null : pose === 'frente' ? 1 : 2;
     const nombrePose = t.poses[pose].nombre;
-    // «Revisar mis fotos» no es un atajo para saltarse la foto de lado: sale a los 20 s sin captura
+    // «Revisar mis fotos» no es un atajo para saltarse la foto de lado: sale a los 10 s sin captura
     // (o enseguida sin permiso de cámara o si esta no puede escanear) y con la de frente ya tomada.
     const puedeRevisar =
       pose === 'perfil' &&
@@ -1064,7 +1066,7 @@ export function PantallaAsesor({
                       reinicio={reinicioEscaneo}
                       activo={escaneoActivo}
                       progreso={progreso}
-                      alDisparar={() => void capturar()}
+                      alDisparar={() => void capturar(true)}
                       alOfrecerRevisar={setOfrecerRevisar}
                       alCambiarIndicacion={setIndicacionGuia}
                       panel={panelDesarrollo}
@@ -1072,7 +1074,7 @@ export function PantallaAsesor({
                       pose={pose}
                     />
                   ) : (
-                    <GuiaPose pose={pose} />
+                    <GuiaPose medioLado={esMedioLado(pose, lado === 'back')} pose={pose} />
                   )}
                   <SenalFotoTomada disparo={fotoTomada} pose={poseTomada} />
                   <BotonFlash
@@ -1153,7 +1155,11 @@ export function PantallaAsesor({
             <MensajeGuia
               alto={altoMensajeGuia(fontScale)}
               alPulsarLargo={() => setPanelDesarrollo((actual) => !actual)}
-              indicacion={(escaneoAutomatico ? indicacionGuia : null) ?? 'sinRostro'}
+              indicacion={
+                (escaneoAutomatico ? indicacionGuia : null) ??
+                // En selfie de lado la instrucción de partida es girar.
+                (esMedioLado(pose, lado === 'back') ? 'girarLado' : 'sinRostro')
+              }
               pose={pose}
               trasera={lado === 'back'}
             />

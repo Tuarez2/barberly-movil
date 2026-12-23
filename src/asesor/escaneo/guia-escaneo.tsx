@@ -13,6 +13,7 @@ import { GuiaPose } from '../silueta-pose';
 import { aLecturaEscaneo, leerLecturas, useLecturas } from './lecturas';
 import {
   type Diagnostico,
+  esMedioLado,
   estadoInicial,
   evaluarEscaneo,
   type EstadoEscaneo,
@@ -38,12 +39,12 @@ interface Props {
   trasera: boolean;
   // Escaneo en marcha: cámara lista y sin captura en curso.
   activo: boolean;
-  // Sube cuando una captura no entró: se reinicia la estabilidad pero no los 20 s.
+  // Sube cuando una captura no entró: se reinicia la estabilidad pero no los 10 s.
   reinicio: number;
   // Avance de la estabilidad (0–1) para el anillo del disparador.
   progreso: SharedValue<number>;
   alDisparar: () => void;
-  // A los 20 s sin captura la pantalla puede ofrecer «Revisar mis fotos».
+  // A los 10 s sin captura la pantalla puede ofrecer «Revisar mis fotos».
   alOfrecerRevisar?: (ofrecer: boolean) => void;
   // La pantalla muestra el mensaje en su zona fija: aquí solo se avisa qué indicación toca.
   alCambiarIndicacion?: (indicacion: Indicacion | null) => void;
@@ -85,8 +86,8 @@ export function GuiaEscaneo({
       alto: evento.nativeEvent.layout.height,
     });
 
-  // El padre monta esta capa con una `key` por pose y lado: cada una cuenta sus propios 20 s. Un
-  // `reinicio` (la foto no entró) vuelve a empezar la estabilidad sin reiniciar esos 20 s ni voltear
+  // El padre monta esta capa con una `key` por pose y lado: cada una cuenta sus propios 10 s. Un
+  // `reinicio` (la foto no entró) vuelve a empezar la estabilidad sin reiniciar esos 10 s ni voltear
   // la silueta.
   useEffect(() => {
     const ahora = Date.now();
@@ -159,6 +160,7 @@ export function GuiaEscaneo({
         <GuiaPose
           completa={guiaCompleta(indicacion)}
           lado={diagnostico?.ladoGiro ?? null}
+          medioLado={esMedioLado(pose, trasera)}
           pose={pose}
         />
         {__DEV__ && panel ? <CajaDepuracion ancho={vista.ancho} alto={vista.alto} /> : null}

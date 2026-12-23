@@ -39,7 +39,7 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
   // Los umbrales viven fuera de React: este contador solo vuelve a pintar el panel al ajustarlos.
   const [, repintar] = useState(0);
   if (!__DEV__) return null;
-  const rango = rangoGiro(pose);
+  const rango = rangoGiro(pose, trasera);
   const ajustar = (clave: UmbralAjustable, pasos: number) => {
     ajustarUmbral(clave, pasos);
     repintar((n) => n + 1);
@@ -73,8 +73,9 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-posicion">
         Centro {numero(lecturas.centroX, 2)}, {numero(lecturas.centroY, 2)} (zona{' '}
-        {CONFIG_ESCANEO.zonaCentral}, de lado {CONFIG_ESCANEO.zonaCentralLado}) · tamaño{' '}
-        {numero(lecturas.tamano, 2)} ({CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
+        {CONFIG_ESCANEO.zonaCentral}, de lado {CONFIG_ESCANEO.zonaCentralLado}, selfie{' '}
+        {CONFIG_ESCANEO.selfieZona}) · tamaño {numero(lecturas.tamano, 2)} (
+        {CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-foto">
         Última foto{' '}

@@ -125,11 +125,11 @@ function CamaraEscaneoBase({
     return () => suscripcion.remove();
   }, []);
 
-  // Sin escaneo (o con la trasera) no queda ninguna lectura vieja que pueda disparar nada.
+  // Sin escaneo, o al cambiar de cámara, no queda ninguna lectura vieja que pueda disparar nada.
   useEffect(() => {
     if (!escaneo) limpiarLecturas();
     return limpiarLecturas;
-  }, [escaneo]);
+  }, [escaneo, lado]);
   // En pausa (segundo plano, galería) no queda ninguna lectura vieja que pueda disparar a ciegas.
   useEffect(() => {
     if (!primerPlano) limpiarLecturas();

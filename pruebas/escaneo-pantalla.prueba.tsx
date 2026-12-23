@@ -295,8 +295,8 @@ describe('D-127: una sola guía fija por pose', () => {
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('de lado: la silueta empieza mirando a la izquierda y se voltea al lado del giro', async () => {
-    await irADeLado();
+  it('de lado con la trasera: la silueta empieza mirando a la izquierda y se voltea', async () => {
+    await irADeLado(true);
     expect(screen.getByTestId('guia-perfil', OCULTOS)).toBeTruthy();
     expect(screen.getByTestId('silueta-mira-izquierda', OCULTOS)).toBeTruthy();
 
@@ -393,17 +393,17 @@ describe('T10.75, D-127: captura automática', () => {
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('de lado: pide girar, 34° no basta, 35° dispara y la nuca se toma tocando', async () => {
+  it('de lado en selfie: pide girar un poco, 24° no basta, 25° dispara y la nuca se toma tocando', async () => {
     await irADeLado();
-    await esperarIndicacion('Gira la cabeza de lado');
-    expect(apoyo()).toHaveTextContent('Con esta foto verás cómo te quedaría el corte');
+    await esperarIndicacion('Gira un poco la cabeza, sin dejar de mirar la pantalla');
+    expect(apoyo()).toHaveTextContent('Vibrará cuando la foto esté lista');
 
-    simular({ yaw: 34 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    simular({ yaw: 24 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await esperarIndicacion('Gira un poco más');
     await pausa(900);
     expect(mockTomarFoto).toHaveBeenCalledTimes(1);
 
-    simular({ yaw: 35 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    simular({ yaw: 25 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await esperarFotos(2);
     expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('agregar-nuca'));
@@ -417,14 +417,70 @@ describe('T10.75, D-127: captura automática', () => {
 
   it('de lado también vale girar hacia el otro lado', async () => {
     await irADeLado();
-    simular({ yaw: -35 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    simular({ yaw: -25 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await esperarFotos(2);
     expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
   });
 
-  it('sin simulaciones, la línea de apoyo de lado no promete una imagen', async () => {
-    mockPerfil.pruebasIaRestantes = 0;
+  it('de lado con la trasera: 34° no basta y 35° dispara, con sus textos', async () => {
+    await irADeLado(true);
+    await esperarIndicacion('Pídele que gire la cabeza de lado');
+    expect(apoyo()).toHaveTextContent('Con esta foto verá cómo le quedaría el corte');
+
+    simular({ yaw: 34, brillo: 130 });
+    await esperarIndicacion('Pídele que gire un poco más');
+    await pausa(900);
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+
+    simular({ yaw: -35, brillo: 130 });
+    await esperarFotos(2);
+  });
+
+  it('al cambiar de cámara de lado cambian la guía y los textos, y la cuenta empieza de cero', async () => {
+    ajustarUmbral('selfieEstableMs', 100);
     await irADeLado();
+    const silueta = () => screen.queryByTestId('silueta-mira-izquierda', OCULTOS);
+    const ovaloDeLado = () =>
+      within(screen.getByTestId('guia-perfil', OCULTOS)).queryAllByTestId('ovalo-guia', OCULTOS);
+    expect(ovaloDeLado()).toHaveLength(2);
+    expect(silueta()).toBeNull();
+    simular({ yaw: 0, brillo: 130, caja: { x: 750, y: 250, width: 250, height: 500 } });
+    await esperarIndicacion('Centra tu rostro en el óvalo');
+    simular({ yaw: 25, brillo: 130 });
+    await esperarIndicacion('Perfecto, no te muevas');
+
+    simular({ yaw: 0, brillo: 130 });
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    expect(mockProgreso?.get()).toBe(0);
+    expect(silueta()).toBeTruthy();
+    expect(ovaloDeLado()).toHaveLength(0);
+    await esperarIndicacion('Pídele que gire la cabeza de lado');
+    expect(apoyo()).toHaveTextContent('Con esta foto verá cómo le quedaría el corte');
+
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    expect(ovaloDeLado()).toHaveLength(2);
+    expect(silueta()).toBeNull();
+    await esperarIndicacion('Gira un poco la cabeza, sin dejar de mirar la pantalla');
+  });
+
+  it('en selfie de lado vibra suave al estar en posición y distinto con la foto, sin toques de más', async () => {
+    const toque = jest.spyOn(haptica, 'toque').mockImplementation(() => undefined);
+    const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
+    await irADeLado();
+    toque.mockClear();
+    exito.mockClear();
+
+    simular({ yaw: 25 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await esperarFotos(2);
+    await screen.findByTestId('revision-perfil');
+
+    expect(toque).toHaveBeenCalledTimes(1);
+    expect(exito).toHaveBeenCalledTimes(1);
+  });
+
+  it('sin simulaciones, con la trasera la línea de apoyo de lado no promete una imagen', async () => {
+    mockPerfil.pruebasIaRestantes = 0;
+    await irADeLado(true);
     expect(apoyo()).toHaveTextContent('Así vemos los lados y la nuca');
   });
 });
@@ -714,18 +770,18 @@ describe('T10.83: etapa de cámara fija, sin desplazamiento', () => {
 });
 
 describe('D-127: «Revisar mis fotos» solo en la foto de lado', () => {
-  it('de frente, a los 20 s la línea de apoyo no cambia', async () => {
+  it('de frente, a los 10 s la línea de apoyo no cambia', async () => {
     await abrirCamara();
     moverReloj();
     simular({ yaw: null, brillo: 130 });
-    relojDelta = 20_500;
+    relojDelta = 10_500;
     await pausa(600);
 
     expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
     expect(apoyo()).toHaveTextContent('Sin gorra, que se vea todo tu cabello');
   });
 
-  it('de lado sale a los 20 s en lugar de la línea de apoyo, sin mover los controles', async () => {
+  it('de lado sale a los 10 s en lugar de la línea de apoyo, sin mover los controles', async () => {
     await irADeLado();
     moverReloj();
     simular({ yaw: null, brillo: 130 });
@@ -734,7 +790,7 @@ describe('D-127: «Revisar mis fotos» solo en la foto de lado', () => {
     const alto = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).height;
     const antes = [alto('zona-mensaje'), alto('zona-apoyo')];
 
-    relojDelta = 20_500;
+    relojDelta = 10_500;
     const revisar = await screen.findByTestId('boton-ir-a-revision', {}, { timeout: 3000 });
     expect(revisar).toHaveTextContent('Revisar mis fotos');
     expect(

@@ -439,11 +439,11 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
     restaurarUmbrales();
     await render(<PanelUmbrales pose="perfil" trasera={false} diagnostico={null} />);
     expect(screen.getByTestId('panel-ajuste-perfilGiroMinimo')).toHaveTextContent(
-      'Perfil desde 35°',
+      'Trasera lado desde 35°',
     );
     await fireEvent.press(screen.getByTestId('panel-ajuste-perfilGiroMinimo-menos'));
     expect(screen.getByTestId('panel-ajuste-perfilGiroMinimo')).toHaveTextContent(
-      'Perfil desde 34°',
+      'Trasera lado desde 34°',
     );
     expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(34);
     await fireEvent.press(screen.getByTestId('panel-ajuste-estableMs-mas'));
