@@ -21,6 +21,7 @@ import {
   AMBITO_ASESOR_APP,
   descartarFotoAsesor,
   fotoAsesor,
+  type FotosDelAsesor,
   guardarFotoAsesor,
 } from '@/asesor/foto-asesor';
 
@@ -102,8 +103,8 @@ export type FotosAsesor = { frente: string } & Partial<Record<'perfil' | 'nuca',
 
 interface FotosComprimidas {
   formulario: FormData;
-  // D-76: la foto que se guarda en memoria para Pruébatelo: perfil si se tomó; si no, frente.
-  pruebatelo: FotoComprimida;
+  // D-131: lo que se guarda en memoria para Pruébatelo, como URI data: (frente y, si se tomó, perfil).
+  memoria: FotosDelAsesor | null;
   // Copia comprimida de frente, para marcar los puntos del rostro (D-129).
   frente: string;
 }
@@ -141,20 +142,22 @@ async function prepararFotos(
   intento: ControlIntento,
 ): Promise<FotosComprimidas> {
   const partes: { campo: string; uri: string; nombreArchivo: string }[] = [];
-  const posePruebatelo: PoseAsesor = fotos.perfil ? 'perfil' : 'frente';
-  let pruebatelo: FotoComprimida | null = null;
+  const enMemoria: Partial<Record<PoseAsesor, string>> = {};
   for (const pose of POSES_ASESOR) {
     const uri = fotos[pose];
     if (!uri) continue;
     exigirVigente(intento);
-    // RN-IA-B: solo la foto de Pruébatelo se pide en base64 (las demás no quedan en memoria).
-    const comprimida = await comprimirFoto(uri, temporales, pose === posePruebatelo);
-    if (pose === posePruebatelo) pruebatelo = comprimida;
+    // RN-IA-B: solo las fotos de Pruébatelo se piden en base64 (la de la nuca no queda en memoria).
+    const comprimida = await comprimirFoto(uri, temporales, pose !== 'nuca');
+    if (comprimida.base64) enMemoria[pose] = `data:image/jpeg;base64,${comprimida.base64}`;
     partes.push({ campo: pose, uri: comprimida.uri, nombreArchivo: `${pose}.jpg` });
   }
   const frente = partes.find((parte) => parte.campo === 'frente')?.uri;
-  if (!pruebatelo || !frente) throw new ErrorFoto();
-  return { formulario: crearFormularioFotos(partes), pruebatelo, frente };
+  if (!frente) throw new ErrorFoto();
+  const memoria = enMemoria.frente
+    ? { frente: enMemoria.frente, perfil: enMemoria.perfil ?? null }
+    : null;
+  return { formulario: crearFormularioFotos(partes), memoria, frente };
 }
 
 export class ErrorFoto extends Error {
@@ -169,7 +172,7 @@ export interface FotoComprimida {
   base64: string | undefined;
 }
 
-// `conBase64`: solo la foto que se guarda para Pruébatelo necesita su copia en base64 (RN-IA-B).
+// `conBase64`: solo las fotos que se guardan para Pruébatelo necesitan su copia en base64 (RN-IA-B).
 export async function comprimirFoto(
   uri: string,
   temporales: string[],
@@ -282,20 +285,15 @@ export function useConsultarEstilo(barberiaId: string) {
       descartarFotoAsesor();
       const temporales: string[] = [];
       try {
-        const { formulario, pruebatelo, frente } = await prepararFotos(fotos, temporales, intento);
+        const { formulario, memoria, frente } = await prepararFotos(fotos, temporales, intento);
         exigirVigente(intento);
         const datos = await consultarEstilo(barberiaId, formulario, intento.senal, () =>
           alEnviar?.(frente),
         );
         // D-129: la respuesta de un intento cancelado o vencido no guarda ni muestra nada.
         exigirVigente(intento);
-        if (
-          montado.current &&
-          datos.pruebateloDisponible &&
-          !datos.sinCoincidencias &&
-          pruebatelo.base64
-        ) {
-          guardarFotoAsesor(barberiaId, `data:image/jpeg;base64,${pruebatelo.base64}`);
+        if (montado.current && datos.pruebateloDisponible && !datos.sinCoincidencias && memoria) {
+          guardarFotoAsesor(barberiaId, memoria.frente, memoria.perfil);
         }
         clienteConsultas.setQueryData(claveResultadoAsesor(barberiaId), datos);
         return datos;
@@ -328,18 +326,13 @@ export function useConsultarEstiloApp() {
       descartarFotoAsesor();
       const temporales: string[] = [];
       try {
-        const { formulario, pruebatelo, frente } = await prepararFotos(fotos, temporales, intento);
+        const { formulario, memoria, frente } = await prepararFotos(fotos, temporales, intento);
         exigirVigente(intento);
         const datos = await consultarEstiloApp(formulario, intento.senal, () => alEnviar?.(frente));
         // D-129: la respuesta de un intento cancelado o vencido no guarda ni muestra nada.
         exigirVigente(intento);
-        if (
-          montado.current &&
-          datos.pruebateloDisponible &&
-          !datos.sinCoincidencias &&
-          pruebatelo.base64
-        ) {
-          guardarFotoAsesor(AMBITO_ASESOR_APP, `data:image/jpeg;base64,${pruebatelo.base64}`);
+        if (montado.current && datos.pruebateloDisponible && !datos.sinCoincidencias && memoria) {
+          guardarFotoAsesor(AMBITO_ASESOR_APP, memoria.frente, memoria.perfil);
         }
         clienteConsultas.setQueryData(claveResultadoAsesorApp, datos);
         return datos;
@@ -471,7 +464,7 @@ export function useGenerarPruebatelo(ambito: string) {
   return useMutation({
     gcTime: 0,
     mutationFn: ({ estilo, senal }: SolicitudPruebatelo) => {
-      const foto = fotoAsesor(ambito);
+      const foto = fotoAsesor(ambito, estilo);
       if (!foto) return Promise.reject(new ErrorFoto());
       return generarPruebatelo(estilo, foto, senal);
     },

@@ -435,6 +435,40 @@ describe('T5.7, T5.13: Pruébatelo en las recomendaciones (IA-10, D-36)', () => 
     expect(screen.queryByTestId('boton-ver-como-s1')).toBeNull();
   });
 
+  // D-131: el taper se ve de lado; el edgar, de frente.
+  it.each([
+    ['taper', 'Taper', 'data:image/jpeg;base64,TEFETw==', 'con la de perfil'],
+    ['edgar', 'Edgar', FOTO, 'con la de frente'],
+  ] as const)(
+    'D-131: %s se simula %s y «Antes» es esa misma foto (%s)',
+    async (codigo, nombre, esperada, _vista) => {
+      responderPruebatelo(async () => exito(2));
+      reclamarSimulacionAutomatica('c1');
+      guardarFotoAsesor('b1', FOTO, 'data:image/jpeg;base64,TEFETw==');
+      const cliente = crearClienteConsultas();
+      cliente.setQueryData(claveResultadoAsesor('b1'), {
+        ...CON_PRUEBATELO,
+        recomendaciones: [
+          {
+            ...recomendacion('s1', 'Corte', [], [codigo]),
+            estilo: { codigo, nombre, descripcion: 'd' },
+          },
+        ],
+      });
+      await renderConConsultas(<Recomendaciones />, cliente);
+      const anexar = jest.spyOn(FormData.prototype, 'append');
+
+      await fireEvent.press(await screen.findByTestId(`boton-ver-como-${codigo}`));
+
+      const antes = await screen.findByTestId(`deslizador-${codigo}-antes`);
+      expect(antes.props.source).toEqual({ uri: esperada });
+      const [, imagen] = anexar.mock.calls.find(([campo]) => campo === 'imagen') ?? [];
+      const bytes = await (imagen as unknown as { bytes: () => Promise<Uint8Array> }).bytes();
+      expect(btoa(String.fromCharCode(...bytes))).toBe(esperada.split(',')[1]);
+      anexar.mockRestore();
+    },
+  );
+
   it('IA-10, T5.13: un solo botón genera con la foto en memoria y muestra el comparador y las pruebas restantes', async () => {
     const anexar = jest.spyOn(FormData.prototype, 'append');
     let responder: (valor: Response) => void = () => undefined;
