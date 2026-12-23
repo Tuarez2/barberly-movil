@@ -175,14 +175,17 @@ export function DeslizadorAntesDespues({
             </View>
             <Animated.View pointerEvents="none" style={[estilos.divisor, estiloDivisor]}>
               <View style={[estilos.linea, { backgroundColor: colores.colorSobrePrimario }]} />
+              {/* D-134: el círculo es claro en los dos temas, así que las flechas y el borde usan el
+                  velo, que es oscuro en los dos (colorTinta en oscuro es el mismo claro). */}
               <View
                 style={[
                   estilos.asa,
-                  { backgroundColor: colores.colorSobrePrimario, borderColor: colores.colorTinta },
+                  { backgroundColor: colores.colorSobrePrimario, borderColor: colores.colorVelo },
                 ]}
+                testID={`${testID}-asa`}
               >
-                <Icono nombre="atras" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-                <Icono nombre="siguiente" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+                <Icono nombre="atras" color={colores.colorVelo} tamano={TAMANO_ICONO} />
+                <Icono nombre="siguiente" color={colores.colorVelo} tamano={TAMANO_ICONO} />
               </View>
             </Animated.View>
           </View>
