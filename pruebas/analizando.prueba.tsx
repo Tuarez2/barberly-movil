@@ -6,6 +6,7 @@ import { AppState, BackHandler } from 'react-native';
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { claveResultadoAsesor, claveResultadoAsesorApp } from '@/api/asesor';
+import { textoDelFallo } from '@/asesor/error-analisis';
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
 import { AMBITO_ASESOR_APP, descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
 import { LIMITE_ANALISIS_MS } from '@/asesor/intento-analisis';
@@ -278,7 +279,7 @@ describe.each(FLUJOS)('D-129: cancelar el análisis %s', (_flujo, Pantalla, clav
     await comprobarIgnorada(envio, cliente);
   });
 
-  it('a los 45 s aborta, borra las fotos y la respuesta tardía se ignora', async () => {
+  it('a los 45 s aborta, muestra el error y la respuesta tardía se ignora', async () => {
     jest.useFakeTimers();
     const { cliente } = await montar(Pantalla);
     const envio = await analizar();
@@ -288,8 +289,9 @@ describe.each(FLUJOS)('D-129: cancelar el análisis %s', (_flujo, Pantalla, clav
     await act(async () => void jest.advanceTimersByTime(5_000));
 
     expect(envio.senal.aborted).toBe(true);
-    expect(mockBorrados).toContain(FOTO);
-    expect(screen.queryByTestId('asesor-analizando')).toBeNull();
+    // La foto de frente se conserva para «Intentar de nuevo».
+    expect(mockBorrados).not.toContain(FOTO);
+    expect(screen.getByTestId('asesor-error-analisis')).toBeTruthy();
     await comprobarIgnorada(envio, cliente);
   });
 
@@ -534,5 +536,131 @@ describe('D-129: puntos sobre el rostro', () => {
     };
     // Vista de 100 × 200: la imagen se escala a 200 × 200 y sobran 50 a cada lado.
     expect(puntosEnOvalo(rostro, 100, 200)).toEqual([{ x: 50, y: 100 }]);
+  });
+});
+
+const errorApi = (codigo: string, detalles?: unknown) => ({
+  error: { codigo, mensaje: 'crudo', detalles },
+});
+
+describe('D-129: el error del análisis tiene salida', () => {
+  const envioNumero = async (numero: number) => {
+    await waitFor(() => expect(envios).toHaveLength(numero));
+    return envios[numero - 1] as EnvioPendiente;
+  };
+
+  async function fallarCon(status: number, cuerpo: unknown, Pantalla = PestanaAsesor) {
+    const montada = await montar(Pantalla);
+    const envio = await analizar();
+    await envio.responder(status, cuerpo);
+    await screen.findByTestId('asesor-error-analisis');
+    return montada;
+  }
+
+  it.each([
+    [503, errorApi('IA_NO_DISPONIBLE'), 'El asesor no responde.'],
+    [500, errorApi('INTERNO'), 'Algo salió mal.'],
+    [502, null, 'Algo salió mal.'],
+    [429, errorApi('DEMASIADAS_SOLICITUDES'), 'Un momento.'],
+  ])('%s %j: «%s», con las fotos conservadas', async (status, cuerpo, titulo) => {
+    await fallarCon(status, cuerpo);
+
+    expect(screen.getByRole('header', { name: titulo })).toBeTruthy();
+    expect(screen.queryByText('crudo')).toBeNull();
+    expect(mockBorrados).not.toContain(FOTO);
+    expect(screen.getByRole('button', { name: 'Intentar de nuevo' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tomar otras fotos' })).toBeTruthy();
+    expect(screen.getByTestId('boton-cerrar-asesor')).toBeTruthy();
+  });
+
+  it('a los 45 s muestra «Tardó demasiado.» y permite reintentar', async () => {
+    jest.useFakeTimers();
+    await montar(PestanaAsesor);
+    await analizar();
+
+    await avanzar(LIMITE_ANALISIS_MS);
+
+    expect(screen.getByRole('header', { name: 'Tardó demasiado.' })).toBeTruthy();
+    expect(mockBorrados).not.toContain(FOTO);
+    await fireEvent.press(screen.getByTestId('boton-reintentar'));
+    await envioNumero(2);
+  });
+
+  it('«Intentar de nuevo» reenvía la misma foto una sola vez y, al tener éxito, la borra', async () => {
+    const anexar = jest.spyOn(FormData.prototype, 'append');
+    await fallarCon(503, errorApi('IA_NO_DISPONIBLE'));
+    const boton = screen.getByTestId('boton-reintentar');
+
+    await act(async () => {
+      void fireEvent.press(boton);
+      void fireEvent.press(boton);
+    });
+    const segundo = await envioNumero(2);
+    expect(anexar).toHaveBeenCalledTimes(2);
+    await segundo.responder();
+
+    await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1), { timeout: 5_000 });
+    expect(envios).toHaveLength(2);
+    expect(mockBorrados).toEqual([COMPRIMIDA, COMPRIMIDA, FOTO]);
+  });
+
+  it.each([
+    ['«Tomar otras fotos»', () => fireEvent.press(screen.getByTestId('boton-otras-fotos'))],
+    ['la X', () => fireEvent.press(screen.getByTestId('boton-cerrar-asesor'))],
+    ['el botón atrás', atrasDelTelefono],
+  ])('%s borra las fotos', async (_salida, salir) => {
+    await fallarCon(503, errorApi('IA_NO_DISPONIBLE'));
+
+    await salir();
+
+    expect(mockBorrados).toContain(FOTO);
+    expect(screen.queryByTestId('asesor-error-analisis')).toBeNull();
+  });
+
+  it('perder el foco en la pantalla de error borra las fotos', async () => {
+    const { rerender } = await fallarCon(503, errorApi('IA_NO_DISPONIBLE'));
+
+    mockEnfocada = false;
+    await rerender();
+
+    expect(mockBorrados).toContain(FOTO);
+    expect(screen.queryByTestId('asesor-error-analisis')).toBeNull();
+  });
+
+  it('en segundo plano borra las fotos y solo queda «Tomar otras fotos»', async () => {
+    await fallarCon(503, errorApi('IA_NO_DISPONIBLE'));
+
+    await cambiarEstado('background');
+
+    expect(mockBorrados).toContain(FOTO);
+    expect(screen.queryByTestId('boton-reintentar')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tomar otras fotos' })).toBeTruthy();
+  });
+
+  it('con el tope de intentos borra las fotos y solo ofrece «Entendido», que sale', async () => {
+    await fallarCon(
+      429,
+      errorApi('DEMASIADAS_SOLICITUDES', { renuevaEn: '2027-01-01T05:00:00.000Z' }),
+      AsesorDeBarberia,
+    );
+
+    expect(screen.getByRole('header', { name: 'Muchos intentos seguidos.' })).toBeTruthy();
+    expect(mockBorrados).toContain(FOTO);
+    expect(screen.queryByTestId('boton-reintentar')).toBeNull();
+    expect(screen.queryByTestId('boton-otras-fotos')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Entendido' }));
+    expect(mockVolver).toHaveBeenCalledTimes(1);
+    expect(envios).toHaveLength(1);
+  });
+
+  it('dice la hora de Ecuador y, si no es hoy, también el día', () => {
+    const ahora = new Date('2026-12-23T19:00:00.000Z');
+    const mensaje = (renuevaEn: string) =>
+      textoDelFallo({ causa: 'tope', renuevaEn: new Date(renuevaEn) }, ahora).mensaje;
+
+    expect(mensaje('2026-12-23T20:04:30.000Z')).toBe('Podrás volver a intentarlo a las 15:05.');
+    expect(mensaje('2026-12-24T05:00:00.000Z')).toBe(
+      'Podrás volver a intentarlo el jueves, 24 de diciembre, a las 00:00.',
+    );
   });
 });

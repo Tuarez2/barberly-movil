@@ -11,6 +11,7 @@ import {
   type FotosAsesor,
   POSES_ASESOR,
 } from '@/api/asesor';
+import { falloDe, type FalloAnalisis } from '@/asesor/error-analisis';
 
 export const LIMITE_ANALISIS_MS = 45_000;
 
@@ -63,7 +64,8 @@ export type FaseAnalisis =
   // `enviada`: copia comprimida de frente que ya va camino de la API. `listo`: hay respuesta y se
   // muestran los pasos completos un momento antes de abrir los resultados.
   | { tipo: 'analizando'; fotos: FotosAsesor; enviada: string | null; listo: boolean }
-  | { tipo: 'vencido' };
+  // Error con salida. `fotos` es null cuando ya no se puede reintentar con las mismas.
+  | { tipo: 'fallo'; fallo: FalloAnalisis; fotos: FotosAsesor | null };
 
 const LIBRE: FaseAnalisis = { tipo: 'libre' };
 
@@ -72,7 +74,8 @@ interface OpcionesEnvio<D> {
   // Milisegundos con los pasos completos a la vista antes de `alResponder`.
   pausa: (datos: D) => number;
   alResponder: (datos: D) => void;
-  alFallar: (error: unknown) => void;
+  // Tambien al vencer los 45 s, sin error.
+  alFallar: (error?: unknown) => void;
 }
 
 export function useIntentoAnalisis() {
@@ -86,11 +89,14 @@ export function useIntentoAnalisis() {
     originales.current = [];
   }, []);
 
-  // Cancela el intento en curso, si lo hay, y borra sus fotos.
+  const enFallo = useRef(false);
+
+  // Cancela el intento en curso, si lo hay, cierra el error y borra las fotos.
   const descartar = useCallback(() => {
     clearTimeout(enPausa.current);
     actual.current?.descartar();
     actual.current = null;
+    enFallo.current = false;
     borrarOriginales();
     setFase(LIBRE);
   }, [borrarOriginales]);
@@ -105,17 +111,35 @@ export function useIntentoAnalisis() {
     [borrarOriginales],
   );
 
-  // En segundo plano el analisis sigue; al volver se comprueba el limite.
+  // En segundo plano el analisis sigue; al volver se comprueba el limite. En la pantalla de error,
+  // pasar a segundo plano borra las fotos (RN-27).
   useEffect(() => {
     const suscripcion = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') actual.current?.vigente();
+      if (estado === 'background' && enFallo.current) {
+        borrarOriginales();
+        setFase((previa) => (previa.tipo === 'fallo' ? { ...previa, fotos: null } : previa));
+      }
     });
     return () => suscripcion.remove();
-  }, []);
+  }, [borrarOriginales]);
+
+  // Muestra el error. Las fotos se conservan para reintentar, salvo con el tope de intentos o si la
+  // app ya esta en segundo plano.
+  const fallar = (fotos: FotosAsesor, fallo: FalloAnalisis) => {
+    const conservar = fallo.causa !== 'tope' && AppState.currentState !== 'background';
+    if (!conservar) borrarOriginales();
+    enFallo.current = true;
+    setFase({ tipo: 'fallo', fallo, fotos: conservar ? fotos : null });
+  };
 
   const enCurso = useCallback(() => actual.current !== null, []);
-  // Con la respuesta ya recibida (el análisis cuenta) no hay nada que cancelar.
-  const cancelable = useCallback(() => actual.current !== null && !actual.current.terminado, []);
+  // Hay algo que descartar: un análisis sin respuesta o un error a la vista. Con la respuesta ya
+  // recibida (el análisis cuenta) no hay nada que cancelar.
+  const cancelable = useCallback(
+    () => enFallo.current || (actual.current !== null && !actual.current.terminado),
+    [],
+  );
 
   // Un segundo toque con un intento en curso no hace nada.
   const enviar = <D>(
@@ -125,10 +149,11 @@ export function useIntentoAnalisis() {
     if (actual.current) return;
     const intento = new Intento(() => {
       actual.current = null;
-      borrarOriginales();
-      setFase({ tipo: 'vencido' });
+      fallar(fotos, { causa: 'tiempo' });
+      alFallar();
     });
     actual.current = intento;
+    enFallo.current = false;
     originales.current = POSES_ASESOR.flatMap((pose) => fotos[pose] ?? []);
     const analizando = { tipo: 'analizando', fotos, enviada: null, listo: false } as const;
     setFase(analizando);
@@ -164,7 +189,14 @@ export function useIntentoAnalisis() {
       },
       (error: unknown) => {
         if (!esElActual()) return;
-        cerrar();
+        const fallo = falloDe(error);
+        if (fallo) {
+          intento.terminar();
+          actual.current = null;
+          fallar(fotos, fallo);
+        } else {
+          cerrar();
+        }
         alFallar(error);
       },
     );

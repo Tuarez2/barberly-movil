@@ -601,9 +601,37 @@ export const textos = {
     sinCoincidenciasApp:
       'No encontramos un estilo claro para tu foto. Prueba con otra foto con buena luz.',
     otraFoto: 'Probar con otra foto',
-    // No disponible (74:753; IA_NO_DISPONIBLE, CU-16 A4). La foto ya se borró: se toma otra.
-    noDisponibleTitulo: ['El asesor ', 'no responde.'] as const,
-    noDisponible: 'Hoy no pudimos analizar tu foto. Intenta de nuevo en un momento.',
+    // Error del análisis (74:753; D-129). Con las fotos guardadas se reintenta con las mismas.
+    errorAnalisis: {
+      sinConexion: {
+        titulo: ['Sin ', 'conexión.'] as const,
+        mensaje: 'Revisa tu internet e inténtalo de nuevo.',
+      },
+      tiempo: {
+        titulo: ['Tardó ', 'demasiado.'] as const,
+        mensaje: 'El análisis tardó más de lo esperado. Inténtalo de nuevo.',
+      },
+      noDisponible: {
+        titulo: ['El asesor ', 'no responde.'] as const,
+        mensaje: 'No pudimos analizar tus fotos. Este intento no cuenta en tu límite de hoy.',
+      },
+      interno: {
+        titulo: ['Algo salió ', 'mal.'] as const,
+        mensaje: 'Algo falló de nuestro lado. Inténtalo de nuevo.',
+      },
+      ocupado: {
+        titulo: ['Un ', 'momento.'] as const,
+        mensaje: 'Espera un momento e inténtalo de nuevo.',
+      },
+      tope: {
+        titulo: ['Muchos intentos ', 'seguidos.'] as const,
+        mensaje: (cuando: string) => `Podrás volver a intentarlo ${cuando}.`,
+      },
+      hoy: (hora: string) => `a las ${hora}`,
+      otroDia: (dia: string, hora: string) => `el ${dia}, a las ${hora}`,
+    },
+    intentarDeNuevo: 'Intentar de nuevo',
+    tomarOtrasFotos: 'Tomar otras fotos',
     reservarCita: 'Reservar cita',
     volverBarberia: 'Volver a la barbería',
     explorarBarberias: 'Explorar barberías',
