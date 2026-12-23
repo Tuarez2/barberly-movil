@@ -474,19 +474,25 @@ describe('T5.4: estados del asesor', () => {
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
   });
 
-  it('CU-16 A4: IA_NO_DISPONIBLE muestra que el asesor no responde y Reintentar vuelve a la cámara (74:753)', async () => {
+  it('CU-16 A4, D-129: IA_NO_DISPONIBLE muestra que el asesor no responde y conserva la foto (74:753)', async () => {
     api(error('IA_NO_DISPONIBLE', 503));
     await renderConConsultas(<Asesor />);
 
     await tomarSelfie();
 
-    expect(await screen.findByTestId('asesor-no-disponible')).toBeTruthy();
-    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
-    await fireEvent.press(screen.getByTestId('boton-reintentar'));
+    expect(await screen.findByTestId('asesor-error-analisis')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'No pudimos analizar tus fotos. Este intento no cuenta en tu límite de hoy.',
+      ),
+    ).toBeTruthy();
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA]);
+    await fireEvent.press(screen.getByTestId('boton-otras-fotos'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
   });
 
-  it('otro error (sin conexión) se avisa sobre la cámara con su texto', async () => {
+  it('D-129: sin conexión se muestra la pantalla de error, sin decir que no se descontó', async () => {
     fetchSimulado.mockImplementation((url) =>
       url.endsWith('/asesor-estilo')
         ? Promise.reject(new Error('red'))
@@ -496,11 +502,10 @@ describe('T5.4: estados del asesor', () => {
 
     await tomarSelfie();
 
-    expect(await screen.findByTestId('aviso-asesor')).toBeTruthy();
-    expect(
-      screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
-    ).toBeTruthy();
-    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
+    expect(await screen.findByTestId('asesor-error-analisis')).toBeTruthy();
+    expect(screen.getByText('Revisa tu internet e inténtalo de nuevo.')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA]);
   });
 });
 

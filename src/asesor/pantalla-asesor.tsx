@@ -54,6 +54,7 @@ import { lineaDeApoyo, MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { type FaseAnalisis, useIntentoAnalisis } from '@/asesor/intento-analisis';
+import { textoDelFallo } from '@/asesor/error-analisis';
 import { AccionesRevision, RevisionFotos } from '@/asesor/revision-fotos';
 import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
 import { textoLimites } from '@/asesor/limites';
@@ -129,16 +130,15 @@ const SIGUIENTE_FLASH_TRASERO: Record<ModoFlash, ModoFlash> = {
 const SIGUIENTE_FLASH_FRONTAL: Record<ModoFlash, ModoFlash> = { off: 'on', on: 'off', auto: 'off' };
 const RAYA = { ancho: 16, alto: 6 } as const;
 
-type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
+type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'fallo';
 
 function vistaDe(fase: FaseAnalisis, error: unknown, sinCoincidencias: boolean): Vista {
   if (fase.tipo === 'analizando') return 'analizando';
-  if (fase.tipo === 'vencido') return 'noDisponible';
+  if (fase.tipo === 'fallo') return 'fallo';
   if (sinCoincidencias) return 'sinCoincidencias';
   if (error instanceof ErrorApi) {
     if (error.codigo === 'IMAGEN_NO_VALIDA') return 'noValida';
     if (error.codigo === 'LIMITE_IA_ALCANZADO') return 'limite';
-    if (error.codigo === 'IA_NO_DISPONIBLE') return 'noDisponible';
   }
   return 'camara';
 }
@@ -320,8 +320,7 @@ export function PantallaAsesor({
       !(
         consulta.error instanceof ErrorApi &&
         (consulta.error.codigo === 'IMAGEN_NO_VALIDA' ||
-          consulta.error.codigo === 'LIMITE_IA_ALCANZADO' ||
-          consulta.error.codigo === 'IA_NO_DISPONIBLE')
+          consulta.error.codigo === 'LIMITE_IA_ALCANZADO')
       ));
 
   useEffect(() => {
@@ -342,8 +341,9 @@ export function PantallaAsesor({
     vista === 'camara' &&
     fase === 'revision' &&
     Boolean(fotos.frente);
-  // D-127, D-129: la cámara, la revisión y el análisis usan toda la pantalla, sin el menú inferior.
-  const pantallaCompleta = camaraVisible || enRevision || vista === 'analizando';
+  // D-127, D-129: la cámara, la revisión, el análisis y su error usan toda la pantalla, sin el menú.
+  const pantallaCompleta =
+    camaraVisible || enRevision || vista === 'analizando' || vista === 'fallo';
   useOcultarMenu(enPestana && pantallaCompleta);
   const pestanaPrevia = usePestanaPrevia();
 
@@ -970,25 +970,38 @@ export function PantallaAsesor({
       );
     }
 
-    if (vista === 'noDisponible') {
+    // D-129: error con salida. Con las fotos guardadas, «Intentar de nuevo» reenvía las mismas.
+    if (analisis.fase.tipo === 'fallo') {
+      const { fallo, fotos: guardadas } = analisis.fase;
+      const { titulo, mensaje } = textoDelFallo(fallo);
       return marco(
         <EstadoAsesor
-          icono="alerta"
-          error
-          titulo={t.noDisponibleTitulo}
-          mensaje={t.noDisponible}
-          testID="asesor-no-disponible"
+          icono={fallo.causa === 'tope' ? 'reloj' : 'alerta'}
+          error={fallo.causa !== 'tope'}
+          titulo={titulo}
+          mensaje={mensaje}
+          testID="asesor-error-analisis"
         />,
-        <>
-          <Boton etiqueta={t.reintentar} alPresionar={otraFoto} testID="boton-reintentar" />
-          <Boton
-            etiqueta={barberiaId ? t.volverBarberia : t.explorarBarberias}
-            tipo="secundario"
-            alPresionar={barberiaId ? volverBarberia : irAExplorar}
-            testID={barberiaId ? 'boton-volver-barberia' : 'boton-explorar-barberias'}
-          />
-        </>,
-        { soloCerrar: true },
+        fallo.causa === 'tope' ? (
+          <Boton etiqueta={t.entendido} alPresionar={salir} testID="boton-entendido" />
+        ) : (
+          <>
+            {guardadas ? (
+              <Boton
+                etiqueta={t.intentarDeNuevo}
+                alPresionar={() => enviar(guardadas)}
+                testID="boton-reintentar"
+              />
+            ) : null}
+            <Boton
+              etiqueta={t.tomarOtrasFotos}
+              tipo={guardadas ? 'secundario' : 'primario'}
+              alPresionar={otraFoto}
+              testID="boton-otras-fotos"
+            />
+          </>
+        ),
+        { soloCerrar: true, salida: true },
       );
     }
 
