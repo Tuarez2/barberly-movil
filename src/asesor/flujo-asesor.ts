@@ -19,7 +19,7 @@ export function descartarFlujoAsesor(): void {
   for (const descartar of descartes) descartar();
 }
 
-// Mientras la pantalla de resultados está montada: pasados 10 minutos en segundo plano se descarta
+// Mientras hay resultados (o a punto de abrirse): pasados 10 minutos en segundo plano se descarta
 // todo. En segundo plano el temporizador puede no correr, así que se comprueba también al volver.
 export function vigilarSegundoPlano(): () => void {
   let desde: number | null = null;
@@ -28,11 +28,16 @@ export function vigilarSegundoPlano(): () => void {
     if (temporizador) clearTimeout(temporizador);
     temporizador = null;
   };
+  const contar = () => {
+    if (desde === null) desde = Date.now();
+    parar();
+    temporizador = setTimeout(descartarFlujoAsesor, MAXIMO_SEGUNDO_PLANO_MS);
+  };
+  // D-129: el análisis sigue en segundo plano, así que los resultados pueden montarse ya allí.
+  if (AppState.currentState === 'background') contar();
   const suscripcion = AppState.addEventListener('change', (estado) => {
     if (estado === 'background') {
-      if (desde === null) desde = Date.now();
-      parar();
-      temporizador = setTimeout(descartarFlujoAsesor, MAXIMO_SEGUNDO_PLANO_MS);
+      contar();
     } else if (estado === 'active') {
       parar();
       if (desde !== null && Date.now() - desde >= MAXIMO_SEGUNDO_PLANO_MS) descartarFlujoAsesor();
