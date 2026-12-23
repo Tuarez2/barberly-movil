@@ -100,10 +100,22 @@ function registrarDuracion(que: string, inicio: number): void {
 }
 
 // Devuelve la foto recortada (y borra la original si está en la caché) o la misma que recibió.
-export async function recortarACabeza(uri: string): Promise<string> {
+// `intento`: los archivos por borrar del intento. Cada uno se anota en cuanto existe, así salir o
+// pasar a segundo plano lo borra sin esperar a que termine el recorte (RN-27).
+export async function recortarACabeza(
+  uri: string,
+  intento: { current: string[] },
+): Promise<string> {
   const inicio = Date.now();
   const abiertos: { release: () => void }[] = [];
   const temporales: string[] = [];
+  // Los que dejan de estar pendientes al terminar: la recortada la anota quien la recibe.
+  const anotados: string[] = [uri];
+  const anotar = (archivo: string) => {
+    anotados.push(archivo);
+    intento.current.push(archivo);
+  };
+  intento.current.push(uri);
   const dibujar = async (contexto: ReturnType<typeof ImageManipulator.manipulate>) => {
     abiertos.push(contexto);
     const imagen: ImageRef = await contexto.renderAsync();
@@ -118,6 +130,7 @@ export async function recortarACabeza(uri: string): Promise<string> {
         : original;
     const copia = await reducida.saveAsync({ format: SaveFormat.JPEG, compress: 0.9 });
     temporales.push(copia.uri);
+    anotar(copia.uri);
     const escala = original.width / reducida.width;
     const rostros = detectarCajas(copia.uri).map((caja) => ({
       x: caja.x * escala,
@@ -132,13 +145,15 @@ export async function recortarACabeza(uri: string): Promise<string> {
     if (recorte.width > ANCHO_FOTO_ASESOR) contexto.resize({ width: ANCHO_FOTO_ASESOR });
     const recortada = await dibujar(contexto);
     const guardada = await recortada.saveAsync({ format: SaveFormat.JPEG, compress: 0.95 });
+    anotar(guardada.uri);
     borrarTemporales([uri]);
     return guardada.uri;
   } catch {
     return uri;
   } finally {
-    for (const abierto of abiertos.reverse()) abierto.release();
     borrarTemporales(temporales);
+    intento.current = intento.current.filter((archivo) => !anotados.includes(archivo));
+    for (const abierto of abiertos.reverse()) abierto.release();
     registrarDuracion('Recorte de la foto', inicio);
   }
 }
