@@ -28,7 +28,7 @@ import { type RasgosConsultaEstilo, useGenerarPruebatelo } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import { descartarFlujoAsesor, vigilarSegundoPlano } from '@/asesor/flujo-asesor';
-import { useFotoAsesor } from '@/asesor/foto-asesor';
+import { fotoDeCorte, useFotosAsesor } from '@/asesor/foto-asesor';
 import { guardarSimulacionEnGaleria } from '@/asesor/guardar-galeria';
 import { recordarSimulacionDisponible } from '@/asesor/bandera-simulacion';
 import { textoLimites, textoRestantes, useLimitesIa } from '@/asesor/limites';
@@ -142,7 +142,7 @@ export function PantallaRecomendaciones({
   const epoca = useRef(0);
   const controlador = useRef<AbortController | null>(null);
 
-  const foto = useFotoAsesor(ambitoFoto);
+  const fotos = useFotosAsesor(ambitoFoto);
   const pruebatelo = useGenerarPruebatelo(ambitoFoto);
 
   // RN-27, RN-IA-B: al salir del asesor (la pantalla se desmonta) se cancela la petición en curso y se
@@ -178,7 +178,7 @@ export function PantallaRecomendaciones({
 
   // Pide la simulación (sin tocar estado en el momento: sirve tanto al efecto automático como al botón).
   const lanzarPruebatelo = (elemento: ElementoRecomendacion) => {
-    if (!foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
+    if (!fotos || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
     const epocaInicial = epoca.current;
     const propio = new AbortController();
     controlador.current = propio;
@@ -226,7 +226,7 @@ export function PantallaRecomendaciones({
   // antes de pedir: volver a la pantalla, abrir o cerrar opciones o reintentar no la repite. Sin
   // simulaciones, con la bandera apagada o sin conexión no se pide (sin conexión se espera).
   useEffect(() => {
-    if (!foto || !pruebateloDisponible || agotadas || !enLinea || pruebatelo.isPending) return;
+    if (!fotos || !pruebateloDisponible || agotadas || !enLinea || pruebatelo.isPending) return;
     if (!primero?.estiloPruebatelo) return;
     if (!reclamarSimulacionAutomatica(consultaId)) return;
     lanzarPruebatelo(primero);
@@ -379,7 +379,7 @@ export function PantallaRecomendaciones({
 
   const generar = (indice: number) => {
     const elemento = elementos[indice];
-    if (!elemento || !foto || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
+    if (!elemento || !fotos || !elemento.estiloPruebatelo || pruebatelo.isPending) return;
     abrir(indice);
     setFallos((previos) => {
       const resto = { ...previos };
@@ -390,7 +390,7 @@ export function PantallaRecomendaciones({
   };
 
   const conSimulacion = (elemento: ElementoRecomendacion) =>
-    pruebateloDisponible && Boolean(foto) && elemento.estiloPruebatelo !== null;
+    pruebateloDisponible && Boolean(fotos) && elemento.estiloPruebatelo !== null;
 
   const avisoSimulaciones = elementos.some(conSimulacion)
     ? textoRestantes(cantidadRestante, renovacion, limites)
@@ -408,7 +408,8 @@ export function PantallaRecomendaciones({
     const fallo = posible && !(agotadas && guardado?.tipo === 'limite') ? guardado : null;
     const reintentable = !fallo || fallo.tipo === 'noDisponible' || fallo.tipo === 'error';
     return {
-      foto,
+      // D-131: la de la vista del corte, la misma con la que se simula.
+      foto: fotos ? fotoDeCorte(fotos, elemento.estiloPruebatelo) : null,
       simulada,
       generando,
       conBoton: posible && (generando || (reintentable && !apagado && !agotadas)),
