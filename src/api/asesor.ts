@@ -87,12 +87,18 @@ export type {
 export const LIMITE_FOTO = 5 * 1024 * 1024;
 export const LIMITE_BARBERIAS_ESTILO = 10;
 
-// D-76: cada foto se reduce a unos 768 px y se vuelve a codificar a JPEG. La imagen nueva se arma
-// desde los píxeles, así que no lleva los metadatos del original (EXIF, ubicación GPS, cámara).
-export const ANCHO_FOTO_ASESOR = 768;
-const INTENTOS_COMPRESION = [
+// D-76, D-133: cada foto se vuelve a codificar a JPEG. La imagen nueva se arma desde los píxeles,
+// así que no lleva los metadatos del original (EXIF, ubicación GPS, cámara). Nunca se agranda.
+export const ANCHO_FOTO_ASESOR = 1024;
+const INTENTOS_ASESOR = [
+  { ancho: ANCHO_FOTO_ASESOR, calidad: 0.9 },
   { ancho: ANCHO_FOTO_ASESOR, calidad: 0.8 },
-  { ancho: ANCHO_FOTO_ASESOR, calidad: 0.6 },
+  { ancho: 768, calidad: 0.7 },
+] as const;
+// Las demás fotos que pasan por aquí (referencia de la cita).
+const INTENTOS_COMPRESION = [
+  { ancho: 768, calidad: 0.8 },
+  { ancho: 768, calidad: 0.6 },
   { ancho: 640, calidad: 0.5 },
 ] as const;
 
@@ -148,7 +154,7 @@ async function prepararFotos(
     if (!uri) continue;
     exigirVigente(intento);
     // RN-IA-B: solo las fotos de Pruébatelo se piden en base64 (la de la nuca no queda en memoria).
-    const comprimida = await comprimirFoto(uri, temporales, pose !== 'nuca');
+    const comprimida = await comprimirFoto(uri, temporales, pose !== 'nuca', INTENTOS_ASESOR);
     if (comprimida.base64) enMemoria[pose] = `data:image/jpeg;base64,${comprimida.base64}`;
     partes.push({ campo: pose, uri: comprimida.uri, nombreArchivo: `${pose}.jpg` });
   }
@@ -177,26 +183,40 @@ export async function comprimirFoto(
   uri: string,
   temporales: string[],
   conBase64 = true,
+  intentos: readonly { ancho: number; calidad: number }[] = INTENTOS_COMPRESION,
 ): Promise<FotoComprimida> {
-  for (const intento of INTENTOS_COMPRESION) {
-    const contexto = ImageManipulator.manipulate(uri).resize({ width: intento.ancho });
-    const imagen = await contexto.renderAsync();
-    try {
-      const resultado = await imagen.saveAsync({
-        format: SaveFormat.JPEG,
-        compress: intento.calidad,
-        base64: conBase64,
-      });
-      temporales.push(resultado.uri);
-      const tamano = new File(resultado.uri).size;
-      if (tamano > 0 && tamano < LIMITE_FOTO)
-        return { uri: resultado.uri, base64: resultado.base64 };
-    } finally {
-      imagen.release();
-      contexto.release();
+  const lectura = ImageManipulator.manipulate(uri);
+  const original = await lectura.renderAsync();
+  try {
+    for (const intento of intentos) {
+      const contexto = ImageManipulator.manipulate(original);
+      if (original.width > intento.ancho) contexto.resize({ width: intento.ancho });
+      const imagen = await contexto.renderAsync();
+      try {
+        const resultado = await imagen.saveAsync({
+          format: SaveFormat.JPEG,
+          compress: intento.calidad,
+          base64: conBase64,
+        });
+        temporales.push(resultado.uri);
+        const tamano = new File(resultado.uri).size;
+        if (tamano > 0 && tamano < LIMITE_FOTO) {
+          // Solo desarrollo y solo números: para comprobar en el teléfono cuánto pesa (RN-27).
+          if (typeof __DEV__ !== 'undefined' && __DEV__) {
+            console.log(`[asesor] Foto comprimida: ${Math.round(tamano / 1024)} KB`);
+          }
+          return { uri: resultado.uri, base64: resultado.base64 };
+        }
+      } finally {
+        imagen.release();
+        contexto.release();
+      }
     }
+    throw new ErrorFoto();
+  } finally {
+    original.release();
+    lectura.release();
   }
-  throw new ErrorFoto();
 }
 
 export function borrarTemporales(uris: readonly string[]): void {

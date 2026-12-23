@@ -239,6 +239,7 @@ export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: Pro
 // Acciones fijas bajo la revisión: el análisis solo se envía desde aquí.
 export function AccionesRevision({
   enLinea,
+  ocupado,
   simulaciones,
   renuevaEn,
   limites,
@@ -246,6 +247,8 @@ export function AccionesRevision({
   alCancelar,
 }: {
   enLinea: boolean;
+  // D-133: se está recortando una foto que aún no entró.
+  ocupado: boolean;
   // Simulaciones que quedan este mes (IA-07), cuándo se renuevan y los límites de la API (D-128).
   simulaciones: number;
   renuevaEn: string | null;
@@ -278,7 +281,7 @@ export function AccionesRevision({
       <NotaSinConexion />
       <Boton
         etiqueta={t.revision.analizar}
-        deshabilitado={!enLinea}
+        deshabilitado={!enLinea || ocupado}
         alPresionar={alAnalizar}
         testID="boton-analizar-fotos"
       />

@@ -4,9 +4,9 @@
 // temporales se borran siempre.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, AppState, type AppStateStatus } from 'react-native';
 
-import { claveResultadoAsesor, type DatosConsultaEstilo } from '@/api/asesor';
+import { claveResultadoAsesor, comprimirFoto, type DatosConsultaEstilo } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
 import type { PerfilUsuario } from '@/api/contrato';
 
@@ -22,6 +22,10 @@ const mockTomarFoto = camara.tomarFoto;
 const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
+// D-133: por defecto la foto pasa tal cual; el recorte tiene sus propias pruebas.
+const mockRecortar = jest.fn((uri: string, _intento: { current: string[] }) =>
+  Promise.resolve(uri),
+);
 let mockEnfocada = true;
 
 const FOTO_CAMARA = 'file:///cache/Camera/selfie.jpg';
@@ -48,6 +52,9 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 }));
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
+jest.mock('@/asesor/recortar-foto', () => ({
+  recortarACabeza: (uri: string, intento: { current: string[] }) => mockRecortar(uri, intento),
+}));
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
 }));
@@ -59,6 +66,9 @@ jest.mock('expo-image-manipulator', () => {
     },
     renderAsync: () =>
       Promise.resolve({
+        // Una foto grande: la compresión la reduce.
+        width: 3000,
+        height: 4000,
         saveAsync: (opciones: unknown) => {
           // mockGuardar puede cambiar el base64 devuelto (T8.36: saber qué pose se guardó).
           const cambios = mockGuardar(opciones) as { base64?: string } | undefined;
@@ -686,7 +696,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     );
   });
 
-  it('D-76: cada foto se reduce a 768 px y se vuelve a codificar a JPEG; la original de la galería (con EXIF o GPS) nunca se sube', async () => {
+  it('D-76, D-133: cada foto se reduce a 1024 px y se vuelve a codificar a JPEG; la original de la galería (con EXIF o GPS) nunca se sube', async () => {
     const anexar = jest.spyOn(FormData.prototype, 'append');
     mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
     api({ status: 200, cuerpo: { datos: RESULTADO } });
@@ -698,8 +708,9 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
     // La galería no entrega los metadatos a la app.
     expect(mockGaleria).toHaveBeenCalledWith(expect.objectContaining({ exif: false }));
-    // La imagen se rehace desde los píxeles: reducida a 768 px y guardada como JPEG nuevo.
-    expect(mockRedimensionar).toHaveBeenCalledWith({ width: 768 });
+    // La imagen se rehace desde los píxeles: reducida a 1024 px y guardada como JPEG nuevo.
+    expect(mockRedimensionar).toHaveBeenCalledWith({ width: 1024 });
+    expect(mockGuardar).toHaveBeenCalledWith(expect.objectContaining({ compress: 0.9 }));
     expect(mockGuardar).toHaveBeenCalledWith(expect.objectContaining({ format: 'jpeg' }));
     // Solo se sube la versión recodificada, nunca el archivo original.
     expect(anexar).toHaveBeenCalledTimes(1);
@@ -1361,5 +1372,120 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     const senal = await screen.findByTestId('senal-foto-tomada');
     expect(senal.props.accessibilityLabel).toBe('Foto de frente tomada');
     expect(senal.props.accessibilityLiveRegion).toBe('assertive');
+  });
+});
+
+describe('D-133: mientras la foto se recorta', () => {
+  const RECORTADA = 'file:///cache/ImageManipulator/recortada.jpg';
+  const PERFIL = 'file:///cache/Camera/perfil.jpg';
+  let terminarRecorte: (uri: string) => Promise<void>;
+
+  // El próximo recorte queda pendiente hasta que la prueba lo termine.
+  const recorteEnEspera = () =>
+    mockRecortar.mockImplementationOnce(
+      () =>
+        new Promise<string>((resolver) => {
+          terminarRecorte = (uri) => act(async () => resolver(uri));
+        }),
+    );
+
+  it('frente y lado se recortan y la nuca no; entra la recortada', async () => {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: PERFIL })
+      .mockResolvedValueOnce({ uri: 'file:///cache/Camera/nuca.jpg' });
+    mockRecortar.mockImplementationOnce(() => Promise.resolve(RECORTADA));
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('guia-perfil');
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await agregarNucaConCamara();
+
+    await screen.findByTestId('revision-nuca');
+    expect(mockRecortar.mock.calls.map(([uri]) => uri)).toEqual([FOTO_CAMARA, PERFIL]);
+    expect(screen.getByTestId('imagen-frente').props.source).toEqual([{ uri: RECORTADA }]);
+  });
+
+  it('no se puede tocar dos veces', async () => {
+    recorteEnEspera();
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+
+    await waitFor(() => expect(screen.getByTestId('boton-capturar')).toBeDisabled());
+    expect(screen.getByTestId('boton-galeria')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await fireEvent.press(screen.getByTestId('boton-galeria'));
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+    expect(mockGaleria).not.toHaveBeenCalled();
+
+    await terminarRecorte(RECORTADA);
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
+  });
+
+  it('RN-27: si se sale durante el recorte, el resultado se descarta y se borra', async () => {
+    recorteEnEspera();
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await waitFor(() => expect(mockRecortar).toHaveBeenCalled());
+
+    await fireEvent.press(screen.getByTestId('boton-cerrar-asesor'));
+    await terminarRecorte(RECORTADA);
+
+    expect(mockBorrados).toEqual([RECORTADA]);
+    expect(screen.queryByTestId('guia-perfil')).toBeNull();
+    expect(llamadasConsulta()).toHaveLength(0);
+  });
+
+  it('RN-27: al pasar a segundo plano se borra al momento lo anotado, sin esperar al recorte', async () => {
+    const escuchas: ((estado: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_tipo, escucha) => {
+      escuchas.push(escucha);
+      return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
+    });
+    mockRecortar.mockImplementationOnce((uri, intento) => {
+      intento.current.push(uri);
+      return new Promise<string>((resolver) => {
+        terminarRecorte = (recortada) => act(async () => resolver(recortada));
+      });
+    });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await waitFor(() => expect(mockRecortar).toHaveBeenCalled());
+
+    await act(async () => escuchas.forEach((escucha) => escucha('background')));
+    expect(mockBorrados).toEqual([FOTO_CAMARA]);
+
+    await terminarRecorte(RECORTADA);
+    expect(mockBorrados).toEqual([FOTO_CAMARA, RECORTADA]);
+    expect(screen.queryByTestId('guia-perfil')).toBeNull();
+  });
+
+  it('en la revisión no se analiza mientras entra una foto de la galería', async () => {
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
+    recorteEnEspera();
+    await fireEvent.press(await screen.findByTestId('agregar-perfil'));
+    await fireEvent.press(await screen.findByTestId('agregar-con-galeria'));
+
+    await waitFor(() => expect(screen.getByTestId('boton-analizar-fotos')).toBeDisabled());
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
+    expect(llamadasConsulta()).toHaveLength(0);
+
+    await terminarRecorte(RECORTADA);
+    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
+    expect(screen.getByTestId('boton-analizar-fotos')).toBeEnabled();
+  });
+
+  it('D-133: una foto menor que 1024 px no se agranda al comprimir', async () => {
+    const temporales: string[] = [];
+    await comprimirFoto(FOTO_CAMARA, temporales);
+    expect(mockRedimensionar).toHaveBeenCalledWith({ width: 768 });
+
+    mockRedimensionar.mockClear();
+    await comprimirFoto(FOTO_CAMARA, temporales, true, [{ ancho: 4000, calidad: 0.9 }]);
+    expect(mockRedimensionar).not.toHaveBeenCalled();
   });
 });

@@ -63,6 +63,7 @@ import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
 import { textoLimites } from '@/asesor/limites';
 import { GuiaPose } from '@/asesor/silueta-pose';
 import { PantallaAnalizando } from '@/asesor/pantalla-analizando';
+import { recortarACabeza } from '@/asesor/recortar-foto';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
@@ -519,6 +520,7 @@ export function PantallaAsesor({
   // Vuelve a la cámara para repetir o agregar una pose desde la revisión. La nuca la toma otra
   // persona con la trasera (tocando el botón); frente y lado se escanean con la frontal.
   const irACapturar = (destino: PoseAsesor) => {
+    if (capturaEnCurso.current) return;
     setFase('captura');
     setDesdeRevision(true);
     setPose(destino);
@@ -527,6 +529,13 @@ export function PantallaAsesor({
     setLado(destino === 'nuca' ? 'back' : 'front');
     setReinicioEscaneo((n) => n + 1);
   };
+
+  // D-133: frente y lado se recortan a cabeza y hombros; la nuca no tiene rostro que buscar. Una
+  // foto de un intento ya descartado no se recorta: `registrarFoto` la borra.
+  const recortarSiHaceFalta = (uri: string, destino: PoseAsesor, numero: number) =>
+    destino === 'nuca' || !montado.current || numero !== numeroIntento.current
+      ? Promise.resolve(uri)
+      : recortarACabeza(uri, temporalesIntento);
 
   // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false. Una foto
   // nueva de una pose que ya existía reemplaza solo esa y borra el archivo anterior.
@@ -563,6 +572,7 @@ export function PantallaAsesor({
   };
 
   const quitarNuca = () => {
+    if (capturaEnCurso.current) return;
     haptica.toque();
     const nuca = fotos.nuca;
     if (!nuca) return;
@@ -590,6 +600,8 @@ export function PantallaAsesor({
         if (!montado.current || !camara.current) return false;
       }
       const foto = await camara.current.tomarFoto();
+      // El velo solo ilumina la toma: no se queda mientras se recorta.
+      setVeloFlash(false);
       if (!foto?.uri) {
         // Como en el `catch`: si ya se salió de ese intento, no se avisa.
         if (numero !== numeroIntento.current) return false;
@@ -597,7 +609,7 @@ export function PantallaAsesor({
         haptica.error();
         return false;
       }
-      const entro = registrarFoto(foto.uri, numero);
+      const entro = registrarFoto(await recortarSiHaceFalta(foto.uri, pose, numero), numero);
       // T10.80: cada foto que entra da háptica y una señal visible clara, con cualquier cámara.
       if (entro) {
         haptica.exito();
@@ -662,12 +674,22 @@ export function PantallaAsesor({
         eligiendoGaleria.current = false;
       });
       const foto = eleccion.canceled ? undefined : eleccion.assets[0];
-      if (foto && registrarFoto(foto.uri, numero, destino, aRevision)) {
-        // Desde «foto no válida»: con una foto nueva se limpia el error y sigue el flujo normal.
-        consulta.reset();
-        setFallaFoto(false);
-        haptica.exito();
-        setFotoTomada((n) => n + 1);
+      if (!foto) return;
+      // Mientras se recorta no entra otra foto (D-133).
+      capturaEnCurso.current = true;
+      setCapturando(true);
+      try {
+        const uri = await recortarSiHaceFalta(foto.uri, destino, numero);
+        if (registrarFoto(uri, numero, destino, aRevision)) {
+          // Desde «foto no válida»: con una foto nueva se limpia el error y sigue el flujo normal.
+          consulta.reset();
+          setFallaFoto(false);
+          haptica.exito();
+          setFotoTomada((n) => n + 1);
+        }
+      } finally {
+        capturaEnCurso.current = false;
+        setCapturando(false);
       }
     } catch {
       setFallaFoto(true);
@@ -1100,12 +1122,13 @@ export function PantallaAsesor({
           limites={perfil.limitesIa}
           alAnalizar={() => {
             // Mientras se consulta, tocar otra vez enviaría dos veces (dos consultas del mes).
-            if (consulta.isPending || !enLinea) return;
+            if (consulta.isPending || !enLinea || capturaEnCurso.current) return;
             haptica.toque();
             enviar(fotos);
           }}
           alCancelar={cancelarRevision}
           enLinea={enLinea}
+          ocupado={capturando}
         />,
         { subtitulo: t.revision.subtitulo, salida: true },
       );
