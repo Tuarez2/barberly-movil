@@ -1,6 +1,7 @@
 // Asesor de estilo (asesor.md, Contratos; T5.2, T5.4, T5.7, T5.12; IA-01 a IA-10, D-48 a D-50).
 // - PUT /usuarios/yo/consentimiento-ia: dar o retirar consentimiento (RN-28).
-// - POST /asesor-estilo: asesor de la app sin barbería (estilos fijos de ESTILOS_CORTE, D-48/D-49).
+// - GET /asesor-estilo/cortes-disponibles: si hay algún corte que recomendar sin barbería (D-131).
+// - POST /asesor-estilo: asesor de la app sin barbería (cortes que alguna barbería ofrece, D-131).
 // - GET /asesor-estilo/barberias: "Dónde hacértelo" por estilo, paginado (D-48/D-49).
 // - POST /barberias/:id/asesor-estilo: asesor desde una barbería (catálogo de esa barbería).
 // - POST /asesor-estilo/pruebatelo: único endpoint de Pruébatelo por estilo (D-50).
@@ -367,6 +368,36 @@ export function useResultadoAsesorApp() {
     queryKey: claveResultadoAsesorApp,
     queryFn: skipToken,
     staleTime: Infinity,
+  });
+}
+
+export const CLAVE_CORTES_DISPONIBLES = ['asesor', 'cortes-disponibles'] as const;
+// Se pregunta antes del consentimiento y de la cámara: si tarda, se deja entrar.
+export const ESPERA_CORTES_MS = 4000;
+
+async function hayCortesDisponibles(): Promise<boolean> {
+  const control = new AbortController();
+  const espera = setTimeout(() => control.abort(), ESPERA_CORTES_MS);
+  try {
+    const { datos } = await pedir<{ hayCortes: boolean }>('/asesor-estilo/cortes-disponibles', {
+      autenticado: true,
+      senal: control.signal,
+    });
+    return datos.hayCortes !== false;
+  } finally {
+    clearTimeout(espera);
+  }
+}
+
+// D-131: se pregunta cada vez que se entra al asesor sin barbería. Si no se puede leer, no hay dato y
+// se deja entrar (la API responde SIN_CORTES_DISPONIBLES sin descontar).
+export function useCortesDisponibles(activo: boolean) {
+  return useQuery({
+    queryKey: CLAVE_CORTES_DISPONIBLES,
+    queryFn: hayCortesDisponibles,
+    enabled: activo,
+    staleTime: 0,
+    retry: false,
   });
 }
 

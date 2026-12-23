@@ -18,6 +18,8 @@ const ANCHO_MINIATURA = 72;
 
 export interface ElementoRecomendacion {
   clave: string;
+  // D-131: desde una barbería, el servicio que se reserva (la clave es el corte).
+  servicioId?: string;
   nombre: string;
   motivo: string;
   estiloPruebatelo: CodigoEstiloCorte | null;
