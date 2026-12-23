@@ -446,6 +446,18 @@ describe('D-129: la pantalla «Analizando tu estilo»', () => {
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
   });
 
+  it('en segundo plano durante la pausa borra la original sin esperar a abrir', async () => {
+    jest.useFakeTimers();
+    await montar(PestanaAsesor);
+    const envio = await analizar();
+    await envio.responder();
+    expect(mockBorrados).not.toContain(FOTO);
+
+    await cambiarEstado('background');
+
+    expect(mockBorrados).toContain(FOTO);
+  });
+
   it('con movimiento reducido no hay pausa', async () => {
     mockReducir = true;
     jest.useFakeTimers();

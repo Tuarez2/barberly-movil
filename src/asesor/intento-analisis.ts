@@ -116,6 +116,8 @@ export function useIntentoAnalisis() {
   useEffect(() => {
     const suscripcion = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') actual.current?.vigente();
+      // Con la respuesta ya recibida no se reintenta: las originales no esperan a que acabe la pausa.
+      if (estado === 'background' && actual.current?.terminado) borrarOriginales();
       if (estado === 'background' && enFallo.current) {
         borrarOriginales();
         setFase((previa) => (previa.tipo === 'fallo' ? { ...previa, fotos: null } : previa));

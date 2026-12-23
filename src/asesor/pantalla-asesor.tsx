@@ -54,6 +54,7 @@ import { lineaDeApoyo, MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
 import { type FaseAnalisis, useIntentoAnalisis } from '@/asesor/intento-analisis';
+import { vigilarSegundoPlano } from '@/asesor/flujo-asesor';
 import { textoDelFallo } from '@/asesor/error-analisis';
 import { AccionesRevision, RevisionFotos } from '@/asesor/revision-fotos';
 import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
@@ -204,6 +205,9 @@ export function PantallaAsesor({
   const reducirMovimiento = useReducedMotion();
   // D-129: resultados que llegaron con la pantalla sin foco: se abren al volver.
   const porAbrir = useRef<(() => void) | null>(null);
+  // RN-27: mientras esperan, la foto en memoria tiene el mismo plazo que en la pantalla de resultados.
+  const vigilanciaPorAbrir = useRef<(() => void) | null>(null);
+  useEffect(() => () => vigilanciaPorAbrir.current?.(), []);
   const conFoco = useRef(true);
   // T10.80: señal visible de cada captura (junto con la háptica), para quien sostiene el teléfono.
   const [fotoTomada, setFotoTomada] = useState(0);
@@ -282,6 +286,8 @@ export function PantallaAsesor({
   useEffect(() => {
     conFoco.current = enfocada;
     if (enfocada) {
+      vigilanciaPorAbrir.current?.();
+      vigilanciaPorAbrir.current = null;
       porAbrir.current?.();
       porAbrir.current = null;
       return;
@@ -403,7 +409,10 @@ export function PantallaAsesor({
       };
       // Sin foco no se empuja nada encima de la otra pantalla.
       if (conFoco.current) alAbrir();
-      else porAbrir.current = alAbrir;
+      else {
+        porAbrir.current = alAbrir;
+        vigilanciaPorAbrir.current = vigilarSegundoPlano();
+      }
     };
     if (barberiaId) {
       analisis.enviar(envio, {
