@@ -223,7 +223,10 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
-    await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
+    // D-129: tras la respuesta se ven los pasos completos antes de abrir los resultados.
+    await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'), {
+      timeout: 5_000,
+    });
     expect(await screen.findByText('Tu corte ideal')).toBeTruthy();
     expect(screen.getByText('Fade bajo')).toBeTruthy();
     expect(screen.getByText('Pompadour')).toBeTruthy();

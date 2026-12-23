@@ -532,7 +532,6 @@ export const textos = {
       sinAnalisis:
         'Esta cámara no admite el escaneo automático. Toca el botón para tomar la foto o elige una de la galería.',
     },
-    pasoAnalisis: 'Análisis',
     fotosNoSeGuardan: 'Tus fotos no se guardan',
     capturar: 'Tomar la foto',
     pistaCapturar: 'Toma la foto de esta pose',
@@ -550,9 +549,15 @@ export const textos = {
     permisoBloqueado:
       'El acceso a la cámara está bloqueado. Actívalo en los ajustes del teléfono o elige una foto de la galería.',
     errorFoto: 'No pudimos preparar la foto. Intenta con otra.',
-    // Analizando (73:791; D-26). Los pasos avanzan con el tiempo: la API responde una sola vez.
-    analizando: ['Analizando ', 'tus fotos…'] as const,
-    analizandoDetalle: 'Esto toma unos segundos.',
+    // Analizando (73:791; D-129). Los pasos avanzan con el tiempo: la API responde una sola vez.
+    analizando: ['Analizando ', 'tu estilo'] as const,
+    // A los 0, 8 y 20 s de espera.
+    analizandoDemora: [
+      'Esto toma unos segundos.',
+      'Estamos eligiendo tus cortes.',
+      'Está tardando más de lo normal.',
+    ] as const,
+    cancelarAnalisis: 'Cancelar',
     pasosAnalisis: (barberia: string) =>
       ['Forma del rostro', 'Tipo y largo del cabello', `Cortes de ${barberia}`] as const,
     pasosAnalisisApp: ['Forma del rostro', 'Tipo y largo del cabello', 'Estilos para ti'] as const,
