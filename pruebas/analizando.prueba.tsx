@@ -1,0 +1,349 @@
+// D-129 (asesor.md, Fase 4; RN-27, RN-IA-B): el analisis se puede cancelar, tiene 45 s de limite en
+// la app, ignora las respuestas que ya no valen y borra las fotos temporales en cada salida.
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { AppState, BackHandler } from 'react-native';
+
+import { almacenSesion } from '@/api/almacen-sesion';
+import { claveResultadoAsesor, claveResultadoAsesorApp } from '@/api/asesor';
+import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
+import { AMBITO_ASESOR_APP, descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
+import { LIMITE_ANALISIS_MS } from '@/asesor/intento-analisis';
+
+import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
+import AsesorDeBarberia from '../app/(cliente)/barberias/[id]/asesor';
+import { camara, reiniciarCamaraSimulada } from './camara-simulada';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const mockEmpujar = jest.fn();
+const mockVolver = jest.fn();
+const mockNavegar = jest.fn();
+const mockBorrados: string[] = [];
+const mockAlmacen = new Map<string, string>();
+let mockEnfocada = true;
+
+const FOTO = 'file:///cache/Camera/selfie.jpg';
+const COMPRIMIDA = 'file:///cache/ImageManipulator/comprimida.jpg';
+
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: jest.fn(async (clave: string, valor: string) => void mockAlmacen.set(clave, valor)),
+  getItemAsync: jest.fn(async (clave: string) => mockAlmacen.get(clave) ?? null),
+  deleteItemAsync: jest.fn(async (clave: string) => void mockAlmacen.delete(clave)),
+}));
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockEnfocada,
+  useRouter: () => ({
+    push: mockEmpujar,
+    back: mockVolver,
+    replace: jest.fn(),
+    navigate: mockNavegar,
+    dismissTo: jest.fn(),
+    canGoBack: () => true,
+  }),
+  useLocalSearchParams: () => ({ id: 'b1' }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/sesion/proveedor-sesion', () => ({
+  CLAVE_PERFIL: ['perfil'],
+  useSesion: () => ({ perfil: mockPerfil, salir: jest.fn() }),
+}));
+jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
+jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('expo-image-manipulator', () => {
+  const contexto = {
+    resize: () => contexto,
+    renderAsync: () =>
+      Promise.resolve({
+        saveAsync: () =>
+          Promise.resolve({
+            uri: 'file:///cache/ImageManipulator/comprimida.jpg',
+            base64: 'Rk9UTw==',
+          }),
+        release: () => undefined,
+      }),
+    release: () => undefined,
+  };
+  return { ImageManipulator: { manipulate: () => contexto }, SaveFormat: { JPEG: 'jpeg' } };
+});
+jest.mock('expo-file-system', () => ({
+  Paths: { cache: { uri: 'file:///cache/' } },
+  File: class {
+    uri: string;
+    name = 'rostro.jpg';
+    type = 'image/jpeg';
+    exists = true;
+    size = 900_000;
+    constructor(uri: string) {
+      this.uri = uri;
+    }
+    bytes() {
+      return Promise.resolve(new Uint8Array([0xff, 0xd8, 0xff]));
+    }
+    delete() {
+      mockBorrados.push(this.uri);
+    }
+  },
+}));
+
+const PERFIL: PerfilUsuario = {
+  id: 'u1',
+  nombre: 'Ana Pérez',
+  correo: 'ana@barberly.test',
+  telefono: '+593991234567',
+  urlFoto: null,
+  perfilCompleto: true,
+  terminosVigentes: true,
+  versionTerminosVigente: '2026-12',
+  consentimientoIaEn: '2026-11-28T10:00:00.000Z',
+  pruebasIaRestantes: 2,
+  renuevaEn: '2027-01-01T05:00:00.000Z',
+  notificacionesNoLeidas: 0,
+  membresias: [],
+};
+let mockPerfil: PerfilUsuario = PERFIL;
+
+const RESULTADO: DatosConsultaEstiloApp = {
+  consultaId: 'c1',
+  rasgos: { formaRostro: 'Ovalado', tipoCabello: 'Ondulado', largoCabello: 'Medio', notas: null },
+  sinCoincidencias: false,
+  recomendaciones: [
+    {
+      estilo: { codigo: 'fade-bajo', nombre: 'Fade bajo', descripcion: 'Degradado bajo' },
+      motivo: 'Equilibra tu rostro',
+      indicacionBarbero: 'Degradado bajo en los lados.',
+      semanasMantenimiento: 2,
+      minutosPeinado: 3,
+    },
+  ],
+  pruebasRestantes: 4,
+  renuevaEn: '2027-01-01T05:00:00.000Z',
+  pruebateloDisponible: true,
+};
+
+function respuesta(status: number, cuerpo: unknown) {
+  return { ok: status < 400, status, json: () => Promise.resolve(cuerpo) } as unknown as Response;
+}
+
+// Cada envio queda pendiente hasta que la prueba responde. No rechaza al abortar: asi se comprueba
+// que una respuesta que llega tarde tambien se ignora.
+interface EnvioPendiente {
+  senal: AbortSignal;
+  responder: (status?: number, cuerpo?: unknown) => Promise<void>;
+}
+let envios: EnvioPendiente[] = [];
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+
+function api() {
+  fetchSimulado.mockImplementation((url, opciones) => {
+    if (!url.endsWith('/asesor-estilo')) {
+      return Promise.resolve(respuesta(200, { datos: { id: 'b1', nombre: 'Barbería Urdesa' } }));
+    }
+    return new Promise<Response>((resolver) => {
+      envios.push({
+        senal: opciones.signal as AbortSignal,
+        responder: async (status = 200, cuerpo = { datos: RESULTADO }) => {
+          await act(async () => resolver(respuesta(status, cuerpo)));
+        },
+      });
+    });
+  });
+}
+
+type OyenteAtras = Parameters<typeof BackHandler.addEventListener>[1];
+type OyenteEstado = (estado: string) => void;
+let oyentesAtras: OyenteAtras[] = [];
+let oyentesEstado: OyenteEstado[] = [];
+
+const atrasDelTelefono = () =>
+  act(async () => void oyentesAtras.at(-1)?.({ timeStamp: 0 } as Parameters<OyenteAtras>[0]));
+const cambiarEstado = (estado: string) =>
+  act(async () => [...oyentesEstado].forEach((oyente) => oyente(estado)));
+
+const FLUJOS = [
+  ['desde la pestaña', PestanaAsesor, claveResultadoAsesorApp, AMBITO_ASESOR_APP],
+  ['desde una barbería', AsesorDeBarberia, claveResultadoAsesor('b1'), 'b1'],
+] as const;
+
+async function hastaLaRevision() {
+  camara.tomarFoto.mockResolvedValueOnce({ uri: FOTO });
+  await fireEvent.press(await screen.findByTestId('boton-capturar'));
+  await screen.findByTestId('guia-perfil', { includeHiddenElements: true });
+  await act(async () => camara.alSinAnalisis?.('front'));
+  await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+}
+
+async function analizar() {
+  await hastaLaRevision();
+  await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+  await waitFor(() => expect(envios).toHaveLength(1));
+  return envios[0] as EnvioPendiente;
+}
+
+async function montar(Pantalla: () => React.JSX.Element) {
+  const cliente = crearClienteConsultas();
+  const vista = await renderConConsultas(<Pantalla />, cliente);
+  const rerender = () =>
+    vista.rerender(
+      <QueryClientProvider client={cliente}>
+        <Pantalla />
+      </QueryClientProvider>,
+    );
+  return { cliente, vista, rerender };
+}
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  reiniciarCamaraSimulada();
+  mockBorrados.length = 0;
+  mockAlmacen.clear();
+  mockEnfocada = true;
+  mockPerfil = PERFIL;
+  envios = [];
+  oyentesAtras = [];
+  oyentesEstado = [];
+  descartarFotoAsesor();
+  await almacenSesion.limpiar();
+  jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_tipo, oyente) => {
+    oyentesAtras.push(oyente);
+    return { remove: () => void (oyentesAtras = oyentesAtras.filter((otro) => otro !== oyente)) };
+  });
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_tipo, oyente) => {
+    const escucha = oyente as OyenteEstado;
+    oyentesEstado.push(escucha);
+    return {
+      remove: () => void (oyentesEstado = oyentesEstado.filter((otro) => otro !== escucha)),
+    };
+  });
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  api();
+});
+
+afterEach(() => {
+  jest.useRealTimers();
+  jest.restoreAllMocks();
+});
+
+describe.each(FLUJOS)('D-129: cancelar el análisis %s', (_flujo, Pantalla, clave, ambito) => {
+  // La respuesta llega despues de cancelar: no navega, no guarda la foto ni el resultado.
+  async function comprobarIgnorada(envio: EnvioPendiente, cliente: QueryClient) {
+    await envio.responder();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    expect(fotoAsesor(ambito)).toBeNull();
+    expect(cliente.getQueryData(clave)).toBeUndefined();
+  }
+
+  it('«atrás» aborta el envío, borra las fotos, vuelve a la cámara e ignora la respuesta', async () => {
+    const { cliente } = await montar(Pantalla);
+    const envio = await analizar();
+
+    await atrasDelTelefono();
+
+    expect(envio.senal.aborted).toBe(true);
+    expect(mockBorrados).toEqual(expect.arrayContaining([FOTO]));
+    expect(await screen.findByTestId('guia-frente', { includeHiddenElements: true })).toBeTruthy();
+    expect(mockVolver).not.toHaveBeenCalled();
+    expect(mockNavegar).not.toHaveBeenCalled();
+    await comprobarIgnorada(envio, cliente);
+    expect(mockBorrados).toEqual(expect.arrayContaining([FOTO, COMPRIMIDA]));
+  });
+
+  it('perder el foco cancela, borra las fotos y no abre los resultados', async () => {
+    const { cliente, rerender } = await montar(Pantalla);
+    const envio = await analizar();
+
+    mockEnfocada = false;
+    await rerender();
+
+    expect(envio.senal.aborted).toBe(true);
+    expect(mockBorrados).toContain(FOTO);
+    await comprobarIgnorada(envio, cliente);
+  });
+
+  it('a los 45 s aborta, borra las fotos y la respuesta tardía se ignora', async () => {
+    jest.useFakeTimers();
+    const { cliente } = await montar(Pantalla);
+    const envio = await analizar();
+
+    await act(async () => void jest.advanceTimersByTime(LIMITE_ANALISIS_MS - 5_000));
+    expect(envio.senal.aborted).toBe(false);
+    await act(async () => void jest.advanceTimersByTime(5_000));
+
+    expect(envio.senal.aborted).toBe(true);
+    expect(mockBorrados).toContain(FOTO);
+    expect(screen.queryByTestId('asesor-analizando')).toBeNull();
+    await comprobarIgnorada(envio, cliente);
+  });
+
+  it('en segundo plano sigue: la respuesta dentro del plazo abre los resultados', async () => {
+    await montar(Pantalla);
+    const envio = await analizar();
+
+    await cambiarEstado('background');
+    expect(envio.senal.aborted).toBe(false);
+    expect(mockBorrados).not.toContain(FOTO);
+    await cambiarEstado('active');
+    await envio.responder();
+
+    await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
+    expect(mockBorrados).toEqual([COMPRIMIDA, FOTO]);
+  });
+
+  it('al volver de segundo plano pasados los 45 s del reloj, vence aunque no sonara el temporizador', async () => {
+    const { cliente } = await montar(Pantalla);
+    const envio = await analizar();
+
+    const ahora = Date.now();
+    jest.spyOn(Date, 'now').mockReturnValue(ahora + LIMITE_ANALISIS_MS);
+    await cambiarEstado('active');
+
+    expect(envio.senal.aborted).toBe(true);
+    await comprobarIgnorada(envio, cliente);
+  });
+});
+
+describe('D-129: cancelar antes de que salga el envío', () => {
+  it('durante la renovación del token: no se envían las fotos', async () => {
+    const carga = btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 5 }));
+    await almacenSesion.guardar({ tokenAcceso: `a.${carga}.b`, tokenRenovacion: 'r1' });
+    let renovar: () => void = () => undefined;
+    fetchSimulado.mockImplementation((url) => {
+      if (url.endsWith('/autenticacion/renovar')) {
+        return new Promise<Response>((resolver) => {
+          renovar = () =>
+            resolver(respuesta(200, { datos: { tokenAcceso: 'nuevo', tokenRenovacion: 'r2' } }));
+        });
+      }
+      return Promise.resolve(respuesta(200, { datos: RESULTADO }));
+    });
+    await montar(PestanaAsesor);
+    await hastaLaRevision();
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+    await waitFor(() =>
+      expect(fetchSimulado.mock.calls.some(([url]) => url.endsWith('/renovar'))).toBe(true),
+    );
+
+    await atrasDelTelefono();
+    await act(async () => renovar());
+
+    expect(fetchSimulado.mock.calls.some(([url]) => url.endsWith('/asesor-estilo'))).toBe(false);
+    expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('dos toques seguidos en «Analizar» envían una sola vez', async () => {
+    await montar(PestanaAsesor);
+    await hastaLaRevision();
+    const boton = await screen.findByTestId('boton-analizar-fotos');
+
+    await act(async () => {
+      void fireEvent.press(boton);
+      void fireEvent.press(boton);
+    });
+
+    await waitFor(() => expect(envios).toHaveLength(1));
+    // Se responde para no dejar la mutacion pendiente al terminar la prueba.
+    await (envios[0] as EnvioPendiente).responder();
+  });
+});

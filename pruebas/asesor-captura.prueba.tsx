@@ -256,7 +256,7 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await tomarSelfie();
 
     await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,Rk9UTw=='));
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
     const enCache = JSON.stringify([
       cliente
         .getQueryCache()
@@ -290,7 +290,7 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
 
     await tomarSelfie();
 
-    await waitFor(() => expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]));
+    await waitFor(() => expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]));
   });
 
   it('una foto de la galería sigue el mismo camino; si se cancela no se envía nada', async () => {
@@ -306,7 +306,7 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await omitirPerfilYNuca();
 
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
-    await waitFor(() => expect(mockBorrados).toEqual([FOTO_GALERIA, FOTO_COMPRIMIDA]));
+    await waitFor(() => expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_GALERIA]));
   });
 
   it('sin permiso de cámara lo pide y deja elegir de la galería', async () => {
@@ -358,7 +358,7 @@ describe('T5.4: estados del asesor', () => {
 
     expect(await screen.findByTestId('asesor-foto-no-valida')).toBeTruthy();
     expect(screen.queryByText('crudo')).toBeNull();
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
 
     await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
@@ -409,7 +409,7 @@ describe('T5.4: estados del asesor', () => {
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
   });
 
-  it('salir en el mismo ciclo que «Analizar» no deja el envío bloqueado', async () => {
+  it('D-129: salir en el mismo ciclo que «Analizar» cancela el envío y no deja bloqueado el siguiente', async () => {
     api(error('IMAGEN_NO_VALIDA', 422));
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
@@ -421,11 +421,13 @@ describe('T5.4: estados del asesor', () => {
       void fireEvent.press(analizar);
       void fireEvent.press(salida);
     });
-    await screen.findByTestId('asesor-foto-no-valida');
+    // Cancelado antes de salir del teléfono: no se envía nada y la foto se borra.
+    await waitFor(() => expect(mockBorrados).toContain(FOTO_CAMARA));
+    expect(llamadasConsulta()).toHaveLength(0);
+    expect(screen.queryByTestId('asesor-foto-no-valida')).toBeNull();
 
-    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
     await tomarSelfie();
-    await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
   });
 
   it('RN-29, D-128: LIMITE_IA_ALCANZADO dice los análisis de hoy con el número de la API (74:726)', async () => {
@@ -469,7 +471,7 @@ describe('T5.4: estados del asesor', () => {
     await tomarSelfie();
 
     expect(await screen.findByTestId('asesor-no-disponible')).toBeTruthy();
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
     await fireEvent.press(screen.getByTestId('boton-reintentar'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
   });
@@ -488,7 +490,7 @@ describe('T5.4: estados del asesor', () => {
     expect(
       screen.getByText('No hay conexión. Revisa tu internet e intenta de nuevo.'),
     ).toBeTruthy();
-    expect(mockBorrados).toEqual([FOTO_CAMARA, FOTO_COMPRIMIDA]);
+    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
   });
 });
 
@@ -658,12 +660,12 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     // RN-27: se borran las 3 originales y sus versiones comprimidas.
     await waitFor(() =>
       expect(mockBorrados).toEqual([
+        FOTO_COMPRIMIDA,
+        FOTO_COMPRIMIDA,
+        FOTO_COMPRIMIDA,
         FOTO_CAMARA,
         FOTO_PERFIL,
         FOTO_NUCA,
-        FOTO_COMPRIMIDA,
-        FOTO_COMPRIMIDA,
-        FOTO_COMPRIMIDA,
       ]),
     );
   });

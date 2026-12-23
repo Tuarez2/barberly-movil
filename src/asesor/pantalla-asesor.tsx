@@ -53,6 +53,7 @@ import { esMedioLado, type Indicacion } from '@/asesor/escaneo/logica';
 import { lineaDeApoyo, MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
+import { type FaseAnalisis, useIntentoAnalisis } from '@/asesor/intento-analisis';
 import { AccionesRevision, RevisionFotos } from '@/asesor/revision-fotos';
 import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
 import { textoLimites } from '@/asesor/limites';
@@ -128,8 +129,9 @@ const RAYA = { ancho: 16, alto: 6 } as const;
 
 type Vista = 'camara' | 'analizando' | 'noValida' | 'limite' | 'sinCoincidencias' | 'noDisponible';
 
-function vistaDe(pendiente: boolean, error: unknown, sinCoincidencias: boolean): Vista {
-  if (pendiente) return 'analizando';
+function vistaDe(fase: FaseAnalisis, error: unknown, sinCoincidencias: boolean): Vista {
+  if (fase.tipo === 'analizando') return 'analizando';
+  if (fase.tipo === 'vencido') return 'noDisponible';
   if (sinCoincidencias) return 'sinCoincidencias';
   if (error instanceof ErrorApi) {
     if (error.codigo === 'IMAGEN_NO_VALIDA') return 'noValida';
@@ -194,8 +196,9 @@ export function PantallaAsesor({
     [],
   );
   const sinAnalisis = sinAnalisisLados[lado];
-  // D-127: bloqueo inmediato contra el doble envío; `isPending` llega recién en el siguiente render.
-  const envioEnCurso = useRef(false);
+  // D-129: el envío en curso, con su cancelación y sus 45 s; un segundo toque no envía otra vez.
+  const analisis = useIntentoAnalisis();
+  const { descartar: descartarAnalisis, enCurso: analisisEnCurso } = analisis;
   // T10.80: señal visible de cada captura (junto con la háptica), para quien sostiene el teléfono.
   const [fotoTomada, setFotoTomada] = useState(0);
   // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
@@ -269,12 +272,18 @@ export function PantallaAsesor({
       setVeloFlash(false);
     }
   }
+  const reiniciarConsulta = consulta.reset;
   useEffect(() => {
     if (enfocada) return;
     numeroIntento.current += 1;
     borrarTemporales(temporalesIntento.current);
     temporalesIntento.current = [];
-  }, [enfocada]);
+    // D-129: si la pantalla pierde el foco mientras analiza, se cancela y se borran las fotos.
+    if (analisisEnCurso()) {
+      descartarAnalisis();
+      reiniciarConsulta();
+    }
+  }, [analisisEnCurso, descartarAnalisis, enfocada, reiniciarConsulta]);
 
   useEffect(() => {
     const suscripcion = AppState.addEventListener('change', (estado) => {
@@ -308,11 +317,7 @@ export function PantallaAsesor({
     if (hayAvisoCamara) scrollRef.current?.scrollTo({ y: 0, animated: true });
   }, [hayAvisoCamara]);
 
-  const vista = vistaDe(
-    consulta.isPending,
-    consulta.error,
-    Boolean(consulta.data?.sinCoincidencias),
-  );
+  const vista = vistaDe(analisis.fase, consulta.error, Boolean(consulta.data?.sinCoincidencias));
   const camaraVisible =
     !noEncontrada &&
     Boolean(perfil?.consentimientoIaEn) &&
@@ -326,8 +331,8 @@ export function PantallaAsesor({
     vista === 'camara' &&
     fase === 'revision' &&
     Boolean(fotos.frente);
-  // D-127: en la cámara y en la revisión se usa toda la pantalla, sin el menú inferior.
-  const pantallaCompleta = camaraVisible || enRevision;
+  // D-127, D-129: la cámara, la revisión y el análisis usan toda la pantalla, sin el menú inferior.
+  const pantallaCompleta = camaraVisible || enRevision || vista === 'analizando';
   useOcultarMenu(enPestana && pantallaCompleta);
   const pestanaPrevia = usePestanaPrevia();
 
@@ -364,19 +369,10 @@ export function PantallaAsesor({
     }
   };
 
-  // RN-27: las fotos van de los archivos temporales a la API; el hook los borra en finally.
+  // RN-27: desde el envío las fotos son del intento de análisis, que las borra al terminar.
   const enviar = (tomadas: Partial<FotosAsesor>) => {
     const { frente, perfil: deperfil, nuca } = tomadas;
-    if (!frente || envioEnCurso.current) return;
-    envioEnCurso.current = true;
-    // Se libera con la promesa del envío: los avisos de `mutate` no llegan si la consulta se
-    // reinicia mientras sigue en vuelo, y el bloqueo quedaría puesto.
-    const alTerminar = (consultando: Promise<unknown>) =>
-      void consultando
-        .catch(() => undefined)
-        .finally(() => {
-          envioEnCurso.current = false;
-        });
+    if (!frente || analisis.enCurso()) return;
     const envio: FotosAsesor = {
       frente,
       ...(deperfil ? { perfil: deperfil } : {}),
@@ -387,39 +383,37 @@ export function PantallaAsesor({
     reiniciarIntento();
     setFallaFoto(false);
     if (barberiaId) {
-      alTerminar(
-        consultaBarberia.mutateAsync(envio, {
-          onSuccess: (datos) => {
-            if (datos.sinCoincidencias) {
-              haptica.error();
-              return;
-            }
-            haptica.exito();
-            router.push({
-              pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
-              params: { id: barberiaId },
-            });
-            consultaBarberia.reset();
-          },
-          onError: alFallarConsulta,
-        }),
-      );
-      return;
-    }
-    alTerminar(
-      consultaApp.mutateAsync(envio, {
-        onSuccess: (datos) => {
+      analisis.enviar(envio, {
+        consultar: consultaBarberia.mutateAsync,
+        alResponder: (datos) => {
           if (datos.sinCoincidencias) {
             haptica.error();
             return;
           }
           haptica.exito();
-          router.push('/(cliente)/asesor/recomendaciones');
-          consultaApp.reset();
+          router.push({
+            pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
+            params: { id: barberiaId },
+          });
+          consultaBarberia.reset();
         },
-        onError: alFallarConsulta,
-      }),
-    );
+        alFallar: alFallarConsulta,
+      });
+      return;
+    }
+    analisis.enviar(envio, {
+      consultar: consultaApp.mutateAsync,
+      alResponder: (datos) => {
+        if (datos.sinCoincidencias) {
+          haptica.error();
+          return;
+        }
+        haptica.exito();
+        router.push('/(cliente)/asesor/recomendaciones');
+        consultaApp.reset();
+      },
+      alFallar: alFallarConsulta,
+    });
   };
 
   // T10.84: del frente se pasa solo al perfil; al terminar el perfil se abre la revisión.
@@ -568,7 +562,7 @@ export function PantallaAsesor({
 
   // `destino` y `aRevision` los fija la revisión al agregar o repetir una pose desde la galería.
   const elegirGaleria = async (destino: PoseAsesor = pose, aRevision: boolean = desdeRevision) => {
-    if (capturaEnCurso.current || envioEnCurso.current || eligiendoGaleria.current) return;
+    if (capturaEnCurso.current || analisis.enCurso() || eligiendoGaleria.current) return;
     haptica.toque();
     eligiendoGaleria.current = true;
     const numero = numeroIntento.current;
@@ -598,6 +592,7 @@ export function PantallaAsesor({
     haptica.toque();
     setFallaFoto(false);
     // Sube el número del intento: una captura en curso no entra en el intento nuevo (RN-27).
+    descartarAnalisis();
     descartarIntento();
     reiniciarIntento();
     consulta.reset();
@@ -621,6 +616,11 @@ export function PantallaAsesor({
 
   // La X del encabezado y el botón atrás del teléfono (D-127).
   const salir = () => {
+    // D-129: mientras analiza, «atrás» cancela y vuelve al inicio de la cámara.
+    if (analisis.fase.tipo === 'analizando') {
+      otraFoto();
+      return;
+    }
     // Repitiendo o agregando una foto: se vuelve a la revisión sin perder las demás.
     if (camaraVisible && desdeRevision && fotos.frente) {
       // RN-27: una foto que siga en curso ya no entra.
@@ -629,8 +629,9 @@ export function PantallaAsesor({
       return;
     }
     // RN-27: se borran las fotos del intento sin preguntar.
+    descartarAnalisis();
     descartarIntento();
-    if (!envioEnCurso.current) consulta.reset();
+    consulta.reset();
     if (!barberiaId) {
       const previa = pestanaPrevia();
       router.navigate(
