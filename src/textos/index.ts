@@ -595,6 +595,13 @@ export const textos = {
     limitesAnalisis: (analisis: number) => `${analisis} análisis al día.`,
     limitesUsaSimulacion: 'Cada análisis usa una simulación para mostrarte la primera opción.',
     // Sin coincidencias (74:705; RN-30).
+    // D-131: sin ninguna barbería que ofrezca cortes, el asesor sin barbería no pide fotos.
+    sinCortesTitulo: ['Aún no hay ', 'cortes.'] as const,
+    sinCortes:
+      'Todavía ninguna barbería ofrece cortes para recomendarte. Explora las barberías y reserva con la que prefieras.',
+    // D-131: bajo el nombre del corte, el servicio que lo lleva.
+    servicioDelCorte: (servicio: string, precioDuracion: string) =>
+      `${servicio} · ${precioDuracion}`,
     sinCoincidenciasTitulo: ['Ningún corte ', 'encaja.'] as const,
     sinCoincidencias:
       'No hay un servicio de esta barbería para tu foto. Tu barbero puede ayudarte a decidir en persona.',

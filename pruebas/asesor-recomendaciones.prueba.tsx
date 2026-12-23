@@ -85,6 +85,7 @@ function recomendacion(
       duracionMinutos: 30,
       etiquetasEstilo,
     },
+    estilo: null as DatosConsultaEstilo['recomendaciones'][number]['estilo'],
     motivo: `Motivo de ${nombre}`,
     indicacionBarbero: null as string | null,
     semanasMantenimiento: null as number | null,
@@ -181,6 +182,32 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
     expect(screen.getByTestId('aviso-orientativo')).toBeTruthy();
     // Sin perfil guardado no hay números de límites que escribir.
     expect(screen.queryByTestId('limites-asesor')).toBeNull();
+  });
+
+  it('D-131: la opción es el corte, con su servicio debajo; reservar lleva ese servicio y ese corte', async () => {
+    const corte = { codigo: 'french-crop' as const, nombre: 'French crop', descripcion: 'd' };
+    await renderConResultado({
+      ...RESULTADO,
+      recomendaciones: [
+        {
+          ...recomendacion('s1', 'Corte completo', [], ['fade-bajo', 'french-crop']),
+          estilo: corte,
+        },
+      ],
+    });
+
+    expect(await screen.findByTestId('recomendacion-french-crop')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'French crop' })).toBeTruthy();
+    expect(screen.getByText('Corte completo · $8.00 · 30 min')).toBeTruthy();
+    expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar French crop');
+
+    await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
+
+    expect(mockEmpujar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ servicioId: 's1', estilo: 'french-crop' }),
+      }),
+    );
   });
 
   it('D-128: mantenimiento, peinado y «Dile a tu barbero»; con rasgos ya nombrados no se repiten', async () => {

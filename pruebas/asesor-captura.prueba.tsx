@@ -126,6 +126,7 @@ const RESULTADO: DatosConsultaEstilo = {
         duracionMinutos: 30,
         etiquetasEstilo: ['texturizado'],
       },
+      estilo: null,
       motivo: 'Equilibra el rostro ovalado',
       indicacionBarbero: null,
       semanasMantenimiento: null,

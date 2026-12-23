@@ -589,6 +589,7 @@ describe('D-72 (T10.12): foto de Pruébatelo preseleccionada en la reserva', () 
       recomendaciones: [
         {
           servicio: { ...SERVICIO, etiquetasEstilo: ['fade-bajo'] },
+          estilo: null,
           motivo: 'Equilibra el rostro.',
           indicacionBarbero: 'Degradado bajo en los lados y arriba con textura.',
           semanasMantenimiento: 2,
