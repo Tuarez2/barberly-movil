@@ -208,13 +208,13 @@ beforeEach(() => {
     if (ruta.includes('/portafolio?') && ruta.includes('estilo=fade')) {
       return {
         datos: [FOTOS_GALERIA[0]],
-        meta: { total: 1, siguienteCursor: null },
+        meta: { total: 1, estilosConFotos: ['fade', 'taper'], siguienteCursor: null },
       };
     }
     if (ruta.includes('/portafolio?')) {
       return {
         datos: FOTOS_GALERIA,
-        meta: { total: 2, siguienteCursor: null },
+        meta: { total: 2, estilosConFotos: ['fade', 'taper'], siguienteCursor: null },
       };
     }
     if (ruta.startsWith('/asesor-estilo/barberias?')) {
@@ -255,6 +255,8 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
     expect(img.props.cachePolicy).toBe('disk');
     expect(screen.getByTestId(`foto-galeria-${segunda.id}`)).toBeTruthy();
 
+    // D-131: solo se ofrecen los estilos con fotos, también después de filtrar.
+    expect(screen.queryByTestId('filtro-estilo-mullet')).toBeNull();
     await fireEvent.press(screen.getByTestId('filtro-estilo-fade'));
 
     await waitFor(() => {
@@ -264,6 +266,8 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
       );
       expect(screen.queryByTestId(`foto-galeria-${segunda.id}`)).toBeNull();
     });
+    expect(screen.getByTestId('filtro-estilo-taper')).toBeTruthy();
+    expect(screen.queryByTestId('filtro-estilo-mullet')).toBeNull();
   });
 
   it('en Elegir barbero desde el asesor envía estilo y servicio, conserva Cualquiera y muestra el portafolio filtrado', async () => {
@@ -277,7 +281,7 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
     };
     await renderConConsultas(<ReservaBarbero />);
 
-    expect(await screen.findByText('3 trabajos de Fade clásico')).toBeTruthy();
+    expect(await screen.findByText('3 trabajos de Fade medio')).toBeTruthy();
     expect(screen.getByTestId('fila-cualquiera')).toBeTruthy();
     const miniatura = screen.getByTestId(`miniatura-barbero-${primeraMiniatura.id}`);
     expect(miniatura.props.cachePolicy).toBe('disk');
