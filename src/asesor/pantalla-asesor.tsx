@@ -262,9 +262,10 @@ export function PantallaAsesor({
   const eligiendoGaleria = useRef(false);
   const enfocada = useIsFocused();
   const clienteConsultas = useQueryClient();
-  // D-131: solo sin barbería. `false` es la única respuesta que cierra el paso.
+  // D-131: solo sin barbería. `false` es la única respuesta que cierra el paso; si una lectura
+  // posterior falla, se deja entrar.
   const cortes = useCortesDisponibles(!barberiaId && enfocada);
-  const sinCortes = !barberiaId && cortes.data === false;
+  const sinCortes = !barberiaId && cortes.data === false && !cortes.isError;
 
   // D-129: abiertos los resultados, la pantalla de análisis se queda mientras entran, sin asomar la
   // cámara. Si en 1 s no perdió el foco, no queda atascada; si lo perdió, se suelta ya tapada (al
@@ -426,6 +427,8 @@ export function PantallaAsesor({
     // D-131: la última barbería dejó de ofrecer cortes entre la entrada y el envío.
     if (error instanceof ErrorApi && error.codigo === 'SIN_CORTES_DISPONIBLES') {
       clienteConsultas.setQueryData(CLAVE_CORTES_DISPONIBLES, false);
+      // Si luego vuelve a haber cortes, este error no debe reaparecer.
+      consulta.reset();
     }
   };
 

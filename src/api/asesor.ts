@@ -370,12 +370,22 @@ export const ESPERA_CORTES_MS = 4000;
 
 async function hayCortesDisponibles(): Promise<boolean> {
   const control = new AbortController();
-  const espera = setTimeout(() => control.abort(), ESPERA_CORTES_MS);
+  let espera: ReturnType<typeof setTimeout> | undefined;
+  // El límite cubre toda la espera, también la renovación del token antes de la petición.
+  const vencido = new Promise<never>((_, rechazar) => {
+    espera = setTimeout(() => {
+      control.abort();
+      rechazar(new Error('Tiempo agotado'));
+    }, ESPERA_CORTES_MS);
+  });
   try {
-    const { datos } = await pedir<{ hayCortes: boolean }>('/asesor-estilo/cortes-disponibles', {
-      autenticado: true,
-      senal: control.signal,
-    });
+    const { datos } = await Promise.race([
+      pedir<{ hayCortes: boolean }>('/asesor-estilo/cortes-disponibles', {
+        autenticado: true,
+        senal: control.signal,
+      }),
+      vencido,
+    ]);
     return datos.hayCortes !== false;
   } finally {
     clearTimeout(espera);
