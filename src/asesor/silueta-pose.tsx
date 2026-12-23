@@ -16,8 +16,8 @@ import { ASPECTO_VISTA } from './escaneo/vista';
 const ALTO_LIENZO = 100;
 const ANCHO_LIENZO = ASPECTO_VISTA * ALTO_LIENZO;
 const GROSOR = 0.8;
-const GROSOR_SOMBRA = 1.3;
-const ALFA_SOMBRA = 0.4;
+const GROSOR_SOMBRA = 1.6;
+const ALFA_SOMBRA = 0.6;
 // Puntos: un tramo casi nulo con punta redonda, del diámetro del trazo.
 const PUNTEADO = [0.01, 1.9] as const;
 

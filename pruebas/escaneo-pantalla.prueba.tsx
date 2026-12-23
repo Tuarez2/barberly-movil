@@ -267,11 +267,11 @@ describe('D-127: una sola guía fija por pose', () => {
     expect(screen.getByTestId('guia-frente', OCULTOS)).toBeTruthy();
     expect(ovalo().props.strokeDasharray).toBeTruthy();
     expect(ovalo().props.stroke).toEqual(colorDe(colores.oscuro.colorTinta));
-    // Debajo, una sombra oscura fina y suave, punteada igual, para que se vea sobre fondos claros.
+    // Debajo, una sombra oscura, punteada igual, para que se vea sobre fondos claros.
     expect(tramos('trazo-guia')).toEqual(PUNTOS);
     expect(tramos('sombra-guia')).toEqual(PUNTOS);
     expect(ovaloEn('trazo-guia').strokeLinecap).toBe(1);
-    expect(Number(ovaloEn('sombra-guia').strokeWidth)).toBeCloseTo(1.3);
+    expect(Number(ovaloEn('sombra-guia').strokeWidth)).toBeCloseTo(1.6);
     for (const retirado of ['escaneo-esquinas', 'escaneo-diagonal', 'escaneo-flecha']) {
       expect(screen.queryByTestId(retirado, OCULTOS)).toBeNull();
     }
