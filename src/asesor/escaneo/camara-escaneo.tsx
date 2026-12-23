@@ -1,6 +1,6 @@
 // Cámara del asesor con react-native-vision-camera (D-103): reemplaza a expo-camera. Sirve a la vez
-// para el escaneo automático (detector de rostro y luz, solo con la frontal), el modo manual y la
-// cámara trasera de la nuca. Va memorizada: si su padre se renderizara por cada lectura, la
+// para el escaneo automático (detector de rostro y luz, en frente y perfil), la foto al tocar el botón
+// y la cámara trasera de la nuca. Va memorizada: si su padre se renderizara por cada lectura, la
 // librería recrearía las salidas de la cámara; las lecturas viajan por `lecturas.ts`, no por props.
 // Nada de video ni de fotogramas se guarda (RN-27); la foto va a un archivo temporal que el
 // llamador borra.
@@ -22,7 +22,7 @@ import {
   usePhotoOutput,
 } from 'react-native-vision-camera';
 
-import { limpiarLecturas } from './lecturas';
+import { limpiarLecturas, publicarMedidaFoto } from './lecturas';
 import {
   type NivelAnalisis,
   RESOLUCION_FOTO,
@@ -84,7 +84,7 @@ interface Props {
   flash: ModoFlashCamara;
   // Un escaneo automático en curso: conecta el análisis (detector de rostro y medición de luz).
   escaneo: boolean;
-  // La cámara de este lado no aceptó ninguna combinación con análisis: la pantalla pasa al modo manual.
+  // La cámara de este lado no aceptó ninguna combinación con análisis: solo queda el botón.
   alSinAnalisis: (lado: LadoCamara) => void;
   alIniciar: () => void;
   // La sesión se detuvo (segundo plano, cambio de cámara): no se captura hasta que vuelva a iniciar.
@@ -125,11 +125,11 @@ function CamaraEscaneoBase({
     return () => suscripcion.remove();
   }, []);
 
-  // Sin escaneo (o con la trasera) no queda ninguna lectura vieja que pueda disparar nada.
+  // Sin escaneo, o al cambiar de cámara, no queda ninguna lectura vieja que pueda disparar nada.
   useEffect(() => {
     if (!escaneo) limpiarLecturas();
     return limpiarLecturas;
-  }, [escaneo]);
+  }, [escaneo, lado]);
   // En pausa (segundo plano, galería) no queda ninguna lectura vieja que pueda disparar a ciegas.
   useEffect(() => {
     if (!primerPlano) limpiarLecturas();
@@ -144,7 +144,10 @@ function CamaraEscaneoBase({
           { flashMode: lado === 'back' ? flash : 'off' },
           {},
         );
-        return archivo?.filePath ? { uri: await moverACache(archivo.filePath) } : null;
+        if (!archivo?.filePath) return null;
+        // Solo desarrollo: las medidas de la foto, para el panel (RN-27: solo números).
+        publicarMedidaFoto(archivo.width, archivo.height);
+        return { uri: await moverACache(archivo.filePath) };
       },
     }),
     [salidaFoto, lado, flash],
@@ -152,7 +155,7 @@ function CamaraEscaneoBase({
 
   // D-103: el análisis (detector y luz) vale con las dos cámaras en frente y perfil; la nuca no lo usa.
   const conAnalisis = escaneo && nivel < 2;
-  // Sin ninguna combinación con análisis (ya alcanzado antes o recién rechazada) se pasa al manual.
+  // Sin ninguna combinación con análisis (ya alcanzado antes o recién rechazada) se avisa.
   const sinAnalisis = escaneo && nivel === 2;
   useEffect(() => {
     if (sinAnalisis) alSinAnalisis(lado);

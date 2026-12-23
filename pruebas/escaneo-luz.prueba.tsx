@@ -16,6 +16,7 @@ import {
   limpiarLecturas,
   publicarBrillo,
   publicarExposicion,
+  publicarMedidaFoto,
   publicarRostros,
   useLecturas,
 } from '@/asesor/escaneo/lecturas';
@@ -394,7 +395,7 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
   const diagnostico = {
     indicacion: 'sinLuz',
     disparar: false,
-    ofrecerManual: false,
+    ofrecerRevisar: false,
     progreso: 0,
     ladoGiro: null,
   } as const;
@@ -425,21 +426,30 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
     expect(screen.getByTestId('panel-umbrales-estado').props.children).toContain('sinLuz');
   });
 
+  it('D-127: muestra las medidas de la última foto, solo números (RN-27)', async () => {
+    await render(<PanelUmbrales pose="frente" trasera={false} diagnostico={null} />);
+    expect(screen.getByTestId('panel-umbrales-foto')).toHaveTextContent(/Última foto —/);
+    await act(async () => publicarMedidaFoto(2160, 3840));
+    expect(screen.getByTestId('panel-umbrales-foto')).toHaveTextContent(
+      /Última foto 2160×3840 \(0\.56\) · margen por costado 0\.10/,
+    );
+  });
+
   it('T10.79: los botones ± cambian el umbral y se reflejan en el panel', async () => {
     restaurarUmbrales();
     await render(<PanelUmbrales pose="perfil" trasera={false} diagnostico={null} />);
     expect(screen.getByTestId('panel-ajuste-perfilGiroMinimo')).toHaveTextContent(
-      'Perfil desde 20°',
+      'Trasera lado desde 35°',
     );
     await fireEvent.press(screen.getByTestId('panel-ajuste-perfilGiroMinimo-menos'));
     expect(screen.getByTestId('panel-ajuste-perfilGiroMinimo')).toHaveTextContent(
-      'Perfil desde 19°',
+      'Trasera lado desde 34°',
     );
-    expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(19);
+    expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(34);
     await fireEvent.press(screen.getByTestId('panel-ajuste-estableMs-mas'));
     expect(screen.getByTestId('panel-ajuste-estableMs')).toHaveTextContent(/Estable 700 ms/);
     await fireEvent.press(screen.getByTestId('panel-ajuste-restaurar'));
-    expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(20);
+    expect(CONFIG_ESCANEO.perfil.giroMinimo).toBe(35);
     expect(CONFIG_ESCANEO.estableMs).toBe(600);
   });
 

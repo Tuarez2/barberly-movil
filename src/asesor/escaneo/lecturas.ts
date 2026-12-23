@@ -23,7 +23,7 @@ export interface LecturasCrudas {
   centroX: number | null;
   centroY: number | null;
   tamano: number | null;
-  // Recuadro del rostro en la vista previa (fracciones), para que el anillo de la guía lo siga.
+  // Recuadro del rostro en la vista previa (fracciones): para el encaje en la guía y la depuración.
   vistaX: number | null;
   vistaY: number | null;
   vistaAncho: number | null;
@@ -175,6 +175,25 @@ export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Dat
   });
 }
 
+// Solo desarrollo: ancho y alto de la última foto, para comprobar en el panel qué abarca respecto a
+// la vista previa. Son dos números; ni la foto ni su ruta se guardan o registran (RN-27).
+export interface MedidaFoto {
+  ancho: number;
+  alto: number;
+}
+
+let medidaFoto: MedidaFoto | null = null;
+
+export function publicarMedidaFoto(ancho: number, alto: number) {
+  if (!__DEV__ || !(ancho > 0) || !(alto > 0)) return;
+  medidaFoto = { ancho, alto };
+  for (const oyente of oyentes) oyente();
+}
+
+export function leerMedidaFoto(): MedidaFoto | null {
+  return medidaFoto;
+}
+
 export function publicarBrillo(brillo: number | null, ahora = Date.now()) {
   cambiar({ brillo, brilloEn: ahora });
 }
@@ -218,6 +237,8 @@ export function aLecturaEscaneo(lecturas: LecturasCrudas, ahora = Date.now()): L
     centroX: rostroVigente ? lecturas.centroX : null,
     centroY: rostroVigente ? lecturas.centroY : null,
     tamano: rostroVigente ? lecturas.tamano : null,
+    anchoCara: rostroVigente ? lecturas.vistaAncho : null,
+    inclinacion: rostroVigente ? lecturas.roll : null,
     narizDesvio: rostroVigente ? lecturas.narizDesvio : null,
     brillo: brilloVigente,
     luzRespaldo: respaldoVigente ? lecturas.luzRespaldo : null,
@@ -233,4 +254,8 @@ function suscribir(oyente: () => void) {
 
 export function useLecturas(): LecturasCrudas {
   return useSyncExternalStore(suscribir, leerLecturas, leerLecturas);
+}
+
+export function useMedidaFoto(): MedidaFoto | null {
+  return useSyncExternalStore(suscribir, leerMedidaFoto, leerMedidaFoto);
 }

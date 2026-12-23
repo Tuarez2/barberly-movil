@@ -1,5 +1,5 @@
 // Pantalla «Revisa tus fotos» (D-103, T10.84): antes de analizar se ven las fotos tomadas, cada una
-// se puede ver en grande o repetir, y el perfil y la nuca se agregan desde aquí. El análisis solo
+// se puede ver en grande o repetir, y la foto de lado y la nuca se agregan desde aquí. El análisis solo
 // se envía al tocar «Analizar mis fotos». Las fotos son archivos temporales de la caché (RN-27):
 // las imágenes usan `cachePolicy="none"` para que no se escriba ninguna copia en disco, así que solo
 // existen los temporales que borra `borrarTemporales`.
@@ -25,7 +25,7 @@ const MINIATURA_REVISION = { ancho: 96, alto: 120 } as const;
 type PoseAgregable = 'perfil' | 'nuca';
 
 // La imagen del archivo temporal, sin ninguna copia en disco (`cachePolicy="none"`).
-export function FotoTemporal({
+function FotoTemporal({
   uri,
   pose,
   ancho,
@@ -236,15 +236,25 @@ export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: Pro
 // Acciones fijas bajo la revisión: el análisis solo se envía desde aquí.
 export function AccionesRevision({
   enLinea,
+  simulaciones,
   alAnalizar,
   alCancelar,
 }: {
   enLinea: boolean;
+  // Simulaciones que quedan este mes (IA-07).
+  simulaciones: number;
   alAnalizar: () => void;
   alCancelar: () => void;
 }) {
+  const { colores } = useTema();
   return (
     <>
+      <Text
+        style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
+        testID="simulaciones-revision"
+      >
+        {t.simulacionesRestantes(simulaciones)}
+      </Text>
       <NotaSinConexion />
       <Boton
         etiqueta={t.revision.analizar}
@@ -264,6 +274,7 @@ export function AccionesRevision({
 
 const estilos = StyleSheet.create({
   llena: { height: '100%', width: '100%' },
+  centrado: { textAlign: 'center' },
   encabezado: { gap: espacios.espacio2 },
   tarjeta: {
     alignItems: 'center',

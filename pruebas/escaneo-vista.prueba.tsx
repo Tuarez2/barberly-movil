@@ -1,6 +1,6 @@
-// T10.82: conversión de las coordenadas del detector a la vista previa, anillo y anuncio (D-103).
+// T10.82: conversión de las coordenadas del detector a la vista previa, guía y anuncio (D-103, D-127).
 // Lógica pura: sin cámara.
-import { recuadroCompleto, RECUADRO_EN_REPOSO, objetivoRecuadro } from '@/asesor/escaneo/recuadro';
+import { guiaCompleta } from '@/asesor/escaneo/guia-escaneo';
 import { ANUNCIO_MINIMO_MS, SIN_ANUNCIOS, siguienteAnuncio } from '@/asesor/escaneo/anuncio';
 import {
   ASPECTO_VISTA,
@@ -134,41 +134,12 @@ describe('T10.82: cajaAVista (caja del detector → vista previa)', () => {
   });
 });
 
-describe('T10.82: recuadro de esquinas que sigue el rostro', () => {
-  const lectura = {
-    rostros: 1,
-    rostrosEn: 1000,
-    vistaX: 0.3,
-    vistaY: 0.3,
-    vistaAncho: 0.3,
-    vistaAlto: 0.4,
-  };
-
-  it('rodea el rostro con margen y se centra en él', () => {
-    const objetivo = objetivoRecuadro(lectura, 1100);
-    expect(objetivo.cx).toBeCloseTo(0.45, 5);
-    expect(objetivo.cy).toBeCloseTo(0.5, 5);
-    expect(objetivo.ancho).toBeGreaterThan(0.3);
-    expect(objetivo.alto).toBeGreaterThan(0.4);
-  });
-
-  it('sin rostro, con varios o con la lectura caducada descansa en el centro', () => {
-    expect(objetivoRecuadro({ ...lectura, rostros: 0 }, 1100)).toEqual(RECUADRO_EN_REPOSO);
-    expect(objetivoRecuadro({ ...lectura, rostros: 2 }, 1100)).toEqual(RECUADRO_EN_REPOSO);
-    expect(objetivoRecuadro(lectura, 9000)).toEqual(RECUADRO_EN_REPOSO);
-  });
-
-  it('no se sale de la vista aunque el rostro esté en una esquina', () => {
-    const objetivo = objetivoRecuadro({ ...lectura, vistaX: 0.9, vistaY: 0.9 }, 1100);
-    expect(objetivo.cx + objetivo.ancho / 2).toBeLessThanOrEqual(1);
-    expect(objetivo.cy + objetivo.alto / 2).toBeLessThanOrEqual(1);
-  });
-
+describe('D-127: color de la guía', () => {
   it('es verde solo cuando se cumple todo (quieto o listo)', () => {
-    expect(recuadroCompleto('quieto')).toBe(true);
-    expect(recuadroCompleto('listo')).toBe(true);
+    expect(guiaCompleta('quieto')).toBe(true);
+    expect(guiaCompleta('listo')).toBe(true);
     for (const falta of ['acercar', 'centrar', 'girarLado', 'giraMas', 'sinLuz'] as const) {
-      expect(recuadroCompleto(falta)).toBe(false);
+      expect(guiaCompleta(falta)).toBe(false);
     }
   });
 });

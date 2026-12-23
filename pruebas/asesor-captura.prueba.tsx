@@ -47,7 +47,6 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   useSesion: () => ({ perfil: mockPerfil }),
 }));
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
-jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
@@ -162,11 +161,18 @@ function llamadasConsulta() {
   return fetchSimulado.mock.calls.filter(([url]) => url.endsWith('/asesor-estilo'));
 }
 
-// T10.84: la captura pide frente y perfil (recomendado) y termina en «Revisa tus fotos»; la nuca es
-// opcional y se agrega desde la revisión. El análisis solo sale de «Analizar mis fotos». Estas
-// pruebas envían solo la de frente: se pasa a la revisión sin perfil y se analiza.
-async function omitirPerfilYNuca() {
+// T10.84: la captura pide de frente y de lado (recomendada) y termina en «Revisa tus fotos»; la nuca
+// es opcional y se agrega desde la revisión. El análisis solo sale de «Analizar mis fotos». Estas
+// pruebas envían solo la de frente: se pasa a la revisión sin la de lado y se analiza.
+// «Revisar mis fotos» sale a los 20 s o si la cámara no puede escanear (D-127): aquí, lo segundo.
+async function revisarSinFotoDeLado() {
+  await screen.findByTestId('guia-perfil');
+  await act(async () => camara.alSinAnalisis?.('front'));
   await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+}
+
+async function omitirPerfilYNuca() {
+  await revisarSinFotoDeLado();
   await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 }
 
@@ -174,7 +180,7 @@ async function omitirPerfilYNuca() {
 async function agregarNucaConCamara() {
   await fireEvent.press(await screen.findByTestId('agregar-nuca'));
   await fireEvent.press(await screen.findByTestId('agregar-con-camara'));
-  await screen.findByTestId('silueta-nuca');
+  await screen.findByTestId('guia-nuca');
   await fireEvent.press(await screen.findByTestId('boton-capturar'));
 }
 
@@ -312,6 +318,19 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     expect(screen.getByTestId('boton-galeria')).toBeEnabled();
   });
 
+  it('sin permiso, con la foto de frente elegida, «Revisar mis fotos» sale de inmediato', async () => {
+    camara.permiso = { hasPermission: false, canRequestPermission: false };
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('boton-galeria');
+    expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('boton-galeria'));
+    await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
+
+    expect(await screen.findByTestId('boton-analizar-fotos')).toBeTruthy();
+  });
+
   it('D-26: mientras la API responde se ve la animación de análisis', async () => {
     fetchSimulado.mockImplementation((url) =>
       url.endsWith('/asesor-estilo')
@@ -340,6 +359,70 @@ describe('T5.4: estados del asesor', () => {
 
     await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+  });
+
+  it('en «foto no válida», la galería limpia el error y sigue: frente, lado y revisión', async () => {
+    api(error('IMAGEN_NO_VALIDA', 422));
+    await renderConConsultas(<Asesor />);
+    await tomarSelfie();
+    await screen.findByTestId('asesor-foto-no-valida');
+
+    // Cancelar la galería deja la pantalla como estaba.
+    mockGaleria.mockResolvedValueOnce({ canceled: true, assets: null });
+    await fireEvent.press(screen.getByTestId('boton-elegir-galeria'));
+    expect(screen.getByTestId('asesor-foto-no-valida')).toBeTruthy();
+
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    await fireEvent.press(screen.getByTestId('boton-elegir-galeria'));
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
+    expect(screen.queryByTestId('asesor-foto-no-valida')).toBeNull();
+    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+
+    mockGaleria.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ uri: 'file:///cache/ImagePicker/de-lado.jpg' }],
+    });
+    await fireEvent.press(screen.getByTestId('boton-galeria'));
+    expect(await screen.findByTestId('boton-analizar-fotos')).toBeTruthy();
+  });
+
+  it('dos toques en «Analizar» en el mismo ciclo envían una vez; si falla, se puede volver a enviar', async () => {
+    api(error('IMAGEN_NO_VALIDA', 422));
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
+    const analizar = await screen.findByTestId('boton-analizar-fotos');
+
+    // Los dos dentro del mismo `act`: la pantalla no se vuelve a dibujar entre uno y otro.
+    await act(async () => {
+      void fireEvent.press(analizar);
+      void fireEvent.press(analizar);
+    });
+    await screen.findByTestId('asesor-foto-no-valida');
+    expect(llamadasConsulta()).toHaveLength(1);
+
+    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
+    await tomarSelfie();
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
+  });
+
+  it('salir en el mismo ciclo que «Analizar» no deja el envío bloqueado', async () => {
+    api(error('IMAGEN_NO_VALIDA', 422));
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
+    const analizar = await screen.findByTestId('boton-analizar-fotos');
+    const salida = screen.getByTestId('boton-cerrar-asesor');
+
+    await act(async () => {
+      void fireEvent.press(analizar);
+      void fireEvent.press(salida);
+    });
+    await screen.findByTestId('asesor-foto-no-valida');
+
+    await fireEvent.press(screen.getByTestId('boton-tomar-selfie'));
+    await tomarSelfie();
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
   });
 
   it('RN-29: LIMITE_IA_ALCANZADO dice qué día se renueva (D-76), en hora de Ecuador (74:726)', async () => {
@@ -404,29 +487,39 @@ describe('T5.4: estados del asesor', () => {
   });
 });
 
-describe('T10.69: contador de simulaciones del mes (IA-07, D-102)', () => {
-  it('IA-07, D-102: antes de consultar muestra las simulaciones que quedan, de GET /usuarios/yo', async () => {
+describe('T10.69: simulaciones del mes (IA-07, D-102, D-127)', () => {
+  async function hastaLaRevisionSoloDeFrente() {
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
+  }
+
+  it('la cámara no las muestra; la revisión sí, de GET /usuarios/yo, sobre «Analizar mis fotos»', async () => {
     mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 3 };
-    api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.getByTestId('contador-simulaciones').props.accessibilityLabel).toBe(
+    expect(screen.queryByTestId('contador-simulaciones')).toBeNull();
+    expect(screen.queryByText('Te quedan 3 simulaciones este mes')).toBeNull();
+
+    await hastaLaRevisionSoloDeFrente();
+    expect(await screen.findByTestId('simulaciones-revision')).toHaveTextContent(
       'Te quedan 3 simulaciones este mes',
     );
   });
 
-  it('D-102: «Tus fotos solo se analizan y no se guardan» queda fijo sobre la fila del disparador y sin recortar, para leerse completo a 720×1280 y con font_scale 1,3', async () => {
-    api({ status: 200, cuerpo: { datos: RESULTADO } });
+  it('D-127: «Tus fotos no se guardan» queda en la zona fija, con el escudo pegado y sin recortar', async () => {
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     const acciones = screen.getByTestId('acciones-asesor');
-    // Vive en la zona fija de abajo (no en el scroll, donde la fila del disparador lo tapaba).
-    expect(within(acciones).getByTestId('se-analiza')).toBeTruthy();
-    expect(within(acciones).getByTestId('boton-capturar')).toBeTruthy();
-    const texto = within(acciones).getByTestId('texto-se-analiza');
-    expect(texto).toHaveTextContent('Tus fotos solo se analizan y no se guardan.');
+    const bloque = within(acciones).getByTestId('fotos-no-se-guardan');
+    expect(StyleSheet.flatten(bloque.props.style)).toMatchObject({ justifyContent: 'center' });
+    expect(
+      within(bloque).getByTestId('icono-escudo', { includeHiddenElements: true }),
+    ).toBeTruthy();
+    const texto = within(bloque).getByTestId('texto-fotos-no-se-guardan');
+    expect(texto).toHaveTextContent('Tus fotos no se guardan');
+    expect(StyleSheet.flatten(texto.props.style).flex).toBeUndefined();
     // Sin límite de líneas: con letra grande se parte en más líneas en vez de cortarse.
     expect(texto.props.numberOfLines).toBeUndefined();
     expect(texto.props.ellipsizeMode).toBeUndefined();
@@ -439,9 +532,12 @@ describe('T10.69: contador de simulaciones del mes (IA-07, D-102)', () => {
 
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.queryByTestId('asesor-limite')).toBeNull();
-    expect(screen.getByTestId('contador-simulaciones').props.accessibilityLabel).toBe(
+    await hastaLaRevisionSoloDeFrente();
+    expect(await screen.findByTestId('simulaciones-revision')).toHaveTextContent(
       'Sin simulaciones este mes',
     );
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
   });
 
   it('IA-07: tras la consulta el perfil queda con pruebasRestantes y renuevaEn de la respuesta', async () => {
@@ -485,17 +581,17 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await renderConConsultas(<Asesor />);
 
     // Frente: con la cámara frontal y sin ningún «Omitir».
-    expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
-    expect(screen.getByText('Paso 1 de 2 · Frente')).toBeTruthy();
+    expect(await screen.findByTestId('guia-frente')).toBeTruthy();
+    expect(screen.getByText('Paso 1 de 2 · De frente')).toBeTruthy();
     expect(screen.queryByTestId('boton-omitir-pose')).toBeNull();
     expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('front');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
 
-    // Perfil: sin «Omitir»; la tira ya muestra la foto de frente.
-    expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
-    expect(screen.getByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    // De lado: sin «Omitir» y sin tira de miniaturas en la cámara (D-127).
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
+    expect(screen.getByText('Paso 2 de 2 · De lado')).toBeTruthy();
     expect(screen.queryByTestId('boton-omitir-pose')).toBeNull();
-    expect(screen.getByTestId('miniatura-tira-frente')).toBeTruthy();
+    expect(screen.queryByTestId('miniatura-tira-frente')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-capturar'));
 
     // Al terminar frente y perfil: «Revisa tus fotos». Todavía no se analiza nada.
@@ -506,8 +602,14 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     // Nuca: opcional, desde la revisión, con la cámara trasera y el texto para quien sostiene el teléfono.
     await fireEvent.press(await screen.findByTestId('agregar-nuca'));
     await fireEvent.press(await screen.findByTestId('agregar-con-camara'));
-    expect(await screen.findByTestId('silueta-nuca')).toBeTruthy();
-    expect(screen.getByTestId('ayuda-nuca')).toHaveTextContent(/Para quien sostiene el teléfono/);
+    expect(await screen.findByTestId('guia-nuca')).toBeTruthy();
+    expect(screen.getByTestId('ayuda-nuca')).toHaveTextContent('Encuadra la nuca en la silueta');
+    expect(screen.getByTestId('linea-apoyo')).toHaveTextContent(
+      'Que la tome otra persona, con el cuello despejado',
+    );
+    // Con una sola foto no hay «Paso X de 2» ni barritas.
+    expect(screen.queryByText(/Paso \d de 2/)).toBeNull();
+    expect(screen.queryByTestId('barra-paso-1', { includeHiddenElements: true })).toBeNull();
     expect(screen.getByTestId('boton-galeria')).toBeEnabled();
     expect(screen.queryByTestId('boton-omitir-pose')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back'));
@@ -570,7 +672,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     const vista = await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
     expect(mockBorrados).toEqual([]);
 
     await vista.unmount();
@@ -594,7 +696,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
+    await screen.findByTestId('guia-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await agregarNucaConCamara();
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
@@ -616,7 +718,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     );
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
 
     mockEnfocada = false;
     await vista.rerender(conProveedor());
@@ -624,7 +726,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await waitFor(() => expect(mockBorrados).toEqual([FOTO_CAMARA]));
     mockEnfocada = true;
     await vista.rerender(conProveedor());
-    expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
+    expect(await screen.findByTestId('guia-frente')).toBeTruthy();
     expect(llamadasConsulta()).toHaveLength(0);
   });
 
@@ -652,7 +754,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await act(async () => entregar({ uri: FOTO_CAMARA }));
 
     expect(mockBorrados).toEqual([FOTO_CAMARA]);
-    expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
+    expect(await screen.findByTestId('guia-frente')).toBeTruthy();
     expect(llamadasConsulta()).toHaveLength(0);
   });
 
@@ -664,7 +766,7 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
+    await screen.findByTestId('guia-perfil');
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     const analizar = await screen.findByTestId('boton-analizar-fotos');
     await fireEvent.press(analizar);
@@ -674,12 +776,13 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
     await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
   });
 
-  it('IA-07: el contador dice "Te quedan N simulaciones este mes" y "Te queda 1 simulación este mes"', async () => {
+  it('IA-07: con una sola simulación lo dice en singular', async () => {
     mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 1 };
     await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await revisarSinFotoDeLado();
 
-    // T10.83: en la cámara el contador va compacto (rayas) y el texto completo, en la etiqueta.
-    expect((await screen.findByTestId('contador-simulaciones')).props.accessibilityLabel).toBe(
+    expect(await screen.findByTestId('simulaciones-revision')).toHaveTextContent(
       'Te queda 1 simulación este mes',
     );
   });
@@ -687,18 +790,30 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
 
 describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
   const flashDeCamara = () => screen.getByTestId('camara-asesor').props.accessibilityValue?.text;
+  const OCULTOS = { includeHiddenElements: true } as const;
+
+  // D-127: el botón muestra solo el ícono (tachado, rayo, o rayo con «A») y la etiqueta dice el estado.
+  function esperarFlash(modo: 'off' | 'on' | 'auto') {
+    const nombre = { off: 'apagado', on: 'encendido', auto: 'auto' }[modo];
+    const boton = screen.getByTestId('boton-flash');
+    expect(boton.props.accessibilityLabel.toLowerCase()).toBe(`flash: ${nombre}`);
+    expect(within(boton).getByTestId(`flash-icono-${modo}`, OCULTOS)).toBeTruthy();
+    expect(
+      within(boton).getByTestId(modo === 'off' ? 'icono-flashApagado' : 'icono-flash', OCULTOS),
+    ).toBeTruthy();
+    expect(within(boton).queryByTestId('flash-auto', OCULTOS) !== null).toBe(modo === 'auto');
+    expect(within(boton).queryByText(/apagado|encendido/i)).toBeNull();
+  }
 
   it('con la cámara frontal el flash es propio: solo alterna apagado ↔ encendido y la cámara siempre recibe "off"', async () => {
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('camara-asesor')).toBeTruthy();
-    const boton = screen.getByTestId('boton-flash');
-    expect(boton).toHaveTextContent('Apagado');
+    esperarFlash('off');
     expect(flashDeCamara()).toBe('off');
 
-    await fireEvent.press(boton);
-    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
-    expect(screen.getByLabelText('Flash: encendido')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    esperarFlash('on');
     // T8.66: el flash nativo "screen" ya no se usa; la pantalla se ilumina con un velo al capturar.
     expect(flashDeCamara()).toBe('off');
     expect(screen.getByTestId('boton-flash').props.accessibilityHint).toBe(
@@ -707,7 +822,7 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
 
     // "Automático" no aplica: no se puede medir la luz con la pantalla.
     await fireEvent.press(screen.getByTestId('boton-flash'));
-    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Apagado');
+    esperarFlash('off');
     expect(flashDeCamara()).toBe('off');
   });
 
@@ -719,16 +834,15 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
 
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
     expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
-    const boton = screen.getByTestId('boton-flash');
-    expect(boton).toHaveTextContent('Apagado');
+    esperarFlash('off');
     expect(flashDeCamara()).toBe('off');
 
-    await fireEvent.press(boton);
-    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    esperarFlash('on');
     expect(flashDeCamara()).toBe('on');
 
     await fireEvent.press(screen.getByTestId('boton-flash'));
-    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Auto');
+    esperarFlash('auto');
     expect(flashDeCamara()).toBe('auto');
 
     await fireEvent.press(screen.getByTestId('boton-flash'));
@@ -736,7 +850,7 @@ describe('T8.35: flash y cámara montada solo con foco (D-76)', () => {
 
     // Al volver a la frontal recupera su propio modo (encendido) y la cámara sigue en "off".
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    expect(screen.getByTestId('boton-flash')).toHaveTextContent('Encendido');
+    esperarFlash('on');
     expect(flashDeCamara()).toBe('off');
   });
 
@@ -987,7 +1101,7 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
+    await screen.findByTestId('guia-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
@@ -1005,8 +1119,7 @@ describe('T8.36: Pruébatelo usa la foto de perfil cuando existe (IA-10, D-76, R
     await renderConConsultas(<Asesor />);
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
-    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    await revisarSinFotoDeLado();
     await agregarNucaConCamara();
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
@@ -1043,7 +1156,7 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
+    await screen.findByTestId('guia-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await screen.findByTestId('revision-perfil');
   }
@@ -1062,7 +1175,7 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     await hastaLaRevision();
     await fireEvent.press(screen.getByTestId('boton-cancelar-revision'));
 
-    expect(await screen.findByTestId('silueta-frente')).toBeTruthy();
+    expect(await screen.findByTestId('guia-frente')).toBeTruthy();
     expect(mockBorrados).toEqual(expect.arrayContaining([FOTO_CAMARA, FOTO_PERFIL]));
     expect(llamadasConsulta()).toHaveLength(0);
   });
@@ -1073,7 +1186,7 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
       .mockResolvedValueOnce({ uri: FOTO_PERFIL });
     const vista = await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
+    await screen.findByTestId('guia-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await screen.findByTestId('revision-perfil');
 
@@ -1086,9 +1199,12 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     await hastaLaRevision();
     mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_PERFIL_2 });
     await fireEvent.press(screen.getByTestId('repetir-perfil'));
-    // Vuelve a la cámara solo para el perfil, con un camino de regreso a la revisión.
-    expect(await screen.findByTestId('silueta-perfil')).toBeTruthy();
-    expect(screen.getByTestId('boton-ir-a-revision')).toHaveTextContent('Volver a la revisión');
+    // Vuelve a la cámara solo para esa foto: su nombre, sin «Paso X de 2»; la X regresa a la revisión.
+    expect(await screen.findByTestId('guia-perfil')).toBeTruthy();
+    expect(screen.getByText('De lado')).toBeTruthy();
+    expect(screen.queryByText(/Paso \d de 2/)).toBeNull();
+    expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
+    expect(screen.getByTestId('boton-cerrar-asesor')).toBeTruthy();
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
 
     await screen.findByTestId('revision-perfil');
@@ -1103,11 +1219,10 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
-    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    await revisarSinFotoDeLado();
 
     expect(await screen.findByTestId('agregar-perfil')).toHaveTextContent(
-      '+ Agregar perfil (recomendado)',
+      '+ Agregar foto de lado (recomendado)',
     );
     expect(screen.getByTestId('agregar-nuca')).toHaveTextContent('+ Agregar la nuca (opcional)');
     await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
@@ -1123,8 +1238,7 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
-    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    await revisarSinFotoDeLado();
     await fireEvent.press(await screen.findByTestId('agregar-perfil'));
     await fireEvent.press(await screen.findByTestId('agregar-con-galeria'));
 
@@ -1143,7 +1257,7 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     api({ status: 200, cuerpo: { datos: RESULTADO } });
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
+    await screen.findByTestId('guia-perfil');
     await fireEvent.press(screen.getByTestId('boton-capturar'));
     await screen.findByTestId('revision-perfil');
 
@@ -1165,7 +1279,6 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
 
   it('RN-27: las miniaturas y la vista en grande no escriben copias en disco (cachePolicy none)', async () => {
     await hastaLaRevision();
-    // La tira de la cámara se probó antes de pasar a la revisión; aquí, las de la revisión.
     expect(screen.getByTestId('imagen-frente').props.cachePolicy).toBe('none');
     expect(screen.getByTestId('imagen-perfil').props.cachePolicy).toBe('none');
     await fireEvent.press(screen.getByTestId('miniatura-perfil'));
@@ -1179,23 +1292,13 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     expect(mockBorrados).toEqual([]);
   });
 
-  it('la tira de la cámara muestra la foto tomada sin copia en disco', async () => {
-    mockTomarFoto.mockResolvedValueOnce({ uri: FOTO_CAMARA });
-    await renderConConsultas(<Asesor />);
-    await fireEvent.press(await screen.findByTestId('boton-capturar'));
-    await screen.findByTestId('silueta-perfil');
-    const tira = screen.getByTestId('miniatura-tira-frente');
-    expect(tira.props.cachePolicy).toBe('none');
-    expect(tira.props.accessibilityLabel).toBe('Foto de frente');
-  });
-
   it('accesibilidad: miniaturas con etiqueta, botones de 48 dp y anuncio de la foto tomada', async () => {
     await hastaLaRevision();
     expect(screen.getByTestId('miniatura-frente').props.accessibilityLabel).toBe(
       'Foto de frente. Toca para verla en grande',
     );
     expect(screen.getByTestId('imagen-frente').props.accessibilityLabel).toBe('Foto de frente');
-    expect(screen.getByTestId('imagen-perfil').props.accessibilityLabel).toBe('Foto de perfil');
+    expect(screen.getByTestId('imagen-perfil').props.accessibilityLabel).toBe('Foto de lado');
     for (const id of ['repetir-frente', 'repetir-perfil', 'agregar-nuca']) {
       expect(
         StyleSheet.flatten(screen.getByTestId(id).props.style).minHeight,

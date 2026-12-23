@@ -1,9 +1,8 @@
-// Cámara simulada del asesor (D-103): reemplaza a react-native-vision-camera y a la capa de
-// escaneo en las pruebas de pantalla. Se usa desde jest.mock:
+// Cámara simulada del asesor (D-103): reemplaza a react-native-vision-camera y a la vista de la
+// cámara en las pruebas de pantalla. Se usa desde jest.mock:
 //   jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
 //   jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
-// Por defecto la guía de escaneo se omite y la pantalla pasa al modo manual (disparador), como en
-// las pruebas anteriores al escaneo guiado; `camara.guiaReal = true` usa la guía real.
+// La guía de escaneo es la real: sin lecturas publicadas no dispara sola.
 import type { Ref } from 'react';
 
 export interface EstadoCamaraSimulada {
@@ -15,7 +14,6 @@ export interface EstadoCamaraSimulada {
   renders: { facing?: string; flash?: string; escaneo?: boolean }[];
   permiso: { hasPermission: boolean; canRequestPermission: boolean };
   pedirPermiso: jest.Mock;
-  guiaReal: boolean;
 }
 
 export const camara: EstadoCamaraSimulada = {
@@ -27,7 +25,6 @@ export const camara: EstadoCamaraSimulada = {
   renders: [],
   permiso: { hasPermission: true, canRequestPermission: true },
   pedirPermiso: jest.fn(),
-  guiaReal: false,
 };
 
 export function reiniciarCamaraSimulada() {
@@ -39,7 +36,6 @@ export function reiniciarCamaraSimulada() {
   camara.montajes = 0;
   camara.renders.length = 0;
   camara.permiso = { hasPermission: true, canRequestPermission: true };
-  camara.guiaReal = false;
 }
 
 export function moduloCamara() {
@@ -92,19 +88,4 @@ export function moduloVisionCamera() {
       requestPermission: camara.pedirPermiso,
     }),
   };
-}
-
-// Sin guía real, la capa de escaneo pide el modo manual apenas se monta (disparador visible).
-export function moduloGuia() {
-  const React = jest.requireActual<typeof import('react')>('react');
-  const real = jest.requireActual<typeof import('@/asesor/escaneo/guia-escaneo')>(
-    '@/asesor/escaneo/guia-escaneo',
-  );
-  function GuiaEscaneo(propiedades: Parameters<typeof real.GuiaEscaneo>[0]) {
-    React.useEffect(() => {
-      if (!camara.guiaReal) propiedades.alElegirManual?.();
-    }, [propiedades]);
-    return camara.guiaReal ? React.createElement(real.GuiaEscaneo, propiedades) : null;
-  }
-  return { ...real, GuiaEscaneo };
 }

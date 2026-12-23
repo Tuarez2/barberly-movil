@@ -8,6 +8,7 @@ import {
   type CamaraEscaneoRef,
   reiniciarNivelCamara,
 } from '@/asesor/escaneo/camara-escaneo';
+import { leerLecturas, publicarBrillo, publicarRostros } from '@/asesor/escaneo/lecturas';
 import { borrarTemporales } from '@/api/asesor';
 
 import { sistema, URI_CACHE } from './archivos-simulados';
@@ -280,5 +281,38 @@ describe('T10.80: cámara lista tras cambiar de lado', () => {
     expect(alIniciar).toHaveBeenCalledTimes(1);
     await act(async () => new Promise((resolver) => setTimeout(resolver, 400)));
     expect(alIniciar).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('D-127: al cambiar de cámara no quedan lecturas de la otra', () => {
+  it('con el escaneo en marcha, cambiar de lado borra lo que vio la cámara anterior', async () => {
+    const vista = (lado: 'front' | 'back') => (
+      <CamaraEscaneo
+        accessibilityLabel="cámara"
+        alDetener={() => undefined}
+        alIniciar={() => undefined}
+        alSinAnalisis={alSinAnalisis}
+        escaneo
+        flash="off"
+        lado={lado}
+      />
+    );
+    const pantalla = await render(vista('back'));
+    publicarRostros([
+      {
+        yawAngle: 50,
+        pitchAngle: 0,
+        rollAngle: 0,
+        bounds: { x: 375, y: 250, width: 250, height: 500 },
+        frameWidth: 1000,
+        frameHeight: 1000,
+      },
+    ]);
+    publicarBrillo(130);
+    expect(leerLecturas().rostros).toBe(1);
+
+    await pantalla.rerender(vista('front'));
+
+    expect(leerLecturas()).toMatchObject({ rostros: 0, yaw: null, brillo: null });
   });
 });
