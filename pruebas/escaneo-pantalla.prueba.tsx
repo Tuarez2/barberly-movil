@@ -1,10 +1,15 @@
-// T10.75: escaneo guiado en la pantalla del asesor (D-103, IA-02, RN-27). La cámara y el detector
-// se simulan publicando lecturas en el almacén; la lógica de captura y la guía son las reales.
+// T10.75, T10.207 a T10.209: escaneo guiado en la pantalla del asesor (D-103, D-127, IA-02, RN-27).
+// La cámara y el detector se simulan publicando lecturas en el almacén; la lógica de captura, las
+// guías y el botón son los reales.
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { AppState, StyleSheet } from 'react-native';
+import type { SharedValue } from 'react-native-reanimated';
+import { AppState, processColor, StyleSheet } from 'react-native';
 
 import { colores } from '@/tema/colores';
 
+import { CIRCUNFERENCIA_ANILLO, desfaseDelAnillo } from '@/asesor/escaneo/disparador';
+import { ajustarUmbral, restaurarUmbrales, SIGNO_YAW_IZQUIERDA } from '@/asesor/escaneo/logica';
 import {
   limpiarLecturas,
   publicarBrillo,
@@ -21,6 +26,9 @@ import { renderConConsultas } from './utilidades';
 const mockTomarFoto = camara.tomarFoto;
 const mockGaleria = jest.fn();
 const mockBorrados: string[] = [];
+// El botón de disparo real, del que se guardan la función y el avance del anillo.
+let mockDisparar: () => void = () => undefined;
+let mockProgreso: SharedValue<number> | null = null;
 const FOTO = 'file:///cache/Camera/escaneo.jpg';
 
 jest.mock('expo-router', () => ({
@@ -49,6 +57,20 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 }));
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
+jest.mock('@/asesor/escaneo/disparador', () => {
+  const real = jest.requireActual<typeof import('@/asesor/escaneo/disparador')>(
+    '@/asesor/escaneo/disparador',
+  );
+  const React = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...real,
+    Disparador: (propiedades: Parameters<typeof real.Disparador>[0]) => {
+      mockDisparar = propiedades.alPresionar;
+      mockProgreso = propiedades.progreso;
+      return React.createElement(real.Disparador, propiedades);
+    },
+  };
+});
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
 }));
@@ -84,11 +106,11 @@ const mockPerfil: PerfilUsuario = {
 };
 
 // Rostro centrado y de buen tamaño en un cuadro de 1000×1000.
-const rostro = (yaw: number, narizX?: number) => ({
+const rostro = (yaw: number, narizX?: number, roll = 0) => ({
   ...(narizX === undefined ? {} : { narizX, narizY: 500 }),
   yawAngle: yaw,
   pitchAngle: 0,
-  rollAngle: 0,
+  rollAngle: roll,
   bounds: { x: 375, y: 250, width: 250, height: 500 },
   frameWidth: 1000,
   frameHeight: 1000,
@@ -98,14 +120,32 @@ let relojDelta = 0;
 let lecturas: ReturnType<typeof setInterval> | null = null;
 
 // Mantiene vigentes las lecturas (el brillo caduca) mientras el escaneo evalúa cada 100 ms.
-// La flecha es decorativa (oculta a la accesibilidad): se busca incluyendo los elementos ocultos.
+// El dibujo y las barritas están ocultos a la accesibilidad: se buscan incluyéndolos.
 const OCULTOS = { includeHiddenElements: true } as const;
 
-function simular(opciones: { yaw: number | null; brillo: number | null; narizX?: number }) {
+interface Caja {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function simular(opciones: {
+  yaw: number | null;
+  brillo: number | null;
+  narizX?: number;
+  roll?: number;
+  caja?: Caja;
+}) {
   if (lecturas) clearInterval(lecturas);
   const publicar = () => {
     const ahora = Date.now();
-    publicarRostros(opciones.yaw === null ? [] : [rostro(opciones.yaw, opciones.narizX)], ahora);
+    const cara =
+      opciones.yaw === null ? null : rostro(opciones.yaw, opciones.narizX, opciones.roll);
+    publicarRostros(
+      cara ? [{ ...cara, ...(opciones.caja && { bounds: opciones.caja }) }] : [],
+      ahora,
+    );
     publicarBrillo(opciones.brillo, ahora);
   };
   publicar();
@@ -116,7 +156,9 @@ beforeEach(() => {
   mockReducir = false;
   jest.clearAllMocks();
   reiniciarCamaraSimulada();
-  camara.guiaReal = true;
+  restaurarUmbrales();
+  mockPerfil.pruebasIaRestantes = 4;
+  mockProgreso = null;
   mockTomarFoto.mockResolvedValue({ uri: FOTO });
   mockBorrados.length = 0;
   limpiarLecturas();
@@ -127,183 +169,357 @@ afterEach(() => {
   if (lecturas) clearInterval(lecturas);
   lecturas = null;
   jest.restoreAllMocks();
+  onlineManager.setOnline(true);
   limpiarLecturas();
 });
 
-describe('T10.75: escaneo automático (D-103)', () => {
-  it('con la frontal en frente no hay disparador: la guía pide ubicar el rostro', async () => {
-    await renderConConsultas(<Asesor />);
+const pausa = (milisegundos: number) =>
+  act(async () => new Promise((resolver) => setTimeout(resolver, milisegundos)));
 
-    expect(await screen.findByTestId('escaneo-automatico')).toBeTruthy();
-    expect(screen.queryByTestId('boton-capturar')).toBeNull();
-    expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
-      'Ubica tu rostro en la pantalla',
-    );
-    // La cámara recibe el detector solo durante el escaneo.
-    expect(camara.renders.at(-1)).toMatchObject({ facing: 'front', escaneo: true });
-    // La galería sigue disponible y se conserva lo de la fase 1.
-    expect(screen.getByTestId('boton-galeria')).toBeEnabled();
-    expect(screen.getByTestId('texto-se-analiza')).toBeTruthy();
-    expect(screen.getByTestId('contador-simulaciones')).toBeTruthy();
+const indicacion = () => screen.getByTestId('escaneo-indicacion');
+const apoyo = () => screen.getByTestId('linea-apoyo');
+const boton = () => screen.getByTestId('boton-capturar');
+
+async function esperarIndicacion(texto: string) {
+  await waitFor(() => expect(indicacion()).toHaveTextContent(texto));
+}
+
+async function esperarFotos(cantidad: number) {
+  await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(cantidad), { timeout: 4000 });
+}
+
+async function abrirCamara() {
+  await renderConConsultas(<Asesor />);
+  await screen.findByTestId('boton-capturar');
+}
+
+async function irADeLado(trasera = false) {
+  await abrirCamara();
+  if (trasera) {
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
+  }
+  simular({ yaw: 0, brillo: 130 });
+  await esperarFotos(1);
+  await screen.findByText('Paso 2 de 2 · De lado');
+}
+
+// Trazo claro de la guía (encima de la sombra).
+const ovalo = () =>
+  within(screen.getByTestId('trazo-guia', OCULTOS)).getByTestId('ovalo-guia', OCULTOS);
+const colorDe = (token: string) => ({ type: 0, payload: processColor(token) });
+
+// El reloj lo mueve la prueba a partir de ahora.
+function moverReloj() {
+  const inicio = Date.now();
+  jest.spyOn(Date, 'now').mockImplementation(() => inicio + relojDelta);
+}
+
+describe('D-127: estructura de la cámara', () => {
+  it('encabezado con X, título, paso y dos barritas; sin insignia IA, sin tira y sin contador', async () => {
+    await abrirCamara();
+
+    expect(screen.getByTestId('boton-cerrar-asesor')).toBeTruthy();
+    expect(screen.getByText('Asesor de estilo')).toBeTruthy();
+    expect(screen.getByText('Paso 1 de 2 · De frente')).toBeTruthy();
+    expect(screen.queryByText('Foto de perfil')).toBeNull();
+    expect(screen.queryByText('IA')).toBeNull();
+    expect(screen.queryByTestId('contador-simulaciones')).toBeNull();
+    expect(screen.queryByTestId('tira-poses')).toBeNull();
+
+    const barra = (paso: number) =>
+      StyleSheet.flatten(screen.getByTestId(`barra-paso-${paso}`, OCULTOS).props.style);
+    expect(barra(1).width).toBeGreaterThan(barra(2).width as number);
+    expect(barra(1).backgroundColor).toBe(colores.oscuro.colorAcento);
+    expect(barra(2).backgroundColor).toBe(colores.oscuro.colorBorde);
   });
 
-  it('rostro de frente, centrado y con luz: dispara solo tras mantenerse y pasa al perfil', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+  it('un solo botón blanco, sin botón rojo ni modo manual aparte', async () => {
+    await abrirCamara();
+
+    expect(boton()).toBeEnabled();
+    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
+    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
+    expect(screen.queryByText(/manualmente/)).toBeNull();
+    expect(
+      StyleSheet.flatten(screen.getByTestId('disparador-centro').props.style).backgroundColor,
+    ).toBe(colores.oscuro.colorTinta);
+  });
+
+  it('el escudo va pegado a su texto: «Tus fotos no se guardan»', async () => {
+    await abrirCamara();
+    const bloque = screen.getByTestId('fotos-no-se-guardan');
+    expect(within(bloque).getByTestId('icono-escudo', OCULTOS)).toBeTruthy();
+    expect(within(bloque).getByText('Tus fotos no se guardan')).toBeTruthy();
+  });
+});
+
+describe('D-127: una sola guía fija por pose', () => {
+  it('de frente: óvalo punteado; sin esquinas, diagonal ni flecha', async () => {
+    await abrirCamara();
+
+    expect(screen.getByTestId('guia-frente', OCULTOS)).toBeTruthy();
+    expect(ovalo().props.strokeDasharray).toBeTruthy();
+    expect(ovalo().props.stroke).toEqual(colorDe(colores.oscuro.colorTinta));
+    // Debajo, el trazo oscuro suave para que se vea sobre fondos claros.
+    expect(screen.getByTestId('sombra-guia', OCULTOS)).toBeTruthy();
+    for (const retirado of ['escaneo-esquinas', 'escaneo-diagonal', 'escaneo-flecha']) {
+      expect(screen.queryByTestId(retirado, OCULTOS)).toBeNull();
+    }
+    expect(indicacion()).toHaveTextContent('Centra tu rostro en el óvalo');
+    expect(apoyo()).toHaveTextContent('Sin gorra, que se vea todo tu cabello');
+    expect(camara.renders.at(-1)).toMatchObject({ facing: 'front', escaneo: true });
+  });
+
+  it('se vuelve verde y continua cuando todo se cumple', async () => {
+    ajustarUmbral('estableMs', 50);
+    await abrirCamara();
+    simular({ yaw: 15, brillo: 130 });
+    await esperarIndicacion('Mira al frente');
+    expect(ovalo().props.stroke).toEqual(colorDe(colores.oscuro.colorTinta));
 
     simular({ yaw: 0, brillo: 130 });
+    await esperarIndicacion('Perfecto, no te muevas');
+    expect(ovalo().props.stroke).toEqual(colorDe(colores.oscuro.colorExito));
+    expect(ovalo().props.strokeDasharray).toBeFalsy();
+    expect(mockTomarFoto).not.toHaveBeenCalled();
+  });
 
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+  it('de lado: la silueta empieza mirando a la izquierda y se voltea al lado del giro', async () => {
+    await irADeLado();
+    expect(screen.getByTestId('guia-perfil', OCULTOS)).toBeTruthy();
+    expect(screen.getByTestId('silueta-mira-izquierda', OCULTOS)).toBeTruthy();
+
+    // La nariz a la derecha de la cara: la silueta se voltea (tras varias lecturas seguidas).
+    simular({ yaw: 20 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
+    expect(await screen.findByTestId('silueta-mira-derecha', OCULTOS)).toBeTruthy();
+    simular({ yaw: 20 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 440 });
+    expect(await screen.findByTestId('silueta-mira-izquierda', OCULTOS)).toBeTruthy();
+  });
+
+  it('la silueta sigue a la nariz también con la trasera', async () => {
+    await irADeLado(true);
+    simular({ yaw: 20 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
+    expect(await screen.findByTestId('silueta-mira-derecha', OCULTOS)).toBeTruthy();
+  });
+
+  it('sin permiso de cámara no se dibuja ninguna guía ni instrucción', async () => {
+    camara.permiso = { hasPermission: false, canRequestPermission: true };
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByTestId('boton-permitir-camara')).toBeTruthy();
+    expect(screen.queryByTestId('guia-frente', OCULTOS)).toBeNull();
+    expect(screen.queryByTestId('escaneo-capa', OCULTOS)).toBeNull();
+    expect(screen.queryByTestId('escaneo-indicacion')).toBeNull();
+    expect(screen.queryByTestId('linea-apoyo')).toBeNull();
+    expect(boton()).toBeDisabled();
+    expect(screen.getByTestId('boton-galeria')).toBeEnabled();
+  });
+});
+
+describe('T10.75, D-127: captura automática', () => {
+  it('rostro en el óvalo y con luz: dispara solo tras mantenerse y pasa a la de lado', async () => {
+    await abrirCamara();
+    simular({ yaw: 0, brillo: 130 });
+
+    await esperarFotos(1);
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
     // Una sola foto por pose, aunque las lecturas sigan siendo buenas.
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 600)));
+    await pausa(600);
     expect(mockTomarFoto).toHaveBeenCalledTimes(1);
   });
 
-  it('con poca luz muestra «Busca más luz» y no dispara aunque el rostro esté perfecto', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+  it('un rostro algo corrido pero dentro del óvalo también dispara', async () => {
+    await abrirCamara();
+    simular({ yaw: 0, brillo: 130, caja: { x: 425, y: 280, width: 250, height: 500 } });
+    await esperarFotos(1);
+  });
 
-    simular({ yaw: 0, brillo: 20 });
-
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Busca más luz'),
-    );
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 1800)));
+  it('pide acercarse, alejarse, centrarse o alejarse por el cabello, según lo que falte', async () => {
+    await abrirCamara();
+    for (const [caja, texto] of [
+      [{ x: 450, y: 450, width: 100, height: 150 }, 'Acércate un poco'],
+      [{ x: 325, y: 150, width: 350, height: 700 }, 'Aléjate un poco'],
+      [{ x: 700, y: 250, width: 250, height: 500 }, 'Centra tu rostro en el óvalo'],
+      [{ x: 375, y: 150, width: 250, height: 550 }, 'Aléjate un poco, que se vea tu cabello'],
+    ] as const) {
+      simular({ yaw: 0, brillo: 130, caja });
+      await esperarIndicacion(texto);
+    }
     expect(mockTomarFoto).not.toHaveBeenCalled();
-    expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Busca más luz');
+  });
+
+  it('de frente no acepta una cara girada 15° ni inclinada 20°, y sí una de 9°', async () => {
+    await abrirCamara();
+    simular({ yaw: 15, brillo: 130 });
+    await pausa(900);
+    simular({ yaw: 0, brillo: 130, roll: -20 });
+    await esperarIndicacion('Endereza la cabeza');
+    await pausa(900);
+    expect(mockTomarFoto).not.toHaveBeenCalled();
+    simular({ yaw: 9, brillo: 130 });
+    await esperarFotos(1);
+  });
+
+  it('con poca luz no dispara y, con el flash encendido, propone tocar el botón', async () => {
+    await abrirCamara();
+    simular({ yaw: 0, brillo: 20 });
+    await esperarIndicacion('Busca más luz');
+    expect(apoyo()).toHaveTextContent('Sin gorra, que se vea todo tu cabello');
+    await pausa(1200);
+    expect(mockTomarFoto).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByTestId('boton-flash'));
+    expect(apoyo()).toHaveTextContent('Toca el botón para tomarla con flash');
   });
 
   it('sin brillo medido, con el respaldo de ISO y exposición bajo, tampoco dispara', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-
+    await abrirCamara();
     simular({ yaw: 0, brillo: null });
     publicarExposicion(3200, 0.08);
 
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Busca más luz'),
-    );
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 1500)));
+    await esperarIndicacion('Busca más luz');
+    await pausa(1200);
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('de perfil pide girar a un lado, muestra la flecha del giro real y dispara con el giro pedido', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: 0, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    await screen.findByText('Paso 2 de 2 · Perfil');
+  it('de lado: pide girar, 34° no basta, 35° dispara y la nuca se toma tocando', async () => {
+    await irADeLado();
+    await esperarIndicacion('Gira la cabeza de lado');
+    expect(apoyo()).toHaveTextContent('Con esta foto verás cómo te quedaría el corte');
 
-    // Sigue de frente: la guía pide girar a un lado, sin flecha todavía.
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
-        'Gira la cabeza a un lado',
-      ),
-    );
-    expect(screen.queryByTestId('escaneo-flecha', OCULTOS)).toBeNull();
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 1000)));
+    simular({ yaw: 34 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await esperarIndicacion('Gira un poco más');
+    await pausa(900);
     expect(mockTomarFoto).toHaveBeenCalledTimes(1);
 
-    // Empieza a girar (poco): la flecha aparece hacia donde va (frontal en espejo: yaw + → izquierda).
-    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
-    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
-
-    // Con 30° de giro dispara la segunda foto.
-    simular({ yaw: 30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    // Al terminar frente y perfil se abre «Revisa tus fotos». La nuca es opcional, manual y con la
-    // trasera: se agrega desde la revisión, con el disparador a la vista.
+    simular({ yaw: 35 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await esperarFotos(2);
     expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('agregar-nuca'));
     await fireEvent.press(await screen.findByTestId('agregar-con-camara'));
-    expect(await screen.findByText('Nuca (opcional)')).toBeTruthy();
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
+    expect(await screen.findByText('Nuca')).toBeTruthy();
     expect(screen.getByTestId('camara-asesor').props.nativeID).toBe('back');
+    expect(camara.renders.at(-1)).toMatchObject({ escaneo: false });
+    await pausa(900);
+    expect(mockTomarFoto).toHaveBeenCalledTimes(2);
   });
 
-  it('de perfil también vale girar hacia el otro lado, con la flecha al otro lado', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: 0, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    await screen.findByText('Paso 2 de 2 · Perfil');
-
-    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/);
-    simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
+  it('de lado también vale girar hacia el otro lado', async () => {
+    await irADeLado();
+    simular({ yaw: -35 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await esperarFotos(2);
     expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
   });
 
-  it('de frente no acepta una cara girada 15° y sí una girada menos de 10°', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+  it('sin simulaciones, la línea de apoyo de lado no promete una imagen', async () => {
+    mockPerfil.pruebasIaRestantes = 0;
+    await irADeLado();
+    expect(apoyo()).toHaveTextContent('Así vemos los lados y la nuca');
+  });
+});
+
+describe('D-127: botón único', () => {
+  it('toma la foto al tocarlo aunque no se cumpla ninguna condición', async () => {
+    await abrirCamara();
+    await fireEvent.press(boton());
+
+    await esperarFotos(1);
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
+  });
+
+  it('dos disparos a la vez (toque y automático) producen una sola foto', async () => {
+    let entregar: (valor: { uri: string }) => void = () => undefined;
+    mockTomarFoto.mockImplementation(
+      () =>
+        new Promise((resolver) => {
+          entregar = resolver;
+        }),
+    );
+    await abrirCamara();
+
+    // Sin esperar un render entre uno y otro: lo frena el bloqueo por referencia.
+    await act(async () => {
+      mockDisparar();
+      mockDisparar();
+    });
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+    await act(async () => entregar({ uri: FOTO }));
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
+    expect(mockBorrados).toEqual([]);
+  });
+
+  it('mientras la automática está en camino, ni el toque ni las lecturas toman otra', async () => {
+    mockTomarFoto.mockImplementation(() => new Promise(() => undefined));
+    await abrirCamara();
+    simular({ yaw: 0, brillo: 130 });
+    await esperarFotos(1);
+
+    expect(boton()).toBeDisabled();
+    await act(async () => mockDisparar());
+    await pausa(900);
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+  });
+
+  it('el anillo avanza sin volver a renderizar la cámara y vuelve a cero si algo falta', async () => {
+    ajustarUmbral('estableMs', 50);
+    await abrirCamara();
+    simular({ yaw: 0, brillo: 130 });
+    await esperarIndicacion('Perfecto, no te muevas');
+    const renders = camara.renders.length;
+    const antes = mockProgreso?.get() ?? 0;
+
+    await pausa(900);
+    expect(mockProgreso?.get()).toBeGreaterThan(antes);
+    expect(camara.renders).toHaveLength(renders);
+    expect(screen.getByTestId('anillo-disparador', OCULTOS)).toBeTruthy();
+
     simular({ yaw: 15, brillo: 130 });
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 1200)));
-    expect(mockTomarFoto).not.toHaveBeenCalled();
-    simular({ yaw: 9, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    await esperarIndicacion('Mira al frente');
+    await waitFor(() => expect(mockProgreso?.get()).toBe(0));
   });
 
-  it('a los 20 s sin captura ofrece «Tomar las fotos manualmente» y pasa al disparador', async () => {
-    const reloj = jest.spyOn(Date, 'now');
-    const inicio = Date.now();
-    reloj.mockImplementation(() => inicio + relojDelta);
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: null, brillo: 130 });
-    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
+  it('con «reducir movimiento» el anillo avanza por pasos, sin animar', async () => {
+    mockReducir = true;
+    ajustarUmbral('estableMs', 50);
+    await abrirCamara();
+    simular({ yaw: 0, brillo: 130 });
+    await esperarIndicacion('Perfecto, no te muevas');
 
-    relojDelta = 20_500;
-    const manual = await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 });
-    await fireEvent.press(manual);
-
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
-    expect(camara.renders.at(-1)).toMatchObject({ escaneo: false });
-    await fireEvent.press(screen.getByTestId('boton-capturar'));
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    await waitFor(() => expect(mockProgreso?.get()).toBeGreaterThan(0), { timeout: 3000 });
+    expect([0.25, 0.5, 0.75]).toContain(mockProgreso?.get());
   });
 
-  it('antes de los 20 s no se ofrece el modo manual', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: null, brillo: 130 });
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 700)));
-    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
+  it('el anillo se pinta según el avance', () => {
+    expect(desfaseDelAnillo(0)).toBeCloseTo(CIRCUNFERENCIA_ANILLO, 5);
+    expect(desfaseDelAnillo(0.5)).toBeCloseTo(CIRCUNFERENCIA_ANILLO / 2, 5);
+    expect(desfaseDelAnillo(1)).toBe(0);
+    expect(desfaseDelAnillo(2)).toBe(0);
   });
 
   it('si la foto automática falla avisa y el escaneo vuelve a empezar la pose', async () => {
     mockTomarFoto.mockRejectedValueOnce(new Error('falló la cámara')).mockResolvedValue({
       uri: FOTO,
     });
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+    await abrirCamara();
     simular({ yaw: 0, brillo: 130 });
 
     expect(await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 })).toBeTruthy();
-    // Reintenta solo y esta vez avanza al perfil.
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
   });
 
-  it('una foto automática que no trae archivo vuelve a empezar la pose y no se queda en «¡Listo!»', async () => {
+  it('una foto que no trae archivo vuelve a empezar la pose y no se queda en «Perfecto»', async () => {
     mockTomarFoto.mockResolvedValueOnce(null).mockResolvedValue({ uri: FOTO });
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+    await abrirCamara();
     simular({ yaw: 0, brillo: 130 });
 
     expect(await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 })).toBeTruthy();
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
   });
 
-  it('RN-27: una foto automática que llega tras pasar la app a segundo plano se borra y el escaneo sigue', async () => {
+  it('RN-27: una foto que llega tras pasar la app a segundo plano se borra y el escaneo sigue', async () => {
     let entregar: (valor: { uri: string }) => void = () => undefined;
     mockTomarFoto
       .mockImplementationOnce(
@@ -318,10 +534,9 @@ describe('T10.75: escaneo automático (D-103)', () => {
       alCambiarEstado = oyente as (estado: string) => void;
       return { remove: () => undefined };
     });
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+    await abrirCamara();
     simular({ yaw: 0, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    await esperarFotos(1);
 
     // El intento se descarta mientras la foto sigue en camino.
     await act(async () => alCambiarEstado?.('background'));
@@ -330,435 +545,157 @@ describe('T10.75: escaneo automático (D-103)', () => {
     expect(mockBorrados).toContain(FOTO);
     // La guía no queda bloqueada: con lecturas buenas toma otra foto y avanza.
     await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 5000 });
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
   });
 
-  it('T10.77: si la cámara no admite ningún análisis, cae al modo manual con un aviso amable y la captura sigue funcionando', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    expect(screen.queryByTestId('boton-capturar')).toBeNull();
-
+  it('cámara sin análisis: guía fija sin escaneo, el botón toma la foto y se puede revisar', async () => {
+    await abrirCamara();
     // La cámara agotó los niveles con análisis (frontal de gama baja).
     await act(async () => camara.alSinAnalisis?.('front'));
 
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
-    expect(screen.getByTestId('aviso-escaneo-manual')).toBeTruthy();
-    // T10.83: en la zona fija va el texto corto y el completo, en la etiqueta de accesibilidad.
-    expect(screen.getByTestId('aviso-escaneo-manual')).toHaveTextContent(
-      /Sin escaneo en esta cámara/,
-    );
-    expect(screen.getByTestId('aviso-escaneo-manual').props.accessibilityLabel).toMatch(
-      /Esta cámara no admite el escaneo automático/,
-    );
-    // Es un aviso informativo, no el error de la captura, y la cámara ya no recibe el escaneo.
-    expect(screen.queryByTestId('aviso-asesor')).toBeNull();
+    expect(screen.queryByTestId('escaneo-capa', OCULTOS)).toBeNull();
+    expect(screen.getByTestId('guia-frente', OCULTOS)).toBeTruthy();
     expect(camara.renders.at(-1)).toMatchObject({ escaneo: false });
-    expect(screen.getByTestId('boton-galeria')).toBeEnabled();
+    expect(apoyo()).toHaveTextContent('Toca el botón para tomar la foto');
+    expect(apoyo().props.accessibilityLabel).toMatch(/no admite el escaneo automático/);
 
-    await fireEvent.press(screen.getByTestId('boton-capturar'));
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
-    // En el perfil sigue en manual: no vuelve a intentar el escaneo.
-    expect(screen.getByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
+    await fireEvent.press(boton());
+    await esperarFotos(1);
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
+    // De lado sigue sin escaneo y ofrece revisar desde el inicio.
+    expect(screen.queryByTestId('escaneo-capa', OCULTOS)).toBeNull();
+    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    expect(await screen.findByTestId('agregar-perfil')).toBeTruthy();
   });
 
-  it('T10.80: con la trasera el escaneo sigue activo y las instrucciones van a quien sostiene el teléfono', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+  it('«Revisar mis fotos» espera mientras hay una foto en camino', async () => {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO })
+      .mockReturnValue(new Promise(() => undefined));
+    await abrirCamara();
+    await act(async () => camara.alSinAnalisis?.('front'));
+    await fireEvent.press(boton());
+    await screen.findByText('Paso 2 de 2 · De lado');
+    await fireEvent.press(boton());
+
+    expect(screen.getByTestId('boton-ir-a-revision')).toBeDisabled();
+    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    expect(screen.queryByTestId('revision-frente')).toBeNull();
+  });
+
+  it('sin conexión se toman y eligen fotos igual, sin aviso en la cámara', async () => {
+    mockGaleria.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///galeria/a.jpg' }] });
+    onlineManager.setOnline(false);
+    await abrirCamara();
+
+    expect(boton()).toBeEnabled();
+    expect(screen.getByTestId('boton-galeria')).toBeEnabled();
+    expect(screen.queryByText(/Sin conexión/)).toBeNull();
+    await fireEvent.press(boton());
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-galeria'));
+    // La revisión avisa y no deja analizar.
+    expect(await screen.findByTestId('boton-analizar-fotos')).toBeDisabled();
+  });
+});
+
+describe('T10.80: cámara trasera y señales', () => {
+  it('las instrucciones van a quien sostiene el teléfono y el escaneo sigue', async () => {
+    await abrirCamara();
     simular({ yaw: 20, brillo: 130 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(/Mira al frente/),
-    );
+    await esperarIndicacion('Mira al frente');
 
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
 
-    expect(await screen.findByTestId('escaneo-automatico')).toBeTruthy();
     expect(camara.renders.at(-1)).toMatchObject({ facing: 'back', escaneo: true });
-    expect(screen.queryByTestId('boton-capturar')).toBeNull();
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
-        /Pídele que mire al frente/,
-      ),
-    );
+    await esperarIndicacion('Pídele que mire al frente');
+    expect(apoyo()).toHaveTextContent('Sin gorra, que se vea todo su cabello');
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('T10.80: con la trasera dispara solo, con háptica y una señal visible, y pide el perfil a quien sostiene el teléfono', async () => {
+  it('dispara sola, con háptica y señal visible, y pide el giro a quien sostiene el teléfono', async () => {
     const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
-    simular({ yaw: 0, brillo: 130 });
+    await irADeLado(true);
 
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
     expect(exito).toHaveBeenCalledTimes(1);
-    expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
     expect(screen.getByText('Foto tomada')).toBeTruthy();
-    // Sigue con la trasera en el perfil: «gire la cabeza» y la flecha va al lado contrario de la frontal.
-    simular({ yaw: 0, brillo: 130 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(
-        /Pídele que gire la cabeza a un lado/,
-      ),
-    );
-    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    // Con la trasera (sin espejo) el signo del yaw es el contrario al de la frontal: con este yaw la
-    // nariz mira a la derecha de la pantalla y la flecha apunta a la derecha (T10.83).
-    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/);
-    simular({ yaw: -30 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    // Tras frente y perfil se abre la revisión; la nuca sigue siendo manual y opcional.
-    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
-    expect(screen.queryByTestId('boton-capturar')).toBeNull();
-    exito.mockRestore();
-  });
-
-  it('T10.80: el disparador manual funciona siempre en la trasera, también tras cambiar de lado', async () => {
-    const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
-    const reloj = jest.spyOn(Date, 'now');
-    const inicio = Date.now();
-    reloj.mockImplementation(() => inicio + relojDelta);
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
-    simular({ yaw: null, brillo: 130 });
-
-    relojDelta = 20_500;
-    await fireEvent.press(await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 }));
-
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-capturar'));
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
-    // También una captura manual da háptica y la señal visible.
-    expect(exito).toHaveBeenCalledTimes(1);
-    expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
-    exito.mockRestore();
-  });
-
-  it('T10.80: sin análisis en la frontal, la trasera todavía intenta el escaneo automático', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    await act(async () => camara.alSinAnalisis?.('front'));
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.getByTestId('aviso-escaneo-manual')).toBeTruthy();
-
-    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-
-    expect(await screen.findByTestId('escaneo-automatico')).toBeTruthy();
-    expect(screen.queryByTestId('aviso-escaneo-manual')).toBeNull();
-    expect(camara.renders.at(-1)).toMatchObject({ facing: 'back', escaneo: true });
-  });
-
-  it('T10.80: la señal de foto tomada desaparece sola', async () => {
-    const exito = jest.spyOn(haptica, 'exito').mockImplementation(() => undefined);
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: 0, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    expect(await screen.findByTestId('senal-foto-tomada')).toBeTruthy();
+    await esperarIndicacion('Pídele que gire la cabeza de lado');
+    expect(apoyo()).toHaveTextContent('Con esta foto verá cómo le quedaría el corte');
     await waitFor(() => expect(screen.queryByTestId('senal-foto-tomada')).toBeNull(), {
       timeout: 3000,
     });
-    exito.mockRestore();
   });
 
-  it('sin permiso de cámara no hay escaneo: se pide el permiso y la galería sigue disponible', async () => {
-    camara.permiso = { hasPermission: false, canRequestPermission: true };
-    await renderConConsultas(<Asesor />);
+  it('sin análisis en la frontal, la trasera todavía intenta el escaneo', async () => {
+    await abrirCamara();
+    await act(async () => camara.alSinAnalisis?.('front'));
+    expect(screen.queryByTestId('escaneo-capa', OCULTOS)).toBeNull();
 
-    expect(await screen.findByTestId('boton-permitir-camara')).toBeTruthy();
-    expect(screen.queryByTestId('escaneo-automatico')).toBeNull();
-    expect(screen.getByTestId('boton-galeria')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
+
+    expect(await screen.findByTestId('escaneo-capa', OCULTOS)).toBeTruthy();
+    expect(camara.renders.at(-1)).toMatchObject({ facing: 'back', escaneo: true });
   });
 
   it('la galería funciona durante el escaneo y la foto elegida avanza la pose', async () => {
     mockGaleria.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///galeria/a.jpg' }] });
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+    await abrirCamara();
 
     await fireEvent.press(screen.getByTestId('boton-galeria'));
 
-    expect(await screen.findByText('Paso 2 de 2 · Perfil')).toBeTruthy();
+    expect(await screen.findByText('Paso 2 de 2 · De lado')).toBeTruthy();
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('no se guarda nada: la lectura del escaneo son solo números y las fotos son temporales', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+  it('RN-27: la lectura del escaneo son solo números', async () => {
+    await abrirCamara();
     simular({ yaw: 0, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+    await esperarFotos(1);
     const { leerLecturas } = require('@/asesor/escaneo/lecturas');
     for (const valor of Object.values(leerLecturas())) {
-      expect(
-        valor === null ||
-          typeof valor === 'number' ||
-          typeof valor === 'string' ||
-          typeof valor === 'boolean',
-      ).toBe(true);
-    }
-  });
-});
-
-describe('T10.82: guía que sigue el rostro (D-103)', () => {
-  it('un rostro bien encuadrado pero no concéntrico dispara sin pedir centrar', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    // Cara a la derecha y arriba, dentro de la zona central de la vista previa.
-    const descentrado = () => ({
-      ...rostro(0),
-      bounds: { x: 540, y: 200, width: 250, height: 500 },
-    });
-    const publicar = () => {
-      publicarRostros([descentrado()], Date.now());
-      publicarBrillo(130, Date.now());
-    };
-    publicar();
-    const intervalo = setInterval(publicar, 200);
-    try {
-      await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-    } finally {
-      clearInterval(intervalo);
+      expect(valor === null || ['number', 'string', 'boolean'].includes(typeof valor)).toBe(true);
     }
   });
 
-  it('muestra las esquinas que siguen al rostro y la silueta fija no está durante el escaneo', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    expect(await screen.findByTestId('escaneo-esquinas', OCULTOS)).toBeTruthy();
-    expect(screen.queryByTestId('silueta-frente')).toBeNull();
-  });
-
-  it('con el rostro muy lejos pide «Acércate» y con la cara descentrada «Muévete al centro»', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    const publicarCaja = (bounds: { x: number; y: number; width: number; height: number }) => {
-      if (lecturas) clearInterval(lecturas);
-      const publicar = () => {
-        publicarRostros([{ ...rostro(0), bounds }], Date.now());
-        publicarBrillo(130, Date.now());
-      };
-      publicar();
-      lecturas = setInterval(publicar, 200);
-    };
-    publicarCaja({ x: 450, y: 450, width: 100, height: 150 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Acércate'),
-    );
-    publicarCaja({ x: 800, y: 250, width: 190, height: 500 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent('Muévete al centro'),
-    );
-  });
-
-  it('el mensaje se anuncia al lector de pantalla como región en vivo, sin repetirse', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
+  it('el mensaje se anuncia al lector de pantalla como región en vivo', async () => {
+    await abrirCamara();
     const anuncio = await screen.findByTestId('escaneo-anuncio', OCULTOS);
     expect(anuncio.props.accessibilityLiveRegion).toBe('polite');
-    simular({ yaw: null, brillo: 130 });
     await waitFor(() =>
       expect(screen.getByTestId('escaneo-anuncio', OCULTOS)).toHaveTextContent(
-        'Ubica tu rostro en la pantalla',
+        'Centra tu rostro en el óvalo',
       ),
-    );
-  });
-
-  it('«Tomar las fotos manualmente» queda fuera de la vista previa, no sobre la cara', async () => {
-    const reloj = jest.spyOn(Date, 'now');
-    const inicio = Date.now();
-    reloj.mockImplementation(() => inicio + relojDelta);
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: null, brillo: 130 });
-    relojDelta = 20_500;
-    const manual = await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 });
-    expect(manual).toBeTruthy();
-    expect(
-      within(screen.getByTestId('escaneo-capa')).queryByTestId('boton-escaneo-manual'),
-    ).toBeNull();
-  });
-});
-
-const COLORES_LATON = [colores.claro.colorAcento, colores.oscuro.colorAcento];
-const COLORES_VERDE = [colores.claro.colorExito, colores.oscuro.colorExito];
-const fondoDe = (id: string) =>
-  StyleSheet.flatten(screen.getByTestId(id, OCULTOS).props.style).backgroundColor;
-
-async function irAlPerfil(trasera: boolean) {
-  await renderConConsultas(<Asesor />);
-  await screen.findByTestId('escaneo-automatico');
-  if (trasera) {
-    await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    await waitFor(() => expect(camara.renders.at(-1)).toMatchObject({ facing: 'back' }));
-  }
-  simular({ yaw: 0, brillo: 130 });
-  await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
-  await screen.findByText('Paso 2 de 2 · Perfil');
-}
-
-describe('T10.83: esquinas con la diagonal de 9° y perfil sin tope (D-103)', () => {
-  it('las esquinas son de latón mientras falta algo y verdes cuando se cumple todo, y el progreso avanza', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    // De frente pero con la cara girada 15°: falta algo.
-    simular({ yaw: 15, brillo: 130 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(/Mira al frente/),
-    );
-    expect(COLORES_LATON).toContain(fondoDe('escaneo-brazo-arriba-izquierda'));
-    expect(screen.getByTestId('escaneo-esquinas', OCULTOS).props.accessibilityValue.now).toBe(0);
-    // La diagonal de latón (9°) es el progreso: está dentro de las esquinas.
-    const diagonal = screen.getByTestId('escaneo-diagonal', OCULTOS);
-    expect(StyleSheet.flatten(diagonal.props.style).backgroundColor).toBeDefined();
-    expect(COLORES_LATON).toContain(StyleSheet.flatten(diagonal.props.style).backgroundColor);
-
-    // Todo en su sitio: se vuelven verdes y el progreso empieza a correr.
-    simular({ yaw: 0, brillo: 130 });
-    await waitFor(() => expect(COLORES_VERDE).toContain(fondoDe('escaneo-brazo-arriba-izquierda')));
-    await waitFor(() =>
-      expect(
-        screen.getByTestId('escaneo-esquinas', OCULTOS).props.accessibilityValue.now,
-      ).toBeGreaterThan(0),
-    );
-  });
-
-  it('con «reducir movimiento» no hay diagonal y el progreso llena las esquinas de color', async () => {
-    mockReducir = true;
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: 15, brillo: 130 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-indicacion')).toHaveTextContent(/Mira al frente/),
-    );
-    expect(screen.queryByTestId('escaneo-diagonal', OCULTOS)).toBeNull();
-    expect(screen.queryByTestId('escaneo-relleno-arriba-izquierda', OCULTOS)).toBeNull();
-
-    simular({ yaw: 0, brillo: 130 });
-    const relleno = await screen.findByTestId('escaneo-relleno-arriba-izquierda', OCULTOS);
-    expect(COLORES_VERDE).toContain(StyleSheet.flatten(relleno.props.style).backgroundColor);
-    expect(StyleSheet.flatten(relleno.props.style).width).toBeGreaterThan(0);
-  });
-
-  it('perfil: acepta 85° mientras el detector siga viendo la cara, hacia cualquier lado', async () => {
-    await irAlPerfil(false);
-    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    simular({ yaw: 85 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
-    await waitFor(() => expect(mockTomarFoto).toHaveBeenCalledTimes(2), { timeout: 4000 });
-    expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
-  });
-
-  it('la flecha sigue a la nariz con la frontal, aunque el signo del yaw diga lo contrario', async () => {
-    await irAlPerfil(false);
-    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    // Nariz a la izquierda de la cara (x < 500) con un yaw del signo «derecho».
-    simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 440 });
-    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
-    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/),
-    );
-  });
-
-  it('la flecha sigue a la nariz con la trasera', async () => {
-    await irAlPerfil(true);
-    const { SIGNO_YAW_IZQUIERDA } = require('@/asesor/escaneo/logica');
-    simular({ yaw: 12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 440 });
-    expect(await screen.findByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/←/);
-    simular({ yaw: -12 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
-    await waitFor(() =>
-      expect(screen.getByTestId('escaneo-flecha', OCULTOS)).toHaveTextContent(/→/),
-    );
-  });
-
-  it('la flecha va junto a la esquina del lado al que gira', async () => {
-    await irAlPerfil(false);
-    simular({ yaw: 12, brillo: 130, narizX: 440 });
-    const flecha = await screen.findByTestId('escaneo-flecha', OCULTOS);
-    expect(StyleSheet.flatten(flecha.props.style)).toMatchObject({ right: '100%', top: 0 });
-    simular({ yaw: 12, brillo: 130, narizX: 560 });
-    await waitFor(() =>
-      expect(
-        StyleSheet.flatten(screen.getByTestId('escaneo-flecha', OCULTOS).props.style),
-      ).toMatchObject({
-        left: '100%',
-        top: 0,
-      }),
     );
   });
 });
 
 describe('T10.83: etapa de cámara fija, sin desplazamiento', () => {
   it('no usa ScrollView y la vista previa ocupa el espacio libre con su proporción', async () => {
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    // Sin desplazamiento: ningún ScrollView nativo en la etapa de cámara.
+    await abrirCamara();
     expect(JSON.stringify(screen.toJSON())).not.toContain('RCTScrollView');
     expect(screen.getByTestId('cuerpo-camara')).toBeTruthy();
-    // El espacio libre mide 312×400: la vista (0,7) se encoge por el ancho: 280×400.
-    await act(async () => {
-      screen.getByTestId('espacio-camara').props.onLayout({
-        nativeEvent: { layout: { x: 0, y: 0, width: 312, height: 400 } },
+    const medir = (height: number) =>
+      act(async () => {
+        screen.getByTestId('espacio-camara').props.onLayout({
+          nativeEvent: { layout: { x: 0, y: 0, width: 312, height } },
+        });
       });
-    });
-    const vista = StyleSheet.flatten(screen.getByTestId('vista-camara').props.style);
-    expect(vista.height).toBe(400);
-    expect(vista.width).toBeCloseTo(280, 5);
-    // Un espacio más bajo la encoge conservando la proporción.
-    await act(async () => {
-      screen.getByTestId('espacio-camara').props.onLayout({
-        nativeEvent: { layout: { x: 0, y: 0, width: 312, height: 200 } },
-      });
-    });
-    const baja = StyleSheet.flatten(screen.getByTestId('vista-camara').props.style);
-    expect(baja.height).toBe(200);
-    expect(baja.width).toBeCloseTo(140, 5);
-  });
-
-  it('con y sin el enlace manual, la zona de controles no cambia de alto ni de posición', async () => {
-    const reloj = jest.spyOn(Date, 'now');
-    const inicio = Date.now();
-    reloj.mockImplementation(() => inicio + relojDelta);
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: null, brillo: 130 });
-    const alto = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).height;
-    const antes = {
-      mensaje: alto('zona-mensaje'),
-      enlaces: alto('fila-enlaces'),
-      hijosAcciones: screen.getByTestId('acciones-asesor').children.length,
-    };
-    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
-
-    relojDelta = 20_500;
-    await screen.findByTestId('boton-escaneo-manual', {}, { timeout: 3000 });
-    expect({
-      mensaje: alto('zona-mensaje'),
-      enlaces: alto('fila-enlaces'),
-      hijosAcciones: screen.getByTestId('acciones-asesor').children.length,
-    }).toEqual(antes);
-    // El enlace vive dentro de la fila reservada, no empuja a los controles.
-    expect(
-      within(screen.getByTestId('fila-enlaces')).getByTestId('boton-escaneo-manual'),
-    ).toBeTruthy();
-    expect(within(screen.getByTestId('acciones-asesor')).getByTestId('boton-galeria')).toBeTruthy();
+    const vista = () => StyleSheet.flatten(screen.getByTestId('vista-camara').props.style);
+    // La vista (0,7) se encoge por el ancho: 280×400; más baja, conserva la proporción.
+    await medir(400);
+    expect(vista().height).toBe(400);
+    expect(vista().width).toBeCloseTo(280, 5);
+    await medir(200);
+    expect(vista().height).toBe(200);
+    expect(vista().width).toBeCloseTo(140, 5);
   });
 
   it('un aviso importante se lee completo en una hoja inferior, fuera de la zona fija', async () => {
     mockTomarFoto.mockRejectedValueOnce(new Error('falló la cámara'));
-    await renderConConsultas(<Asesor />);
-    await screen.findByTestId('escaneo-automatico');
-    simular({ yaw: 0, brillo: 130 });
+    await abrirCamara();
+    await fireEvent.press(boton());
     const aviso = await screen.findByTestId('aviso-asesor', {}, { timeout: 4000 });
     expect(within(screen.getByTestId('hoja-aviso-asesor')).getByTestId('aviso-asesor')).toBe(aviso);
-    expect(within(screen.getByTestId('zona-mensaje')).queryByTestId('aviso-asesor')).toBeNull();
-    // Es un Modal (no ocupa lugar en el diseño): ni la vista previa ni los controles lo contienen.
     expect(within(screen.getByTestId('espacio-camara')).queryByTestId('aviso-asesor')).toBeNull();
     expect(within(screen.getByTestId('acciones-asesor')).queryByTestId('aviso-asesor')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-entendido-aviso'));
@@ -766,44 +703,38 @@ describe('T10.83: etapa de cámara fija, sin desplazamiento', () => {
   });
 });
 
-describe('T10.84: «Revisar mis fotos» en el paso del perfil', () => {
-  it('sale junto a «Tomar las fotos manualmente» a los 20 s sin captura, no desde el inicio', async () => {
-    await irAlPerfil(false);
-    // Desde aquí el reloj lo mueve la prueba, a partir del instante en que arrancó el perfil.
-    const reloj = jest.spyOn(Date, 'now');
-    const inicio = Date.now();
-    reloj.mockImplementation(() => inicio + relojDelta);
+describe('D-127: «Revisar mis fotos» solo en la foto de lado', () => {
+  it('de frente, a los 20 s la línea de apoyo no cambia', async () => {
+    await abrirCamara();
+    moverReloj();
     simular({ yaw: null, brillo: 130 });
-    await act(async () => new Promise((resolver) => setTimeout(resolver, 500)));
+    relojDelta = 20_500;
+    await pausa(600);
+
     expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
-    expect(screen.queryByTestId('boton-escaneo-manual')).toBeNull();
+    expect(apoyo()).toHaveTextContent('Sin gorra, que se vea todo tu cabello');
+  });
+
+  it('de lado sale a los 20 s en lugar de la línea de apoyo, sin mover los controles', async () => {
+    await irADeLado();
+    moverReloj();
+    simular({ yaw: null, brillo: 130 });
+    await pausa(500);
+    expect(screen.queryByTestId('boton-ir-a-revision')).toBeNull();
+    const alto = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).height;
+    const antes = [alto('zona-mensaje'), alto('zona-apoyo')];
 
     relojDelta = 20_500;
     const revisar = await screen.findByTestId('boton-ir-a-revision', {}, { timeout: 3000 });
-    expect(await screen.findByTestId('boton-escaneo-manual')).toBeTruthy();
     expect(revisar).toHaveTextContent('Revisar mis fotos');
-    // Con la guía en modo manual el enlace sigue ahí (no desaparece al pasar al disparador).
-    await fireEvent.press(screen.getByTestId('boton-escaneo-manual'));
-    expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
-    expect(screen.getByTestId('boton-ir-a-revision')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('zona-apoyo')).getByTestId('boton-ir-a-revision'),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('linea-apoyo')).toBeNull();
+    expect([alto('zona-mensaje'), alto('zona-apoyo')]).toEqual(antes);
 
-    await fireEvent.press(screen.getByTestId('boton-ir-a-revision'));
+    await fireEvent.press(revisar);
     expect(await screen.findByTestId('revision-frente')).toBeTruthy();
     expect(screen.getByTestId('agregar-perfil')).toBeTruthy();
-  });
-});
-
-describe('Disparador visible en el escaneo automático', () => {
-  it('conserva el círculo claro con el centro rojo de siempre, sin ser un botón', async () => {
-    await renderConConsultas(<Asesor />);
-    const disparador = await screen.findByTestId('escaneo-automatico');
-    expect(StyleSheet.flatten(disparador.props.style)).toEqual(
-      expect.objectContaining({ borderColor: '#F4EFE6', borderWidth: 3 }),
-    );
-    const interior = disparador.children[0] as unknown as { props: { style: unknown } };
-    expect(StyleSheet.flatten(interior.props.style as object)).toEqual(
-      expect.objectContaining({ backgroundColor: '#B3262E' }),
-    );
-    expect(screen.queryByTestId('boton-capturar')).toBeNull();
   });
 });

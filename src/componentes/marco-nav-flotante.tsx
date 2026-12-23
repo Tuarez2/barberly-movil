@@ -2,6 +2,7 @@ import type { BottomTabBarProps } from 'expo-router/tabs';
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useMemo,
   useState,
@@ -11,7 +12,7 @@ import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
-import { espacios, ForzarModo, useTema } from '@/tema';
+import { espacios, useTema } from '@/tema';
 
 import { ALTO_MINIMO_NAV, NavPestanas, type Pestana } from './nav-pestanas';
 
@@ -20,34 +21,61 @@ const ContextoAlturaNav = createContext<{ alto: number; fijarAlto?: (alto: numbe
   alto: ALTO_MINIMO_NAV,
 });
 
-// La cámara del Asesor es la única etapa oscura del flujo: su pantalla avisa y el menú la acompaña
-// (D-100).
-const ContextoAvisarCamara = createContext<((visible: boolean) => void) | undefined>(undefined);
-const ContextoCamaraVisible = createContext(false);
+// D-127: la cámara del Asesor y «Revisa tus fotos» usan toda la pantalla: avisan y el menú se oculta.
+const ContextoAvisarOculto = createContext<((oculto: boolean) => void) | undefined>(undefined);
+const ContextoMenuOculto = createContext(false);
+
+// La pestaña en la que estaba antes de entrar al Asesor, para volver a ella al cerrarlo. El navegador
+// de pestañas no la guarda (su historial solo recuerda la inicial y la actual).
+interface MemoriaPestana {
+  recordar: (seccion: string) => void;
+  previa: () => string | null;
+}
+
+function crearMemoriaPestana(): MemoriaPestana {
+  let ultima: string | null = null;
+  return {
+    recordar: (seccion) => {
+      ultima = seccion;
+    },
+    previa: () => ultima,
+  };
+}
+
+const ContextoPestanaPrevia = createContext<MemoriaPestana | undefined>(undefined);
 
 export function ProveedorAlturaNav({ children }: { children: ReactNode }) {
   const [alto, fijarAlto] = useState(ALTO_MINIMO_NAV);
-  const [camaraVisible, fijarCamaraVisible] = useState(false);
+  const [menuOculto, fijarMenuOculto] = useState(false);
+  const [memoria] = useState(crearMemoriaPestana);
   const valor = useMemo(() => ({ alto, fijarAlto }), [alto]);
   return (
     <ContextoAlturaNav.Provider value={valor}>
-      <ContextoAvisarCamara.Provider value={fijarCamaraVisible}>
-        <ContextoCamaraVisible.Provider value={camaraVisible}>
-          {children}
-        </ContextoCamaraVisible.Provider>
-      </ContextoAvisarCamara.Provider>
+      <ContextoAvisarOculto.Provider value={fijarMenuOculto}>
+        <ContextoMenuOculto.Provider value={menuOculto}>
+          <ContextoPestanaPrevia.Provider value={memoria}>
+            {children}
+          </ContextoPestanaPrevia.Provider>
+        </ContextoMenuOculto.Provider>
+      </ContextoAvisarOculto.Provider>
     </ContextoAlturaNav.Provider>
   );
 }
 
-// En useLayoutEffect para que la barra cambie de color en el mismo cuadro que la pantalla.
-export function useAvisarCamaraVisible(visible: boolean): void {
-  const avisar = useContext(ContextoAvisarCamara);
+// En useLayoutEffect para que el menú se oculte en el mismo cuadro que se pinta la pantalla.
+export function useOcultarMenu(oculto: boolean): void {
+  const avisar = useContext(ContextoAvisarOculto);
   useLayoutEffect(() => {
-    if (!visible) return undefined;
+    if (!oculto) return undefined;
     avisar?.(true);
     return () => avisar?.(false);
-  }, [avisar, visible]);
+  }, [avisar, oculto]);
+}
+
+// Devuelve la función que dice a qué pestaña volver (null si no se sabe).
+export function usePestanaPrevia(): () => string | null {
+  const memoria = useContext(ContextoPestanaPrevia);
+  return () => memoria?.previa() ?? null;
 }
 
 export function useMargenNavFlotante(): number {
@@ -71,10 +99,14 @@ export function MarcoNavFlotante<Seccion extends string>({
   alAccionar,
   alIntentar,
 }: PropiedadesMarco<Seccion>) {
-  const { modo } = useTema();
-  const camaraVisible = useContext(ContextoCamaraVisible);
+  const menuOculto = useContext(ContextoMenuOculto);
+  const memoria = useContext(ContextoPestanaPrevia);
   const nombreActivo = state.routes[state.index]?.name;
   const activa = pestanas.find((pestana) => pestana.seccion === nombreActivo)?.seccion;
+
+  useEffect(() => {
+    if (activa && activa !== 'asesor') memoria?.recordar(activa);
+  }, [activa, memoria]);
 
   const alElegir = (destino: Seccion) => {
     if (alIntentar?.(destino)) return;
@@ -89,12 +121,13 @@ export function MarcoNavFlotante<Seccion extends string>({
     if (destino !== activa && !evento.defaultPrevented) navigateToTab(ruta.key);
   };
 
-  // ForzarModo se monta siempre: así cambiar de color no vuelve a montar la barra ni corta la
-  // animación de la píldora.
   return (
-    <ForzarModo modo={activa === 'asesor' && camaraVisible ? 'oscuro' : modo}>
-      <VeloYBarra pestanas={pestanas} activa={activa} alElegir={alElegir} />
-    </ForzarModo>
+    <VeloYBarra
+      pestanas={pestanas}
+      activa={activa}
+      alElegir={alElegir}
+      oculto={activa === 'asesor' && menuOculto}
+    />
   );
 }
 
@@ -102,12 +135,14 @@ interface PropiedadesVeloYBarra<Seccion extends string> {
   pestanas: readonly Pestana<Seccion>[];
   activa?: Seccion;
   alElegir: (seccion: Seccion) => void;
+  oculto: boolean;
 }
 
 function VeloYBarra<Seccion extends string>({
   pestanas,
   activa,
   alElegir,
+  oculto,
 }: PropiedadesVeloYBarra<Seccion>) {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -115,7 +150,14 @@ function VeloYBarra<Seccion extends string>({
   const altoVelo = useMargenNavFlotante();
 
   return (
-    <View pointerEvents="box-none" style={[estilos.contenedor, { height: altoVelo }]}>
+    // Oculto no se desmonta: no se ve, no recibe toques y el lector de pantalla no lo enfoca.
+    <View
+      accessibilityElementsHidden={oculto}
+      importantForAccessibility={oculto ? 'no-hide-descendants' : 'auto'}
+      pointerEvents={oculto ? 'none' : 'box-none'}
+      style={[estilos.contenedor, { height: altoVelo }, oculto && estilos.oculto]}
+      testID="menu-flotante"
+    >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%">
           <Defs>
@@ -129,7 +171,11 @@ function VeloYBarra<Seccion extends string>({
         </Svg>
       </View>
       <View
-        onLayout={(evento) => fijarAlto?.(evento.nativeEvent.layout.height)}
+        // Oculto mide 0: se conserva el último alto para que nada salte al volver.
+        onLayout={(evento) => {
+          const { height } = evento.nativeEvent.layout;
+          if (height > 0) fijarAlto?.(height);
+        }}
         style={[
           estilos.nav,
           {
@@ -154,4 +200,5 @@ function VeloYBarra<Seccion extends string>({
 const estilos = StyleSheet.create({
   contenedor: { bottom: 0, left: 0, position: 'absolute', right: 0 },
   nav: { position: 'absolute' },
+  oculto: { display: 'none' },
 });

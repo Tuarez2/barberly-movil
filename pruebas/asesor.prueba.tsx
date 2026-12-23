@@ -49,7 +49,6 @@ jest.mock('expo-router', () => ({
 }));
 // La cámara, la galería y la compresión se prueban en asesor-captura.prueba.tsx (T5.4).
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
-jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: { JPEG: 'jpeg' } }));
@@ -258,7 +257,7 @@ describe('T5.2: Retirar consentimiento (hoja 75:894)', () => {
   });
 });
 
-describe('T10.62: en claro, solo la cámara del Asesor va en oscuro (D-100)', () => {
+describe('T10.62, D-127: en claro, solo la cámara del Asesor va en oscuro y sin menú', () => {
   const barraEnAsesor = {
     state: {
       index: 2,
@@ -275,7 +274,7 @@ describe('T10.62: en claro, solo la cámara del Asesor va en oscuro (D-100)', ()
     </ProveedorAlturaNav>
   );
 
-  it('la cámara y su menú van oscuros', async () => {
+  it('la cámara va oscura y el menú inferior no se ve ni se puede tocar', async () => {
     mockPerfil = { ...PERFIL, consentimientoIaEn: '2026-11-28T10:00:00.000Z' };
     api();
     await renderConConsultas(pestana);
@@ -284,9 +283,12 @@ describe('T10.62: en claro, solo la cámara del Asesor va en oscuro (D-100)', ()
     expect(screen.getByTestId('asesor')).toHaveStyle({
       backgroundColor: colores.oscuro.colorFondo,
     });
-    expect(screen.getByTestId('nav-flotante')).toHaveStyle({
-      backgroundColor: colores.oscuro.colorFondo,
-    });
+    // Oculto para la vista, los toques y el lector de pantalla.
+    expect(screen.queryByTestId('nav-flotante')).toBeNull();
+    const menu = screen.getByTestId('menu-flotante', { includeHiddenElements: true });
+    expect(menu).toHaveStyle({ display: 'none' });
+    expect(menu.props.pointerEvents).toBe('none');
+    expect(menu.props.importantForAccessibility).toBe('no-hide-descendants');
   });
 
   it('el inicio con el consentimiento y su menú siguen el tema', async () => {

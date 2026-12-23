@@ -3,8 +3,8 @@
 // cientos de bytes de su plano de luminancia y se descarta. `brilloDelOvalo` corre en el hilo de
 // la cámara (worklet), por eso solo usa lo que recibe y constantes locales.
 
-// Fracción del cuadro (con el teléfono en vertical) que cubre el óvalo guía: coincide con el óvalo
-// de 190×260 sobre el visor de la pantalla del asesor.
+// Fracción del cuadro (con el teléfono en vertical) donde se mide la luz: el centro, dentro de la
+// guía del asesor.
 export const OVALO_FRACCION = { ancho: 0.5, alto: 0.5 } as const;
 
 // Puntos por lado de la rejilla de muestreo: ~600 bytes dentro del óvalo, sin recorrer el cuadro.

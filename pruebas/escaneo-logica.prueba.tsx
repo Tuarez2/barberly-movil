@@ -7,6 +7,7 @@ import {
   evaluarEscaneo,
   type EstadoEscaneo,
   hayLuz,
+  inclinacionNormalizada,
   ladoDeGiro,
   leerUmbral,
   type LecturaEscaneo,
@@ -16,6 +17,15 @@ import {
   restaurarUmbrales,
   SIGNO_YAW_IZQUIERDA,
 } from '@/asesor/escaneo/logica';
+import { CONTORNO_PERFIL } from '@/asesor/silueta-pose';
+import {
+  CAJA_SILUETA,
+  fallaDeEncuadre,
+  franjaCentroX,
+  margenLateralFoto,
+  OVALO_FRENTE,
+  rostroIdeal,
+} from '@/asesor/escaneo/geometria';
 
 const BUENA: LecturaEscaneo = {
   rostros: 1,
@@ -44,7 +54,7 @@ function correr(
   let diagnostico: Diagnostico = {
     indicacion: 'sinRostro',
     disparar: false,
-    ofrecerManual: false,
+    ofrecerRevisar: false,
     progreso: 0,
     ladoGiro: null,
   };
@@ -137,28 +147,39 @@ describe('T10.73: captura automática (D-103)', () => {
     }
   });
 
-  it('perfil: los valores iniciales son 20° sin tope y estabilidad de 0,6 s', () => {
-    expect(rangoGiro('perfil')).toEqual({ minimo: 20, maximo: null });
+  it('de lado: los valores iniciales son 35° sin tope y estabilidad de 0,6 s', () => {
+    expect(rangoGiro('perfil')).toEqual({ minimo: 35, maximo: null });
     expect(rangoGiro('frente')).toEqual({ minimo: 0, maximo: 10 });
     expect(CONFIG_ESCANEO.estableMs).toBe(600);
     expect(CONFIG_ESCANEO.saltoMaximoYaw).toBe(4);
   });
 
-  it('perfil: acepta 20° o más hacia cualquiera de los dos lados, sin tope (25°, 60°, 85°)', () => {
-    for (const yaw of [20, 25, 30, 40, 60, 85, -20, -25, -60, -85]) {
+  it('de lado: acepta 35° o más hacia cualquiera de los dos lados, sin tope (50°, 70°, 85°)', () => {
+    for (const yaw of [35, 50, 70, 85, -35, -50, -85]) {
       const listo = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
-      expect(listo.disparoEn).toBe(CONFIG_ESCANEO.estableMs);
+      expect(listo.disparoEn).not.toBeNull();
     }
   });
 
-  it('perfil: sin giro suficiente pide girar a un lado y un poco más', () => {
-    // Sin girar (menos de 8°): «a un lado»; ya girando pero sin llegar a 20°: «un poco más».
+  it('de lado: 34° no basta y 35° sí, hacia los dos lados', () => {
+    for (const yaw of [34, -34]) {
+      const corto = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
+      expect(corto.diagnostico.indicacion).toBe('giraMas');
+      expect(corto.disparoEn).toBeNull();
+    }
+    for (const yaw of [35, -35]) {
+      expect(correr(estadoInicial('perfil', 0), con({ yaw }), 2000).disparoEn).not.toBeNull();
+    }
+  });
+
+  it('de lado: sin giro suficiente pide girar a un lado y después un poco más', () => {
+    // Sin girar (menos de 8°): «a un lado»; ya girando pero sin llegar a 35°: «un poco más».
     for (const yaw of [0, 5, -7]) {
       const sinGirar = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
       expect(sinGirar.diagnostico.indicacion).toBe('girarLado');
       expect(sinGirar.disparoEn).toBeNull();
     }
-    for (const yaw of [10, 19.9, -19.9]) {
+    for (const yaw of [10, 20, -30]) {
       const poco = correr(estadoInicial('perfil', 0), con({ yaw }), 2000);
       expect(poco.diagnostico.indicacion).toBe('giraMas');
       expect(poco.disparoEn).toBeNull();
@@ -166,13 +187,13 @@ describe('T10.73: captura automática (D-103)', () => {
   });
 
   it('perfil: un cliente que gira primero a un lado y luego al otro también dispara', () => {
-    const lectura = (tiempo: number) => con({ yaw: tiempo < 500 ? 30 : -30 });
+    const lectura = (tiempo: number) => con({ yaw: tiempo < 500 ? 45 : -45 });
     const { disparoEn } = correr(estadoInicial('perfil', 0), lectura, 4000);
-    // El salto de 60° reinicia la estabilidad (t=500); el conteo empieza en t=600 y se cumple 0,6 s después.
+    // El salto de 90° reinicia la estabilidad (t=500); el conteo empieza en t=600 y se cumple 0,6 s después.
     expect(disparoEn).toBe(600 + CONFIG_ESCANEO.estableMs);
   });
 
-  it('indica hacia qué lado gira (para la flecha) con la frontal y al revés con la trasera', () => {
+  it('indica hacia qué lado gira (para la silueta) con la frontal y al revés con la trasera', () => {
     const frontal = correr(estadoInicial('perfil', 0), con({ yaw: 15 }), 200);
     const trasera = correr(estadoInicial('perfil', 0, true), con({ yaw: 15 }), 200);
     expect(frontal.diagnostico.ladoGiro).toBe(ladoDeGiro(15, false));
@@ -207,25 +228,25 @@ describe('T10.73: captura automática (D-103)', () => {
   });
 });
 
-describe('T10.73: plan B manual a los 20 s (D-103)', () => {
-  it('no ofrece el modo manual antes de 20 s ni lo ofrece al disparar', () => {
+describe('D-127: «Revisar mis fotos» a los 20 s', () => {
+  it('no lo ofrece antes de 20 s ni al disparar', () => {
     const { diagnostico } = correr(
-      estadoInicial('frente', 0),
+      estadoInicial('perfil', 0),
       con({ rostros: 0, yaw: null, centroX: null, centroY: null, tamano: null }),
-      CONFIG_ESCANEO.esperaManualMs - 100,
+      CONFIG_ESCANEO.esperaRevisarMs - 100,
     );
-    expect(diagnostico.ofrecerManual).toBe(false);
+    expect(diagnostico.ofrecerRevisar).toBe(false);
     const disparada = correr(estadoInicial('frente', 0), BUENA, 2000);
-    expect(disparada.diagnostico.ofrecerManual).toBe(false);
+    expect(disparada.diagnostico.ofrecerRevisar).toBe(false);
   });
 
-  it('a los 20 s sin captura ofrece «Tomar las fotos manualmente», también sin luz', () => {
+  it('a los 20 s sin captura lo ofrece, también sin luz', () => {
     const { diagnostico } = correr(
-      estadoInicial('frente', 0),
+      estadoInicial('perfil', 0),
       con({ brillo: 0 }),
-      CONFIG_ESCANEO.esperaManualMs,
+      CONFIG_ESCANEO.esperaRevisarMs,
     );
-    expect(diagnostico).toMatchObject({ indicacion: 'sinLuz', ofrecerManual: true });
+    expect(diagnostico).toMatchObject({ indicacion: 'sinLuz', ofrecerRevisar: true });
   });
 
   it('cada pose cuenta sus propios 20 s', () => {
@@ -233,7 +254,7 @@ describe('T10.73: plan B manual a los 20 s (D-103)', () => {
     const perfil = reiniciarPose(primera.estado, 'perfil', 30_000);
     expect(perfil.trasera).toBe(false);
     const { diagnostico } = correr(perfil, con({ yaw: 0 }), 5000);
-    expect(diagnostico.ofrecerManual).toBe(false);
+    expect(diagnostico.ofrecerRevisar).toBe(false);
   });
 });
 
@@ -257,14 +278,14 @@ describe('T10.79: umbrales ajustables en desarrollo', () => {
     ajustarUmbral('frenteGiroMaximo', -5);
     expect(leerUmbral('frenteGiroMaximo')).toBe(5);
     expect(correr(estadoInicial('frente', 0), con({ yaw: 7 }), 2000).disparoEn).toBeNull();
-    ajustarUmbral('perfilGiroMinimo', -10);
+    ajustarUmbral('perfilGiroMinimo', -25);
     expect(rangoGiro('perfil').minimo).toBe(10);
     expect(correr(estadoInicial('perfil', 0), con({ yaw: 12 }), 2000).disparoEn).not.toBeNull();
     ajustarUmbral('estableMs', 5);
     expect(CONFIG_ESCANEO.estableMs).toBe(1100);
     restaurarUmbrales();
     expect(leerUmbral('frenteGiroMaximo')).toBe(10);
-    expect(rangoGiro('perfil').minimo).toBe(20);
+    expect(rangoGiro('perfil').minimo).toBe(35);
     expect(CONFIG_ESCANEO.estableMs).toBe(600);
   });
 
@@ -285,78 +306,224 @@ describe('T10.79: umbrales ajustables en desarrollo', () => {
   });
 });
 
-describe('T10.82: zona central, tamaño y mensajes concretos (D-103)', () => {
-  it('un rostro bien encuadrado pero no concéntrico con la guía no pide centrar y dispara', () => {
-    // Antes (±0,12 alrededor del centro exacto) esto pedía «Centra tu rostro en el óvalo».
-    const { diagnostico, disparoEn } = correr(
-      estadoInicial('frente', 0),
-      con({ centroX: 0.65, centroY: 0.35 }),
-      3000,
-    );
-    expect(diagnostico.indicacion).not.toBe('centrar');
-    expect(disparoEn).not.toBeNull();
+// Encaje en la guía (D-127). El rostro ideal mide 0,68 / 1,35 ≈ 0,50 del alto y está en y ≈ 0,56.
+const IDEAL = rostroIdeal(0.35);
+const DE_FRENTE: LecturaEscaneo = { ...BUENA, centroY: IDEAL.cy, tamano: IDEAL.alto };
+// Un recuadro cuadrado en la imagen ocupa a lo ancho de la vista (0,7) su alto entre 0,7.
+const cuadrado = (alto: number) => alto / 0.7;
+
+function indicacion(lectura: LecturaEscaneo, pose: 'frente' | 'perfil' = 'frente', hasta = 1000) {
+  return correr(estadoInicial(pose, 0), lectura, hasta).diagnostico.indicacion;
+}
+
+describe('D-127: la cara que encaja en el óvalo se acepta', () => {
+  it('los valores iniciales del encaje', () => {
+    expect(CONFIG_ESCANEO).toMatchObject({
+      zonaCentral: 0.3,
+      zonaCentralLado: 0.4,
+      tamanoMinimo: 0.35,
+      tamanoMaximo: 0.6,
+      margenCabello: 0.35,
+      toleranciaCostado: 0.1,
+      espacioNuca: 0.08,
+      inclinacionMaxima: 12,
+    });
   });
 
-  it('el centro vale hasta el borde de la zona central (65 %) y no más allá', () => {
-    expect(CONFIG_ESCANEO.zonaCentral).toBe(0.65);
-    const dentro = correr(estadoInicial('frente', 0), con({ centroX: 0.82 }), 1000);
-    expect(dentro.diagnostico.indicacion).not.toBe('centrar');
-    for (const lectura of [
-      con({ centroX: 0.84 }),
-      con({ centroX: 0.16 }),
-      con({ centroY: 0.84 }),
-    ]) {
-      expect(correr(estadoInicial('frente', 0), lectura, 1000).diagnostico.indicacion).toBe(
-        'centrar',
-      );
+  it('el rostro ideal, con su cabello, llena el óvalo', () => {
+    const arriba = IDEAL.cy - IDEAL.alto / 2 - 0.35 * IDEAL.alto;
+    expect(arriba).toBeCloseTo(OVALO_FRENTE.cy - OVALO_FRENTE.alto / 2, 5);
+    expect(IDEAL.cy + IDEAL.alto / 2).toBeCloseTo(OVALO_FRENTE.cy + OVALO_FRENTE.alto / 2, 5);
+  });
+
+  it.each(
+    [0.85, 1, 1.15].flatMap((escala) =>
+      [-0.06, 0, 0.06].flatMap((dx) => [-0.06, 0, 0.06].map((dy) => [escala, dx, dy] as const)),
+    ),
+  )('encaja: escala %s, corrida %s a lo ancho y %s a lo alto', (escala, dx, dy) => {
+    const tamano = IDEAL.alto * escala;
+    const lectura = con({
+      centroX: 0.5 + dx,
+      centroY: IDEAL.cy + dy,
+      tamano,
+      anchoCara: cuadrado(tamano),
+    });
+    expect(correr(estadoInicial('frente', 0), lectura, 2000).disparoEn).not.toBeNull();
+  });
+
+  it.each([
+    ['corrida a la derecha', { centroX: 0.7 }, 'centrar'],
+    ['apenas fuera por la derecha', { centroX: 0.66 }, 'centrar'],
+    ['corrida a la izquierda', { centroX: 0.3 }, 'centrar'],
+    ['muy abajo', { centroY: 0.75 }, 'centrar'],
+    ['muy arriba', { centroY: 0.35 }, 'centrar'],
+    ['pequeña', { tamano: 0.3 }, 'acercar'],
+    ['grande', { tamano: 0.7 }, 'alejar'],
+  ] as const)('visiblemente fuera del óvalo (%s) no se acepta', (_nombre, cambios, esperada) => {
+    const lectura = { ...DE_FRENTE, ...cambios };
+    expect(indicacion(lectura)).toBe(esperada);
+    expect(correr(estadoInicial('frente', 0), lectura, 3000).disparoEn).toBeNull();
+  });
+
+  it('cabello cortado: centrada pero sin sitio arriba, pide alejarse por el cabello', () => {
+    expect(indicacion(con({ centroY: 0.42, tamano: 0.5 }))).toBe('cabello');
+    expect(indicacion(con({ centroY: 0.44, tamano: 0.5 }))).not.toBe('cabello');
+  });
+
+  it('el mentón debe caber: si en el sitio ideal cabría, es la posición; si no, la distancia', () => {
+    const reglas = CONFIG_ESCANEO;
+    expect(
+      fallaDeEncuadre({ cx: 0.5, cy: 0.705, alto: 0.6, ancho: null }, 'frente', null, reglas),
+    ).toBe('centrar');
+    expect(
+      fallaDeEncuadre({ cx: 0.5, cy: 0.55, alto: 1.1, ancho: null }, 'frente', null, {
+        ...reglas,
+        margenCabello: 0,
+      }),
+    ).toBe('alejar');
+  });
+
+  it('de costado: una cara más ancha que la foto pide alejarse; una corrida, centrar', () => {
+    const rostro = { cx: 0.5, cy: IDEAL.cy, alto: IDEAL.alto };
+    expect(fallaDeEncuadre({ ...rostro, ancho: 1.1 }, 'frente', null, CONFIG_ESCANEO)).toBe(
+      'alejar',
+    );
+    expect(
+      fallaDeEncuadre({ ...rostro, cx: 0.63, ancho: 0.72 }, 'frente', null, CONFIG_ESCANEO),
+    ).toBe('centrar');
+  });
+
+  it('el margen lateral de la foto: 10 % como mínimo y más si la foto es mucho más estrecha', () => {
+    expect(margenLateralFoto()).toBeCloseTo(0.1, 5);
+    expect(margenLateralFoto(0.5, 0.7)).toBeCloseTo((1 - 0.5 / 0.7) / 2, 5);
+    expect(margenLateralFoto(0.75, 0.7)).toBeCloseTo(0.1, 5);
+    expect(margenLateralFoto(0, 0.7)).toBeCloseTo(0.1, 5);
+  });
+
+  it('la zona, el tamaño y el margen del cabello se ajustan en el panel de desarrollo', () => {
+    ajustarUmbral('zonaCentral', -2);
+    expect(leerUmbral('zonaCentral')).toBe(0.2);
+    expect(indicacion({ ...DE_FRENTE, centroX: 0.62 })).toBe('centrar');
+    ajustarUmbral('tamanoMinimo', 2);
+    expect(leerUmbral('tamanoMinimo')).toBe(0.45);
+    expect(indicacion({ ...DE_FRENTE, tamano: 0.4 })).toBe('acercar');
+    ajustarUmbral('zonaCentralLado', 1);
+    expect(leerUmbral('zonaCentralLado')).toBe(0.45);
+    ajustarUmbral('margenCabello', 1);
+    expect(leerUmbral('margenCabello')).toBe(0.4);
+    restaurarUmbrales();
+    expect(leerUmbral('zonaCentral')).toBe(0.3);
+  });
+});
+
+describe('D-127: la silueta dibujada cabe donde dicen las reglas', () => {
+  // Los puntos del trazo (incluidos los de control, que lo envuelven) hasta el cuello.
+  const puntos = [...CONTORNO_PERFIL.matchAll(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g)].map(
+    ([, x, y]) => ({ x: Number(x) / 70, y: Number(y) / 100 }),
+  );
+
+  it('la cabeza de lado queda dentro de su caja y de la franja que sale en la foto', () => {
+    const izquierda = Math.min(...puntos.map((p) => p.x));
+    const derecha = Math.max(...puntos.map((p) => p.x));
+    expect(izquierda).toBeGreaterThanOrEqual(CAJA_SILUETA.cx - CAJA_SILUETA.ancho / 2 - 0.01);
+    expect(derecha).toBeLessThanOrEqual(CAJA_SILUETA.cx + CAJA_SILUETA.ancho / 2 + 0.03);
+    // También reflejada.
+    for (const x of [izquierda, derecha, 1 - izquierda, 1 - derecha]) {
+      expect(x).toBeGreaterThan(margenLateralFoto());
+      expect(x).toBeLessThan(1 - margenLateralFoto());
+    }
+  });
+});
+
+describe('D-127: de lado, el centro de la cara queda hacia la nariz', () => {
+  // Nariz a la izquierda (desvío negativo) o a la derecha; tres lecturas fijan el lado.
+  const mirando = (lado: 'izquierda' | 'derecha', cambios: Partial<LecturaEscaneo> = {}) =>
+    con({
+      yaw: 50,
+      narizDesvio: lado === 'izquierda' ? -0.2 : 0.2,
+      centroY: IDEAL.cy,
+      tamano: IDEAL.alto,
+      ...cambios,
+    });
+
+  it('mirando a la izquierda se espera en 0,42; a la derecha, en 0,58', () => {
+    expect(franjaCentroX('perfil', 'izquierda', 0)).toEqual({ minimo: 0.42, maximo: 0.42 });
+    const derecha = franjaCentroX('perfil', 'derecha', 0);
+    expect(derecha.minimo).toBeCloseTo(0.58, 5);
+    expect(indicacion(mirando('izquierda', { centroX: 0.24 }), 'perfil')).not.toBe('centrar');
+    expect(indicacion(mirando('izquierda', { centroX: 0.66 }), 'perfil')).toBe('centrar');
+    expect(indicacion(mirando('derecha', { centroX: 0.76 }), 'perfil')).not.toBe('centrar');
+    expect(indicacion(mirando('derecha', { centroX: 0.34 }), 'perfil')).toBe('centrar');
+  });
+
+  it('una cara centrada a 35° se acepta; pegada al borde de atrás, sin sitio para la nuca, no', () => {
+    for (const lado of ['izquierda', 'derecha'] as const) {
+      const centrada = mirando(lado, { yaw: 35, centroX: 0.5, anchoCara: cuadrado(IDEAL.alto) });
+      expect(correr(estadoInicial('perfil', 0), centrada, 2000).disparoEn).not.toBeNull();
+      const pegada = mirando(lado, {
+        centroX: lado === 'izquierda' ? 0.62 : 0.38,
+        anchoCara: cuadrado(IDEAL.alto),
+      });
+      expect(indicacion(pegada, 'perfil')).toBe('centrar');
     }
   });
 
-  it('el tamaño vale entre 0,25 y 0,80 del alto de la vista', () => {
-    expect(CONFIG_ESCANEO.tamanoMinimo).toBe(0.25);
-    expect(CONFIG_ESCANEO.tamanoMaximo).toBe(0.8);
-    const indicacion = (tamano: number) =>
-      correr(estadoInicial('frente', 0), con({ tamano }), 1000).diagnostico.indicacion;
-    expect(indicacion(0.24)).toBe('acercar');
-    expect(indicacion(0.26)).not.toBe('acercar');
-    expect(indicacion(0.79)).not.toBe('alejar');
-    expect(indicacion(0.82)).toBe('alejar');
+  it('sin saber aún el lado no pide centrar: primero pide girar', () => {
+    for (const centroX of [0.25, 0.75]) {
+      expect(indicacion(con({ yaw: 0, centroX }), 'perfil')).toBe('girarLado');
+    }
   });
 
-  it('la zona central y el tamaño se ajustan en el panel de desarrollo', () => {
-    ajustarUmbral('zonaCentral', -3);
-    expect(leerUmbral('zonaCentral')).toBe(0.5);
-    expect(
-      correr(estadoInicial('frente', 0), con({ centroX: 0.8 }), 1000).diagnostico.indicacion,
-    ).toBe('centrar');
-    ajustarUmbral('tamanoMinimo', 2);
-    expect(leerUmbral('tamanoMinimo')).toBe(0.35);
-    expect(
-      correr(estadoInicial('frente', 0), con({ tamano: 0.3 }), 1000).diagnostico.indicacion,
-    ).toBe('acercar');
-    restaurarUmbrales();
-    expect(leerUmbral('zonaCentral')).toBe(0.65);
+  it('la silueta no se voltea hasta tres lecturas seguidas hacia el otro lado', () => {
+    let estado = correr(estadoInicial('perfil', 0), mirando('izquierda'), 300).estado;
+    expect(estado.ladoGuia).toBe('izquierda');
+    const otra = mirando('derecha');
+    for (const [tiempo, esperado] of [
+      [400, 'izquierda'],
+      [500, 'izquierda'],
+      [600, 'derecha'],
+    ] as const) {
+      const salida = evaluarEscaneo(estado, otra, tiempo);
+      estado = salida.estado;
+      expect(salida.diagnostico.ladoGiro).toBe(esperado);
+    }
+    // Una vacilación suelta no cuenta.
+    const vacila = evaluarEscaneo(estado, mirando('izquierda'), 700);
+    const vuelve = evaluarEscaneo(vacila.estado, mirando('derecha'), 800);
+    expect(vuelve.estado).toMatchObject({ ladoGuia: 'derecha', lecturasCandidato: 0 });
+  });
+});
+
+describe('D-127: la cabeza derecha, solo de frente', () => {
+  it('más de 12° de inclinación, hacia cualquier lado, pide enderezarla', () => {
+    for (const inclinacion of [13, -13, 40, 340]) {
+      expect(indicacion({ ...DE_FRENTE, inclinacion })).toBe('enderezar');
+    }
+    for (const inclinacion of [0, 12, -12, 355]) {
+      expect(indicacion({ ...DE_FRENTE, inclinacion })).not.toBe('enderezar');
+    }
+    expect(inclinacionNormalizada(350)).toBe(-10);
   });
 
-  it('un solo mensaje a la vez, por prioridad: luz, rostro, tamaño, centrado y giro', () => {
-    const indicacion = (lectura: LecturaEscaneo) =>
-      correr(estadoInicial('frente', 0), lectura, 1000).diagnostico.indicacion;
-    expect(indicacion(con({ brillo: 10, tamano: 0.1, centroX: 0.95 }))).toBe('sinLuz');
-    expect(indicacion(con({ tamano: 0.1, centroX: 0.95, yaw: 30 }))).toBe('acercar');
-    expect(indicacion(con({ centroX: 0.95, yaw: 30 }))).toBe('centrar');
-    expect(indicacion(con({ yaw: 30 }))).toBe('mirarFrente');
+  it('de lado la inclinación no se mira', () => {
+    const lectura = con({ yaw: 50, inclinacion: 30 });
+    expect(correr(estadoInicial('perfil', 0), lectura, 2000).disparoEn).not.toBeNull();
+  });
+});
+
+describe('D-127: un solo mensaje a la vez', () => {
+  it('por prioridad: luz, rostro, tamaño, centrado, cabello, giro e inclinación', () => {
+    const todoMal = { centroX: 0.95, yaw: 30, inclinacion: 30 };
+    expect(indicacion(con({ ...todoMal, brillo: 10, tamano: 0.1 }))).toBe('sinLuz');
+    expect(indicacion(con({ ...todoMal, rostros: 2, tamano: 0.1 }))).toBe('variosRostros');
+    expect(indicacion(con({ ...todoMal, tamano: 0.1 }))).toBe('acercar');
+    expect(indicacion(con(todoMal))).toBe('centrar');
+    expect(indicacion(con({ centroY: 0.42, yaw: 30 }))).toBe('cabello');
+    expect(indicacion(con({ yaw: 30, inclinacion: 30 }))).toBe('mirarFrente');
+    expect(indicacion(con({ inclinacion: 30 }))).toBe('enderezar');
   });
 
-  it('de perfil, con el giro empezado pero corto, dice «Gira un poco más»', () => {
-    const indicacion = (yaw: number) =>
-      correr(estadoInicial('perfil', 0), con({ yaw }), 1000).diagnostico.indicacion;
-    expect(indicacion(3)).toBe('girarLado');
-    expect(indicacion(12)).toBe('giraMas');
-    expect(indicacion(-12)).toBe('giraMas');
-    expect(indicacion(25)).not.toBe('giraMas');
-  });
-
-  it('el lado del giro se conoce con más de 8° y la silueta/flecha se orienta a ese lado', () => {
+  it('el lado del giro se conoce con más de 8°', () => {
     expect(ladoDeGiro(6 * SIGNO_YAW_IZQUIERDA, false)).toBeNull();
     expect(ladoDeGiro(9 * SIGNO_YAW_IZQUIERDA, false)).toBe('izquierda');
     expect(ladoDeGiro(-9 * SIGNO_YAW_IZQUIERDA, false)).toBe('derecha');
@@ -407,7 +574,7 @@ describe('T10.83: perfil sin tope superior y lado de la nariz (D-103)', () => {
   it('el diagnóstico lleva el lado de la nariz', () => {
     const { diagnostico } = correr(
       estadoInicial('perfil', 0),
-      con({ yaw: 25, narizDesvio: 0.18 }),
+      con({ yaw: 45, narizDesvio: 0.18 }),
       300,
     );
     expect(diagnostico.ladoGiro).toBe('derecha');

@@ -2,7 +2,7 @@
 import {
   ALTO_DISPARADOR,
   altoDeLineas,
-  altoFilaEnlaces,
+  altoLineaApoyo,
   altoMensajeGuia,
   altoZonaControles,
   medidasVista,
@@ -31,31 +31,31 @@ describe('T10.83: zona de controles de alto fijo', () => {
   it('el alto reservado crece con la fuente grande y nunca baja del mínimo táctil', () => {
     expect(altoDeLineas(16, 2, 1)).toBe(32);
     expect(altoDeLineas(16, 2, 1.3)).toBe(42);
-    expect(altoFilaEnlaces(1)).toBeGreaterThanOrEqual(44);
+    expect(altoLineaApoyo(1)).toBeGreaterThanOrEqual(44);
+    expect(altoLineaApoyo(1.3)).toBeGreaterThanOrEqual(altoLineaApoyo(1));
     expect(altoMensajeGuia(1.3)).toBeGreaterThan(altoMensajeGuia(1));
     expect(altoZonaControles(1.3)).toBeGreaterThan(altoZonaControles(1));
   });
 
-  it('cabe a 720×1280 con densidad 320 y font_scale 1,3, con el menú inferior visible', () => {
-    // 720×1280 a 320 dpi = 360×640 dp. Reservas: barra de estado, cabecera con título y subtítulo a
-    // 1,3, barra de navegación del sistema y menú inferior de la app.
+  it('cabe a 720×1280 con densidad 320 y font_scale 1,3, sin el menú inferior (D-127)', () => {
+    // 720×1280 a 320 dpi = 360×640 dp. Reservas: barra de estado, cabecera con título, subtítulo y
+    // barritas a 1,3, y barra de navegación del sistema.
     const ventana = { ancho: 360, alto: 640 };
     const barraEstado = 24;
-    const cabecera = Math.ceil(28 * 1.3) + Math.ceil(16 * 1.3) + 12;
+    const barritas = 8;
+    const cabecera = Math.ceil(28 * 1.3) + Math.ceil(16 * 1.3) + barritas + 12;
     const barraSistema = 48;
-    const menuInferior = 64;
     const relleno = 8 * 2;
     const zona = altoZonaControles(1.3);
-    const libre =
-      ventana.alto - barraEstado - cabecera - barraSistema - menuInferior - zona - relleno;
+    const libre = ventana.alto - barraEstado - cabecera - barraSistema - zona - relleno;
     expect(zona).toBeLessThan(ventana.alto / 2);
     const vista = medidasVista({ ancho: ventana.ancho - 48, alto: libre });
     // La vista previa sigue siendo usable (no se queda en cero) y toda la pantalla cabe sin scroll.
-    expect(vista.alto).toBeGreaterThanOrEqual(140);
-    expect(vista.ancho).toBeGreaterThanOrEqual(98);
-    expect(
-      barraEstado + cabecera + vista.alto + relleno + zona + menuInferior + barraSistema,
-    ).toBeLessThanOrEqual(ventana.alto);
+    expect(vista.alto).toBeGreaterThanOrEqual(200);
+    expect(vista.ancho).toBeGreaterThanOrEqual(140);
+    expect(barraEstado + cabecera + vista.alto + relleno + zona + barraSistema).toBeLessThanOrEqual(
+      ventana.alto,
+    );
     expect(ALTO_DISPARADOR).toBeGreaterThanOrEqual(44);
   });
 });

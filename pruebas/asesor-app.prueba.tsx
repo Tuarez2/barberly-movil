@@ -7,7 +7,7 @@
 //   consultaEstiloId, además de estado vacío.
 import 'react-native-gesture-handler/jestSetup';
 
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import {
@@ -72,7 +72,6 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   useSesion: () => ({ perfil: mockPerfil }),
 }));
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
-jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => {
@@ -240,6 +239,9 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
     await renderConConsultas(<PestanaAsesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    // «Revisar mis fotos» sale a los 20 s o si la cámara no puede escanear (D-127): aquí, lo segundo.
+    await screen.findByTestId('guia-perfil');
+    await act(async () => camara.alSinAnalisis?.('front'));
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 

@@ -414,8 +414,6 @@ export const textos = {
     cerrar: 'Cerrar el asesor',
     // T10.83: los avisos importantes de la cámara se leen completos en una hoja inferior.
     entendido: 'Entendido',
-    sinConexionCamara:
-      'Sin conexión. Necesitas conexión para analizar tus fotos. Revisa tu internet e intenta de nuevo.',
     // App 2.0 (73:693): "Descubre tu" y, en cursiva, "estilo."
     descubre: ['Descubre tu ', 'estilo.'] as const,
     muestraRostro: 'Rostro ovalado',
@@ -430,31 +428,37 @@ export const textos = {
     pistaAcepto: 'Necesario para usar el asesor',
     tomarSelfie: 'Tomar selfie',
     elegirGaleria: 'Elegir de la galería',
-    // Cámara (58:135; T5.4, IA-02) con captura guiada (D-76, T8.34): frente → perfil (se puede
-    // omitir) → nuca (opcional). Sin detección de rostro en el teléfono: la silueta solo orienta.
+    // Cámara (58:135; T5.4, IA-02) con captura guiada (D-76, D-127): de frente → de lado → nuca
+    // (opcional, desde la revisión).
     poses: {
       frente: {
-        paso: 'Paso 1 de 2 · Frente',
-        guia: 'Centra tu rostro en la guía',
+        nombre: 'De frente',
         camara: 'Vista previa de la cámara con la guía para la foto de frente',
-        consejos: ['Mira al frente', 'Sin gorra', 'Pelo seco'],
       },
       perfil: {
-        paso: 'Paso 2 de 2 · Perfil',
-        guia: 'Gira la cabeza y muestra un lado',
-        camara: 'Vista previa de la cámara con la guía para la foto de perfil',
-        consejos: ['De lado', 'Oreja visible', 'Sin gorra'],
+        nombre: 'De lado',
+        camara: 'Vista previa de la cámara con la guía para la foto de lado',
       },
       nuca: {
-        paso: 'Nuca (opcional)',
-        guia: 'Pídele a alguien que te la tome',
+        nombre: 'Nuca',
         camara: 'Vista previa de la cámara con la guía para la foto de la nuca',
-        consejos: ['De espaldas', 'Cuello despejado', 'Pelo seco'],
       },
     },
-    // Quien sostiene el teléfono toma la nuca con la cámara trasera (T10.84).
-    ayudaNuca:
-      'Para quien sostiene el teléfono: toma la foto de la nuca, de espaldas y con el cuello despejado.',
+    pasoDe: (paso: number, nombre: string) => `Paso ${paso} de 2 · ${nombre}`,
+    nucaInstruccion: 'Encuadra la nuca en la silueta',
+    // Línea de apoyo bajo la instrucción (D-127).
+    apoyo: {
+      frente: 'Sin gorra, que se vea todo tu cabello',
+      lado: 'Con esta foto verás cómo te quedaría el corte',
+      sinSimulaciones: 'Así vemos los lados y la nuca',
+      flash: 'Toca el botón para tomarla con flash',
+      sinAnalisis: 'Toca el botón para tomar la foto',
+      nuca: 'Que la tome otra persona, con el cuello despejado',
+      trasera: {
+        frente: 'Sin gorra, que se vea todo su cabello',
+        lado: 'Con esta foto verá cómo le quedaría el corte',
+      },
+    },
     // Pantalla «Revisa tus fotos» (T10.84, D-103): el análisis se envía solo con «Analizar mis fotos».
     revision: {
       subtitulo: 'Revisa tus fotos',
@@ -467,16 +471,15 @@ export const textos = {
       repetirFoto: (foto: string) => `Repetir ${foto.toLowerCase()}`,
       verEnGrande: (foto: string) => `${foto}. Toca para verla en grande`,
       cerrarFoto: 'Cerrar la foto',
-      fotoDe: { frente: 'Foto de frente', perfil: 'Foto de perfil', nuca: 'Foto de la nuca' },
+      fotoDe: { frente: 'Foto de frente', perfil: 'Foto de lado', nuca: 'Foto de la nuca' },
       tomada: (foto: string) => `${foto} tomada`,
-      agregarPerfil: '+ Agregar perfil (recomendado)',
+      agregarPerfil: '+ Agregar foto de lado (recomendado)',
       agregarNuca: '+ Agregar la nuca (opcional)',
       quitarNuca: 'Quitar la nuca',
       revisar: 'Revisar mis fotos',
-      volver: 'Volver a la revisión',
       hoja: {
         titulo: ['Agregar ', 'foto.'],
-        perfil: 'Escanea el perfil con la cámara o elige una foto de la galería.',
+        perfil: 'Escanea la foto de lado con la cámara o elige una de la galería.',
         nuca: 'Pide a otra persona que tome la nuca con la cámara trasera, o elige una foto de la galería.',
         camaraPerfil: 'Escanear con la cámara',
         camaraNuca: 'Tomar con la cámara trasera',
@@ -484,53 +487,52 @@ export const textos = {
         cerrar: 'Cerrar',
       },
     },
-    // Escaneo guiado (D-103): indicación según lo que ve el detector del teléfono.
+    // Escaneo guiado (D-103, D-127): instrucción según lo que ve el detector del teléfono.
     escaneo: {
-      sinRostro: 'Ubica tu rostro en la pantalla',
+      centraOvalo: 'Centra tu rostro en el óvalo',
+      ubicaSilueta: 'Ubica tu rostro en la silueta',
       variosRostros: 'Que se vea solo un rostro',
       sinLuz: 'Busca más luz',
-      acercar: 'Acércate',
-      alejar: 'Aléjate',
-      centrar: 'Muévete al centro',
+      acercar: 'Acércate un poco',
+      alejar: 'Aléjate un poco',
+      cabello: 'Aléjate un poco, que se vea tu cabello',
       mirarFrente: 'Mira al frente',
-      girarLado: 'Gira la cabeza a un lado',
+      girarLado: 'Gira la cabeza de lado',
       giraMas: 'Gira un poco más',
       giraMenos: 'Gira un poco menos',
-      quieto: 'Quieto…',
-      listo: '¡Listo!',
-      manual: 'Tomar las fotos manualmente',
-      pistaManual: 'Desactiva el escaneo automático y usa el disparador',
-      progreso: 'Avance del escaneo',
+      enderezar: 'Endereza la cabeza',
+      quieto: 'Perfecto, no te muevas',
       fotoTomada: 'Foto tomada',
       // T10.80: con la cámara trasera quien mira la pantalla es otra persona; las instrucciones van a quien
       // sostiene el teléfono.
       trasera: {
-        sinRostro: 'Apunta la cámara al rostro',
+        centraOvalo: 'Centra su rostro en el óvalo',
+        ubicaSilueta: 'Ubica su rostro en la silueta',
         variosRostros: 'Que se vea solo un rostro',
         sinLuz: 'Busca más luz',
-        acercar: 'Acércate',
-        alejar: 'Aléjate',
-        centrar: 'Centra el rostro en la pantalla',
+        acercar: 'Acércate un poco',
+        alejar: 'Aléjate un poco',
+        cabello: 'Aléjate un poco, que se vea su cabello',
         mirarFrente: 'Pídele que mire al frente',
-        girarLado: 'Pídele que gire la cabeza a un lado',
+        girarLado: 'Pídele que gire la cabeza de lado',
         giraMas: 'Pídele que gire un poco más',
         giraMenos: 'Pídele que gire un poco menos',
-        quieto: 'Pídele que se quede quieto…',
-        listo: '¡Listo!',
+        enderezar: 'Pídele que enderece la cabeza',
+        quieto: 'Perfecto, que no se mueva',
       },
+      // Se lee al lector de pantalla en lugar de la línea de apoyo corta.
       sinAnalisis:
-        'Esta cámara no admite el escaneo automático. Toma las fotos con el disparador o elige una de la galería.',
-      // Versión corta para la zona fija; la completa va en accessibilityLabel.
-      sinAnalisisCorto: 'Sin escaneo en esta cámara: usa el disparador',
+        'Esta cámara no admite el escaneo automático. Toca el botón para tomar la foto o elige una de la galería.',
     },
     pasoAnalisis: 'Análisis',
-    seAnaliza: 'Tus fotos solo se analizan y no se guardan.',
+    fotosNoSeGuardan: 'Tus fotos no se guardan',
     capturar: 'Tomar la foto',
     pistaCapturar: 'Toma la foto de esta pose',
     abrirGaleria: 'Elegir una foto de la galería',
     girarCamara: 'Cambiar de cámara',
-    // Flash (T8.35, D-76): solo con la cámara trasera; la frontal de muchos Android no tiene.
+    // Flash (T8.35, D-76): el del teléfono con la trasera; con la frontal, la pantalla se ilumina.
     flash: { off: 'Apagado', on: 'Encendido', auto: 'Auto' },
+    flashLetraAuto: 'A',
     flashEtiqueta: (modo: string) => `Flash: ${modo.toLocaleLowerCase('es')}`,
     pistaFlash: 'Cambia entre apagado, encendido y automático',
     pistaFlashFrontal: 'Al tomar la foto, la pantalla se ilumina para alumbrar tu cara',

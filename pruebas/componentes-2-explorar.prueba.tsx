@@ -10,8 +10,9 @@ import { Chip } from '@/componentes/chip';
 import {
   MarcoNavFlotante,
   ProveedorAlturaNav,
-  useAvisarCamaraVisible,
   useMargenNavFlotante,
+  useOcultarMenu,
+  usePestanaPrevia,
 } from '@/componentes/marco-nav-flotante';
 import { Pestanas } from '@/componentes/pestanas';
 import { PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
@@ -201,33 +202,68 @@ describe('T10.60: marco flotante compartido (70:842 y 77:1022)', () => {
     },
   );
 
-  it('T10.62: en modo claro, el marco solo se oscurece con la cámara del Asesor visible (D-100)', async () => {
+  it('D-127: el menú se oculta solo en el Asesor a pantalla completa y vuelve después', async () => {
     const rutas = ['explorar', 'citas', 'asesor', 'perfil'];
-    function Camara({ visible }: { visible: boolean }) {
-      useAvisarCamaraVisible(visible);
+    function Pantalla({ completa }: { completa: boolean }) {
+      useOcultarMenu(completa);
       return null;
     }
-    const marco = (index: number, camara: boolean) => (
+    const marco = (index: number, completa: boolean) => (
       <ProveedorAlturaNav>
-        <Camara visible={camara} />
+        <Pantalla completa={completa} />
         <MarcoNavFlotante {...propsBarra(rutas, index).props} pestanas={PESTANAS_CLIENTE} />
       </ProveedorAlturaNav>
     );
     const vista = await render(marco(2, false));
 
-    for (const [index, camara, paleta, fondoBarra] of [
-      [2, false, claro, claro.colorSuperficie],
-      [2, true, colores.oscuro, colores.oscuro.colorFondo],
-      [0, true, claro, claro.colorSuperficie],
-      [2, false, claro, claro.colorSuperficie],
+    for (const [index, completa, oculto] of [
+      [2, false, false],
+      [2, true, true],
+      [0, true, false],
+      [2, false, false],
     ] as const) {
-      await vista.rerender(marco(index, camara));
-      expect(estiloPlano(screen.getByTestId('nav-flotante'))).toMatchObject({
-        backgroundColor: fondoBarra,
-        borderColor: paleta.colorBorde,
-      });
-      expect(estiloPlano(screen.getByText('Mis citas')).color).toBe(paleta.colorTextoSecundario);
-      expect(colorFinalDelVelo(vista.toJSON())).toBe(Number(processColor(paleta.colorFondo)) >>> 0);
+      await vista.rerender(marco(index, completa));
+      const menu = screen.getByTestId('menu-flotante', { includeHiddenElements: true });
+      expect(menu.props.accessibilityElementsHidden).toBe(oculto);
+      expect(menu.props.pointerEvents).toBe(oculto ? 'none' : 'box-none');
+      expect(screen.queryByTestId('nav-flotante') === null).toBe(oculto);
+      // Siempre con los colores de la app: ya no se oscurece con la cámara.
+      expect(
+        estiloPlano(screen.getByTestId('nav-flotante', { includeHiddenElements: true })),
+      ).toMatchObject({ backgroundColor: claro.colorSuperficie });
+      if (!oculto) {
+        expect(colorFinalDelVelo(vista.toJSON())).toBe(
+          Number(processColor(claro.colorFondo)) >>> 0,
+        );
+      }
+    }
+  });
+
+  it('D-127: recuerda la pestaña en la que se estaba antes de entrar al Asesor', async () => {
+    const rutas = ['explorar', 'citas', 'asesor', 'perfil'];
+    let previa: () => string | null = () => null;
+    function Leer() {
+      previa = usePestanaPrevia();
+      return null;
+    }
+    const marco = (index: number) => (
+      <ProveedorAlturaNav>
+        <Leer />
+        <MarcoNavFlotante {...propsBarra(rutas, index).props} pestanas={PESTANAS_CLIENTE} />
+      </ProveedorAlturaNav>
+    );
+    const vista = await render(marco(2));
+    expect(previa()).toBeNull();
+
+    for (const [index, esperada] of [
+      [1, 'citas'],
+      [2, 'citas'],
+      [3, 'perfil'],
+      [2, 'perfil'],
+      [0, 'explorar'],
+    ] as const) {
+      await vista.rerender(marco(index));
+      expect(previa()).toBe(esperada);
     }
   });
 

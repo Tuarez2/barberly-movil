@@ -2,7 +2,7 @@
 // builds de desarrollo (__DEV__): en producción no se renderiza ni se muestra nada. Lee números y
 // cambia umbrales en memoria; no guarda nada.
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   ajustarUmbral,
@@ -17,7 +17,8 @@ import {
   type UmbralAjustable,
   UMBRALES_AJUSTABLES,
 } from './logica';
-import { useLecturas } from './lecturas';
+import { margenLateralFoto } from './geometria';
+import { useLecturas, useMedidaFoto } from './lecturas';
 import { CALIBRACION_VISTA, cambiarCalibracionVista, restaurarCalibracionVista } from './vista';
 
 const AJUSTABLES = Object.keys(UMBRALES_AJUSTABLES) as UmbralAjustable[];
@@ -34,6 +35,7 @@ function numero(valor: number | null, decimales = 1, unidad = ''): string {
 
 export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
   const lecturas = useLecturas();
+  const foto = useMedidaFoto();
   // Los umbrales viven fuera de React: este contador solo vuelve a pintar el panel al ajustarlos.
   const [, repintar] = useState(0);
   if (!__DEV__) return null;
@@ -43,7 +45,7 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
     repintar((n) => n + 1);
   };
   return (
-    <View pointerEvents="box-none" style={estilos.panel} testID="panel-umbrales">
+    <ScrollView style={estilos.panel} testID="panel-umbrales">
       <Text style={estilos.titulo}>Umbrales (solo desarrollo)</Text>
       <Text style={estilos.linea} testID="panel-umbrales-rostro">
         Rostros {lecturas.rostros} · pose {pose} · cámara {trasera ? 'trasera' : 'frontal'}
@@ -71,8 +73,15 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-posicion">
         Centro {numero(lecturas.centroX, 2)}, {numero(lecturas.centroY, 2)} (zona{' '}
-        {CONFIG_ESCANEO.zonaCentral}) · tamaño {numero(lecturas.tamano, 2)} (
-        {CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
+        {CONFIG_ESCANEO.zonaCentral}, de lado {CONFIG_ESCANEO.zonaCentralLado}) · tamaño{' '}
+        {numero(lecturas.tamano, 2)} ({CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
+      </Text>
+      <Text style={estilos.linea} testID="panel-umbrales-foto">
+        Última foto{' '}
+        {foto
+          ? `${foto.ancho}×${foto.alto} (${(Math.min(foto.ancho, foto.alto) / Math.max(foto.ancho, foto.alto)).toFixed(2)})`
+          : '—'}{' '}
+        · margen por costado {margenLateralFoto().toFixed(2)}
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-vista">
         Vista {numero(lecturas.vistaX, 2)},{numero(lecturas.vistaY, 2)}{' '}
@@ -154,7 +163,7 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
           <Text style={estilos.textoBoton}>Restaurar</Text>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -162,6 +171,7 @@ const estilos = StyleSheet.create({
   panel: {
     backgroundColor: 'rgba(0,0,0,0.72)',
     borderRadius: 8,
+    bottom: 8,
     left: 8,
     padding: 8,
     position: 'absolute',

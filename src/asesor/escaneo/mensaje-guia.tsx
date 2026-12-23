@@ -1,9 +1,10 @@
-// Mensaje de la guía del escaneo (D-103, T10.82/T10.83): vive en la zona reservada bajo la vista
-// previa, no sobre la cara. Se lee en pantalla de inmediato y se anuncia al lector de pantalla como
-// región en vivo, sin repetir el mismo mensaje y como máximo uno cada ~1,5 s.
+// Instrucción en vivo y línea de apoyo de la cámara (D-103, D-127): viven en la zona reservada bajo la
+// vista previa, no sobre la cara. La instrucción se lee de inmediato y se anuncia al lector de
+// pantalla como región en vivo, sin repetir el mismo mensaje y como máximo uno cada ~1,5 s.
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 
+import type { PoseAsesor } from '@/api/asesor';
 import { tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 
@@ -13,24 +14,59 @@ import type { Indicacion } from './logica';
 const t = textos.asesor;
 
 // Con la trasera la instrucción va a quien sostiene el teléfono, no a quien posa (T10.80).
-export function textoDeIndicacion(indicacion: Indicacion, trasera: boolean): string {
-  return trasera ? t.escaneo.trasera[indicacion] : t.escaneo[indicacion];
+export function textoDeIndicacion(
+  indicacion: Indicacion,
+  trasera: boolean,
+  pose: PoseAsesor = 'frente',
+): string {
+  const grupo = trasera ? t.escaneo.trasera : t.escaneo;
+  if (indicacion === 'sinRostro' || indicacion === 'centrar') {
+    return pose === 'perfil' ? grupo.ubicaSilueta : grupo.centraOvalo;
+  }
+  if (indicacion === 'listo') return grupo.quieto;
+  return grupo[indicacion];
+}
+
+export interface DatosApoyo {
+  pose: PoseAsesor;
+  trasera: boolean;
+  sinAnalisis: boolean;
+  indicacion: Indicacion | null;
+  conFlash: boolean;
+  simulaciones: number;
+}
+
+// La línea de apoyo bajo la instrucción.
+export function lineaDeApoyo({
+  pose,
+  trasera,
+  sinAnalisis,
+  indicacion,
+  conFlash,
+  simulaciones,
+}: DatosApoyo): string {
+  if (pose === 'nuca') return t.apoyo.nuca;
+  if (sinAnalisis) return t.apoyo.sinAnalisis;
+  // Con poca luz no hay captura automática, pero el flash alumbra al tocar el botón.
+  if (indicacion === 'sinLuz' && conFlash) return t.apoyo.flash;
+  if (pose === 'frente') return trasera ? t.apoyo.trasera.frente : t.apoyo.frente;
+  if (simulaciones <= 0) return t.apoyo.sinSimulaciones;
+  return trasera ? t.apoyo.trasera.lado : t.apoyo.lado;
 }
 
 interface Props {
   indicacion: Indicacion;
   trasera: boolean;
+  pose: PoseAsesor;
   // Alto reservado (no cambia con el texto).
   alto: number;
-  // Acción de accesibilidad: pasar al modo manual desde el mensaje.
-  alElegirManual: () => void;
   // Solo desarrollo: una pulsación larga abre el panel de umbrales.
   alPulsarLargo?: () => void;
 }
 
-export function MensajeGuia({ indicacion, trasera, alto, alElegirManual, alPulsarLargo }: Props) {
+export function MensajeGuia({ indicacion, trasera, pose, alto, alPulsarLargo }: Props) {
   const { colores } = useTema();
-  const mensaje = textoDeIndicacion(indicacion, trasera);
+  const mensaje = textoDeIndicacion(indicacion, trasera, pose);
   const [anuncio, setAnuncio] = useState('');
   const estadoAnuncio = useRef<EstadoAnuncio>(SIN_ANUNCIOS);
 
@@ -45,25 +81,19 @@ export function MensajeGuia({ indicacion, trasera, alto, alElegirManual, alPulsa
     return () => clearTimeout(temporizador);
   }, [mensaje]);
 
-  const aviso = indicacion === 'sinLuz';
   return (
     <>
       <Text
         accessible
-        accessibilityActions={[{ name: 'manual', label: t.escaneo.manual }]}
-        accessibilityHint={t.escaneo.pistaManual}
         accessibilityLabel={mensaje}
         accessibilityRole="text"
         // Se lee por `escaneo-anuncio`, con límite de ritmo; esta línea es la versión visual.
         numberOfLines={2}
-        onAccessibilityAction={(evento) => {
-          if (evento.nativeEvent.actionName === 'manual') alElegirManual();
-        }}
         onLongPress={__DEV__ ? alPulsarLargo : undefined}
         style={[
           tipografia.textoChicoFuerte,
           estilos.mensaje,
-          { color: aviso ? colores.colorAcentoTexto : colores.colorTinta, height: alto },
+          { color: colores.colorTinta, height: alto },
         ]}
         testID="escaneo-indicacion"
       >

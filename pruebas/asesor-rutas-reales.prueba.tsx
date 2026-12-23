@@ -58,7 +58,6 @@ jest.mock('react-native-worklets', () => ({
   getUIRuntimeHolder: () => ({}),
 }));
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
-jest.mock('@/asesor/escaneo/guia-escaneo', () => require('./camara-simulada').moduloGuia());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => {
@@ -212,6 +211,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     const disparador = await screen.findByTestId('boton-capturar');
     await fireEvent.press(disparador);
     // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    // «Revisar mis fotos» sale a los 20 s o si la cámara no puede escanear (D-127): aquí, lo segundo.
+    await screen.findByTestId('guia-perfil');
+    await act(async () => camara.alSinAnalisis?.('front'));
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
@@ -280,6 +282,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    // «Revisar mis fotos» sale a los 20 s o si la cámara no puede escanear (D-127): aquí, lo segundo.
+    await screen.findByTestId('guia-perfil');
+    await act(async () => camara.alSinAnalisis?.('front'));
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
 
@@ -444,6 +449,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     // Captura → Recomendaciones → Pruébatelo → Dónde hacértelo.
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     // T10.84: solo la foto de frente; se pasa a la revisión sin perfil y se analiza.
+    // «Revisar mis fotos» sale a los 20 s o si la cámara no puede escanear (D-127): aquí, lo segundo.
+    await screen.findByTestId('guia-perfil');
+    await act(async () => camara.alSinAnalisis?.('front'));
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
@@ -532,6 +540,9 @@ describe('T10.152 (D-114, RN-27): salir de Dónde hacértelo a Explorar', () => 
     jest.useRealTimers();
 
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    // «Revisar mis fotos» sale a los 20 s o si la cámara no puede escanear (D-127): aquí, lo segundo.
+    await screen.findByTestId('guia-perfil');
+    await act(async () => camara.alSinAnalisis?.('front'));
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
     await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
