@@ -20,7 +20,6 @@ import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import {
-  ESTILOS_CORTE,
   MAXIMO_FOTOS_PORTAFOLIO,
   type CodigoEstiloCorte,
   type FotoPortafolio,
@@ -41,10 +40,10 @@ import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { BotonCircular } from '@/componentes/boton-circular';
 import { CampoTexto } from '@/componentes/campo-texto';
-import { Chip } from '@/componentes/chip';
 import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
+import { HojaEstiloCorte } from '@/componentes/hoja-estilo-corte';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -113,6 +112,9 @@ export default function MisTrabajos() {
   // Estado del formulario de subida dentro de la hoja inferior.
   const [uriElegida, setUriElegida] = useState<string | null>(null);
   const [estiloElegido, setEstiloElegido] = useState<CodigoEstiloCorte | null>(null);
+  // D-131: lo que propuso la IA para la foto y la hoja con la lista de cortes.
+  const [estiloSugerido, setEstiloSugerido] = useState<CodigoEstiloCorte | null>(null);
+  const [eligiendoEstilo, setEligiendoEstilo] = useState(false);
   const [descripcion, setDescripcion] = useState('');
   const [consentimiento, setConsentimiento] = useState(false);
   const [errorFormulario, setErrorFormulario] = useState<string | null>(null);
@@ -159,6 +161,8 @@ export default function MisTrabajos() {
     descripcionTocadaRef.current = false;
     setUriElegida(null);
     setEstiloElegido(null);
+    setEstiloSugerido(null);
+    setEligiendoEstilo(false);
     setDescripcion('');
     setConsentimiento(false);
     setErrorFormulario(null);
@@ -182,6 +186,7 @@ export default function MisTrabajos() {
       .then((datos) => {
         if (idAnalisisRef.current !== idActual || controlador.signal.aborted) return;
         setRostroFrontalDetectado(datos.rostroFrontal);
+        setEstiloSugerido(datos.estilo);
         if (datos.estilo && !estiloTocadoRef.current) {
           setEstiloElegido(datos.estilo);
         }
@@ -766,20 +771,30 @@ export default function MisTrabajos() {
                 </Text>
               ) : null}
             </View>
-            <View style={estilos.chipsEstilos}>
-              {ESTILOS_CORTE.map((estilo) => (
-                <Chip
-                  key={estilo.codigo}
-                  etiqueta={estilo.nombre}
-                  seleccionado={estiloElegido === estilo.codigo}
-                  alPresionar={() => {
-                    estiloTocadoRef.current = true;
-                    setEstiloElegido(estilo.codigo);
-                  }}
-                  testID={`chip-estilo-${estilo.codigo}`}
-                />
-              ))}
-            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint={tAgregar.pistaElegirEstilo}
+              onPress={() => {
+                haptica.toque();
+                setEligiendoEstilo(true);
+              }}
+              style={[
+                estilos.selectorEstilo,
+                { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+              ]}
+              testID="boton-elegir-estilo"
+            >
+              <Text
+                style={[
+                  tipografia.cuerpo,
+                  estilos.flexible,
+                  { color: estiloElegido ? colores.colorTinta : colores.colorTextoSecundario },
+                ]}
+              >
+                {estiloElegido ? nombreEstiloCorte(estiloElegido) : tAgregar.elegirEstilo}
+              </Text>
+              <Icono nombre="abajo" color={colores.colorTextoSecundario} tamano={18} />
+            </Pressable>
           </View>
 
           <CampoTexto
@@ -855,6 +870,18 @@ export default function MisTrabajos() {
             />
           )}
         </KeyboardAwareScrollView>
+        {/* Dentro de la hoja del formulario: así queda encima de ella. */}
+        <HojaEstiloCorte
+          visible={eligiendoEstilo}
+          elegido={estiloElegido}
+          sugerido={estiloSugerido}
+          alElegir={(codigo) => {
+            estiloTocadoRef.current = true;
+            setEstiloElegido(codigo);
+            setEligiendoEstilo(false);
+          }}
+          alCerrar={() => setEligiendoEstilo(false)}
+        />
       </HojaInferior>
 
       {/* Hoja de confirmación de borrado */}
@@ -981,7 +1008,15 @@ const estilos = StyleSheet.create({
     justifyContent: 'space-between',
     gap: espacios.espacio2,
   },
-  chipsEstilos: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio2 },
+  selectorEstilo: {
+    alignItems: 'center',
+    borderRadius: radios.radioChico,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    minHeight: espacios.espacio7,
+    paddingHorizontal: espacios.espacio4,
+  },
   filaConsentimiento: {
     alignItems: 'center',
     flexDirection: 'row',

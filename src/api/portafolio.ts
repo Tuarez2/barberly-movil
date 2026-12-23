@@ -67,7 +67,7 @@ export async function listarPortafolio(
   const meta = respuesta.meta as unknown as RespuestaPortafolio['meta'] | undefined;
   return {
     datos: respuesta.datos,
-    meta: meta ?? { total: respuesta.datos.length, siguienteCursor: null },
+    meta: meta ?? { total: respuesta.datos.length, estilosConFotos: [], siguienteCursor: null },
   };
 }
 
