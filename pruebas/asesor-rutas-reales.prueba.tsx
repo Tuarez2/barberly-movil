@@ -131,6 +131,9 @@ const RESULTADO: DatosConsultaEstiloApp = {
         descripcion: 'Degradado que empieza sobre la oreja',
       },
       motivo: 'Suaviza los laterales y equilibra tu rostro',
+      indicacionBarbero: 'Degradado bajo en los lados y arriba con textura.',
+      semanasMantenimiento: 2,
+      minutosPeinado: 3,
     },
     {
       estilo: {
@@ -139,6 +142,9 @@ const RESULTADO: DatosConsultaEstiloApp = {
         descripcion: 'Volumen alto hacia arriba y atrás',
       },
       motivo: 'Aprovecha tu cabello ondulado',
+      indicacionBarbero: 'Degradado bajo en los lados y arriba con textura.',
+      semanasMantenimiento: 2,
+      minutosPeinado: 3,
     },
   ],
   pruebasRestantes: 4,
@@ -455,7 +461,7 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor/recomendaciones'));
-    await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
+    await fireEvent.press(await screen.findByTestId('boton-ver-como-fade-bajo'));
     await screen.findByTestId('pruebatelo-resultado-fade-bajo');
     await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
 
@@ -500,6 +506,9 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
     await fireEvent.press(await screen.findByTestId('boton-volver-recomendaciones'));
+    // D-128: hay una simulación sin guardar, así que pregunta antes de salir.
+    expect(router.getPathname()).toBe('/asesor/recomendaciones');
+    await fireEvent.press(await screen.findByTestId('hoja-salir-asesor-cancelar'));
     await waitFor(() => expect(router.getPathname()).toBe('/asesor'));
     expect(fotoPruebateloReserva()).toBeNull();
   });
@@ -545,7 +554,7 @@ describe('T10.152 (D-114, RN-27): salir de Dónde hacértelo a Explorar', () => 
     await act(async () => camara.alSinAnalisis?.('front'));
     await fireEvent.press(await screen.findByTestId('boton-ir-a-revision'));
     await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
-    await fireEvent.press(await screen.findByTestId('boton-pruebatelo'));
+    await fireEvent.press(await screen.findByTestId('boton-ver-como-fade-bajo'));
     await screen.findByTestId('pruebatelo-resultado-fade-bajo');
     await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
     const explorar = await screen.findByTestId('boton-explorar-barberias');

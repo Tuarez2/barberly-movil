@@ -153,6 +153,30 @@ describe('T5.2: Descubre tu estilo (73:665)', () => {
     expect(screen.getByTestId('casilla-consentimiento')).toBeTruthy();
   });
 
+  it('D-128: la pantalla de consentimiento dice los límites de la API y que cada análisis usa una simulación', async () => {
+    mockPerfil = { ...PERFIL, limitesIa: { analisisDiarios: 5, simulacionesMensuales: 6 } };
+    api();
+    await renderConConsultas(<Asesor />);
+
+    expect(await screen.findByTestId('limites-asesor')).toHaveTextContent(
+      '5 análisis al día y 6 simulaciones al mes. Cada análisis usa una simulación para mostrarte la primera opción.',
+    );
+  });
+
+  it('D-128: sin simulaciones restantes no dice que el análisis usa una', async () => {
+    mockPerfil = {
+      ...PERFIL,
+      pruebasIaRestantes: 0,
+      limitesIa: { analisisDiarios: 5, simulacionesMensuales: 6 },
+    };
+    api();
+    await renderConConsultas(<Asesor />);
+
+    expect((await screen.findByTestId('limites-asesor')).props.children).toBe(
+      '5 análisis al día y 6 simulaciones al mes.',
+    );
+  });
+
   it('IA-01: sin marcar la casilla no se puede seguir ni se llama a la API', async () => {
     api();
     await renderConConsultas(<Asesor />);

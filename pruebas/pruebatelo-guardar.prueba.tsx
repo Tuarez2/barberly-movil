@@ -160,6 +160,9 @@ const RESULTADO_APP: DatosConsultaEstiloApp = {
         descripcion: 'Degradado suave sobre la oreja.',
       },
       motivo: 'Equilibra el contorno del rostro.',
+      indicacionBarbero: 'Degradado bajo en los lados y arriba con textura.',
+      semanasMantenimiento: 2,
+      minutosPeinado: 3,
     },
   ],
   pruebasRestantes: 4,
@@ -331,7 +334,7 @@ describe('D-72 (T10.11): guardar simulación de Pruébatelo en la galería', () 
     guardarFotoAsesor(AMBITO_ASESOR_APP, 'data:image/jpeg;base64,Uk9TVFJP');
     await renderConConsultas(<RecomendacionesApp />, cliente);
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-fade-bajo'));
     await screen.findByTestId('pruebatelo-resultado-fade-bajo');
   }
 
@@ -342,7 +345,9 @@ describe('D-72 (T10.11): guardar simulación de Pruébatelo en la galería', () 
 
     await fireEvent.press(screen.getByTestId('boton-guardar-galeria'));
 
-    await waitFor(() => expect(screen.getByTestId('aviso-guardada-galeria')).toBeTruthy());
+    await waitFor(() =>
+      expect(screen.getByTestId('boton-guardar-galeria')).toHaveTextContent('Guardada'),
+    );
     expect(mockPedirPermiso).toHaveBeenCalledWith(true);
     expect(mockEscritos).toHaveLength(1);
     expect(mockEscritos[0]).toMatchObject({
@@ -400,7 +405,7 @@ describe('D-72 (T10.12): foto de Pruébatelo preseleccionada en la reserva', () 
     guardarFotoAsesor(AMBITO_ASESOR_APP, 'data:image/jpeg;base64,Uk9TVFJP');
     await renderConConsultas(<RecomendacionesApp />, cliente);
 
-    await fireEvent.press(screen.getByTestId('boton-pruebatelo'));
+    await fireEvent.press(screen.getByTestId('boton-ver-como-fade-bajo'));
     await screen.findByTestId('pruebatelo-resultado-fade-bajo');
     await fireEvent.press(screen.getByTestId('boton-donde-hacertelo'));
 
@@ -585,6 +590,9 @@ describe('D-72 (T10.12): foto de Pruébatelo preseleccionada en la reserva', () 
         {
           servicio: { ...SERVICIO, etiquetasEstilo: ['fade-bajo'] },
           motivo: 'Equilibra el rostro.',
+          indicacionBarbero: 'Degradado bajo en los lados y arriba con textura.',
+          semanasMantenimiento: 2,
+          minutosPeinado: 3,
           barberos: [],
         },
       ],

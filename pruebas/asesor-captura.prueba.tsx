@@ -127,6 +127,9 @@ const RESULTADO: DatosConsultaEstilo = {
         etiquetasEstilo: ['texturizado'],
       },
       motivo: 'Equilibra el rostro ovalado',
+      indicacionBarbero: null,
+      semanasMantenimiento: null,
+      minutosPeinado: null,
       barberos: [{ id: 'br1', nombreVisible: 'Luis', urlFoto: null }],
     },
   ],
@@ -425,16 +428,18 @@ describe('T5.4: estados del asesor', () => {
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(2));
   });
 
-  it('RN-29: LIMITE_IA_ALCANZADO dice qué día se renueva (D-76), en hora de Ecuador (74:726)', async () => {
+  it('RN-29, D-128: LIMITE_IA_ALCANZADO dice los análisis de hoy con el número de la API (74:726)', async () => {
+    mockPerfil = {
+      ...mockPerfilConConsentimiento,
+      limitesIa: { analisisDiarios: 5, simulacionesMensuales: 6 },
+    };
     api(error('LIMITE_IA_ALCANZADO', 429, { renuevaEn: '2027-01-01T05:00:00.000Z' }));
     await renderConConsultas(<Asesor />);
 
     await tomarSelfie();
 
     expect(await screen.findByTestId('asesor-limite')).toBeTruthy();
-    expect(
-      screen.getByText('Hiciste muchos análisis hoy. Vuelve a intentarlo el 1 de enero.'),
-    ).toBeTruthy();
+    expect(screen.getByText('Llegaste a tus 5 análisis de hoy. Vuelve mañana.')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-volver-barberia'));
     expect(mockIrA).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]',
@@ -493,18 +498,39 @@ describe('T10.69: simulaciones del mes (IA-07, D-102, D-127)', () => {
     await revisarSinFotoDeLado();
   }
 
-  it('la cámara no las muestra; la revisión sí, de GET /usuarios/yo, sobre «Analizar mis fotos»', async () => {
-    mockPerfil = { ...mockPerfilConConsentimiento, pruebasIaRestantes: 3 };
+  it('D-128: la cámara no las muestra; la revisión muestra los límites y, con 2 o menos, las que quedan', async () => {
+    mockPerfil = {
+      ...mockPerfilConConsentimiento,
+      pruebasIaRestantes: 2,
+      limitesIa: { analisisDiarios: 5, simulacionesMensuales: 6 },
+    };
     await renderConConsultas(<Asesor />);
 
     expect(await screen.findByTestId('boton-capturar')).toBeTruthy();
     expect(screen.queryByTestId('contador-simulaciones')).toBeNull();
-    expect(screen.queryByText('Te quedan 3 simulaciones este mes')).toBeNull();
+    expect(screen.queryByText('Te quedan 2 simulaciones este mes')).toBeNull();
 
     await hastaLaRevisionSoloDeFrente();
     expect(await screen.findByTestId('simulaciones-revision')).toHaveTextContent(
-      'Te quedan 3 simulaciones este mes',
+      'Te quedan 2 simulaciones este mes',
     );
+    expect(screen.getByTestId('limites-asesor').props.children).toBe(
+      '5 análisis al día y 6 simulaciones al mes.',
+    );
+  });
+
+  it('D-128: con más de 2 la revisión solo dice los límites', async () => {
+    mockPerfil = {
+      ...mockPerfilConConsentimiento,
+      pruebasIaRestantes: 3,
+      limitesIa: { analisisDiarios: 5, simulacionesMensuales: 6 },
+    };
+    await renderConConsultas(<Asesor />);
+    await screen.findByTestId('boton-capturar');
+    await hastaLaRevisionSoloDeFrente();
+
+    expect(await screen.findByTestId('limites-asesor')).toBeTruthy();
+    expect(screen.queryByTestId('simulaciones-revision')).toBeNull();
   });
 
   it('D-127: «Tus fotos no se guardan» queda en la zona fija, con el escudo pegado y sin recortar', async () => {
@@ -534,7 +560,7 @@ describe('T10.69: simulaciones del mes (IA-07, D-102, D-127)', () => {
     expect(screen.queryByTestId('asesor-limite')).toBeNull();
     await hastaLaRevisionSoloDeFrente();
     expect(await screen.findByTestId('simulaciones-revision')).toHaveTextContent(
-      'Sin simulaciones este mes',
+      'Usaste tus simulaciones de este mes. Se renuevan el 1 de enero.',
     );
     await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));

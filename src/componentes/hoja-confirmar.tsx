@@ -30,6 +30,10 @@ interface PropiedadesHojaConfirmar {
   // Devuelve la promesa de la acción (mutateAsync) para que el botón no admita otro toque hasta que termine.
   alConfirmar: () => unknown;
   alCerrar: () => void;
+  // Si el segundo botón hace algo distinto de cerrar la hoja (D-128, «Salir sin guardar»), aquí va
+  // su acción; el velo y el «atrás» siguen llamando a `alCerrar` y se leen como `etiquetaCerrar`.
+  alCancelar?: () => void;
+  etiquetaCerrar?: string;
   // Cuando la hoja ya terminó de bajar.
   alCerrada?: () => void;
   // Solo si la acción borra o pierde algo.
@@ -52,6 +56,8 @@ export function HojaConfirmar({
   etiquetaCancelar,
   alConfirmar,
   alCerrar,
+  alCancelar,
+  etiquetaCerrar,
   alCerrada,
   destructiva = false,
   cargando = false,
@@ -77,6 +83,10 @@ export function HojaConfirmar({
     if (!cargando && !enviando.current) alCerrar();
   };
 
+  const cancelar = () => {
+    if (!cargando && !enviando.current) (alCancelar ?? alCerrar)();
+  };
+
   const confirmar = async () => {
     if (cargando || deshabilitado || enviando.current) return;
     enviando.current = true;
@@ -92,7 +102,7 @@ export function HojaConfirmar({
       visible={visible}
       alCerrar={cerrar}
       alCerrada={alCerrada}
-      etiquetaCerrar={etiquetaCancelar}
+      etiquetaCerrar={etiquetaCerrar ?? etiquetaCancelar}
       desplazable={desplazable}
       testID={testID}
     >
@@ -136,7 +146,7 @@ export function HojaConfirmar({
           etiqueta={etiquetaCancelar}
           tipo="secundario"
           deshabilitado={cargando}
-          alPresionar={cerrar}
+          alPresionar={cancelar}
           testID={identificadores.cancelar}
         />
       </View>

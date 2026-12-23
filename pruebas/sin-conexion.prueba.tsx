@@ -479,8 +479,11 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
             clave: 'fade',
             nombre: 'Fade medio',
             motivo: 'Equilibra el rostro.',
-            descripcion: 'Degradado medio.',
             estiloPruebatelo: 'fade',
+            indicacion: null,
+            semanas: null,
+            minutos: null,
+            fotoReferencia: null,
             testID: 'estilo-fade',
           },
         ]}
@@ -494,7 +497,7 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
       />,
     );
 
-    expect(screen.getByTestId('boton-pruebatelo').props.accessibilityState).toMatchObject({
+    expect(screen.getByTestId('boton-ver-como-fade').props.accessibilityState).toMatchObject({
       disabled: true,
     });
     expect(screen.getByTestId('aviso-pruebatelo-sin-conexion')).toBeTruthy();

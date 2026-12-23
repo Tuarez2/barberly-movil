@@ -11,12 +11,16 @@ export interface SimulacionGuardada {
   dataUri: string;
   base64: string;
   tipoMime: string;
+  // D-128: ya está en la galería del cliente.
+  guardada?: boolean;
 }
 
 interface Estado {
   consultaId: string;
   simuladas: Record<string, SimulacionGuardada>;
   restantes: PruebasRestantes | null;
+  // Ya no hace falta preguntar al salir (la cita se reservó).
+  sinAviso?: boolean;
 }
 
 const SIN_SIMULACIONES: Record<string, SimulacionGuardada> = {};
@@ -47,8 +51,32 @@ export function guardarSimulacion(
   simulacion: SimulacionGuardada,
 ): void {
   const estado = deLaConsulta(consultaId);
-  actual = { ...estado, simuladas: { ...estado.simuladas, [clave]: simulacion } };
+  actual = {
+    ...estado,
+    simuladas: { ...estado.simuladas, [clave]: simulacion },
+    sinAviso: false,
+  };
   avisar();
+}
+
+export function marcarSimulacionGuardada(consultaId: string, clave: string): void {
+  const simulacion = simulacionesDe(consultaId)[clave];
+  if (!actual || !simulacion) return;
+  actual = {
+    ...actual,
+    simuladas: { ...actual.simuladas, [clave]: { ...simulacion, guardada: true } },
+  };
+  avisar();
+}
+
+// D-128: las que se perderían al salir del asesor.
+export function simulacionesSinGuardar(consultaId: string): [string, SimulacionGuardada][] {
+  if (actual?.consultaId !== consultaId || actual.sinAviso) return [];
+  return Object.entries(actual.simuladas).filter(([, simulacion]) => !simulacion.guardada);
+}
+
+export function noPreguntarPorSimulaciones(): void {
+  if (actual) actual = { ...actual, sinAviso: true };
 }
 
 export function guardarRestantes(consultaId: string, restantes: PruebasRestantes): void {

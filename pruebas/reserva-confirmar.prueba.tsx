@@ -16,6 +16,8 @@ import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
 import { clavePerfilBarberoReserva } from '@/api/barberias';
+import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
+import { descartarNotaAsesor, proponerNotaAsesor, textoDeSugerencia } from '@/asesor/notas-asesor';
 import {
   claveCita,
   useCambiarServicioCita,
@@ -1087,5 +1089,133 @@ describe('T3.8 y T3.10: Cita lista', () => {
 
     await fireEvent.press(screen.getByTestId('boton-volver-explorar'));
     expect(mockDescartarHasta).toHaveBeenCalledWith('/explorar');
+  });
+});
+
+describe('D-128, T10.215: «Dile a tu barbero» en las notas del Resumen', () => {
+  const CONSULTA_ID = '77777777-7777-4777-8777-777777777777';
+  const SUGERIDA = 'Fade bajo: Degradado bajo en los lados.';
+  const PIE = 'Lo sugirió el asesor. Puedes cambiarlo o borrarlo';
+
+  const sugerir = (nombre = 'Fade bajo', indicacion = 'Degradado bajo en los lados.') =>
+    proponerNotaAsesor(CONSULTA_ID, nombre, indicacion);
+
+  async function abrirResumen(conConsulta = true) {
+    mockParametros = {
+      id: ID,
+      servicioId: CORTE.id,
+      iniciaEn: INICIA_EN,
+      ...(conConsulta ? { consultaEstiloId: CONSULTA_ID } : {}),
+    };
+    api();
+    const vista = await renderConConsultas(<ReservaResumen />);
+    await screen.findByTestId('campo-notas');
+    return vista;
+  }
+  const notas = () => screen.getByTestId('campo-notas').props.value;
+
+  beforeEach(() => descartarNotaAsesor());
+
+  it('llega escrita, con el pie, y viaja como nota del cliente (nunca en la ruta)', async () => {
+    sugerir();
+    await abrirResumen();
+
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    expect(screen.getByText(PIE)).toBeTruthy();
+    expect(JSON.stringify(mockParametros)).not.toContain('Degradado');
+
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+    await waitFor(() => expect(envios()).toHaveLength(1));
+    expect(envios()[0]).toMatchObject({ notas: SUGERIDA, consultaEstiloId: CONSULTA_ID });
+  });
+
+  it('si el cliente la cambia, es suya: se va el pie y otro corte no la pisa', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+
+    await fireEvent.changeText(screen.getByTestId('campo-notas'), 'Solo las puntas');
+    expect(screen.queryByText(PIE)).toBeNull();
+    await vista.unmount();
+
+    sugerir('Quiff', 'Volumen al frente.');
+    await abrirResumen();
+    expect(notas()).toBe('Solo las puntas');
+  });
+
+  it('si la borra, no vuelve a aparecer', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    await fireEvent.changeText(screen.getByTestId('campo-notas'), '');
+    await vista.unmount();
+
+    sugerir();
+    await abrirResumen();
+    expect(notas()).toBe('');
+    expect(screen.queryByText(PIE)).toBeNull();
+  });
+
+  it('al cambiar de corte sin haberla tocado, se actualiza', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    await vista.unmount();
+
+    sugerir('Quiff', 'Volumen al frente.');
+    await abrirResumen();
+    await waitFor(() => expect(notas()).toBe('Quiff: Volumen al frente.'));
+  });
+
+  it('nunca reemplaza lo que el cliente había escrito antes', async () => {
+    const vista = await abrirResumen(false);
+    await fireEvent.changeText(screen.getByTestId('campo-notas'), 'Con barba');
+    await vista.unmount();
+
+    sugerir();
+    await abrirResumen();
+    expect(notas()).toBe('Con barba');
+    expect(screen.queryByText(PIE)).toBeNull();
+  });
+
+  it('una reserva normal no la recibe, y al descartar el flujo del asesor desaparece', async () => {
+    sugerir();
+    const vista = await abrirResumen(false);
+    expect(notas()).toBe('');
+    await vista.unmount();
+
+    descartarFlujoAsesor();
+    await abrirResumen();
+    expect(notas()).toBe('');
+  });
+
+  it('si la reserva deja de ser la de esa consulta, se retira lo que puso el asesor', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    await vista.unmount();
+
+    await abrirResumen(false);
+    await waitFor(() => expect(notas()).toBe(''));
+  });
+
+  it('descartado el flujo (10 min en segundo plano), sigue en su reserva y se retira si cambia', async () => {
+    sugerir();
+    const vista = await abrirResumen();
+    await waitFor(() => expect(notas()).toBe(SUGERIDA));
+    await act(async () => descartarFlujoAsesor());
+    expect(notas()).toBe(SUGERIDA);
+    expect(screen.getByText(PIE)).toBeTruthy();
+    await vista.unmount();
+
+    await abrirResumen(false);
+    await waitFor(() => expect(notas()).toBe(''));
+  });
+
+  it('cabe en el máximo de las notas, cortada en una palabra', () => {
+    const texto = textoDeSugerencia('Fade bajo', 'muy corto a los lados '.repeat(20));
+
+    expect(texto.length).toBeLessThanOrEqual(200);
+    expect(texto).toMatch(/^Fade bajo: .*(muy|corto|a|los|lados)…$/);
   });
 });

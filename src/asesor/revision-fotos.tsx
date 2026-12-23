@@ -8,6 +8,9 @@ import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { FotosAsesor, PoseAsesor } from '@/api/asesor';
+import type { LimitesIa } from '@/api/contrato';
+import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
+import { textoLimites, textoRestantes } from '@/asesor/limites';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { HojaInferior } from '@/componentes/hoja-inferior';
@@ -237,24 +240,41 @@ export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: Pro
 export function AccionesRevision({
   enLinea,
   simulaciones,
+  renuevaEn,
+  limites,
   alAnalizar,
   alCancelar,
 }: {
   enLinea: boolean;
-  // Simulaciones que quedan este mes (IA-07).
+  // Simulaciones que quedan este mes (IA-07), cuándo se renuevan y los límites de la API (D-128).
   simulaciones: number;
+  renuevaEn: string | null;
+  limites: LimitesIa | undefined;
   alAnalizar: () => void;
   alCancelar: () => void;
 }) {
   const { colores } = useTema();
+  const conSimulacion = simulacionDisponibleRecordada();
+  const textoDeLimites = textoLimites(limites, { simulacion: conSimulacion, usaUna: false });
+  const restantes = conSimulacion ? textoRestantes(simulaciones, renuevaEn, limites) : null;
   return (
     <>
-      <Text
-        style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
-        testID="simulaciones-revision"
-      >
-        {t.simulacionesRestantes(simulaciones)}
-      </Text>
+      {textoDeLimites ? (
+        <Text
+          style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
+          testID="limites-asesor"
+        >
+          {textoDeLimites}
+        </Text>
+      ) : null}
+      {restantes ? (
+        <Text
+          style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
+          testID="simulaciones-revision"
+        >
+          {restantes}
+        </Text>
+      ) : null}
       <NotaSinConexion />
       <Boton
         etiqueta={t.revision.analizar}
