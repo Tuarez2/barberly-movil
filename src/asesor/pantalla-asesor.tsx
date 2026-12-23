@@ -22,7 +22,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { useSharedValue } from 'react-native-reanimated';
+import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -58,7 +58,7 @@ import { AccionesRevision, RevisionFotos } from '@/asesor/revision-fotos';
 import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
 import { textoLimites } from '@/asesor/limites';
 import { GuiaPose } from '@/asesor/silueta-pose';
-import { AnalisisAsesor } from '@/componentes/analisis-asesor';
+import { PantallaAnalizando } from '@/asesor/pantalla-analizando';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
@@ -115,6 +115,8 @@ const TAMANO_CONSEJO = 36;
 const BLANCO_FLASH = '#FFFFFF';
 // Tiempo que se espera, ya mostrado el velo, para que la cara se ilumine antes de tomar la foto.
 const TIEMPO_ILUMINAR_MS = 150;
+// D-129: los tres pasos completos a la vista antes de abrir los resultados.
+export const PAUSA_RESULTADO_MS = 400;
 // Si onShow del Modal no llegara, se sigue igual pasado este tope para no dejar la captura colgada.
 const TOPE_VELO_MS = 1000;
 // Trasera: flash del teléfono con automático. Frontal: solo apagado o encendido (velo de pantalla
@@ -198,7 +200,11 @@ export function PantallaAsesor({
   const sinAnalisis = sinAnalisisLados[lado];
   // D-129: el envío en curso, con su cancelación y sus 45 s; un segundo toque no envía otra vez.
   const analisis = useIntentoAnalisis();
-  const { descartar: descartarAnalisis, enCurso: analisisEnCurso } = analisis;
+  const { descartar: descartarAnalisis, cancelable: analisisCancelable } = analisis;
+  const reducirMovimiento = useReducedMotion();
+  // D-129: resultados que llegaron con la pantalla sin foco: se abren al volver.
+  const porAbrir = useRef<(() => void) | null>(null);
+  const conFoco = useRef(true);
   // T10.80: señal visible de cada captura (junto con la háptica), para quien sostiene el teléfono.
   const [fotoTomada, setFotoTomada] = useState(0);
   // Sube tras un fallo de captura para que el escaneo automático empiece de nuevo la pose.
@@ -274,16 +280,21 @@ export function PantallaAsesor({
   }
   const reiniciarConsulta = consulta.reset;
   useEffect(() => {
-    if (enfocada) return;
+    conFoco.current = enfocada;
+    if (enfocada) {
+      porAbrir.current?.();
+      porAbrir.current = null;
+      return;
+    }
     numeroIntento.current += 1;
     borrarTemporales(temporalesIntento.current);
     temporalesIntento.current = [];
     // D-129: si la pantalla pierde el foco mientras analiza, se cancela y se borran las fotos.
-    if (analisisEnCurso()) {
+    if (analisisCancelable()) {
       descartarAnalisis();
       reiniciarConsulta();
     }
-  }, [analisisEnCurso, descartarAnalisis, enfocada, reiniciarConsulta]);
+  }, [analisisCancelable, descartarAnalisis, enfocada, reiniciarConsulta]);
 
   useEffect(() => {
     const suscripcion = AppState.addEventListener('change', (estado) => {
@@ -382,20 +393,34 @@ export function PantallaAsesor({
     numeroIntento.current += 1;
     reiniciarIntento();
     setFallaFoto(false);
+    // D-129: con resultados, se ven los pasos completos antes de abrirlos.
+    const pausa = (datos: { sinCoincidencias: boolean }) =>
+      datos.sinCoincidencias || reducirMovimiento ? 0 : PAUSA_RESULTADO_MS;
+    const abrirResultados = (abrir: () => void) => {
+      const alAbrir = () => {
+        haptica.exito();
+        abrir();
+      };
+      // Sin foco no se empuja nada encima de la otra pantalla.
+      if (conFoco.current) alAbrir();
+      else porAbrir.current = alAbrir;
+    };
     if (barberiaId) {
       analisis.enviar(envio, {
         consultar: consultaBarberia.mutateAsync,
+        pausa,
         alResponder: (datos) => {
           if (datos.sinCoincidencias) {
             haptica.error();
             return;
           }
-          haptica.exito();
-          router.push({
-            pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
-            params: { id: barberiaId },
+          abrirResultados(() => {
+            router.push({
+              pathname: '/(cliente)/barberias/[id]/asesor/recomendaciones',
+              params: { id: barberiaId },
+            });
+            consultaBarberia.reset();
           });
-          consultaBarberia.reset();
         },
         alFallar: alFallarConsulta,
       });
@@ -403,14 +428,16 @@ export function PantallaAsesor({
     }
     analisis.enviar(envio, {
       consultar: consultaApp.mutateAsync,
+      pausa,
       alResponder: (datos) => {
         if (datos.sinCoincidencias) {
           haptica.error();
           return;
         }
-        haptica.exito();
-        router.push('/(cliente)/asesor/recomendaciones');
-        consultaApp.reset();
+        abrirResultados(() => {
+          router.push('/(cliente)/asesor/recomendaciones');
+          consultaApp.reset();
+        });
       },
       alFallar: alFallarConsulta,
     });
@@ -616,9 +643,10 @@ export function PantallaAsesor({
 
   // La X del encabezado y el botón atrás del teléfono (D-127).
   const salir = () => {
-    // D-129: mientras analiza, «atrás» cancela y vuelve al inicio de la cámara.
+    // D-129: mientras analiza, «atrás» cancela y vuelve al inicio de la cámara. Con la respuesta
+    // ya recibida no hay nada que cancelar.
     if (analisis.fase.tipo === 'analizando') {
-      otraFoto();
+      if (!analisis.fase.listo) otraFoto();
       return;
     }
     // Repitiendo o agregando una foto: se vuelve a la revisión sin perder las demás.
@@ -660,6 +688,8 @@ export function PantallaAsesor({
       pasos?: 1 | 2 | null;
       // También en la pestaña hay X (cámara y revisión).
       salida?: boolean;
+      // D-129: analizando, solo el título: sin X, subtítulo ni distintivo.
+      soloTitulo?: boolean;
     } = {},
   ) => (
     <ForzarModo modo={modo}>
@@ -668,7 +698,7 @@ export function PantallaAsesor({
       <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]} testID="asesor">
         {enPestana ? <SubirAlInicio referencia={scrollRef} /> : null}
         <View style={[estilos.cabecera, { paddingTop: margenes.top + espacios.espacio3 }]}>
-          {enPestana && !opciones.salida ? null : (
+          {opciones.soloTitulo || (enPestana && !opciones.salida) ? null : (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t.cerrar}
@@ -693,7 +723,7 @@ export function PantallaAsesor({
                 >
                   {t.titulo}
                 </Text>
-                {opciones.subtitulo ? (
+                {opciones.soloTitulo ? null : opciones.subtitulo ? (
                   <Text
                     numberOfLines={1}
                     style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
@@ -720,7 +750,7 @@ export function PantallaAsesor({
                 ) : null}
                 {opciones.pasos !== undefined ? <BarrasPaso activa={opciones.pasos} /> : null}
               </View>
-              {opciones.pasos !== undefined ? null : (
+              {opciones.soloTitulo || opciones.pasos !== undefined ? null : (
                 <View
                   style={[
                     estilos.insignia,
@@ -839,22 +869,23 @@ export function PantallaAsesor({
   if (conConsentimiento) {
     const nombreMostrar = nombreBarberia ?? t.estaBarberia;
 
-    if (vista === 'analizando') {
+    if (analisis.fase.tipo === 'analizando') {
+      const { fotos: enviadas, enviada, listo } = analisis.fase;
       return marco(
-        <Entrada>
-          <AnalisisAsesor
-            titulo={t.analizando}
-            detalle={t.analizandoDetalle}
-            pasos={barberiaId ? t.pasosAnalisis(nombreMostrar) : t.pasosAnalisisApp}
-            etiquetaPaso={{
-              hecho: t.pasoHecho,
-              enCurso: t.pasoEnCurso,
-              pendiente: t.pasoPendiente,
-            }}
-          />
-        </Entrada>,
-        undefined,
-        { subtitulo: t.pasoAnalisis },
+        <PantallaAnalizando
+          enviada={enviada}
+          foto={enviadas.frente}
+          listo={listo}
+          pasos={barberiaId ? t.pasosAnalisis(nombreMostrar) : t.pasosAnalisisApp}
+        />,
+        <Boton
+          etiqueta={t.cancelarAnalisis}
+          tipo="textoNeutro"
+          alPresionar={otraFoto}
+          deshabilitado={listo}
+          testID="boton-cancelar-analisis"
+        />,
+        { soloTitulo: true },
       );
     }
 

@@ -9,6 +9,9 @@ import { claveResultadoAsesor, claveResultadoAsesorApp } from '@/api/asesor';
 import type { DatosConsultaEstiloApp, PerfilUsuario } from '@/api/contrato';
 import { AMBITO_ASESOR_APP, descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
 import { LIMITE_ANALISIS_MS } from '@/asesor/intento-analisis';
+import { PAUSA_RESULTADO_MS } from '@/asesor/pantalla-asesor';
+import { DURACION_PASO_MS, ESPERA_DETECCION_MS } from '@/asesor/pantalla-analizando';
+import { puntosEnOvalo } from '@/asesor/puntos-rostro';
 
 import PestanaAsesor from '../app/(cliente)/(pestanas)/asesor';
 import AsesorDeBarberia from '../app/(cliente)/barberias/[id]/asesor';
@@ -19,6 +22,8 @@ const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
 const mockNavegar = jest.fn();
 const mockBorrados: string[] = [];
+const mockDetectar = jest.fn();
+let mockReducir = false;
 const mockAlmacen = new Map<string, string>();
 let mockEnfocada = true;
 
@@ -52,6 +57,15 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
+jest.mock('react-native-vision-camera-face-detector', () => ({
+  useFaceDetector: () => ({ detectFaces: () => [] }),
+  createImageFaceDetector: () => ({ detectFaces: (uri: string) => mockDetectar(uri) }),
+}));
+jest.mock('react-native-reanimated', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-native-reanimated'),
+  useReducedMotion: () => mockReducir,
+}));
 jest.mock('expo-image-manipulator', () => {
   const contexto = {
     resize: () => contexto,
@@ -200,7 +214,9 @@ beforeEach(async () => {
   mockBorrados.length = 0;
   mockAlmacen.clear();
   mockEnfocada = true;
+  mockReducir = false;
   mockPerfil = PERFIL;
+  mockDetectar.mockReturnValue([]);
   envios = [];
   oyentesAtras = [];
   oyentesEstado = [];
@@ -287,7 +303,7 @@ describe.each(FLUJOS)('D-129: cancelar el análisis %s', (_flujo, Pantalla, clav
     await cambiarEstado('active');
     await envio.responder();
 
-    await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockEmpujar).toHaveBeenCalledTimes(1), { timeout: 5_000 });
     expect(mockBorrados).toEqual([COMPRIMIDA, FOTO]);
   });
 
@@ -345,5 +361,178 @@ describe('D-129: cancelar antes de que salga el envío', () => {
     await waitFor(() => expect(envios).toHaveLength(1));
     // Se responde para no dejar la mutacion pendiente al terminar la prueba.
     await (envios[0] as EnvioPendiente).responder();
+  });
+});
+
+const texto = () => screen.getByTestId('texto-demora').props.children as string;
+const pasoHecho = (nombre: string) => screen.queryByLabelText(`${nombre}, listo`);
+const avanzar = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
+
+describe('D-129: la pantalla «Analizando tu estilo»', () => {
+  it('muestra la foto de frente sin copia en disco y «Cancelar», sin menú ni X', async () => {
+    await montar(PestanaAsesor);
+    await analizar();
+
+    const foto = screen.getByTestId('foto-analisis', { includeHiddenElements: true });
+    expect(foto.props.source).toEqual(expect.arrayContaining([expect.anything()]));
+    expect(JSON.stringify(foto.props.source)).toContain(FOTO);
+    expect(screen.queryByTestId('boton-cerrar-asesor')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeTruthy();
+  });
+
+  it('el botón «Cancelar» hace lo mismo que «atrás»', async () => {
+    await montar(AsesorDeBarberia);
+    const envio = await analizar();
+
+    await fireEvent.press(screen.getByTestId('boton-cancelar-analisis'));
+
+    expect(envio.senal.aborted).toBe(true);
+    expect(mockBorrados).toContain(FOTO);
+    expect(await screen.findByTestId('guia-frente', { includeHiddenElements: true })).toBeTruthy();
+    await envio.responder();
+    expect(mockEmpujar).not.toHaveBeenCalled();
+  });
+
+  it('cambia el texto a los 8 y 20 s, y el último paso no se marca antes de la respuesta', async () => {
+    jest.useFakeTimers();
+    await montar(PestanaAsesor);
+    await analizar();
+
+    expect(texto()).toBe('Esto toma unos segundos.');
+    await avanzar(DURACION_PASO_MS);
+    expect(pasoHecho('Forma del rostro')).toBeTruthy();
+    await avanzar(8_000 - DURACION_PASO_MS);
+    expect(texto()).toBe('Estamos eligiendo tus cortes.');
+    await avanzar(12_000);
+    expect(texto()).toBe('Está tardando más de lo normal.');
+    expect(pasoHecho('Tipo y largo del cabello')).toBeTruthy();
+    expect(screen.getByLabelText('Estilos para ti, en curso')).toBeTruthy();
+  });
+
+  it('con la respuesta marca los tres pasos, ya no se puede cancelar y abre los resultados', async () => {
+    jest.useFakeTimers();
+    await montar(PestanaAsesor);
+    const envio = await analizar();
+
+    await envio.responder();
+
+    expect(pasoHecho('Estilos para ti')).toBeTruthy();
+    expect(screen.getByTestId('boton-cancelar-analisis').props.accessibilityState.disabled).toBe(
+      true,
+    );
+    await atrasDelTelefono();
+    expect(envio.senal.aborted).toBe(false);
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    await avanzar(PAUSA_RESULTADO_MS);
+    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/asesor/recomendaciones');
+  });
+
+  it('si pierde el foco durante la pausa, los resultados se abren al volver', async () => {
+    jest.useFakeTimers();
+    const { rerender } = await montar(PestanaAsesor);
+    const envio = await analizar();
+    await envio.responder();
+
+    mockEnfocada = false;
+    await rerender();
+    await avanzar(PAUSA_RESULTADO_MS);
+    expect(mockEmpujar).not.toHaveBeenCalled();
+
+    mockEnfocada = true;
+    await rerender();
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+  });
+
+  it('con movimiento reducido no hay pausa', async () => {
+    mockReducir = true;
+    jest.useFakeTimers();
+    await montar(PestanaAsesor);
+    const envio = await analizar();
+
+    await envio.responder();
+
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Ojos y nariz al centro de una foto de 768 × 1024, y una oreja que no se pinta.
+const ROSTRO = {
+  frameWidth: 768,
+  frameHeight: 1024,
+  landmarks: {
+    LEFT_EYE: { x: 300, y: 400 },
+    RIGHT_EYE: { x: 470, y: 400 },
+    NOSE_BASE: { x: 384, y: 520 },
+    LEFT_EAR: { x: 200, y: 450 },
+  },
+};
+
+describe('D-129: puntos sobre el rostro', () => {
+  async function pintarFoto() {
+    jest.useFakeTimers();
+    await montar(PestanaAsesor);
+    const envio = await analizar();
+    await fireEvent(
+      screen.getByTestId('foto-analisis', { includeHiddenElements: true }),
+      'display',
+    );
+    return envio;
+  }
+
+  const puntos = () => screen.queryAllByTestId(/punto-rostro-/, { includeHiddenElements: true });
+
+  it('detecta una sola vez, con el envío ya en camino, sobre la copia comprimida', async () => {
+    mockDetectar.mockReturnValue([ROSTRO]);
+    await pintarFoto();
+    expect(envios).toHaveLength(1);
+    expect(mockDetectar).not.toHaveBeenCalled();
+
+    await avanzar(ESPERA_DETECCION_MS);
+    await avanzar(10_000);
+
+    expect(mockDetectar.mock.calls).toEqual([[COMPRIMIDA]]);
+    expect(puntos()).toHaveLength(3);
+  });
+
+  it.each([
+    ['sin rostro', () => []],
+    ['con dos rostros', () => [ROSTRO, ROSTRO]],
+    [
+      'si la detección falla',
+      () => {
+        throw new Error('no se pudo');
+      },
+    ],
+  ])('%s solo queda la línea', async (_caso, resultado) => {
+    mockDetectar.mockImplementation(resultado);
+    await pintarFoto();
+
+    await avanzar(ESPERA_DETECCION_MS);
+
+    expect(puntos()).toHaveLength(0);
+    expect(screen.getByTestId('linea-analisis', { includeHiddenElements: true })).toBeTruthy();
+  });
+
+  it('si ya se canceló, no se detecta', async () => {
+    await pintarFoto();
+
+    await atrasDelTelefono();
+    await avanzar(ESPERA_DETECCION_MS);
+
+    expect(mockDetectar).not.toHaveBeenCalled();
+  });
+
+  it('convierte los puntos al recorte centrado y descarta los que quedan fuera del óvalo', () => {
+    const rostro = {
+      ancho: 100,
+      alto: 100,
+      puntos: [
+        { x: 50, y: 50 },
+        { x: 5, y: 5 },
+      ],
+    };
+    // Vista de 100 × 200: la imagen se escala a 200 × 200 y sobran 50 a cada lado.
+    expect(puntosEnOvalo(rostro, 100, 200)).toEqual([{ x: 50, y: 100 }]);
   });
 });

@@ -21,6 +21,7 @@ const path = jest.requireActual<{
 const EXCEPCIONES_LOCALES = new Set([
   'src/componentes/deslizador-antes-despues.tsx',
   'src/asesor/revision-fotos.tsx',
+  'src/asesor/pantalla-analizando.tsx',
 ]);
 
 function listarTsx(raiz: string, prefijo: string): string[] {

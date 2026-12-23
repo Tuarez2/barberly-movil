@@ -256,7 +256,8 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await tomarSelfie();
 
     await waitFor(() => expect(fotoAsesor('b1')).toBe('data:image/jpeg;base64,Rk9UTw=='));
-    expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]);
+    // D-129: la original se borra al abrir los resultados, tras la pausa.
+    await waitFor(() => expect(mockBorrados).toEqual([FOTO_COMPRIMIDA, FOTO_CAMARA]));
     const enCache = JSON.stringify([
       cliente
         .getQueryCache()
@@ -335,9 +336,12 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
   });
 
   it('D-26: mientras la API responde se ve la animación de análisis', async () => {
-    fetchSimulado.mockImplementation((url) =>
+    fetchSimulado.mockImplementation((url, opciones) =>
       url.endsWith('/asesor-estilo')
-        ? new Promise<Response>(() => undefined)
+        ? // Como el fetch real, al abortar se rechaza: al desmontar no queda nada pendiente.
+          new Promise<Response>((_resolver, rechazar) =>
+            opciones.signal?.addEventListener('abort', () => rechazar(new Error('AbortError'))),
+          )
         : Promise.resolve(respuesta(200, { datos: { id: 'b1', nombre: 'Barbería Urdesa' } })),
     );
     await renderConConsultas(<Asesor />);
@@ -345,7 +349,13 @@ describe('T5.4: cámara y envío (58:135, IA-02, SEG-14)', () => {
     await tomarSelfie();
 
     expect(await screen.findByTestId('asesor-analizando')).toBeTruthy();
-    expect(screen.getByText('Análisis')).toBeTruthy();
+    // D-129: solo el título, sin X, subtítulo ni distintivo.
+    expect(screen.getByText('Asesor de estilo')).toBeTruthy();
+    expect(screen.getByRole('header', { name: 'Analizando tu estilo' })).toBeTruthy();
+    expect(screen.queryByText('Análisis')).toBeNull();
+    expect(screen.queryByText('IA')).toBeNull();
+    expect(screen.queryByTestId('nombre-barberia')).toBeNull();
+    expect(screen.queryByTestId('boton-cerrar-asesor')).toBeNull();
   });
 });
 

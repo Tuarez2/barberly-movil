@@ -19,6 +19,7 @@ class Intento implements ControlIntento {
   private readonly limite = Date.now() + LIMITE_ANALISIS_MS;
   private readonly temporizador: ReturnType<typeof setTimeout>;
   private readonly alVencer: () => void;
+  private respondido = false;
 
   constructor(alVencer: () => void) {
     this.alVencer = alVencer;
@@ -31,7 +32,7 @@ class Intento implements ControlIntento {
 
   // Android detiene los temporizadores en segundo plano: el limite se comprueba tambien con el reloj.
   vigente = (): boolean => {
-    if (Date.now() >= this.limite) this.vencer();
+    if (!this.respondido && Date.now() >= this.limite) this.vencer();
     return !this.control.signal.aborted;
   };
 
@@ -40,8 +41,14 @@ class Intento implements ControlIntento {
     this.control.abort();
   }
 
+  // Con la respuesta en la mano el límite deja de correr.
   terminar(): void {
+    this.respondido = true;
     clearTimeout(this.temporizador);
+  }
+
+  get terminado(): boolean {
+    return this.respondido;
   }
 
   private vencer(): void {
@@ -52,12 +59,18 @@ class Intento implements ControlIntento {
 }
 
 export type FaseAnalisis =
-  { tipo: 'libre' } | { tipo: 'analizando'; fotos: FotosAsesor } | { tipo: 'vencido' };
+  | { tipo: 'libre' }
+  // `enviada`: copia comprimida de frente que ya va camino de la API. `listo`: hay respuesta y se
+  // muestran los pasos completos un momento antes de abrir los resultados.
+  | { tipo: 'analizando'; fotos: FotosAsesor; enviada: string | null; listo: boolean }
+  | { tipo: 'vencido' };
 
 const LIBRE: FaseAnalisis = { tipo: 'libre' };
 
 interface OpcionesEnvio<D> {
   consultar: (envio: EnvioAnalisis) => Promise<D>;
+  // Milisegundos con los pasos completos a la vista antes de `alResponder`.
+  pausa: (datos: D) => number;
   alResponder: (datos: D) => void;
   alFallar: (error: unknown) => void;
 }
@@ -66,6 +79,7 @@ export function useIntentoAnalisis() {
   const [fase, setFase] = useState<FaseAnalisis>(LIBRE);
   const actual = useRef<Intento | null>(null);
   const originales = useRef<string[]>([]);
+  const enPausa = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const borrarOriginales = useCallback(() => {
     borrarTemporales(originales.current);
@@ -74,6 +88,7 @@ export function useIntentoAnalisis() {
 
   // Cancela el intento en curso, si lo hay, y borra sus fotos.
   const descartar = useCallback(() => {
+    clearTimeout(enPausa.current);
     actual.current?.descartar();
     actual.current = null;
     borrarOriginales();
@@ -82,6 +97,7 @@ export function useIntentoAnalisis() {
 
   useEffect(
     () => () => {
+      clearTimeout(enPausa.current);
       actual.current?.descartar();
       actual.current = null;
       borrarOriginales();
@@ -98,11 +114,13 @@ export function useIntentoAnalisis() {
   }, []);
 
   const enCurso = useCallback(() => actual.current !== null, []);
+  // Con la respuesta ya recibida (el análisis cuenta) no hay nada que cancelar.
+  const cancelable = useCallback(() => actual.current !== null && !actual.current.terminado, []);
 
   // Un segundo toque con un intento en curso no hace nada.
   const enviar = <D>(
     fotos: FotosAsesor,
-    { consultar, alResponder, alFallar }: OpcionesEnvio<D>,
+    { consultar, pausa, alResponder, alFallar }: OpcionesEnvio<D>,
   ) => {
     if (actual.current) return;
     const intento = new Intento(() => {
@@ -112,7 +130,9 @@ export function useIntentoAnalisis() {
     });
     actual.current = intento;
     originales.current = POSES_ASESOR.flatMap((pose) => fotos[pose] ?? []);
-    setFase({ tipo: 'analizando', fotos });
+    const analizando = { tipo: 'analizando', fotos, enviada: null, listo: false } as const;
+    setFase(analizando);
+    let enviada: string | null = null;
     // La respuesta de un intento cancelado, vencido o anterior se ignora por completo.
     const esElActual = () => actual.current === intento && intento.vigente();
     const cerrar = () => {
@@ -121,11 +141,26 @@ export function useIntentoAnalisis() {
       borrarOriginales();
       setFase(LIBRE);
     };
-    void consultar({ fotos, intento }).then(
+    const alEnviar = (frente: string) => {
+      if (actual.current !== intento) return;
+      enviada = frente;
+      setFase({ ...analizando, enviada });
+    };
+    void consultar({ fotos, intento, alEnviar }).then(
       (datos) => {
         if (!esElActual()) return;
-        cerrar();
-        alResponder(datos);
+        intento.terminar();
+        const terminar = () => {
+          cerrar();
+          alResponder(datos);
+        };
+        const espera = pausa(datos);
+        if (espera <= 0) {
+          terminar();
+          return;
+        }
+        setFase({ ...analizando, enviada, listo: true });
+        enPausa.current = setTimeout(terminar, espera);
       },
       (error: unknown) => {
         if (!esElActual()) return;
@@ -135,5 +170,5 @@ export function useIntentoAnalisis() {
     );
   };
 
-  return { fase, enviar, descartar, enCurso };
+  return { fase, enviar, descartar, enCurso, cancelable };
 }

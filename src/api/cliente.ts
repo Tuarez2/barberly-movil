@@ -45,6 +45,8 @@ interface OpcionesPedido {
   ignorarTerminosPendientes?: boolean;
   // D-77: cancelacion de solicitudes opcionales (p. ej. analisis de portafolio tras 8 s o al subir).
   senal?: AbortSignal;
+  // D-129: se llama justo después de lanzar la petición, sin esperar la respuesta.
+  alEnviar?: () => void;
 }
 
 let alSesionInvalida: (() => void) | undefined;
@@ -73,7 +75,7 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
 
   let respuesta: Response;
   try {
-    respuesta = await fetch(`${base}${ruta}`, {
+    const pendiente = fetch(`${base}${ruta}`, {
       method: opciones.metodo ?? 'GET',
       headers: cabeceras,
       body: multipart
@@ -83,6 +85,8 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
           : JSON.stringify(opciones.cuerpo),
       ...(opciones.senal ? { signal: opciones.senal } : {}),
     });
+    opciones.alEnviar?.();
+    respuesta = await pendiente;
   } catch (error) {
     // D-77: una cancelacion explicita no es falta de conexion ni debe registrarse.
     if (opciones.senal?.aborted) throw error;

@@ -103,6 +103,8 @@ interface FotosComprimidas {
   formulario: FormData;
   // D-76: la foto que se guarda en memoria para Pruébatelo: perfil si se tomó; si no, frente.
   pruebatelo: FotoComprimida;
+  // Copia comprimida de frente, para marcar los puntos del rostro (D-129).
+  frente: string;
 }
 
 // D-129: un intento cancelado o vencido deja de estar vigente y nada de lo suyo se usa.
@@ -114,6 +116,8 @@ export interface ControlIntento {
 export interface EnvioAnalisis {
   fotos: FotosAsesor;
   intento: ControlIntento;
+  // Se llama con la copia comprimida de frente cuando el envío ya salió.
+  alEnviar?: (frente: string) => void;
 }
 
 export class IntentoDescartado extends Error {
@@ -147,8 +151,9 @@ async function prepararFotos(
     if (pose === posePruebatelo) pruebatelo = comprimida;
     partes.push({ campo: pose, uri: comprimida.uri, nombreArchivo: `${pose}.jpg` });
   }
-  if (!pruebatelo) throw new ErrorFoto();
-  return { formulario: crearFormularioFotos(partes), pruebatelo };
+  const frente = partes.find((parte) => parte.campo === 'frente')?.uri;
+  if (!pruebatelo || !frente) throw new ErrorFoto();
+  return { formulario: crearFormularioFotos(partes), pruebatelo, frente };
 }
 
 export class ErrorFoto extends Error {
@@ -208,13 +213,20 @@ export async function consultarEstilo(
   barberiaId: string,
   formulario: FormData,
   senal?: AbortSignal,
+  alEnviar?: () => void,
 ): Promise<DatosConsultaEstilo> {
   await asegurarTokenVigente();
   // D-129: cancelado durante la renovación del token, no se envía nada.
   if (senal?.aborted) throw new IntentoDescartado();
   const { datos } = await pedir<DatosConsultaEstilo>(
     `/barberias/${encodeURIComponent(barberiaId)}/asesor-estilo`,
-    { metodo: 'POST', cuerpo: formulario, autenticado: true, ...(senal ? { senal } : {}) },
+    {
+      metodo: 'POST',
+      cuerpo: formulario,
+      autenticado: true,
+      ...(senal ? { senal } : {}),
+      ...(alEnviar ? { alEnviar } : {}),
+    },
   );
   return datos;
 }
@@ -223,6 +235,7 @@ export async function consultarEstilo(
 export async function consultarEstiloApp(
   formulario: FormData,
   senal?: AbortSignal,
+  alEnviar?: () => void,
 ): Promise<DatosConsultaEstiloApp> {
   await asegurarTokenVigente();
   if (senal?.aborted) throw new IntentoDescartado();
@@ -231,6 +244,7 @@ export async function consultarEstiloApp(
     cuerpo: formulario,
     autenticado: true,
     ...(senal ? { senal } : {}),
+    ...(alEnviar ? { alEnviar } : {}),
   });
   return datos;
 }
@@ -263,13 +277,15 @@ export function useConsultarEstilo(barberiaId: string) {
 
   return useMutation({
     gcTime: 0,
-    mutationFn: async ({ fotos, intento }: EnvioAnalisis) => {
+    mutationFn: async ({ fotos, intento, alEnviar }: EnvioAnalisis) => {
       descartarFotoAsesor();
       const temporales: string[] = [];
       try {
-        const { formulario, pruebatelo } = await prepararFotos(fotos, temporales, intento);
+        const { formulario, pruebatelo, frente } = await prepararFotos(fotos, temporales, intento);
         exigirVigente(intento);
-        const datos = await consultarEstilo(barberiaId, formulario, intento.senal);
+        const datos = await consultarEstilo(barberiaId, formulario, intento.senal, () =>
+          alEnviar?.(frente),
+        );
         // D-129: la respuesta de un intento cancelado o vencido no guarda ni muestra nada.
         exigirVigente(intento);
         if (
@@ -307,13 +323,13 @@ export function useConsultarEstiloApp() {
 
   return useMutation({
     gcTime: 0,
-    mutationFn: async ({ fotos, intento }: EnvioAnalisis) => {
+    mutationFn: async ({ fotos, intento, alEnviar }: EnvioAnalisis) => {
       descartarFotoAsesor();
       const temporales: string[] = [];
       try {
-        const { formulario, pruebatelo } = await prepararFotos(fotos, temporales, intento);
+        const { formulario, pruebatelo, frente } = await prepararFotos(fotos, temporales, intento);
         exigirVigente(intento);
-        const datos = await consultarEstiloApp(formulario, intento.senal);
+        const datos = await consultarEstiloApp(formulario, intento.senal, () => alEnviar?.(frente));
         // D-129: la respuesta de un intento cancelado o vencido no guarda ni muestra nada.
         exigirVigente(intento);
         if (
