@@ -43,6 +43,28 @@ export function partesLineaBarberia(barberia: BarberiaListada): string[] {
   ].filter((parte): parte is string => parte !== null);
 }
 
+// «★ 4.8 (8) · A 800 m», para «Dónde hacértelo» (D-135): ahí el precio es el del servicio.
+export function lineaCalificacionDistancia(barberia: BarberiaListada): string {
+  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
+  return [calificacion.texto, textoDistancia(barberia.distanciaKm)]
+    .filter((parte): parte is string => parte !== null)
+    .map((parte) => parte.replace(/ /g, ESPACIO_FIJO))
+    .join(SEPARADOR);
+}
+
+// La misma línea para el lector de pantalla.
+export function etiquetaCalificacionDistancia(barberia: BarberiaListada): string {
+  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
+  return [
+    calificacion.esNueva
+      ? calificacion.texto
+      : t.calificacionAccesible(calificacion.promedioCorto ?? '', barberia.totalResenas),
+    textoDistancia(barberia.distanciaKm),
+  ]
+    .filter((parte): parte is string => Boolean(parte))
+    .join(', ');
+}
+
 // «★ 4.8 (8) · A 800 m · desde $5»: sin distancia, «★ 4.8 (8) · desde $5».
 export function lineaBarberia(barberia: BarberiaListada): string {
   return partesLineaBarberia(barberia).join(SEPARADOR);

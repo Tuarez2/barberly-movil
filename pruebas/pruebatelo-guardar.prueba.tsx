@@ -546,7 +546,7 @@ describe('D-72 (T10.12): foto de Pruébatelo preseleccionada en la reserva', () 
     // En Dónde hacértelo elige la barbería 2; también al desmontar Dónde hacértelo la foto sigue viva.
     mockParametros = { estilo: 'fade-bajo', consultaEstiloId: CONSULTA_ID };
     const donde = await renderConConsultas(<DondeHacertelo />);
-    await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_2_ID}`));
+    await fireEvent.press(await screen.findByTestId(`reservar-estilo-${BARBERIA_2_ID}`));
     await donde.unmount();
     expect(fotoPruebateloReserva(CONSULTA_ID)?.dataUri).toBe(SIMULADA_DATA_URI);
 
