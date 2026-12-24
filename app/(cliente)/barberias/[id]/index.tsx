@@ -41,6 +41,7 @@ import type {
   Resena,
   ServicioBarberia,
 } from '@/api/contrato';
+import { esCodigoEstiloCorte } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { type PrimerTurno, type TurnoBarbero, useTurnosBarberos } from '@/barberos/proximos-turnos';
 import { Aviso } from '@/componentes/aviso';
@@ -98,8 +99,24 @@ export default function DetalleBarberia() {
 }
 
 function EstadoDetalle() {
-  const parametros = useLocalSearchParams<{ id: string; aviso?: string }>();
+  const parametros = useLocalSearchParams<{
+    id: string;
+    aviso?: string;
+    servicioId?: string;
+    consultaEstiloId?: string;
+    estilo?: string;
+  }>();
   const id = String(parametros.id);
+  // D-135: desde «Dónde hacértelo» se llega con el servicio marcado. El corte y la consulta del asesor
+  // acompañan solo a ese servicio (RES-13): al cambiar de servicio no viajan y al volver, sí.
+  const corteDelAsesor = (servicioId: string) => {
+    const { consultaEstiloId, estilo } = parametros;
+    if (servicioId !== parametros.servicioId) return {};
+    return {
+      ...(typeof consultaEstiloId === 'string' && consultaEstiloId ? { consultaEstiloId } : {}),
+      ...(typeof estilo === 'string' && esCodigoEstiloCorte(estilo) ? { estilo } : {}),
+    };
+  };
   const { width: ancho, height: alto } = useWindowDimensions();
   const altoPortada = Math.round(Math.max(200, Math.min(300, ancho * 0.67, alto * 0.36)));
   const router = useRouter();
@@ -143,6 +160,7 @@ function EstadoDetalle() {
         servicioId,
         barberoId: null,
         sinPasoServicio: true,
+        ...corteDelAsesor(servicioId),
       }),
     );
   };
@@ -169,6 +187,7 @@ function EstadoDetalle() {
         servicioId,
         barberoId,
         sinPasoServicio: true,
+        ...corteDelAsesor(servicioId),
       }),
     );
   };
@@ -191,6 +210,7 @@ function EstadoDetalle() {
         fecha,
         iniciaEn,
         desdeTurno: true,
+        ...corteDelAsesor(servicioId),
       }),
     );
   };
@@ -204,6 +224,7 @@ function EstadoDetalle() {
         barberoId: resena.barbero.id,
         sinPasoServicio: true,
         desdeResena: true,
+        ...corteDelAsesor(resena.servicio.id),
       }),
     );
   };
@@ -267,6 +288,7 @@ function EstadoDetalle() {
       barberia={detalle.data}
       altoPortada={altoPortada}
       servicios={servicios.data}
+      servicioInicial={typeof parametros.servicioId === 'string' ? parametros.servicioId : null}
       barberos={barberos.data}
       desde={desde}
       enLinea={enLinea}
@@ -311,6 +333,8 @@ interface PropiedadesPantallaDetalle {
   barberia: Detalle;
   altoPortada: number;
   servicios: ServicioBarberia[];
+  // Servicio que llega marcado por la ruta (D-135); si ya no está en la lista, no se marca nada.
+  servicioInicial: string | null;
   barberos: BarberoBarberia[];
   desde: string | null;
   enLinea: boolean;
@@ -337,6 +361,7 @@ function PantallaDetalle({
   barberia,
   altoPortada,
   servicios,
+  servicioInicial,
   barberos,
   desde,
   enLinea,
@@ -360,7 +385,7 @@ function PantallaDetalle({
   const [pestana, setPestana] = useState<Pestana>('servicios');
   // Servicio marcado en la lista (D-122): vive aquí para conservarse al cambiar de pestaña y al volver
   // desde elegir barbero.
-  const [servicioElegidoId, setServicioElegidoId] = useState<string | null>(null);
+  const [servicioElegidoId, setServicioElegidoId] = useState(servicioInicial);
   // Barbero marcado en la pestaña Barberos (D-123): se conserva igual que el servicio.
   const [barberoElegidoId, setBarberoElegidoId] = useState<string | null>(null);
   // D-125: las reseñas ya no se eligen; su estado (y el filtro por barbero) vive aquí para conservarse
