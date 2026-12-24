@@ -397,6 +397,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           enviando.current = false;
           haptica.exito();
           setHojaAbierta(false);
+          avisoBreve.mostrar(textos.confirmaciones.citaCancelada);
         },
         onError: (error) => {
           enviando.current = false;

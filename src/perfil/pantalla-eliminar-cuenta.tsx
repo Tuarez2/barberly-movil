@@ -12,6 +12,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { CONFIRMACION_ELIMINAR_CUENTA } from '@/api/contrato';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useEliminarCuenta } from '@/api/usuarios';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
@@ -37,6 +38,7 @@ export default function PantallaEliminarCuenta() {
   const segmentos = useSegments();
   const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
   const { perfil, salir } = useSesion();
+  const avisoBreve = useAvisoBreve();
   const { colores } = useTema();
   const eliminacion = useEliminarCuenta();
   const metodos = useMetodosAcceso();
@@ -99,6 +101,8 @@ export default function PantallaEliminarCuenta() {
       });
       haptica.exito();
       await salir();
+      // El aviso vive en el layout raíz: se ve ya en la Bienvenida.
+      avisoBreve.mostrar(textos.confirmaciones.cuentaEliminada);
     } catch (error) {
       if (sesionFirebase) {
         await sesionFirebase.cerrarSesionFirebase().catch(() => undefined);

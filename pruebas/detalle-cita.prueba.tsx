@@ -1,6 +1,7 @@
 // T3.9 parte 2: detalle de una cita del cliente y su cancelación (RES-09, RES-10, RN-13, HU-RES-02,
 // PO-08, PO-09) y "Ver mi cita" desde Cita lista. Se simula fetch para usar las consultas y la
 // mutación reales contra GET /citas/:id y PATCH /citas/:id/cancelar.
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import { claveCita } from '@/api/citas';
@@ -10,6 +11,8 @@ import { textos } from '@/textos';
 import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
 import DetalleCita from '../app/(cliente)/citas/[id]';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -151,6 +154,7 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.getByText('Cancelada')).toBeTruthy();
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.getByTestId('boton-reservar-de-nuevo')).toBeTruthy();
+    expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.citaCancelada);
   });
 
   it('RES-10: cancela con el motivo recortado y lo muestra en la nota', async () => {

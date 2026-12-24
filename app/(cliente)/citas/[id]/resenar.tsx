@@ -20,6 +20,7 @@ import {
   type Resena,
 } from '@/api/contrato';
 import { useCrearResena, useEditarResena, useEliminarResena } from '@/api/resenas';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Aviso } from '@/componentes/aviso';
 import { ALTO_BARRA_INFERIOR, BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -192,6 +193,8 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
   const crear = useCrearResena();
   const editar = useEditarResena();
   const eliminar = useEliminarResena();
+  const avisoBreve = useAvisoBreve();
+  const [errorBorrar, setErrorBorrar] = useState<string | null>(null);
 
   const esEdicion = puedeEditarResena(resena);
   const esSoloLectura = resena !== null && !esEdicion;
@@ -261,6 +264,9 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
     const alExito = () => {
       enviando.current = false;
       haptica.exito();
+      avisoBreve.mostrar(
+        resena ? textos.confirmaciones.resenaGuardada : textos.confirmaciones.resenaPublicada,
+      );
       alVolver();
     };
 
@@ -284,18 +290,20 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
   const confirmarBorrado = () => {
     if (!resena || eliminar.isPending) return;
     setErrorGeneral(null);
+    setErrorBorrar(null);
     eliminar.mutate(
       { citaId: cita.id, resenaId: resena.id },
       {
         onSuccess: () => {
           haptica.exito();
           setHojaBorrarAbierta(false);
+          avisoBreve.mostrar(textos.confirmaciones.resenaBorrada);
           alVolver();
         },
+        // D-140: el error se ve dentro de la hoja, junto al botón, para reintentar.
         onError: (error) => {
           haptica.error();
-          setErrorGeneral(mensajeDeError(error));
-          setHojaBorrarAbierta(false);
+          setErrorBorrar(mensajeDeError(error));
         },
       },
     );
@@ -472,8 +480,12 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
         destructiva
         cargando={eliminar.isPending}
         etiquetaEnCurso={textos.enCurso.borrando}
+        error={errorBorrar}
         alConfirmar={confirmarBorrado}
-        alCerrar={() => setHojaBorrarAbierta(false)}
+        alCerrar={() => {
+          setErrorBorrar(null);
+          setHojaBorrarAbierta(false);
+        }}
         testID="hoja-borrar-resena"
         ids={{
           texto: 'advertencia-borrar-resena',
