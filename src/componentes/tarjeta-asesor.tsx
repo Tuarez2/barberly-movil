@@ -2,12 +2,13 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useEnLinea } from '@/api/conexion';
 import { textos } from '@/textos';
-import { espacios, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono } from './icono';
 
 const TAMANO_ICONO_CAJA = 44;
+const ALFA_BORDE_LATON = 0.45;
 const t = textos.explorar.asesor;
 
 export function TarjetaAsesor({
@@ -24,8 +25,9 @@ export function TarjetaAsesor({
   const descripcion = enBarberia ? textos.detalleBarberia.asesorDetalle : t.detalle;
   const detalle = enLinea ? descripcion : textos.sinConexion.explicacionAccion;
   const etiquetaEnLinea = enBarberia ? `${titulo}. ${descripcion}` : t.etiqueta;
-  // D-118: el latón queda solo en el ícono del asesor; el resto de la tarjeta es neutro.
+  // D-137: el asesor es lo especial de la pantalla: ícono y borde en latón. Sin conexión, neutro.
   const acento = colores.colorAcentoTexto;
+  const borde = enLinea ? conAlfa(acento, ALFA_BORDE_LATON) : colores.colorBorde;
   return (
     <View style={enBarberia ? undefined : estilos.margen}>
       <Pressable
@@ -42,7 +44,7 @@ export function TarjetaAsesor({
           estilos.tarjeta,
           {
             backgroundColor: colores.colorSuperficie,
-            borderColor: pressed ? colores.colorTextoSecundario : colores.colorBorde,
+            borderColor: pressed ? colores.colorTextoSecundario : borde,
           },
         ]}
         testID={enBarberia ? 'boton-abrir-asesor' : 'tarjeta-asesor'}

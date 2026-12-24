@@ -110,8 +110,6 @@ const HIT_SLOP_PRONTO = { top: 6, bottom: 6, left: 6, right: 6 };
 const PASO_DIA = ANCHO_DIA_PREMIUM + espacios.espacio2;
 const OPACIDAD_BORDE_PRONTO = 0.45;
 const OPACIDAD_FONDO_PRONTO = 0.08;
-const OPACIDAD_AVATAR_LATON = 0.14;
-const OPACIDAD_BORDE_AVATAR = 0.25;
 const ANCHO_BASE_TEXTO_HORA = 52;
 const COLUMNAS_IDEALES = 4;
 const COLUMNAS_RESPALDO = 3;
@@ -458,11 +456,10 @@ interface PropiedadesTarjetaTuReserva {
 }
 
 function TarjetaTuReserva({ barberia, servicio, barbero }: PropiedadesTarjetaTuReserva) {
-  const { modo, colores } = useTema();
+  const { colores } = useTema();
   const reducir = useReducedMotion();
   const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
   const precio = textos.detalleBarberia.precio(servicio.precio);
-  const colorLaton = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
 
   return (
     <View
@@ -488,18 +485,18 @@ function TarjetaTuReserva({ barberia, servicio, barbero }: PropiedadesTarjetaTuR
             estilos.avatar,
             estilos.avatarInicial,
             {
-              backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_AVATAR_LATON),
-              borderColor: conAlfa(colorLaton, OPACIDAD_BORDE_AVATAR),
+              backgroundColor: colores.colorFondo,
+              borderColor: colores.colorBorde,
             },
           ]}
           testID="avatar-tu-reserva-inicial"
         >
           {barbero ? (
-            <Text style={[tipografia.inicial, { color: colores.colorAcentoTexto }]}>
+            <Text style={[tipografia.inicial, { color: colores.colorTinta }]}>
               {barbero.nombreVisible.trim().charAt(0).toUpperCase()}
             </Text>
           ) : (
-            <Icono nombre="usuarios" color={colores.colorAcentoTexto} tamano={20} />
+            <Icono nombre="usuarios" color={colores.colorTextoSecundario} tamano={20} />
           )}
         </View>
       )}
@@ -535,7 +532,7 @@ function textoDiaPronto(fecha: string, hoy: string): { visible: string; accesibl
 
 function TarjetaLoMasPronto({ dia, hoy, zona, elegida, alElegir }: PropiedadesLoMasPronto) {
   const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const seleccion = coloresDeSeleccion(colores);
   const horaPronto = horaLocal(dia.primerInicio, zona);
   const diaTexto = textoDiaPronto(dia.fecha, hoy);
   const colorBorde = conAlfa(
@@ -634,7 +631,7 @@ function ElegirFechaHora({
   alResolverTurno,
   alCambiarBarbero,
 }: PropiedadesElegir) {
-  const { modo, colores } = useTema();
+  const { colores } = useTema();
   const { width, fontScale } = useWindowDimensions();
   const columnasHoras = calcularColumnasHoras(width, fontScale);
   const reducir = useReducedMotion();
@@ -884,7 +881,8 @@ function ElegirFechaHora({
 
   const partes = partesFecha(fecha);
   const mesCabecera = mesDesplazado ?? partes.mes;
-  const colorPuntoPocos = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
+  // D-137: «quedan pocos» es un aviso, no algo especial.
+  const colorPuntoPocos = colores.colorAviso;
 
   return (
     <View style={estilos.seccion}>
@@ -1298,7 +1296,7 @@ function Horarios({
                 <View style={estilos.tituloBloque}>
                   <Icono
                     nombre={ICONO_BLOQUE[bloque]}
-                    color={colores.colorAcentoTexto}
+                    color={colores.colorTextoSecundario}
                     tamano={15}
                   />
                   <Text style={[tipografia.bloque, { color: colores.colorTinta }]}>

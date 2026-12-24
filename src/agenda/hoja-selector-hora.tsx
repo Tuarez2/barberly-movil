@@ -55,8 +55,8 @@ export function HojaSelectorHora({
   alElegir,
   alCerrar,
 }: PropiedadesHojaSelectorHora) {
-  const { modo, colores } = useTema();
-  const seleccionTema = coloresDeSeleccion(modo, colores);
+  const { colores } = useTema();
+  const seleccionTema = coloresDeSeleccion(colores);
   const t = textos.bloqueos;
   const [visiblePrevio, setVisiblePrevio] = useState(visible);
   const [seleccion, setSeleccion] = useState(() => seleccionInicial(grupos, valorActual));

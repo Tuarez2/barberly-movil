@@ -73,7 +73,7 @@ function TarjetaAccesoVertical({ acceso }: { acceso: AccesoPerfil }) {
       testID={acceso.testID}
     >
       <TonoPresion presion={presion} radio={radios.radioOpcion} />
-      <Icono nombre={acceso.icono} color={colores.colorAcentoTexto} tamano={TAMANO_ICONO} />
+      <Icono nombre={acceso.icono} color={colores.colorTextoSecundario} tamano={TAMANO_ICONO} />
       <View style={estilos.textosVertical}>
         <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>{acceso.titulo}</Text>
         <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
@@ -106,7 +106,7 @@ function FilaAccesoCompacta({ acceso }: { acceso: AccesoPerfil }) {
       testID={acceso.testID}
     >
       <TonoPresion presion={presion} radio={radios.radioOpcion} />
-      <Icono nombre={acceso.icono} color={colores.colorAcentoTexto} tamano={TAMANO_ICONO} />
+      <Icono nombre={acceso.icono} color={colores.colorTextoSecundario} tamano={TAMANO_ICONO} />
       <View style={estilos.textosCompactos}>
         <Text style={[tipografia.enlace, { color: colores.colorTinta }]}>{acceso.titulo}</Text>
         <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>

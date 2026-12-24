@@ -10,7 +10,7 @@ import { PESTANAS_BARBERO, PESTANAS_CLIENTE } from '@/componentes/pestanas-por-r
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
 import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { colores, conAlfa, ForzarModo, movimiento } from '@/tema';
+import { colores, ForzarModo, movimiento } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 let mockReducir = false;
@@ -234,12 +234,11 @@ describe('App 2.0: ChipHora (53:37, RES-04)', () => {
       const chip = screen.getByRole('button', { name: '10:30' });
       expect(chip.props.accessibilityState).toMatchObject({ selected: true });
       expect(estiloPlano(chip)).toMatchObject({
-        backgroundColor:
-          modo === 'claro' ? conAlfa(claro.colorPrimario, 0.08) : colores.oscuro.colorTinta,
-        borderColor: modo === 'claro' ? claro.colorPrimario : colores.oscuro.colorTinta,
+        backgroundColor: colores[modo].colorTinta,
+        borderColor: colores[modo].colorTinta,
       });
       expect(screen.getByText('10:30')).toHaveStyle({
-        color: modo === 'claro' ? claro.colorTextoPrimario : colores.oscuro.colorFondo,
+        color: colores[modo].colorFondo,
       });
     },
   );

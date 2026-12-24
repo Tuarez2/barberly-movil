@@ -7,7 +7,7 @@ import { NavPestanas } from '@/componentes/nav-pestanas';
 import { PESTANAS_BARBERO, PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
 import { TarjetaAsesor } from '@/componentes/tarjeta-asesor';
 import { TicketProximaCita } from '@/componentes/ticket-proxima-cita';
-import { colores, ForzarModo } from '@/tema';
+import { conAlfa, colores, ForzarModo } from '@/tema';
 
 import Explorar from '../app/(cliente)/(pestanas)/explorar';
 import { reiniciarFiltros } from '../src/explorar/filtros';
@@ -125,8 +125,8 @@ describe('D-118: etiqueta activa del menú', () => {
   });
 });
 
-describe('D-118: tarjeta del asesor neutra', () => {
-  it.each(modos)('solo el ícono lleva el latón en modo %s', async (modo) => {
+describe('D-137: tarjeta del asesor', () => {
+  it.each(modos)('lleva el latón en el ícono y en el borde en modo %s', async (modo) => {
     await render(
       <ForzarModo modo={modo}>
         <TarjetaAsesor alAbrir={jest.fn()} />
@@ -137,7 +137,7 @@ describe('D-118: tarjeta del asesor neutra', () => {
     const tarjeta = screen.getByTestId('tarjeta-asesor');
     expect(estiloPlano(tarjeta)).toMatchObject({
       backgroundColor: paleta.colorSuperficie,
-      borderColor: paleta.colorBorde,
+      borderColor: conAlfa(paleta.colorAcentoTexto, 0.45),
     });
     // Sin degradado dorado de fondo.
     expect(buscar(tarjeta.props.children ?? [], (n) => n.type === 'RNSVGLinearGradient')).toEqual(
@@ -145,10 +145,6 @@ describe('D-118: tarjeta del asesor neutra', () => {
     );
     const json = JSON.stringify(screen.toJSON());
     expect(json).not.toContain('RNSVGLinearGradient');
-    // El latón aparece una sola vez: el color del ícono del asesor.
-    const apariciones = json.split(paleta.colorAcentoTexto.toLowerCase()).length - 1;
-    const aparicionesMayus = json.split(paleta.colorAcentoTexto).length - 1;
-    expect(Math.max(apariciones, aparicionesMayus)).toBeLessThanOrEqual(1);
   });
 });
 
@@ -174,24 +170,25 @@ const CITA: CitaResumida = {
   puedeResenar: false,
 };
 
-describe('D-118: ticket de próxima cita en gris', () => {
-  it.each(modos)('«PRÓXIMA CITA» y su línea son colorTextoSecundario en modo %s', async (modo) => {
-    await render(
-      <ForzarModo modo={modo}>
-        <TicketProximaCita
-          cita={CITA}
-          alAbrir={jest.fn()}
-          ahora={new Date('2026-12-06T15:00:00Z')}
-        />
-      </ForzarModo>,
-    );
-    const paleta = colores[modo];
+describe('D-118, D-137: ticket de próxima cita', () => {
+  it.each(modos)(
+    '«PRÓXIMA CITA» va en gris y la cuenta regresiva en latón en modo %s',
+    async (modo) => {
+      await render(
+        <ForzarModo modo={modo}>
+          <TicketProximaCita
+            cita={CITA}
+            alAbrir={jest.fn()}
+            ahora={new Date('2026-12-06T15:00:00Z')}
+          />
+        </ForzarModo>,
+      );
+      const paleta = colores[modo];
 
-    expect(estiloPlano(screen.getByText('Próxima cita')).color).toBe(paleta.colorTextoSecundario);
-    expect(estiloPlano(screen.getByText('en 2 h')).color).toBe(paleta.colorTextoPrimario);
-    const json = JSON.stringify(screen.toJSON()).toLowerCase();
-    expect(json).not.toContain(paleta.colorAcentoTexto.toLowerCase());
-  });
+      expect(estiloPlano(screen.getByText('Próxima cita')).color).toBe(paleta.colorTextoSecundario);
+      expect(estiloPlano(screen.getByText('en 2 h')).color).toBe(paleta.colorAcentoTexto);
+    },
+  );
 });
 
 describe('D-118: Explorar, enlace y filtros', () => {

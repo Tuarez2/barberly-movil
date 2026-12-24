@@ -71,8 +71,8 @@ export function DiaCalendario({
   alPresionar,
   testID,
 }: PropiedadesDiaCalendario) {
-  const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const { colores } = useTema();
+  const seleccion = coloresDeSeleccion(colores);
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
@@ -104,9 +104,7 @@ export function DiaCalendario({
   const colorPunto = seleccionado
     ? seleccion.texto
     : puntos === 1
-      ? modo === 'claro'
-        ? colores.colorAcentoTexto
-        : colores.colorAcento
+      ? colores.colorAviso
       : colores.colorTinta;
 
   const colorNota = seleccionado && !deshabilitado ? seleccion.texto : colores.colorTextoSecundario;
