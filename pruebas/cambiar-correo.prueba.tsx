@@ -96,7 +96,12 @@ describe('D-139: pedir el cambio', () => {
     expect(envios()[0]?.[1]).toMatchObject({
       cuerpo: { idToken: 'token-reciente', correoNuevo: NUEVO },
     });
-    expect(screen.getByText(t.noLlega)).toBeTruthy();
+    // Texto fijo: sale siempre, este o no ocupado el correo.
+    expect(
+      screen.getByText(
+        'Si no te llega en unos minutos, revisa el correo no deseado. Si ese correo ya tiene una cuenta en Barlis, no te llegará: usa otro.',
+      ),
+    ).toBeTruthy();
     expect(screen.getByText(t.enviado(NUEVO))).toBeTruthy();
   });
 
