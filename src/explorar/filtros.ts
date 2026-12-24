@@ -4,7 +4,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { FiltrosBarberias, OrdenBarberias } from '@/api/barberias';
-import type { Coordenadas } from '@/utilidades/ubicacion';
+import { type Coordenadas, olvidarUbicacion } from '@/utilidades/ubicacion';
 
 export interface EstadoFiltros {
   texto: string;
@@ -49,8 +49,49 @@ export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
 }
 
 export function reiniciarFiltros(): void {
+  olvidarUbicacion();
+  cancelarBusquedaUbicacion();
   estado = INICIAL;
   oyentes.forEach((oyente) => oyente());
+}
+
+// D-140: la búsqueda de «Cerca de ti» en curso vive junto a los filtros para que «Quitar filtros»
+// la cancele desde cualquier pantalla.
+let solicitud = 0;
+let inicios = 0;
+let buscando = false;
+
+export function useBuscandoUbicacion(): boolean {
+  return useSyncExternalStore(suscribir, () => buscando);
+}
+
+export function estaBuscandoUbicacion(): boolean {
+  return buscando;
+}
+
+// Cuántas búsquedas se han iniciado: la posición pasiva se descarta si hubo una nueva.
+export function busquedasIniciadas(): number {
+  return inicios;
+}
+
+// Devuelve si esta búsqueda sigue valiendo (nadie la canceló ni empezó otra).
+export function iniciarBusquedaUbicacion(): () => boolean {
+  const propia = (solicitud += 1);
+  inicios += 1;
+  buscando = true;
+  oyentes.forEach((oyente) => oyente());
+  return () => propia === solicitud;
+}
+
+export function terminarBusquedaUbicacion(): void {
+  buscando = false;
+  oyentes.forEach((oyente) => oyente());
+}
+
+// También descarta la posición nueva que aún venga en segundo plano.
+export function cancelarBusquedaUbicacion(): void {
+  solicitud += 1;
+  if (buscando) terminarBusquedaUbicacion();
 }
 
 // D-118: la posición que llega sin que nadie toque «Cerca de ti». No cambia el orden ni marca chips,
@@ -64,6 +105,7 @@ export function fijarUbicacionPasiva(coordenadas: Coordenadas): void {
 // «Quitar filtros»: vacía texto, filtros y orden, pero conserva la ubicación que ya se tenía para que
 // las tarjetas sigan mostrando la distancia (D-118). Al cerrar sesión se usa reiniciarFiltros.
 export function quitarFiltros(): void {
+  cancelarBusquedaUbicacion();
   estado = { ...INICIAL, ubicacion: estado.ubicacion };
   oyentes.forEach((oyente) => oyente());
 }
@@ -84,6 +126,7 @@ export function esTodo(filtros: EstadoFiltros): boolean {
 // ubicación. Devuelve false si ya estaba elegido (no hace nada).
 export function mostrarTodo(): boolean {
   if (esTodo(estado)) return false;
+  cancelarBusquedaUbicacion();
   cambiarFiltros({
     servicio: undefined,
     abierta: false,

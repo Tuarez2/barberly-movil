@@ -304,8 +304,8 @@ export const textos = {
       'Esta versión de la app aún no puede usar tu ubicación. Actualízala para ordenar por cercanía.',
     ubicacionTiempo:
       'Tu ubicación está tardando demasiado. Revisa tu señal o el GPS e inténtalo otra vez.',
-    ubicacionError:
-      'No pudimos obtener tu ubicación. Revisa que el GPS esté encendido e inténtalo otra vez.',
+    ubicacionApagada: 'La ubicación del teléfono está apagada. Actívala para ordenar por cercanía.',
+    ubicacionError: 'No pudimos ubicarte. Revisa tu señal e inténtalo otra vez.',
     buscandoUbicacion: 'Buscando tu ubicación',
     asesor: {
       titulo: '¿No sabes qué pedirte?',
