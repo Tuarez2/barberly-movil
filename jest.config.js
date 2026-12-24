@@ -1,5 +1,8 @@
 module.exports = {
   preset: 'jest-expo',
+  // Memoria acotada: dos procesos fuera del CI, que se reemplazan si pasan de 800 MB.
+  ...(process.env.CI ? {} : { maxWorkers: 2 }),
+  workerIdleMemoryLimit: '800MB',
   testMatch: ['**/*.prueba.tsx'],
   resolver: 'react-native-reanimated/jest/resolver',
   setupFilesAfterEnv: ['<rootDir>/pruebas/configurar-jest.js'],
