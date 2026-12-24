@@ -35,14 +35,52 @@ const PROPORCION = 3 / 4;
 export const AREA_MAXIMA = 0.75;
 // Con varios rostros, el principal mide al menos el doble de alto que cualquier otro.
 export const VECES_PRINCIPAL = 2;
+// D-141: dos cajas que comparten esta parte de la menor son la misma cara.
+export const SOLAPE_MISMO_ROSTRO = 0.5;
 
 // El rostro se busca en una copia reducida (la detección bloquea la interfaz) y desde el 5 % del
 // ancho: con el 15 % por defecto se perderían las fotos de lejos, que son las que más ganan.
 const ANCHO_DETECCION = 1024;
 const ROSTRO_MINIMO = 0.05;
 
+function seSolapan(a: CajaRostro, b: CajaRostro): boolean {
+  const ancho = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const alto = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  const menor = Math.min(a.width * a.height, b.width * b.height);
+  return ancho > 0 && alto > 0 && ancho * alto >= menor * SOLAPE_MISMO_ROSTRO;
+}
+
+// La caja que envuelve a las dos.
+function unir(a: CajaRostro, b: CajaRostro): CajaRostro {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    width: Math.max(a.x + a.width, b.x + b.width) - x,
+    height: Math.max(a.y + a.height, b.y + b.height) - y,
+  };
+}
+
+// D-141: el detector puede dar dos cajas de una sola cara (de perfil pasa). Se unen antes de contar.
+function unirSolapadas(rostros: readonly CajaRostro[]): CajaRostro[] {
+  const cajas: CajaRostro[] = [];
+  for (let caja of rostros) {
+    // Al crecer puede alcanzar a otra ya contada.
+    for (let i = 0; i < cajas.length; i += 1) {
+      const otra = cajas[i]!;
+      if (!seSolapan(caja, otra)) continue;
+      caja = unir(caja, otra);
+      cajas.splice(i, 1);
+      i = -1;
+    }
+    cajas.push(caja);
+  }
+  return cajas;
+}
+
 function principal(rostros: readonly CajaRostro[]): CajaRostro | null {
-  const [mayor, segundo] = [...rostros].sort((a, b) => b.height - a.height);
+  const [mayor, segundo] = unirSolapadas(rostros).sort((a, b) => b.height - a.height);
   if (!mayor || (segundo && mayor.height < segundo.height * VECES_PRINCIPAL)) return null;
   return mayor;
 }

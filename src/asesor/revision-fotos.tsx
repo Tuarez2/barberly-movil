@@ -158,8 +158,10 @@ export function RevisionFotos({
                   {t.revision.nucaAyuda}
                 </Text>
               ) : null}
-              {/* Sin detección de rostro, solo la de frente lo dice: de lado puede no verse. */}
-              {estado && (estado !== 'sinRostro' || pose === 'frente') ? (
+              {/* Sin rostro o con varios, solo la de frente lo dice: de lado el detector se equivoca
+                  (puede no ver la cara o verla dos veces, D-141). */}
+              {estado &&
+              (pose === 'frente' || (estado !== 'sinRostro' && estado !== 'variasPersonas')) ? (
                 <EstadoDeFoto estado={estado} pose={pose} />
               ) : null}
               <Pressable

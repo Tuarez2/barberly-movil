@@ -210,6 +210,31 @@ describe('D-136: cómo salió la foto (3000 × 4000, cara de 300 × 360)', () =>
     expect(estado(rostro(0, 0), rostro(2000, 1500, 260, 300))).toBe('variasPersonas');
   });
 
+  // D-141: el detector puede devolver dos cajas de una sola cara.
+  it.each([
+    ['una dentro de otra', rostro(1350, 1500), rostro(1400, 1560, 200, 240)],
+    ['la mitad de la menor', rostro(1350, 1500), rostro(1500, 1500)],
+    ['casi encima', rostro(1350, 1500), rostro(1380, 1520)],
+  ])('dos cajas solapadas (%s) son una sola persona', (_, una, otra) => {
+    expect(estado(una, otra)).toBe('bien');
+    expect(estado(otra, una)).toBe('bien');
+    expect(calcularRecorte([una, otra], 3000, 4000)).not.toBeNull();
+  });
+
+  it('con menos de la mitad compartida siguen siendo dos', () => {
+    expect(estado(rostro(1350, 1500), rostro(1501, 1500))).toBe('variasPersonas');
+    expect(calcularRecorte([rostro(1350, 1500), rostro(1501, 1500)], 3000, 4000)).toBeNull();
+  });
+
+  it('las cajas solapadas en cadena cuentan como una', () => {
+    const cadena = [rostro(1200, 1500), rostro(1500, 1500), rostro(1350, 1500)];
+    expect(estado(...cadena)).toBe('bien');
+  });
+
+  it('una cara partida en dos cajas y otra persona aparte: siguen siendo dos', () => {
+    expect(estado(rostro(500, 1500), rostro(520, 1520), rostro(2000, 1500))).toBe('variasPersonas');
+  });
+
   it('una cara lejana mucho más pequeña no cuenta como otra persona', () => {
     expect(estado(rostro(1350, 1500), rostro(100, 200, 90, 110))).toBe('bien');
   });
