@@ -9,12 +9,19 @@ export type TramoTitulo = string | { texto: string; cursiva?: boolean; resaltado
 interface PropiedadesTituloDestacado {
   tramos: readonly TramoTitulo[];
   estilo?: TextStyle;
+  // Falso cuando `estilo` ya trae el tamaño con la escala de letra aplicada.
+  allowFontScaling?: boolean;
   testID?: string;
 }
 
 // Título de pantalla de la App 2.0: Fraunces 32 con la palabra destacada en cursiva (por ejemplo,
 // "Elige tu *servicio.*"). Se anuncia como encabezado con el texto completo.
-export function TituloDestacado({ tramos, estilo, testID }: PropiedadesTituloDestacado) {
+export function TituloDestacado({
+  tramos,
+  estilo,
+  allowFontScaling,
+  testID,
+}: PropiedadesTituloDestacado) {
   const { colores } = useTema();
   const textoCompleto = tramos
     .map((tramo) => (typeof tramo === 'string' ? tramo : tramo.texto))
@@ -24,6 +31,7 @@ export function TituloDestacado({ tramos, estilo, testID }: PropiedadesTituloDes
     <Text
       accessibilityRole="header"
       accessibilityLabel={textoCompleto}
+      allowFontScaling={allowFontScaling}
       style={[tipografia.tituloPantalla, { color: colores.colorTinta }, estilo]}
       testID={testID}
     >

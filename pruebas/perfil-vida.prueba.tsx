@@ -6,6 +6,7 @@ import { StyleSheet, useWindowDimensions } from 'react-native';
 
 import type { CitaResumida, MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
 import { haceCuanto } from '@/perfil/hace-cuanto';
+import { anchoDePalabra, tamanoNombre } from '@/perfil/tamano-nombre';
 import { colores, conAlfa, ProveedorTema } from '@/tema';
 
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
@@ -18,6 +19,8 @@ let mockPerfil: PerfilUsuario;
 let mockActiva: MembresiaUsuario | null = null;
 let mockPermiso = 'concedido';
 let mockDimensiones = { width: 390, height: 844, scale: 3, fontScale: 1 };
+// Los efectos de enfoque montados: corren al montar y la prueba los repite al «volver».
+const mockEnfoques = new Set<() => void | (() => void)>();
 
 jest.mock('react-native', () => {
   const actual = jest.requireActual('react-native');
@@ -31,7 +34,17 @@ jest.mock('react-native', () => {
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockEmpujar, back: jest.fn(), replace: jest.fn() }),
   useSegments: () => mockSegmentos,
-  useFocusEffect: jest.fn(),
+  useFocusEffect: (efecto: () => void | (() => void)) => {
+    const { useEffect } = jest.requireActual('react');
+    useEffect(() => {
+      mockEnfoques.add(efecto);
+      const limpiar = efecto();
+      return () => {
+        mockEnfoques.delete(efecto);
+        limpiar?.();
+      };
+    }, [efecto]);
+  },
 }));
 
 jest.mock('react-native-safe-area-context', () => ({
@@ -291,14 +304,124 @@ describe('D-138: cabecera y última visita del cliente', () => {
     expect(haceCuanto(iso, 'America/Guayaquil', AHORA)).toBe(texto);
   });
 
-  it('con letra grande los botones pasan arriba del nombre', async () => {
-    mockDimensiones = { ...mockDimensiones, fontScale: 1.3 };
-    await cargar();
+  it.each([1, 1.3])(
+    'la campana va arriba y debajo avatar, nombre y lápiz (letra %f)',
+    async (fontScale) => {
+      mockDimensiones = { ...mockDimensiones, width: 360, fontScale };
+      mockPerfil = { ...mockPerfil, nombre: 'Andrés Montesdeoca' };
+      await cargar();
 
-    const cabecera = screen.getByTestId('cabecera-perfil');
-    expect(cabecera.children).toHaveLength(2);
-    expect(estilo('boton-editar-perfil')).toMatchObject({ width: 44, height: 44 });
-    expect(screen.getByLabelText('Editar perfil')).toBeTruthy();
+      const [filaCampana, filaAvatar] = screen.getByTestId('cabecera-perfil').children as {
+        props: unknown;
+      }[];
+      expect(within(filaCampana as never).getByTestId('boton-notificaciones')).toBeTruthy();
+      const fila = within(filaAvatar as never);
+      expect(fila.getByTestId('avatar-perfil-iniciales')).toBeTruthy();
+      expect(fila.getByTestId('boton-editar-perfil')).toBeTruthy();
+
+      const nombre = screen.getByTestId('nombre-perfil');
+      expect(nombre.props.allowFontScaling).toBe(false);
+      expect(nombre.props.numberOfLines).toBeUndefined();
+      expect(estilo('nombre-perfil').fontSize).toBe(
+        tamanoNombre('Andrés Montesdeoca', 360, fontScale),
+      );
+    },
+  );
+});
+
+describe('D-138: tamaño del nombre', () => {
+  it('los anchos son los de la fuente', () => {
+    expect(anchoDePalabra('Cristhian', 32)).toBeCloseTo(139.2, 0);
+    expect(anchoDePalabra('Maximiliano', 32)).toBeCloseTo(186.9, 0);
+    expect(anchoDePalabra('Montesdeoca', 32)).toBeCloseTo(197.9, 0);
+  });
+
+  it.each([
+    ['Cristhian', 360, 1, 32],
+    ['Cristhian', 360, 1.3, 40],
+    ['Cristhian', 393, 1, 32],
+    ['Cristhian', 393, 1.3, 41],
+    ['Cristhian', 412, 1, 32],
+    ['Cristhian', 412, 1.3, 41],
+    ['Maximiliano', 360, 1, 30],
+    ['Maximiliano', 360, 1.3, 30],
+    ['Maximiliano', 393, 1, 32],
+    ['Maximiliano', 393, 1.3, 36],
+    ['Maximiliano', 412, 1, 32],
+    ['Maximiliano', 412, 1.3, 39],
+    ['Montesdeoca', 360, 1, 28],
+    ['Montesdeoca', 360, 1.3, 28],
+    ['Montesdeoca', 393, 1, 32],
+    ['Montesdeoca', 393, 1.3, 34],
+    ['Montesdeoca', 412, 1, 32],
+    ['Montesdeoca', 412, 1.3, 37],
+  ])('%s a %i con letra %f usa %i y cabe', (nombre, ancho, escala, esperado) => {
+    const tamano = tamanoNombre(nombre, ancho, escala);
+
+    expect(tamano).toBe(esperado);
+    expect(tamano).toBeGreaterThanOrEqual(24);
+    expect(anchoDePalabra(nombre, tamano)).toBeLessThanOrEqual(ancho - 180);
+  });
+
+  it('manda la palabra más larga, medida en cursiva si es la última', () => {
+    const tamano = tamanoNombre('Ana Montesdeoca', 360, 1);
+
+    expect(tamano).toBe(30);
+    expect(anchoDePalabra('Montesdeoca', tamano, true)).toBeLessThanOrEqual(180);
+  });
+
+  it('una palabra que no cabe ni a 24 baja más, pero no se corta', () => {
+    const tamano = tamanoNombre('Wolfeschlegelstein', 360, 1);
+
+    expect(tamano).toBeLessThan(24);
+    expect(anchoDePalabra('Wolfeschlegelstein', tamano)).toBeLessThanOrEqual(180);
+  });
+});
+
+describe('D-138: al volver a Perfil', () => {
+  const volver = () => act(async () => mockEnfoques.forEach((efecto) => void efecto()));
+
+  afterEach(() => jest.setSystemTime(AHORA));
+
+  it('pide de nuevo lo que tiene más de un minuto, sin esqueletos', async () => {
+    await cargar();
+    await screen.findByText('12 visitas con Barlis');
+    await screen.findByText('4 barberías');
+
+    servidor.completadas = { cita: CITA, total: 13 };
+    servidor.favoritas = [PORTADA];
+    servidor.espera = ['2026-12-28'];
+    jest.setSystemTime(AHORA.getTime() + 30_000);
+    await volver();
+    expect(llamadas('/citas/mias')).toHaveLength(1);
+    expect(llamadas('/barberias')).toHaveLength(1);
+    expect(llamadas('/lista-espera/mias')).toHaveLength(1);
+
+    jest.setSystemTime(AHORA.getTime() + 61_000);
+    const liberar = pausarRespuestas(fetchSimulado);
+    await volver();
+    // Mientras llega lo nuevo se sigue viendo lo de antes.
+    expect(screen.queryAllByTestId(/^esqueleto-/)).toHaveLength(0);
+    expect(screen.getByText('12 visitas con Barlis')).toBeTruthy();
+    expect(screen.getByText('4 barberías')).toBeTruthy();
+    await liberar();
+
+    expect(await screen.findByText('13 visitas con Barlis')).toBeTruthy();
+    expect(await screen.findByText('1 barbería')).toBeTruthy();
+    expect(await screen.findByText('1 día')).toBeTruthy();
+  });
+
+  it('reintentar una consulta que falló no enseña esqueleto', async () => {
+    servidor.falla.push('/lista-espera/mias');
+    await cargar();
+    await screen.findByText('Días que esperas');
+
+    jest.setSystemTime(AHORA.getTime() + 61_000);
+    const liberar = pausarRespuestas(fetchSimulado);
+    await volver();
+    expect(screen.queryAllByTestId(/^esqueleto-/)).toHaveLength(0);
+    expect(screen.getByText('Días que esperas')).toBeTruthy();
+    await liberar();
   });
 });
 
