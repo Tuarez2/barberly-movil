@@ -54,6 +54,10 @@ let mockBarberias: BarberiaListada[] = [];
 let mockInscripcionesEspera: InscripcionEspera[] = [];
 let desmontarActual: (() => void) | undefined;
 
+jest.mock('@/api/metodos-acceso', () => ({
+  useMetodosAcceso: () => jest.requireActual('./metodos-falsos').metodos({ correo: true }),
+}));
+
 jest.mock('expo-font', () => ({ useFonts: () => [true, null] }));
 jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: jest.fn(async () => true),
@@ -82,7 +86,6 @@ jest.mock('@/utilidades/haptica', () => ({
 }));
 jest.mock('@/firebase/acceso', () => ({
   ...jest.requireActual('@/firebase/acceso'),
-  tieneProveedorCorreo: () => true,
 }));
 jest.mock('@/api/cliente', () => ({
   ...jest.requireActual('@/api/cliente'),

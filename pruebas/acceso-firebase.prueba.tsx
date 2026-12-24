@@ -19,7 +19,6 @@ import {
   recuperarClave,
   reenviarVerificacion,
   registrarConCorreo,
-  tieneProveedorCorreo,
 } from '@/firebase/acceso';
 
 interface UsuarioFalso {
@@ -425,17 +424,6 @@ describe('T1.28, D-81: recuperar la contraseña vía API propia (AUT-07)', () =>
 });
 
 describe('T8.14 (E4B.E, D-56): proveedor correo, cambio de contraseña y reautenticación', () => {
-  it('tieneProveedorCorreo lee únicamente currentUser.providerData de Firebase', () => {
-    mockAuth.currentUser = null;
-    expect(tieneProveedorCorreo()).toBe(false);
-
-    mockAuth.currentUser = usuarioFalso('ana@barberly.test', [{ providerId: 'google.com' }]);
-    expect(tieneProveedorCorreo()).toBe(false);
-
-    mockAuth.currentUser = usuarioFalso('ana@barberly.test', [{ providerId: 'password' }]);
-    expect(tieneProveedorCorreo()).toBe(true);
-  });
-
   it('cambiarClaveConCorreo reautentica y actualiza la contraseña en Firebase', async () => {
     const usuario = usuarioFalso('ana@barberly.test', [{ providerId: 'password' }]);
     mockAuth.currentUser = usuario;

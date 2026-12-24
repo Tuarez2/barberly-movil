@@ -70,7 +70,6 @@ jest.mock('@/utilidades/haptica', () => ({
 }));
 jest.mock('@/firebase/acceso', () => ({
   ...jest.requireActual('@/firebase/acceso'),
-  tieneProveedorCorreo: () => true,
   entrarConCorreo: jest.fn(async () => ({
     tipo: 'sesion',
     datos: {

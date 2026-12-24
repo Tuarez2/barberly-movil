@@ -311,13 +311,6 @@ export async function recuperarClave(correo: string): Promise<void> {
   }
 }
 
-// E4B.E (D-56): lee directamente de Firebase (`currentUser.providerData`), nunca de almacenSesion.
-export function tieneProveedorCorreo(): boolean {
-  const usuario = obtenerAuth().currentUser;
-  if (!usuario || !Array.isArray(usuario.providerData)) return false;
-  return usuario.providerData.some((proveedor) => proveedor.providerId === 'password');
-}
-
 // E4B.E (D-56): cambia la contraseña de una cuenta de correo en Firebase tras reautenticar.
 export async function cambiarClaveConCorreo(entrada: {
   correo: string;

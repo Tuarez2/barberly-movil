@@ -5,7 +5,6 @@ import { StyleSheet, useWindowDimensions } from 'react-native';
 
 import { ErrorApi } from '@/api/cliente';
 import type { Invitacion, MembresiaUsuario, PerfilUsuario } from '@/api/contrato';
-import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { calcularColumnasAccesos } from '@/perfil/cuadricula-accesos';
 import { partirNombrePerfil } from '@/perfil/nombre-perfil';
 import { TarjetaRol } from '@/perfil/tarjeta-rol';
@@ -16,6 +15,8 @@ import { abrirEnlacePanel } from '@/utilidades/panel-web';
 
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { renderConConsultas } from './utilidades';
+import { useMetodosAcceso } from '@/api/metodos-acceso';
+import { metodos, type MetodosSimulados } from './metodos-falsos';
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -89,6 +90,8 @@ function crearPerfil(parcial: Partial<PerfilUsuario> = {}): PerfilUsuario {
 
 let mockDimensiones = { width: 390, height: 844, scale: 3, fontScale: 1 };
 
+jest.mock('@/api/metodos-acceso', () => ({ useMetodosAcceso: jest.fn() }));
+
 jest.mock('react-native', () => {
   const actual = jest.requireActual('react-native');
   return Object.defineProperty(
@@ -117,10 +120,6 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 16, left: 0 }),
 }));
 
-jest.mock('@/firebase/acceso', () => ({
-  tieneProveedorCorreo: jest.fn(() => false),
-}));
-
 jest.mock('@/api/invitaciones', () => ({
   useMisInvitaciones: () => ({ data: mockInvitaciones }),
 }));
@@ -146,6 +145,9 @@ jest.mock('@/utilidades/panel-web', () => ({
   ...jest.requireActual('@/utilidades/panel-web'),
   abrirEnlacePanel: jest.fn(async () => undefined),
 }));
+
+const conMetodos = (formas: Parameters<typeof metodos>[0]) =>
+  jest.mocked(useMetodosAcceso).mockReturnValue(metodos(formas) as unknown as MetodosSimulados);
 
 describe('E4D.AF (T10.145, D-114): partirNombrePerfil', () => {
   it('limpia espacios al inicio, al final y repetidos, y no aplica cursiva a una sola palabra', () => {
@@ -213,7 +215,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     };
     mockDimensiones = { width: 390, height: 844, scale: 3, fontScale: 1 };
     jest.mocked(useWindowDimensions).mockImplementation(() => mockDimensiones);
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(false);
+    conMetodos({ correo: false });
     delete process.env.EXPO_PUBLIC_URL_PANEL;
   });
 
@@ -275,7 +277,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
   });
 
   it('muestra Contraseña solo con proveedor correo y respeta nombres de una palabra y largos', async () => {
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(true);
+    conMetodos({ correo: true });
     mockPerfil = crearPerfil({ nombre: 'Kevin' });
     const vistaCorta = await renderConConsultas(<Perfil />);
 

@@ -86,9 +86,7 @@ jest.mock('@/api/asesor', () => ({
 jest.mock('@/api/invitaciones', () => ({
   useMisInvitaciones: () => ({ data: [] }),
 }));
-jest.mock('@/firebase/acceso', () => ({
-  tieneProveedorCorreo: () => false,
-}));
+jest.mock('@/firebase/acceso', () => ({}));
 jest.mock('@/sesion/proveedor-sesion', () => ({
   useSesion: () => {
     const membresia = {

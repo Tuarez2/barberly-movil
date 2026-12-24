@@ -8,6 +8,7 @@ import { type Href, useRouter, useSegments } from 'expo-router';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useCambiarConsentimientoIa } from '@/api/asesor';
 import { useUltimaVisita } from '@/api/citas';
 import { useMisInvitaciones } from '@/api/invitaciones';
@@ -25,7 +26,6 @@ import { PresionableAnimado, TonoPresion, usePresion } from '@/componentes/presi
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { tieneProveedorCorreo } from '@/firebase/acceso';
 import { usePermisoAvisos } from '@/notificaciones/usar-permiso-avisos';
 import { AccesosCliente } from '@/perfil/accesos-cliente';
 import { AvatarPerfil } from '@/perfil/avatar-perfil';
@@ -208,6 +208,7 @@ export default function Perfil() {
   // D-138: visitas y «Tu última visita» son solo del cliente.
   const ultimaVisita = useUltimaVisita({ habilitada: !esBarbero });
   const permisoAvisos = usePermisoAvisos();
+  const metodos = useMetodosAcceso();
   useRefrescoAlVolver();
   const [eligiendoTema, setEligiendoTema] = useState(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
@@ -215,7 +216,8 @@ export default function Perfil() {
 
   if (!perfil) return <PantallaCarga />;
 
-  const conCorreo = tieneProveedorCorreo();
+  // D-139: si la consulta falla, «Contraseña» no se esconde: la pantalla ofrece «Reintentar».
+  const conCorreo = metodos.data ? metodos.data.correo : metodos.isError;
   const hayPanel = Boolean(urlPanel());
   const invitacionesPendientes = invitaciones.data?.length ?? 0;
   const versionApp = Constants.expoConfig?.version ?? '1.0.0';

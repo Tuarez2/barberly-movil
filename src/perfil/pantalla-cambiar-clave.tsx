@@ -6,6 +6,7 @@ import { useRouter, useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
@@ -14,7 +15,7 @@ import { EnlaceFormulario } from '@/componentes/enlace-formulario';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { RequisitosClave } from '@/componentes/requisitos-clave';
-import { cambiarClaveConCorreo, recuperarClave, tieneProveedorCorreo } from '@/firebase/acceso';
+import { cambiarClaveConCorreo, recuperarClave } from '@/firebase/acceso';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { espacios } from '@/tema';
 import { textos } from '@/textos';
@@ -38,6 +39,7 @@ export default function PantallaCambiarClave() {
   const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
   const { perfil } = useSesion();
   const avisoBreve = useAvisoBreve();
+  const metodos = useMetodosAcceso();
 
   const [claveActual, setClaveActual] = useState('');
   const [claveNueva, setClaveNueva] = useState('');
@@ -80,9 +82,9 @@ export default function PantallaCambiarClave() {
     },
   });
 
-  if (!perfil) return <PantallaCarga />;
+  // D-139: se espera la respuesta de ahora, que puede traer un correo recien confirmado.
+  if (!perfil || !metodos.isFetchedAfterMount) return <PantallaCarga />;
 
-  const conCorreo = tieneProveedorCorreo();
   const revision = revisarClaveNueva(claveNueva, confirmacion);
   const guardando = mutacion.isPending;
   const etiquetaOlvide = recuperacion.isPending ? t.enviandoEnlace : t.olvide;
@@ -157,7 +159,21 @@ export default function PantallaCambiarClave() {
 
   return (
     <PantallaFormulario titulo={t.tituloPantalla} respaldoVolver={respaldoVolver}>
-      {!conCorreo ? (
+      {metodos.data?.correoOcupado ? (
+        <Aviso mensaje={textos.cambiarCorreo.ocupado} testID="aviso-correo-ocupado" />
+      ) : null}
+      {!metodos.data ? (
+        <View style={estilos.bloque}>
+          <Aviso mensaje={mensajeDeError(metodos.error)} testID="aviso-error-metodos" />
+          <Boton
+            etiqueta={textos.cambiarCorreo.reintentar}
+            tipo="secundario"
+            cargando={metodos.isFetching}
+            alPresionar={() => void metodos.refetch()}
+            testID="boton-reintentar-metodos"
+          />
+        </View>
+      ) : !metodos.data.correo ? (
         <Aviso tipo="informacion" mensaje={t.soloCorreo} testID="aviso-solo-correo" />
       ) : (
         <View style={estilos.bloque} testID="pantalla-cambiar-clave">

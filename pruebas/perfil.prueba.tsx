@@ -36,6 +36,10 @@ const PERFIL: PerfilUsuario = {
   membresias: [],
 };
 
+jest.mock('@/api/metodos-acceso', () => ({
+  useMetodosAcceso: () => jest.requireActual('./metodos-falsos').metodos({ google: true }),
+}));
+
 jest.mock('expo-router', () => ({
   useRouter: () => ({
     push: mockEmpujar,
