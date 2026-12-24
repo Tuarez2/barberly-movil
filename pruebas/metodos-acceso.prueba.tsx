@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import { ErrorApi, pedir } from '@/api/cliente';
 import { googleNativoDisponible } from '@/firebase/acceso';
 import PantallaCambiarClave from '@/perfil/pantalla-cambiar-clave';
+import PantallaCambiarCorreo from '@/perfil/pantalla-cambiar-correo';
 import PantallaEliminarCuenta from '@/perfil/pantalla-eliminar-cuenta';
 import { textos } from '@/textos';
 
@@ -124,5 +125,33 @@ describe('D-139: correo por confirmar', () => {
     await montar(<PantallaEliminarCuenta />);
 
     await waitFor(() => expect(screen.getByText(textos.cambiarCorreo.ocupado)).toBeTruthy());
+  });
+});
+
+describe('D-139: mientras Firebase no responde', () => {
+  it.each([
+    ['Contraseña', <PantallaCambiarClave key="clave" />, 'campo-clave-actual'],
+    ['Cambiar correo', <PantallaCambiarCorreo key="correo" />, 'campo-correo-nuevo'],
+    ['Eliminar cuenta', <PantallaEliminarCuenta key="eliminar" />, 'campo-confirmacion-eliminar'],
+  ])('%s: encabezado con volver y sin formulario', async (_nombre, pantalla, campo) => {
+    jest.mocked(pedir).mockReturnValue(new Promise(() => {}));
+    await montar(pantalla);
+
+    expect(screen.getByTestId('espera-metodos')).toBeTruthy();
+    expect(screen.getByTestId('boton-volver')).toBeTruthy();
+    expect(screen.queryByTestId(campo)).toBeNull();
+  });
+
+  it('un fallo no se reintenta solo', async () => {
+    api('sin-respuesta');
+    // Con los reintentos por defecto de la libreria: es la consulta la que los apaga.
+    await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <PantallaCambiarClave />
+      </QueryClientProvider>,
+    );
+
+    await screen.findByTestId('boton-reintentar-metodos');
+    expect(mockLlamadas).toEqual(['/usuarios/yo/metodos-acceso']);
   });
 });

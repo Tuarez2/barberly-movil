@@ -52,8 +52,10 @@ export function useMetodosAcceso() {
       await cliente.refetchQueries({ queryKey: CLAVE_PERFIL }, { throwOnError: true });
       return { ...metodos, correoOcupado: resultado === 'OCUPADO' };
     },
-    // Sin conexion tambien falla (no queda en pausa): la pantalla ofrece «Reintentar».
+    // Sin conexion tambien falla (no queda en pausa) y sin reintentos solos: la pantalla ofrece
+    // «Reintentar».
     networkMode: 'always',
+    retry: false,
     refetchOnMount: 'always',
   });
 }
