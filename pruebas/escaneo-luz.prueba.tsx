@@ -17,6 +17,7 @@ import {
   publicarBrillo,
   publicarExposicion,
   publicarMedidaFoto,
+  rostroAlDisparar,
   publicarRostros,
   useLecturas,
 } from '@/asesor/escaneo/lecturas';
@@ -433,6 +434,59 @@ describe('T10.74: panel de umbrales (solo desarrollo)', () => {
     expect(screen.getByTestId('panel-umbrales-foto')).toHaveTextContent(
       /Última foto 2160×3840 \(0\.56\) · margen por costado 0\.10/,
     );
+  });
+
+  it('D-136: muestra con qué giro, tamaño, centro y sitio libre se disparó la última foto', async () => {
+    await render(<PanelUmbrales pose="perfil" trasera={false} diagnostico={null} />);
+    const ultima = () => screen.getByTestId('panel-umbrales-ultima');
+    await act(async () =>
+      publicarMedidaFoto(2160, 3840, {
+        yaw: 38,
+        tamano: 0.52,
+        centroX: 0.47,
+        centroY: 0.56,
+        anchoCara: 0.7,
+        narizDesvio: -0.2,
+        trasera: false,
+      }),
+    );
+    // Mirando a la izquierda: delante 0,47 − 0,28 − 0,10 y detrás 0,90 − 0,47 − 0,28.
+    expect(ultima()).toHaveTextContent(
+      'Al disparar: giro 38.0° · tamaño 0.52 · centro 0.47, 0.56 · libre delante 0.09 detrás 0.15',
+    );
+    await act(async () =>
+      publicarMedidaFoto(2160, 3840, {
+        yaw: 2,
+        tamano: 0.5,
+        centroX: 0.5,
+        centroY: 0.55,
+        anchoCara: 0.7,
+        narizDesvio: null,
+        trasera: false,
+      }),
+    );
+    expect(ultima()).toHaveTextContent(/libre izq\. 0\.12 der\. 0\.12/);
+  });
+
+  it('D-136: al disparar se anota solo lo que dicen las lecturas vigentes', () => {
+    publicarRostros(
+      [
+        {
+          yawAngle: 30,
+          pitchAngle: 0,
+          rollAngle: 0,
+          bounds: { x: 375, y: 250, width: 250, height: 500 },
+          frameWidth: 1000,
+          frameHeight: 1000,
+        },
+      ],
+      1000,
+    );
+    expect(rostroAlDisparar(true, 1000)).toMatchObject({ yaw: 30, centroX: 0.5, trasera: true });
+    for (const valor of Object.values(rostroAlDisparar(false, 1000) ?? {})) {
+      expect(valor === null || ['number', 'boolean'].includes(typeof valor)).toBe(true);
+    }
+    expect(rostroAlDisparar(false, 60_000)).toMatchObject({ yaw: null, centroX: null });
   });
 
   it('T10.79: los botones ± cambian el umbral y se reflejan en el panel', async () => {

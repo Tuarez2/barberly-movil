@@ -1,6 +1,5 @@
-// Guía fija de cada pose del asesor (D-127): óvalo de frente (también de lado en selfie, a medio
-// lado), cabeza de perfil de lado con la trasera y nuca. Sale de
-// la misma geometría que las reglas de captura (escaneo/geometria.ts). Claro y punteado mientras falta
+// Guía fija de cada pose del asesor (D-127, D-136): óvalo de frente, cabeza de perfil de lado (en
+// las dos cámaras) y nuca. Sale de la misma geometría que las reglas de captura (escaneo/geometria.ts). Claro y punteado mientras falta
 // algo; verde y continuo cuando todo se cumple, siempre con una sombra oscura fina debajo para que se
 // vea sobre fondos claros y oscuros. No toca los toques.
 import { type ReactNode } from 'react';
@@ -46,11 +45,9 @@ interface Props {
   completa?: boolean;
   // De lado: hacia dónde mira la silueta. Sin saberlo, a la izquierda.
   lado?: LadoPerfil | null;
-  // Foto de lado en selfie: el mismo óvalo de frente en lugar de la silueta.
-  medioLado?: boolean;
 }
 
-export function GuiaPose({ pose, completa = false, lado = null, medioLado = false }: Props) {
+export function GuiaPose({ pose, completa = false, lado = null }: Props) {
   const { colores } = useTema();
   // Cada forma se dibuja dos veces: la sombra oscura debajo y el trazo encima, con los mismos puntos.
   const capas = (escala: number, dibujar: (trazo: Trazo) => ReactNode) => {
@@ -91,7 +88,7 @@ export function GuiaPose({ pose, completa = false, lado = null, medioLado = fals
         viewBox={`0 0 ${ANCHO_LIENZO} ${ALTO_LIENZO}`}
         width="100%"
       >
-        {pose === 'frente' || medioLado
+        {pose === 'frente'
           ? capas(1, (trazo) => (
               <Ellipse
                 cx={OVALO_FRENTE.cx * ANCHO_LIENZO}
@@ -103,7 +100,7 @@ export function GuiaPose({ pose, completa = false, lado = null, medioLado = fals
               />
             ))
           : null}
-        {pose === 'perfil' && !medioLado ? (
+        {pose === 'perfil' ? (
           <G
             testID={`silueta-mira-${mira}`}
             transform={mira === 'derecha' ? `translate(${ANCHO_LIENZO} 0) scale(-1 1)` : undefined}

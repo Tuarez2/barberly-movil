@@ -22,7 +22,7 @@ import {
   usePhotoOutput,
 } from 'react-native-vision-camera';
 
-import { limpiarLecturas, publicarMedidaFoto } from './lecturas';
+import { limpiarLecturas, publicarMedidaFoto, rostroAlDisparar } from './lecturas';
 import {
   type NivelAnalisis,
   RESOLUCION_FOTO,
@@ -140,13 +140,15 @@ function CamaraEscaneoBase({
     ref,
     () => ({
       tomarFoto: async () => {
+        // Solo desarrollo: lo que se veía del rostro justo al disparar.
+        const rostro = rostroAlDisparar(lado === 'back');
         const archivo = await salidaFoto.capturePhotoToFile(
           { flashMode: lado === 'back' ? flash : 'off' },
           {},
         );
         if (!archivo?.filePath) return null;
         // Solo desarrollo: las medidas de la foto, para el panel (RN-27: solo números).
-        publicarMedidaFoto(archivo.width, archivo.height);
+        publicarMedidaFoto(archivo.width, archivo.height, rostro);
         return { uri: await moverACache(archivo.filePath) };
       },
     }),
