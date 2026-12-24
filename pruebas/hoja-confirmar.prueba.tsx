@@ -7,6 +7,8 @@ import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { textos } from '@/textos';
 import { colores } from '@/tema';
 
+import { capaVisual } from './utilidades';
+
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
   ...jest.requireActual('react-native-reanimated'),
@@ -122,13 +124,13 @@ describe('HojaConfirmar', () => {
   it('el tono destructivo solo se usa si se pide', async () => {
     await render(hoja());
     const normal = StyleSheet.flatten(
-      screen.getByTestId('hoja-confirmar-confirmar').props.style,
+      capaVisual(screen.getByTestId('hoja-confirmar-confirmar')).props.style,
     ) as { backgroundColor?: string };
     await screen.unmount();
 
     await render(hoja({ destructiva: true }));
     const peligro = StyleSheet.flatten(
-      screen.getByTestId('hoja-confirmar-confirmar').props.style,
+      capaVisual(screen.getByTestId('hoja-confirmar-confirmar')).props.style,
     ) as { backgroundColor?: string };
 
     expect(normal.backgroundColor).toBe(colores.claro.colorPrimario);

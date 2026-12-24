@@ -18,7 +18,7 @@ import { haptica } from '@/utilidades/haptica';
 import { Esqueleto } from './esqueleto';
 import { PortadaVacia } from './fila-barberia';
 import { Icono } from './icono';
-import { useEscalaResorte } from './presion';
+import { Presionable, useEscalaResorte } from './presion';
 
 interface PropiedadesTarjetaBarberia {
   barberia: BarberiaListada;
@@ -58,8 +58,9 @@ export function TarjetaBarberia({
     : textos.explorar.agregarFavorita;
 
   return (
-    <Animated.View style={[{ width: ancho }, presion.estilo]}>
-      <Pressable
+    <View style={{ width: ancho }}>
+      <Presionable
+        estiloPresion={presion.estilo}
         accessibilityRole="button"
         accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
         accessibilityHint={textos.explorar.pistaFila}
@@ -73,7 +74,7 @@ export function TarjetaBarberia({
           }
           alPresionar();
         }}
-        style={[
+        estilo={[
           estilos.tarjeta,
           portadaRecta && estilos.tarjetaPortadaRecta,
           { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
@@ -146,32 +147,35 @@ export function TarjetaBarberia({
             </Text>
           </View>
         </View>
-      </Pressable>
+      </Presionable>
       {alAlternarFavorita ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={etiquetaFavorita}
-          accessibilityState={{ selected: barberia.esFavorita }}
-          hitSlop={espacios.espacio1}
-          onPress={() => {
-            haptica.toque();
-            alAlternarFavorita(barberia);
-          }}
-          style={[
-            estilos.corazon,
-            { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-          ]}
-          testID={`favorita-${barberia.id}`}
-        >
-          <Icono
-            nombre="corazon"
-            color={barberia.esFavorita ? colores.colorTextoPrimario : colores.colorTinta}
-            relleno={barberia.esFavorita ? colores.colorTextoPrimario : 'none'}
-            tamano={20}
-          />
-        </Pressable>
+        // La capa acompaña la escala de la tarjeta sin tocar su zona táctil.
+        <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, presion.estilo]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={etiquetaFavorita}
+            accessibilityState={{ selected: barberia.esFavorita }}
+            hitSlop={espacios.espacio1}
+            onPress={() => {
+              haptica.toque();
+              alAlternarFavorita(barberia);
+            }}
+            style={[
+              estilos.corazon,
+              { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+            ]}
+            testID={`favorita-${barberia.id}`}
+          >
+            <Icono
+              nombre="corazon"
+              color={barberia.esFavorita ? colores.colorTextoPrimario : colores.colorTinta}
+              relleno={barberia.esFavorita ? colores.colorTextoPrimario : 'none'}
+              tamano={20}
+            />
+          </Pressable>
+        </Animated.View>
       ) : null}
-    </Animated.View>
+    </View>
   );
 }
 

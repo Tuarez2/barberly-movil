@@ -13,7 +13,12 @@ import { textos } from '@/textos';
 import { sumarDias } from '@/utilidades/fechas';
 
 import Semana from '../app/(barbero)/agenda/(pestanas)/semana';
-import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
+import {
+  capaVisual,
+  crearClienteConsultas,
+  pausarRespuestas,
+  renderConConsultas,
+} from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
@@ -477,7 +482,9 @@ describe('T10.136 (D-113): Semana Premium', () => {
     await screen.findByTestId('dia-2026-12-28');
     expect(screen.getByTestId('cifra-ascendente')).toHaveTextContent('$0.00');
     // Verifica que no usa opacidad para atenuar (lo pasado usa color de texto).
-    const estiloFila = StyleSheet.flatten(screen.getByTestId('dia-2026-12-28').props.style);
+    const estiloFila = StyleSheet.flatten(
+      capaVisual(screen.getByTestId('dia-2026-12-28')).props.style,
+    );
     expect(estiloFila.opacity).toBeUndefined();
   });
 

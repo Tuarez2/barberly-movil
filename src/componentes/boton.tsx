@@ -12,7 +12,7 @@ import Animated, {
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { PresionableAnimado, TonoPresion, usePresion } from './presion';
+import { Presionable, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesBoton {
   etiqueta: string;
@@ -108,7 +108,7 @@ export function Boton({
 
   return (
     <Animated.View style={[estilos.envoltorio, esTexto && estilos.envoltorioTexto]}>
-      <PresionableAnimado
+      <Presionable
         accessibilityRole="button"
         accessibilityLabel={etiquetaAccesible ?? etiqueta}
         accessibilityState={{ disabled: inactivo, busy: cargando, expanded: expandido }}
@@ -121,9 +121,10 @@ export function Boton({
           haptica.toque();
           alPresionar();
         }}
-        style={[
+        estiloZona={esTexto ? estilos.zonaTexto : estilos.zona}
+        estiloPresion={presion.estilo}
+        estilo={[
           estilos.boton,
-          presion.estilo,
           esTexto && estilos.botonTexto,
           esPrimario && {
             backgroundColor: colores.colorPrimario,
@@ -153,7 +154,7 @@ export function Boton({
           </Text>
           {iconoDerecho}
         </Animated.View>
-      </PresionableAnimado>
+      </Presionable>
     </Animated.View>
   );
 }
@@ -167,9 +168,10 @@ const estilos = StyleSheet.create({
     gap: espacios.espacio2,
     justifyContent: 'center',
   },
+  zona: { alignSelf: 'stretch' },
+  zonaTexto: { alignSelf: 'center' },
   boton: {
     alignItems: 'center',
-    alignSelf: 'stretch',
     borderRadius: radios.radioBoton,
     justifyContent: 'center',
     minHeight: ALTURA_BOTON,
@@ -177,7 +179,6 @@ const estilos = StyleSheet.create({
     paddingVertical: espacios.espacioCompacto,
   },
   botonTexto: {
-    alignSelf: 'center',
     minHeight: ALTURA_BOTON,
     paddingHorizontal: espacios.espacio3,
     paddingVertical: espacios.espacioCompacto,

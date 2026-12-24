@@ -11,7 +11,7 @@ import { haptica } from '@/utilidades/haptica';
 import { cuandoLocal } from '@/utilidades/fechas';
 
 import DetalleCita from '../app/(cliente)/citas/[id]';
-import { renderConConsultas } from './utilidades';
+import { capaVisual, renderConConsultas } from './utilidades';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -528,7 +528,7 @@ describe('T10.65: acciones de la barra (D-101)', () => {
     expect(screen.getByText('Cancelar cita')).toHaveStyle({
       color: colores.claro.colorTextoSecundario,
     });
-    expect(screen.getByTestId('boton-cancelar')).not.toHaveStyle({ borderWidth: 1 });
+    expect(capaVisual(screen.getByTestId('boton-cancelar'))).not.toHaveStyle({ borderWidth: 1 });
     await fireEvent.press(screen.getByTestId('boton-cancelar'));
     expect(screen.getByTestId('campo-motivo')).toBeTruthy();
     expect(screen.getByTestId('boton-confirmar-cancelar')).toBeTruthy();

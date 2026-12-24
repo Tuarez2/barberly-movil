@@ -19,6 +19,8 @@ import { PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
 import { colores, ForzarModo, sombras } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { capaVisual } from './utilidades';
+
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 
@@ -34,14 +36,14 @@ jest.mock('@/utilidades/haptica', () => ({
 
 const claro = colores.claro;
 
-function estiloPlano(elemento: { props: { style?: unknown } }) {
+function estiloPlano(elemento: Parameters<typeof capaVisual>[0]) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
     Array.isArray(estilo)
       ? Object.assign({}, ...estilo.map(aplanar))
       : estilo && typeof estilo === 'object'
         ? (estilo as Record<string, unknown>)
         : {};
-  return aplanar(elemento.props.style);
+  return aplanar(capaVisual(elemento).props.style);
 }
 
 // Color opaco del último tramo del velo, leído del degradado SVG ya procesado.

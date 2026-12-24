@@ -10,6 +10,8 @@ import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { sombras } from '@/tema';
 
+import { capaVisual } from './utilidades';
+
 function tieneTipoEnArbol(nodo: unknown, tipoBuscado: string): boolean {
   if (!nodo || typeof nodo !== 'object') return false;
   if (Array.isArray(nodo)) return nodo.some((hijo) => tieneTipoEnArbol(hijo, tipoBuscado));
@@ -91,7 +93,7 @@ describe('E4B.N: componentes base del sistema de diseño', () => {
     );
 
     const tarjeta = screen.getByTestId('tarjeta-base');
-    const estilo = StyleSheet.flatten(tarjeta.props.style);
+    const estilo = StyleSheet.flatten(capaVisual(tarjeta).props.style);
     expect(estilo.borderWidth).toBe(1);
     expect(estilo.shadowOpacity).toBeUndefined();
     expect(estilo.elevation).toBeUndefined();

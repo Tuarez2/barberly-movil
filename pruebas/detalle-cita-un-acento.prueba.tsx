@@ -18,7 +18,7 @@ import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { colores, conAlfa, ForzarModo, type ModoTema } from '@/tema';
 
 import DetalleCita from '../app/(cliente)/citas/[id]';
-import { renderConConsultas } from './utilidades';
+import { capaVisual, renderConConsultas } from './utilidades';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -84,7 +84,10 @@ function conModo(modo: ModoTema, elemento: ReactElement) {
 }
 
 function estilo(id: string) {
-  return StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, unknown>;
+  return StyleSheet.flatten(capaVisual(screen.getByTestId(id)).props.style) as Record<
+    string,
+    unknown
+  >;
 }
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();

@@ -13,6 +13,8 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { colores, ForzarModo, movimiento } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { capaVisual } from './utilidades';
+
 let mockReducir = false;
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
@@ -26,14 +28,14 @@ jest.mock('@/utilidades/haptica', () => ({
 
 const claro = colores.claro;
 
-function estiloPlano(elemento: { props: { style?: unknown } }) {
+function estiloPlano(elemento: Parameters<typeof capaVisual>[0]) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
     Array.isArray(estilo)
       ? Object.assign({}, ...estilo.map(aplanar))
       : estilo && typeof estilo === 'object'
         ? (estilo as Record<string, unknown>)
         : {};
-  return aplanar(elemento.props.style);
+  return aplanar(capaVisual(elemento).props.style);
 }
 
 beforeEach(() => {

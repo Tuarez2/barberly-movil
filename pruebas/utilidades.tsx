@@ -1,7 +1,11 @@
 // Utilidades de pruebas: cada render con su propio cliente de consultas, sin reintentos.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, render } from '@testing-library/react-native';
+import { act, render, type screen } from '@testing-library/react-native';
 import type { ReactElement } from 'react';
+
+import { CAPA_VISUAL } from '@/componentes/presion';
+
+type Elemento = ReturnType<typeof screen.getByTestId>;
 
 export function crearClienteConsultas() {
   return new QueryClient({
@@ -38,4 +42,14 @@ export function pausarRespuestas<A extends unknown[], R>(
     act(async () => {
       liberar();
     });
+}
+
+// E4D.BG (D-140): en un `Presionable` el elemento con el testID es la zona táctil fija y lo que se ve
+// (fondo, borde, opacidad, medidas) está en su capa visual, su hija directa. Con cualquier otro
+// elemento, él mismo.
+export function capaVisual(elemento: Elemento): Elemento {
+  const capa = elemento.children.find(
+    (hijo): hijo is Elemento => typeof hijo !== 'string' && hijo.props.testID === CAPA_VISUAL,
+  );
+  return capa ?? elemento;
 }

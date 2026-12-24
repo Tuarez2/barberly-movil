@@ -13,7 +13,7 @@ import { textos } from '@/textos';
 
 import Hoy from '../app/(barbero)/agenda/(pestanas)/hoy';
 import Semana from '../app/(barbero)/agenda/(pestanas)/semana';
-import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { capaVisual, crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const mockEmpujar = jest.fn();
@@ -1360,7 +1360,7 @@ describe('T10.91: frase de contexto y tarjeta de cita sin cerrar', () => {
   it('un solo acento fuerte: Completar es secundario con cita del momento y primario sin ella', async () => {
     const fondoCompletar = () =>
       (
-        StyleSheet.flatten(screen.getByTestId('sin-cerrar-completar').props.style) as {
+        StyleSheet.flatten(capaVisual(screen.getByTestId('sin-cerrar-completar')).props.style) as {
           backgroundColor?: string;
         }
       ).backgroundColor;
@@ -1383,7 +1383,9 @@ describe('T10.91: frase de contexto y tarjeta de cita sin cerrar', () => {
     await renderConConsultas(<Hoy />);
     await screen.findByTestId('sin-cerrar-completar');
     expect(screen.queryByTestId('cita-del-momento')).toBeNull();
-    const estilo = StyleSheet.flatten(screen.getByTestId('sin-cerrar-completar').props.style) as {
+    const estilo = StyleSheet.flatten(
+      capaVisual(screen.getByTestId('sin-cerrar-completar')).props.style,
+    ) as {
       backgroundColor?: string;
     };
     expect(estilo.backgroundColor).toBe(colores.claro.colorPrimario);
