@@ -33,6 +33,7 @@ jest.mock('@/api/barberias', () => ({
 jest.mock('@/api/citas', () => ({
   ESTADOS_PROXIMAS: ['PENDIENTE', 'CONFIRMADA'],
   useMisCitas: () => ({ data: undefined }),
+  useUltimaVisita: () => ({ data: undefined }),
 }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),

@@ -222,12 +222,12 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     else process.env.EXPO_PUBLIC_URL_PANEL = panelOriginal;
   });
 
-  it('cliente sin membresía: cabecera abierta (avatar 80, campana, nombre completo), accesos con subtítulos y sin tarjeta de rol', async () => {
+  it('cliente sin membresía: cabecera abierta (avatar 64, campana, nombre completo), accesos con subtítulos y sin tarjeta de rol', async () => {
     mockPerfil = crearPerfil({ notificacionesNoLeidas: 2 });
     await renderConConsultas(<Perfil />);
 
     const avatar = screen.getByTestId('avatar-perfil-iniciales');
-    expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 80, height: 80 });
+    expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 64, height: 64 });
     expect(avatar.props).toMatchObject({
       accessible: true,
       accessibilityLabel: 'Foto de perfil de Andrés Molina',

@@ -181,6 +181,20 @@ export function useMisCitas({
   });
 }
 
+// Perfil (D-138): una sola consulta da la última cita completada y cuántas van. La API ordena el
+// historial de la más reciente a la más antigua. Cuelga de CLAVE_MIS_CITAS para refrescarse con las
+// demás; D-73 no la guarda en disco.
+export function useUltimaVisita({ habilitada = true }: { habilitada?: boolean } = {}) {
+  return useQuery({
+    enabled: habilitada,
+    queryKey: [...CLAVE_MIS_CITAS, 'ultima-visita'],
+    queryFn: async () => {
+      const { datos, meta } = await listarMisCitas({ estados: ['COMPLETADA'] }, 1, 1);
+      return { cita: datos[0] ?? null, total: meta.total };
+    },
+  });
+}
+
 // Detalle de una cita propia (RES-09). Ajena o inexistente: NO_ENCONTRADO. Trae urlFotoReferencia
 // (T4.11): URL temporal de 10 minutos, nula sin foto o en estado final.
 export async function obtenerCita(id: string): Promise<CitaConFoto> {

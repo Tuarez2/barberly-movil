@@ -241,7 +241,12 @@ beforeEach(async () => {
     if (ruta === '/api/v1/usuarios/yo')
       return responderPerfil?.() ?? respuesta(200, { datos: mockPerfil });
     if (ruta === '/api/v1/usuarios/yo/token-push') return respuesta(204);
-    if (ruta === '/api/v1/invitaciones/mias') return respuesta(200, { datos: [] });
+    if (ruta === '/api/v1/invitaciones/mias') {
+      // D-138: la fila de Perfil solo sale con invitaciones pendientes.
+      const barberia = { id: 'b-invita', nombre: 'Barbería Norte' };
+      const invitacion = { id: 'inv-1', rol: 'BARBERO', estado: 'INVITADO', barberia };
+      return respuesta(200, { datos: [invitacion] });
+    }
     if (ruta === '/api/v1/lista-espera/mias') {
       return respuesta(200, { datos: mockInscripcionesEspera });
     }
@@ -1205,12 +1210,12 @@ describe('T10.150 (AUT-09): el refresco lento del perfil no controla la navegaci
         expect(app.getPathname()).toBe(rutaPerfil);
 
         await act(async () => {
-          mockPerfil = { ...mockPerfil, correo: 'actualizado@barberly.test' };
+          mockPerfil = { ...mockPerfil, nombre: 'Nombre Actualizado' };
           entregar(respuesta(200, { datos: mockPerfil }));
           responderPerfil = undefined;
         });
 
-        expect(await screen.findByText('actualizado@barberly.test')).toBeTruthy();
+        expect(await screen.findByLabelText('Nombre Actualizado')).toBeTruthy();
         expect(app.getPathname()).toBe(rutaPerfil);
       } finally {
         await act(async () => {

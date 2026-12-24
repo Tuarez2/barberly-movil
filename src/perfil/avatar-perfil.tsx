@@ -1,13 +1,13 @@
 // Avatar circular del usuario (75:745, 75:831; E4B.E, D-56).
 // Cuando existe foto privada (URL temporal de 10 min) usa expo-image con cachePolicy="memory"
-// (nunca en disco). Sin foto muestra las iniciales del nombre en Fraunces sobre rojo primario.
+// (nunca en disco). Sin foto muestra las iniciales del nombre en Fraunces, neutras (D-138).
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
 import { textos } from '@/textos';
-import { colores, fuentes, movimiento, useTema } from '@/tema';
+import { fuentes, movimiento, useTema } from '@/tema';
 
 interface PropiedadesAvatarPerfil {
   nombre: string;
@@ -31,7 +31,7 @@ export function AvatarPerfil({
   decorativo = false,
   testID = 'avatar-perfil',
 }: PropiedadesAvatarPerfil) {
-  const { colores: temaColores } = useTema();
+  const { colores } = useTema();
   const reducir = useReducedMotion();
   const radio = tamano / 2;
 
@@ -46,7 +46,7 @@ export function AvatarPerfil({
         style={[
           estilos.base,
           {
-            backgroundColor: temaColores.colorPrimario,
+            backgroundColor: colores.colorSuperficie,
             borderRadius: radio,
             height: tamano,
             width: tamano,
@@ -66,7 +66,8 @@ export function AvatarPerfil({
         estilos.base,
         estilos.iniciales,
         {
-          backgroundColor: colores.claro.colorPrimario,
+          backgroundColor: colores.colorSuperficie,
+          borderColor: colores.colorBorde,
           borderRadius: radio,
           height: tamano,
           width: tamano,
@@ -82,7 +83,7 @@ export function AvatarPerfil({
         style={[
           estilos.textoIniciales,
           {
-            color: colores.claro.colorSobrePrimario,
+            color: colores.colorTinta,
             fontSize: Math.round(tamano * 0.36),
           },
         ]}
@@ -95,6 +96,6 @@ export function AvatarPerfil({
 
 const estilos = StyleSheet.create({
   base: { overflow: 'hidden' },
-  iniciales: { alignItems: 'center', justifyContent: 'center' },
+  iniciales: { alignItems: 'center', borderWidth: 1, justifyContent: 'center' },
   textoIniciales: { fontFamily: fuentes.fraunces600 },
 });
