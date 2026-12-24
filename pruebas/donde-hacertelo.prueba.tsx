@@ -211,6 +211,30 @@ describe('D-135, RN-BUS-A: ubicación', () => {
     expect(screen.getByTestId('boton-ver-cercanas')).toBeTruthy();
   });
 
+  it('si falla la lista por cercanía sigue la de precio y el botón la vuelve a pedir', async () => {
+    mockPermisoActual.mockResolvedValue({ status: 'undetermined' });
+    const responder = (pedir as jest.Mock).getMockImplementation() as (ruta: string) => unknown;
+    let fallar = true;
+    (pedir as jest.Mock).mockImplementation(async (ruta: string) => {
+      if (fallar && ruta.includes('lat=')) throw new Error('sin red');
+      return responder(ruta);
+    });
+    await abrir();
+
+    await fireEvent.press(screen.getByTestId('boton-ver-cercanas'));
+
+    expect(await screen.findByTestId('error-cercania')).toBeTruthy();
+    expect(screen.getByTestId('barberia-estilo-a')).toBeTruthy();
+    expect(screen.queryByTestId('error-donde-hacertelo')).toBeNull();
+    expect(screen.queryByText(t.sinUbicacion)).toBeNull();
+
+    fallar = false;
+    await fireEvent.press(screen.getByTestId('boton-ver-cercanas'));
+
+    await waitFor(() => expect(screen.queryByTestId('error-cercania')).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId('boton-ver-cercanas')).toBeNull());
+  });
+
   it('RN-BUS-A: las coordenadas no están en lo que se guarda en el teléfono', async () => {
     const cliente = crearClienteConsultas();
     await abrir(cliente);

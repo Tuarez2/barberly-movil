@@ -78,12 +78,21 @@ export default function DondeHacertelo() {
   const margenes = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const ubicacion = useUbicacionCercanas();
-  const consulta = useBarberiasPorEstilo(codigo, ubicacion.coordenadas, !ubicacion.esperando);
+  const cercana = useBarberiasPorEstilo(codigo, ubicacion.coordenadas, !ubicacion.esperando);
+  // Si falla la lista por cercanía, se queda la de precio que ya se veía, con su aviso.
+  const porPrecio = useBarberiasPorEstilo(codigo, null, false);
+  const sinCercania =
+    ubicacion.coordenadas !== null &&
+    cercana.isError &&
+    !cercana.data &&
+    porPrecio.data !== undefined;
+  const consulta = sinCercania ? porPrecio : cercana;
   const opciones = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const total = consulta.data?.pages[0]?.meta.total ?? 0;
   // Mientras llega la lista ordenada se ve la anterior, que no trae distancias.
   const ordenando = consulta.isPlaceholderData && consulta.isFetching;
-  const conUbicacion = ubicacion.coordenadas !== null && !consulta.isPlaceholderData;
+  const conUbicacion =
+    ubicacion.coordenadas !== null && !sinCercania && !consulta.isPlaceholderData;
   const aviso = avisoCercania(opciones, total);
   // RN-27, RN-IA-B: la simulación solo sale de la memoria del asesor, nunca de la ruta.
   const simulacion = useSimulacionesAsesor(consultaEstiloId ?? '')[codigo ?? ''];
@@ -100,6 +109,8 @@ export default function DondeHacertelo() {
   const verCercanas = () => {
     subirAlLlegar.current = true;
     irAlInicio();
+    // Con la misma posición la consulta no se repite sola: se pide otra vez.
+    if (sinCercania) void cercana.refetch();
     void ubicacion.verCercanas();
   };
 
@@ -334,13 +345,16 @@ export default function DondeHacertelo() {
                 <Boton
                   etiqueta={t.verCercanas}
                   tipo="textoTinta"
-                  cargando={ubicacion.pidiendo || ordenando}
+                  cargando={ubicacion.pidiendo || ordenando || (sinCercania && cercana.isFetching)}
                   iconoIzquierdo={
                     <Icono nombre="ubicacion" color={colores.colorTinta} tamano={16} />
                   }
                   alPresionar={verCercanas}
                   testID="boton-ver-cercanas"
                 />
+              ) : null}
+              {sinCercania ? (
+                <Aviso mensaje={mensajeDeError(cercana.error)} testID="error-cercania" />
               ) : null}
               {ubicacion.aviso ? (
                 <Aviso tipo="informacion" mensaje={ubicacion.aviso} testID="aviso-ubicacion" />
