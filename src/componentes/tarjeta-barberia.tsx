@@ -4,13 +4,7 @@ import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
-import { resumenCalificacion } from '@/api/resenas';
-import {
-  estadoBarberia,
-  estaDisponibleAhora,
-  etiquetaAccesibleBarberia,
-  lineaBarberiaSinCortes,
-} from '@/explorar/tarjeta';
+import { estadoBarberia, estaDisponibleAhora, etiquetaAccesibleBarberia } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -18,6 +12,7 @@ import { haptica } from '@/utilidades/haptica';
 import { Esqueleto } from './esqueleto';
 import { PortadaVacia } from './fila-barberia';
 import { Icono } from './icono';
+import { LineasBarberia, RenglonEsqueleto } from './lineas-barberia';
 import { Presionable, useEscalaResorte } from './presion';
 
 interface PropiedadesTarjetaBarberia {
@@ -34,12 +29,14 @@ const ALTO_FOTO = 150;
 const TAMANO_PUNTO = 6;
 // 40 px + hitSlop = 44 pt de área táctil.
 const TAMANO_CORAZON = 40;
+// La misma letra en la tarjeta y en su esqueleto, para que midan lo mismo.
+const ESTILO_LINEA = [tipografia.detalle, { fontFamily: tipografia.ayuda.fontFamily }];
 // Corte diagonal de 9° sobre la foto (Figma 53:40).
 const CORTE = { alto: 60, ancho: 320, izquierda: -17, arriba: 125, giro: '-9deg' } as const;
 
 // Barbería en Explorar (App 2.0, Figma 53:38, BUS-01, D-58): foto con el corte diagonal de 9°, píldora
-// "Libre hoy HH:MM" (en la hora de la barbería) o el estado, corazón de favorita, y una línea con
-// estrellas y distancia o dirección.
+// "Libre hoy HH:MM" (en la hora de la barbería) o el estado, corazón de favorita, el nombre y dos
+// líneas: estrellas con precio, y distancia o dirección (D-140).
 export function TarjetaBarberia({
   barberia,
   alPresionar,
@@ -52,7 +49,6 @@ export function TarjetaBarberia({
   const presion = useEscalaResorte();
   const urlPortada = barberia.urlPortada;
   const estado = estadoBarberia(barberia);
-  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
   const etiquetaFavorita = barberia.esFavorita
     ? textos.explorar.quitarFavorita
     : textos.explorar.agregarFavorita;
@@ -131,21 +127,7 @@ export function TarjetaBarberia({
           <Text numberOfLines={1} style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
             {barberia.nombre}
           </Text>
-          <View style={estilos.meta}>
-            <Text
-              testID="calificacion-barberia"
-              numberOfLines={2}
-              style={[
-                tipografia.detalle,
-                estilos.direccion,
-                {
-                  color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
-                },
-              ]}
-            >
-              {lineaBarberiaSinCortes(barberia)}
-            </Text>
-          </View>
+          <LineasBarberia barberia={barberia} estilo={ESTILO_LINEA} />
         </View>
       </Presionable>
       {alAlternarFavorita ? (
@@ -199,8 +181,9 @@ export function EsqueletoTarjetaBarberia({
     >
       <Esqueleto alto={ALTO_FOTO} radio={0} />
       <View style={[estilos.info, portadaRecta && estilos.infoPortadaRecta]}>
-        <Esqueleto ancho="70%" alto={20} />
-        <Esqueleto ancho="50%" alto={14} />
+        <RenglonEsqueleto estilo={tipografia.tituloTarjeta} ancho="70%" alto={18} />
+        <RenglonEsqueleto estilo={ESTILO_LINEA} ancho="50%" alto={12} />
+        <RenglonEsqueleto estilo={ESTILO_LINEA} ancho="40%" alto={12} />
       </View>
     </View>
   );
@@ -252,6 +235,4 @@ const estilos = StyleSheet.create({
     paddingTop: espacios.espacio1,
   },
   infoPortadaRecta: { paddingTop: espacios.espacioCompacto },
-  meta: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
-  direccion: { flexShrink: 1, fontFamily: tipografia.ayuda.fontFamily },
 });

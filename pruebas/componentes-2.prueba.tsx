@@ -283,9 +283,9 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
     await render(<TarjetaBarberia barberia={barberia} alPresionar={alPresionar} />);
 
     expect(screen.getByText('Barbería Urdesa')).toBeTruthy();
-    // D-118: la dirección ya no va en la línea (sí en la etiqueta accesible).
+    // D-140 (ajusta D-118): sin distancia, la dirección va en la segunda línea.
     expect(screen.getByText('Nueva · desde $8')).toBeTruthy();
-    expect(screen.queryByText(/Estrada/)).toBeNull();
+    expect(screen.getByTestId('lugar-barberia')).toHaveTextContent(/Estrada/);
     expect(screen.getByText('Abierta')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
 

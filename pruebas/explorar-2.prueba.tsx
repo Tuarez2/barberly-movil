@@ -376,20 +376,22 @@ describe('D-58: "Libre hoy HH:MM" en la zona de la barbería', () => {
     expect(screen.getByText('Libre hoy 21:30')).toBeTruthy();
   });
 
-  it('sin hueco hoy muestra el estado y, sin distancia, estrellas y precio sin dirección', async () => {
+  it('sin hueco hoy muestra el estado y, sin distancia, estrellas con precio y la dirección', async () => {
     await renderConConsultas(<TarjetaBarberia barberia={barberia()} alPresionar={jest.fn()} />);
 
     expect(screen.getByText('Abierta')).toBeTruthy();
     expect(screen.getByText('★ 4.8 (12) · desde $8')).toBeTruthy();
-    expect(screen.queryByText(/Av. Principal/)).toBeNull();
+    expect(screen.getByTestId('lugar-barberia')).toHaveTextContent(/Av. Principal/);
   });
 
-  it('con distancia la muestra entre las estrellas y el precio', async () => {
+  it('con distancia la muestra bajo las estrellas y el precio, sin la dirección', async () => {
     await renderConConsultas(
       <TarjetaBarberia barberia={barberia({ distanciaKm: 1.2 })} alPresionar={jest.fn()} />,
     );
 
-    expect(screen.getByText('★ 4.8 (12) · A 1,2 km · desde $8')).toBeTruthy();
+    expect(screen.getByText('★ 4.8 (12) · desde $8')).toBeTruthy();
+    expect(screen.getByTestId('lugar-barberia')).toHaveTextContent('A 1,2 km');
+    expect(screen.queryByText(/Av. Principal/)).toBeNull();
   });
 
   it('el corazón de la tarjeta avisa a quien la usa y no existe sin esa función', async () => {

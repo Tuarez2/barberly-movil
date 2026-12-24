@@ -170,7 +170,7 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
   it('usa la última posición reciente, la manda a 3 decimales y muestra la distancia', async () => {
     await abrir();
 
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
     const ultima = consultas().at(-1);
     expect(ultima?.get('lat')).toBe('-2.171');
     expect(ultima?.get('lng')).toBe('-79.922');
@@ -183,13 +183,13 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
     mockUltimaPosicion.mockResolvedValue(null);
     await abrir();
 
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
     expect(mockPosicionActual).toHaveBeenCalledWith({ accuracy: 3 });
   });
 
   it('no cambia el orden ni marca ningún chip', async () => {
     await abrir();
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
 
     expect(consultas().at(-1)?.has('orden')).toBe(false);
     expect(filtrosActuales().orden).toBe('nombre');
@@ -211,7 +211,7 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
     mockSesion = { invitado: true };
     await abrir();
 
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
     expect(mockPedirPermiso).not.toHaveBeenCalled();
   });
 
@@ -238,7 +238,7 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
     expect(circuloActualizar()).toBe(false);
 
     await act(async () => retener?.());
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
     expect(circuloActualizar()).toBe(false);
     expect(screen.queryByTestId('esqueleto-barberias')).toBeNull();
     expect(screen.getAllByText('Clásica Norte')).toHaveLength(1);
@@ -350,7 +350,7 @@ describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', 
 describe('D-118: «Todo», «Quitar filtros» y deslizar para actualizar', () => {
   it('«Todo» conserva la ubicación', async () => {
     await abrir();
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
     await fireEvent.press(screen.getByTestId('chip-abierta'));
 
     await fireEvent.press(screen.getByTestId('chip-todo'));
@@ -381,7 +381,7 @@ describe('D-118: «Todo», «Quitar filtros» y deslizar para actualizar', () =>
 
   it('deslizar para actualizar renueva la posición', async () => {
     await abrir();
-    await screen.findByText('★ 4.8 (8) · A 800 m · desde $5');
+    await screen.findByText('A 800 m');
     mockUltimaPosicion.mockResolvedValue({ coords: { latitude: -2.2, longitude: -79.9 } });
 
     const { refreshControl } = screen.getByTestId('explorar').props;

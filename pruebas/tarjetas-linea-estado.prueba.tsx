@@ -2,15 +2,16 @@
 // accesible y barberías únicas por id al unir páginas, en las tarjetas de Explorar, Ver todas,
 // Favoritas y la fila.
 import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
-import { FilaBarberia } from '@/componentes/fila-barberia';
-import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
+import { EsqueletoFilaBarberia, FilaBarberia } from '@/componentes/fila-barberia';
+import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import {
   barberiasUnicas,
   estadoBarberia,
   etiquetaAccesibleBarberia,
-  lineaBarberia,
+  lineasBarberia,
   textoDistancia,
   textoPrecioDesde,
 } from '@/explorar/tarjeta';
@@ -92,7 +93,11 @@ describe('D-118: textoDistancia', () => {
     [3, 'A 3 km'],
     [2.96, 'A 3 km'],
     [1.2, 'A 1,2 km'],
-    [12.4, 'A 12,4 km'],
+    [9.9, 'A 9,9 km'],
+    [10, 'A 10 km'],
+    // D-140: desde 10 km, sin decimales.
+    [12.4, 'A 12 km'],
+    [201.8, 'A 202 km'],
   ])('%s km → %s', (km, esperado) => {
     expect(textoDistancia(km)).toBe(esperado);
   });
@@ -117,23 +122,28 @@ describe('D-118: textoPrecioDesde', () => {
   });
 });
 
-describe('D-118: lineaBarberia', () => {
-  it('con distancia: estrellas, distancia y precio', () => {
-    expect(lineaBarberia(barberia({ distanciaKm: 0.8 }))).toBe('★ 4.8 (8) · A 800 m · desde $5');
-    expect(lineaBarberia(barberia({ distanciaKm: 1.2 }))).toBe('★ 4.8 (8) · A 1,2 km · desde $5');
-    expect(lineaBarberia(barberia({ distanciaKm: 0 }))).toBe(
-      '★ 4.8 (8) · A menos de 100 m · desde $5',
-    );
+describe('D-140 (ajusta D-118): las dos líneas bajo el nombre', () => {
+  it.each([
+    [0.8, 'A 800 m'],
+    [1.2, 'A 1,2 km'],
+    [0, 'A menos de 100 m'],
+    [201.8, 'A 202 km'],
+  ])('con distancia %s: estrellas y precio arriba, distancia abajo', (distanciaKm, lugar) => {
+    expect(lineasBarberia(barberia({ distanciaKm }))).toEqual({
+      calificacion: '★ 4.8 (8) · desde $5',
+      lugar,
+    });
   });
 
-  it('sin distancia: estrellas y precio, sin dirección', () => {
-    expect(lineaBarberia(barberia())).toBe('★ 4.8 (8) · desde $5');
+  it('sin distancia la segunda línea es la dirección, y sin ninguna de las dos queda vacía', () => {
+    expect(lineasBarberia(barberia()).lugar).toBe('Av. Principal 1');
+    expect(lineasBarberia(barberia({ direccion: '' })).lugar).toBeNull();
   });
 
-  it('sin precio válido no lo muestra y una barbería nueva dice «Nueva»', () => {
-    expect(lineaBarberia(barberia({ precioDesde: '0.00' }))).toBe('★ 4.8 (8)');
-    expect(lineaBarberia(barberia({ totalResenas: 0, distanciaKm: 0.3 }))).toBe(
-      'Nueva · A 300 m · desde $5',
+  it('sin precio válido solo la calificación, y una barbería nueva dice «Nueva»', () => {
+    expect(lineasBarberia(barberia({ precioDesde: '0.00' })).calificacion).toBe('★ 4.8 (8)');
+    expect(lineasBarberia(barberia({ totalResenas: 0, precioDesde: '6.00' })).calificacion).toBe(
+      'Nueva · desde $6',
     );
   });
 });
@@ -212,37 +222,59 @@ describe('D-118: etiqueta accesible', () => {
   });
 });
 
-describe('D-118: tarjeta y fila', () => {
-  it('la tarjeta muestra estado y línea, y la fila la misma línea', async () => {
+describe('D-118, D-140: tarjeta y fila', () => {
+  const linea = (testID: string) => screen.getByTestId(testID);
+
+  it.each([
+    ['la tarjeta', TarjetaBarberia],
+    ['la fila', FilaBarberia],
+  ])('%s muestra las dos líneas, cada una de un solo renglón', async (_, Tarjeta) => {
     await render(
-      <TarjetaBarberia
-        barberia={barberia({
-          abierta: false,
-          abreEn: '2099-01-01T14:00:00.000Z',
-          distanciaKm: 0.8,
-        })}
+      <Tarjeta
+        barberia={barberia({ proximoHorarioHoy: '2026-12-01T20:30:00.000Z', distanciaKm: 0.8 })}
         alPresionar={jest.fn()}
       />,
     );
-    expect(screen.getByText('★ 4.8 (8) · A 800 m · desde $5')).toBeTruthy();
-    expect(screen.getByText(/^Abre /)).toBeTruthy();
+
+    expect(screen.getByText('Libre hoy 15:30')).toBeTruthy();
+    expect(linea('calificacion-barberia')).toHaveTextContent('★ 4.8 (8) · desde $5');
+    expect(linea('lugar-barberia')).toHaveTextContent('A 800 m');
+    expect(linea('calificacion-barberia').props.numberOfLines).toBe(1);
+    expect(linea('lugar-barberia').props.numberOfLines).toBe(1);
     expect(screen.queryByText(/Av. Principal/)).toBeNull();
-    expect(screen.getByTestId('calificacion-barberia').props.numberOfLines).toBe(2);
-    expect(screen.getByTestId('tarjeta-barberia-b1').props.accessibilityLabel).toContain(
-      'A 800 m, desde $5, Av. Principal 1',
-    );
+    expect(
+      screen.getByRole('button', { name: /Clásica Norte/ }).props.accessibilityLabel,
+    ).toContain('A 800 m, desde $5, Av. Principal 1');
   });
 
-  it('la fila usa la misma línea y el mismo estado', async () => {
+  it('sin distancia se ve la dirección, que el lector dice una sola vez', async () => {
+    await render(<TarjetaBarberia barberia={barberia()} alPresionar={jest.fn()} />);
+
+    expect(linea('lugar-barberia')).toHaveTextContent('Av. Principal 1');
+    const etiqueta = screen.getByTestId('tarjeta-barberia-b1').props.accessibilityLabel as string;
+    expect(etiqueta.split('Av. Principal 1')).toHaveLength(2);
+  });
+
+  it('sin distancia ni dirección el renglón queda reservado', async () => {
     await render(
-      <FilaBarberia
-        barberia={barberia({ proximoHorarioHoy: '2026-12-01T20:30:00.000Z', distanciaKm: 1.2 })}
-        alPresionar={jest.fn()}
-      />,
+      <TarjetaBarberia barberia={barberia({ direccion: '' })} alPresionar={jest.fn()} />,
     );
-    expect(screen.getByText('Libre hoy 15:30')).toBeTruthy();
-    expect(screen.getByText('★ 4.8 (8) · A 1,2 km · desde $5')).toBeTruthy();
-    expect(screen.queryByText(/Av. Principal/)).toBeNull();
+
+    expect(linea('lugar-barberia').props.children).toBe('\u00A0');
+  });
+
+  it.each([
+    ['la tarjeta', <EsqueletoTarjetaBarberia key="t" />],
+    ['la fila', <EsqueletoFilaBarberia key="f" />],
+  ])('el esqueleto de %s guarda los tres renglones con su letra', async (_, esqueleto) => {
+    await render(esqueleto);
+
+    const renglones = screen.getAllByTestId('renglon-esqueleto', { includeHiddenElements: true });
+    const altos = renglones.map(
+      (renglon) => (StyleSheet.flatten(renglon.props.style) as { lineHeight: number }).lineHeight,
+    );
+    expect(altos).toHaveLength(3);
+    expect(altos.every((alto) => alto > 0)).toBe(true);
   });
 });
 
