@@ -300,7 +300,7 @@ export async function recuperarClave(correo: string): Promise<void> {
   } catch (error) {
     if (
       error instanceof ErrorApi &&
-      (error.codigo === 'SIN_CONEXION' || error.codigo === 'DEMASIADAS_SOLICITUDES')
+      ['SIN_CONEXION', 'TIEMPO_AGOTADO', 'DEMASIADAS_SOLICITUDES'].includes(error.codigo)
     ) {
       throw error;
     }

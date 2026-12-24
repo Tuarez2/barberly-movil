@@ -259,6 +259,74 @@ describe('T10.15: Arranque sin conexión y recuperación de sesión', () => {
     expect(screen.getByTestId('nombre-perfil')).toHaveTextContent('ninguno');
   });
 
+  it.each([500, 429])(
+    'D-140: con un %s al renovar entra con el perfil guardado y luego se recupera sola',
+    async (status) => {
+      mockAlmacenSeguro.set('barberly.tokenRenovacion', 'refresh-a');
+      mockAlmacenSeguro.set('barberly.usuarioId', 'usuario-a');
+      guardarArchivoCache('usuario-a', PERFIL_A);
+      let fallando = true;
+      const sinToken: string[] = [];
+      fetchSimulado.mockImplementation(async (url, init) => {
+        const ruta = new URL(url).pathname;
+        if (ruta.endsWith('/salud')) return respuestaJson(200, { estado: 'ok' });
+        if (ruta.endsWith('/autenticacion/renovar')) {
+          if (fallando) return respuestaJson(status, { error: { codigo: 'INTERNO' } });
+          return respuestaJson(200, {
+            datos: { tokenAcceso: 'nuevo-jwt', tokenRenovacion: 'refresh-a-2' },
+          });
+        }
+        if (!(init?.headers as Record<string, string>).Authorization) sinToken.push(ruta);
+        return respuestaJson(200, { datos: { ...PERFIL_A, nombre: 'Andrés Actualizado' } });
+      });
+      const cliente = new QueryClient({
+        defaultOptions: { queries: { retry: false, networkMode: 'online', gcTime: Infinity } },
+      });
+      renderConPersistencia(cliente);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('estado-sesion')).toHaveTextContent('con-sesion'),
+      );
+      expect(screen.getByTestId('nombre-perfil')).toHaveTextContent('Andrés Barbero');
+
+      // La API sigue fallando: se queda como estaba, sin cerrar sesión.
+      await act(async () => {
+        expect(await comprobarSaludYReconectar()).toBe(false);
+      });
+      expect(onlineManager.isOnline()).toBe(false);
+      expect(mockAlmacenSeguro.get('barberly.tokenRenovacion')).toBe('refresh-a');
+
+      fallando = false;
+      await act(async () => {
+        await comprobarSaludYReconectar(() => {
+          void cliente.invalidateQueries({ refetchType: 'active' });
+        });
+      });
+
+      await waitFor(() =>
+        expect(screen.getByTestId('nombre-perfil')).toHaveTextContent('Andrés Actualizado'),
+      );
+      expect(sinToken).toEqual([]);
+    },
+  );
+
+  it.each([500, 429])(
+    'D-140: con un %s al renovar y sin perfil guardado ofrece reintentar, no la Bienvenida',
+    async (status) => {
+      mockAlmacenSeguro.set('barberly.tokenRenovacion', 'refresh-a');
+      fetchSimulado.mockResolvedValue(respuestaJson(status, { error: { codigo: 'INTERNO' } }));
+      const cliente = new QueryClient({
+        defaultOptions: { queries: { retry: false, networkMode: 'online', gcTime: Infinity } },
+      });
+      renderConPersistencia(cliente);
+
+      await waitFor(() =>
+        expect(screen.getByTestId('estado-sesion')).toHaveTextContent('sin-conexion'),
+      );
+      expect(mockAlmacenSeguro.get('barberly.tokenRenovacion')).toBe('refresh-a');
+    },
+  );
+
   it('al volver la red renueva la sesión ANTES de refrescar consultas', async () => {
     mockAlmacenSeguro.set('barberly.tokenRenovacion', 'refresh-a');
     mockAlmacenSeguro.set('barberly.usuarioId', 'usuario-a');

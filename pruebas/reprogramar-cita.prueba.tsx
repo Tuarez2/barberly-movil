@@ -3,7 +3,7 @@
 // (barbero actual preseleccionado, cambiar barbero, excluirCitaId) → Confirmación "antes → después"
 // (incluyendo aviso cuando la hora nueva cae dentro del plazo de cancelación) → aviso breve y vibración.
 import { notifyManager } from '@tanstack/react-query';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { renderRouter, testRouter } from 'expo-router/testing-library';
 import { AccessibilityInfo, Linking } from 'react-native';
 
@@ -232,7 +232,10 @@ function configurarApi({
   alPedirHorarios,
 }: {
   citaInicial?: CitaConFoto;
-  alReprogramar?: (cuerpo: { iniciaEn: string; barberoId?: string }) => Response;
+  alReprogramar?: (cuerpo: {
+    iniciaEn: string;
+    barberoId?: string;
+  }) => Response | Promise<Response>;
   primerInicioHoy?: string;
   barberosRespuesta?: () => Response;
   alPedirHorarios?: (
@@ -510,6 +513,31 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
     // En el detalle actualizado ya está fuera de plazo (no muestra "Cambiar hora").
     await screen.findByTestId('barra-fuera-de-plazo');
     expect(screen.queryByTestId('boton-cambiar-cita')).toBeNull();
+  });
+
+  it('D-140: sin respuesta a tiempo pero ya movida, lo confirma y vuelve al detalle', async () => {
+    const citaInicial = crearCitaActual();
+    configurarApi({
+      citaInicial,
+      alReprogramar: ({ iniciaEn }) => {
+        citaInicial.iniciaEn = iniciaEn;
+        return new Promise<Response>(() => undefined);
+      },
+    });
+    await montarApp(
+      `/citas/${CITA_ID}/reprogramar?barberoId=${CARLOS_ID}&iniciaEn=${encodeURIComponent(HORA_NUEVA_LEJANA)}`,
+    );
+    const confirmar = await screen.findByTestId('boton-confirmar-reprogramar');
+
+    jest.useFakeTimers();
+    await fireEvent.press(confirmar);
+    await act(() => jest.advanceTimersByTimeAsync(25_000));
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
+    jest.useRealTimers();
+
+    await screen.findByTestId('detalle-cita');
+    expect(haptica.exito).toHaveBeenCalled();
+    expect(screen.getByText('Cita reprogramada')).toBeTruthy();
   });
 
   it('oculta Cambiar hora cuando puedeCancelar es false', async () => {

@@ -135,7 +135,8 @@ function salidaDe(error: unknown, conBarbero: boolean): Salida {
 // Sin respuesta clara (sin conexión o falla del servidor) la cita pudo crearse: el reintento debe
 // mandar lo mismo con la misma clave, así que las notas y «Cambiar» ya no se editan.
 function esIncierto(error: unknown): boolean {
-  return !(error instanceof ErrorApi) || error.codigo === 'SIN_CONEXION' || error.http >= 500;
+  // http 0: sin conexión o sin respuesta a tiempo (D-140).
+  return !(error instanceof ErrorApi) || error.http === 0 || error.http >= 500;
 }
 
 export default function ReservaResumen() {
