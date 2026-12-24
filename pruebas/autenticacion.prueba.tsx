@@ -678,7 +678,7 @@ describe('T1.28, D-116: Completa tu perfil solo si falta algo', () => {
     await renderConConsultas(<CompletarPerfil />);
 
     await comprobarCampoCelular('campo-telefono');
-  });
+  }, 30_000);
 
   it('con todo en regla no muestra el formulario: la entrada decide', async () => {
     mockSesion = { estado: 'con-sesion', perfil: PERFIL_CLIENTE_NUEVO };

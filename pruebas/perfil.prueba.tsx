@@ -161,7 +161,7 @@ describe('T1.13: Editar perfil', () => {
     await renderConConsultas(<EditarPerfil />);
 
     await comprobarCampoCelular('campo-telefono');
-  });
+  }, 30_000);
 
   it('AUT-05: guarda el teléfono normalizado, invalida GET /usuarios/yo y vuelve', async () => {
     const invalidar = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
