@@ -130,6 +130,15 @@ beforeEach(() => {
           }),
       } as unknown as Response;
     }
+    // Perfil pide además sus citas, favoritas y lista de espera (D-138): aquí van vacías.
+    if (!url.includes('/invitaciones')) {
+      const meta = { pagina: 1, limite: 20, total: 0 };
+      return {
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ datos: [], meta }),
+      } as unknown as Response;
+    }
     const respuesta = respuestaGet ?? { status: 200, cuerpo: { datos: invitacionesEnServidor } };
     return {
       ok: respuesta.status < 400,
@@ -145,7 +154,7 @@ describe('T2.17: acceso desde Perfil (ADM-04, §10.5)', () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     await renderConConsultas(<Perfil />);
 
-    await fireEvent.press(screen.getByTestId('boton-abrir-invitaciones'));
+    await fireEvent.press(await screen.findByTestId('boton-abrir-invitaciones'));
 
     expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil/invitaciones');
   });
@@ -154,7 +163,7 @@ describe('T2.17: acceso desde Perfil (ADM-04, §10.5)', () => {
     mockSegmentos = ['(barbero)', 'perfil'];
     await renderConConsultas(<Perfil />);
 
-    await fireEvent.press(screen.getByTestId('boton-abrir-invitaciones'));
+    await fireEvent.press(await screen.findByTestId('boton-abrir-invitaciones'));
 
     expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/perfil/invitaciones');
     expect(InvitacionesBarbero).toBe(Invitaciones);

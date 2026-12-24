@@ -1,4 +1,5 @@
-// Tarjeta de rol en latón suave para Perfil Premium (E4D.AF, D-114).
+// Tarjeta de rol de Perfil Premium (E4D.AF, D-114). En el barbero va en latón suave; en el cliente,
+// neutra, porque el único latón de su pantalla es «Tu última visita» (D-138).
 // Toda la tarjeta es un solo botón (testID="boton-abrir-cambiar-rol"); «Cambiar» es visual.
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -46,8 +47,12 @@ export function TarjetaRol(props: PropiedadesTarjetaRol) {
       style={[
         estilos.tarjeta,
         {
-          backgroundColor: conAlfa(colores.colorAcento, ALFA_FONDO_LATON),
-          borderColor: conAlfa(colores.colorAcento, ALFA_BORDE_LATON),
+          backgroundColor: props.esBarbero
+            ? conAlfa(colores.colorAcento, ALFA_FONDO_LATON)
+            : colores.colorSuperficie,
+          borderColor: props.esBarbero
+            ? conAlfa(colores.colorAcento, ALFA_BORDE_LATON)
+            : colores.colorBorde,
         },
         presion.estilo,
       ]}
@@ -55,7 +60,14 @@ export function TarjetaRol(props: PropiedadesTarjetaRol) {
     >
       <TonoPresion presion={presion} radio={radios.radioOpcion} />
       <View style={estilos.textos}>
-        <Text style={[tipografia.bloque, { color: colores.colorAcentoTexto }]}>{titulo}</Text>
+        <Text
+          style={[
+            tipografia.bloque,
+            { color: props.esBarbero ? colores.colorAcentoTexto : colores.colorTextoSecundario },
+          ]}
+        >
+          {titulo}
+        </Text>
         <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>{valor}</Text>
       </View>
       <Text style={[tipografia.enlace, estilos.accion, { color: colores.colorTinta }]}>

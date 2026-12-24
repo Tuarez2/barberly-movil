@@ -22,6 +22,8 @@ interface PropiedadesBotonCircular {
   deshabilitado?: boolean;
   tamano?: number;
   colorIcono?: string;
+  // Relleno de tarjeta en reposo, como la campana que va a su lado (D-138).
+  sobreSuperficie?: boolean;
   testID?: string;
 }
 
@@ -40,6 +42,7 @@ export function BotonCircular({
   deshabilitado = false,
   tamano = TAMANO,
   colorIcono,
+  sobreSuperficie = false,
   testID,
 }: PropiedadesBotonCircular) {
   const { colores } = useTema();
@@ -79,7 +82,8 @@ export function BotonCircular({
             estilos.boton,
             dimensiones,
             {
-              backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
+              backgroundColor:
+                pressed !== sobreSuperficie ? colores.colorSuperficie : colores.colorFondo,
               borderColor: colores.colorBorde,
             },
             deshabilitado && estilos.inactivo,

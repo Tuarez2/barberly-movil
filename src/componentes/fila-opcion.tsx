@@ -11,6 +11,8 @@ interface PropiedadesFilaOpcion {
   icono?: NombreIcono;
   etiqueta: string;
   valor?: string;
+  // Para un valor que avisa de algo pendiente (D-138).
+  colorValor?: string;
   descripcion?: string;
   alPresionar?: () => void;
   primera?: boolean;
@@ -34,6 +36,7 @@ export function FilaOpcion({
   icono,
   etiqueta,
   valor,
+  colorValor,
   descripcion,
   alPresionar,
   primera = false,
@@ -66,7 +69,9 @@ export function FilaOpcion({
         ) : null}
       </View>
       {valor ? (
-        <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+        <Text
+          style={[tipografia.textoChico, { color: colorValor ?? colores.colorTextoSecundario }]}
+        >
           {valor}
         </Text>
       ) : null}

@@ -101,20 +101,18 @@ describe('T1.13: enlaces desde el Perfil', () => {
     expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/disponibilidad');
   });
 
-  it('C3 (T8.54, T8.66): Perfil muestra el selector de Apariencia a todo el ancho con Claro, Oscuro y Sistema y margen inferior sobre la barra flotante', async () => {
+  it('D-138: Apariencia es una fila con el valor actual que abre una hoja, y el margen deja ver la barra flotante', async () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     await renderConConsultas(<Perfil />);
 
-    expect(screen.getByTestId('seccion-apariencia')).toBeTruthy();
-    const selector = screen.getByTestId('selector-apariencia');
-    expect(StyleSheet.flatten(selector.props.style)).toMatchObject({ width: '100%' });
-    expect(within(selector).getByText('Claro')).toBeTruthy();
-    expect(within(selector).getByText('Oscuro')).toBeTruthy();
-    expect(within(selector).getByText('Sistema')).toBeTruthy();
+    const fila = screen.getByTestId('boton-abrir-apariencia');
+    expect(within(fila).getByText('Sistema')).toBeTruthy();
+    expect(screen.queryByTestId('tema-claro')).toBeNull();
+
+    await fireEvent.press(fila);
     expect(screen.getByTestId('tema-claro')).toBeTruthy();
     expect(screen.getByTestId('tema-oscuro')).toBeTruthy();
     expect(screen.getByTestId('tema-sistema').props.accessibilityState).toMatchObject({
-      selected: true,
       checked: true,
     });
 
