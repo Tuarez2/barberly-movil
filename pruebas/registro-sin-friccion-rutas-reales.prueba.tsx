@@ -96,7 +96,6 @@ jest.mock('expo-router', () => {
 });
 jest.mock('@/firebase/acceso', () => ({
   ...jest.requireActual('@/firebase/acceso'),
-  tieneProveedorCorreo: () => true,
   entrarConGoogle: jest.fn(),
   registrarConCorreo: jest.fn(),
   comprobarVerificacion: jest.fn(),

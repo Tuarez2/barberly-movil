@@ -26,6 +26,7 @@ import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import {
   esquemaCrearCita,
+  limpiarCelular,
   MAXIMO_NOTAS_CITA,
   type BarberoBarberia,
   type DetalleBarberia,
@@ -85,7 +86,7 @@ import {
   partesFecha,
   sumarDias,
 } from '@/utilidades/fechas';
-import { esquemaTelefonoEcuador, filtrarTelefonoEcuador } from '@/utilidades/campos-acceso';
+import { esquemaTelefonoEcuador } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.reserva.resumen;
@@ -838,17 +839,15 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
             ref={campoTelefono}
             etiqueta={t.telefonoEtiqueta}
             icono="telefono"
-            prefijo="+593"
             ayuda={t.telefonoAyuda}
             autoComplete="tel"
             keyboardType="number-pad"
-            maxLength={10}
             textContentType="telephoneNumber"
             placeholder={textos.registro.pistaTelefono}
             editable={!telefonoGuardado && !ocupado}
             value={telefono}
             onChangeText={(texto) => {
-              setTelefono(filtrarTelefonoEcuador(texto));
+              setTelefono(limpiarCelular(texto));
               setErrorTelefono(undefined);
             }}
             error={errorTelefono}

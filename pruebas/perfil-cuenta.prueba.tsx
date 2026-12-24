@@ -26,7 +26,6 @@ import {
   reautenticarConCorreoParaEliminar,
   reautenticarConGoogleParaEliminar,
   recuperarClave,
-  tieneProveedorCorreo,
 } from '@/firebase/acceso';
 import PantallaAyuda from '@/perfil/pantalla-ayuda';
 import PantallaCambiarClave from '@/perfil/pantalla-cambiar-clave';
@@ -38,6 +37,8 @@ import { colores, ForzarModo } from '@/tema';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { renderConConsultas } from './utilidades';
+import { useMetodosAcceso } from '@/api/metodos-acceso';
+import { metodos, type MetodosSimulados } from './metodos-falsos';
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -65,6 +66,8 @@ function crearPerfil(parcial: Partial<PerfilUsuario> = {}): PerfilUsuario {
     ...parcial,
   };
 }
+
+jest.mock('@/api/metodos-acceso', () => ({ useMetodosAcceso: jest.fn() }));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -145,7 +148,6 @@ jest.mock('@/api/notificaciones', () => {
   };
 });
 jest.mock('@/firebase/acceso', () => ({
-  tieneProveedorCorreo: jest.fn(() => false),
   googleNativoDisponible: jest.fn(() => false),
   cambiarClaveConCorreo: jest.fn(),
   recuperarClave: jest.fn(),
@@ -157,6 +159,9 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   useSesion: () => ({ perfil: mockPerfil, salir: mockSalir }),
 }));
 
+const conMetodos = (formas: Parameters<typeof metodos>[0]) =>
+  jest.mocked(useMetodosAcceso).mockReturnValue(metodos(formas) as unknown as MetodosSimulados);
+
 describe('T8.14 (E4B.E): Perfil 2.0', () => {
   const panelOriginal = process.env.EXPO_PUBLIC_URL_PANEL;
 
@@ -165,7 +170,7 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
     mockSegmentos = ['(cliente)', 'perfil'];
     mockPerfil = crearPerfil();
     mockInvitaciones = [];
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(false);
+    conMetodos({ correo: false });
     jest.mocked(googleNativoDisponible).mockReturnValue(false);
     delete process.env.EXPO_PUBLIC_URL_PANEL;
   });
@@ -188,9 +193,9 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
     expect(imagen.props.cachePolicy).toBe('memory');
   });
 
-  it('muestra Cambiar contraseña solo cuando tieneProveedorCorreo() es true y nunca muestra historial IA-08', async () => {
+  it('muestra Cambiar contraseña solo si la cuenta entra con correo y nunca muestra historial IA-08', async () => {
     mockPerfil = crearPerfil({ consentimientoIaEn: '2026-12-01T10:00:00.000Z' });
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(true);
+    conMetodos({ correo: true });
     mockInvitaciones = [
       {
         id: 'inv-1',
@@ -294,7 +299,7 @@ describe('T8.14 (E4B.E): Cambiar contraseña', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPerfil = crearPerfil();
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(true);
+    conMetodos({ correo: true });
   });
 
   it('actualiza la contraseña con Firebase y permite enviar enlace de recuperación', async () => {
@@ -331,7 +336,7 @@ describe('T8.14 (E4B.E): Cambiar contraseña', () => {
   });
 
   it('muestra aviso informativo si la sesión no usa proveedor de correo', async () => {
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(false);
+    conMetodos({ correo: false });
     await renderConConsultas(<PantallaCambiarClave />);
     expect(screen.getByTestId('aviso-solo-correo')).toBeTruthy();
     expect(screen.queryByTestId('boton-guardar-clave')).toBeNull();
@@ -637,7 +642,7 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockPerfil = crearPerfil();
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(true);
+    conMetodos({ correo: true });
     jest.mocked(googleNativoDisponible).mockReturnValue(false);
   });
 
@@ -719,7 +724,7 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
   });
 
   it('ofrece reautenticación con Google cuando corresponde y completa la eliminación', async () => {
-    jest.mocked(tieneProveedorCorreo).mockReturnValue(false);
+    conMetodos({ google: true });
     jest.mocked(googleNativoDisponible).mockReturnValue(true);
     const eliminarEnFirebase = jest.fn(async () => undefined);
     jest.mocked(reautenticarConGoogleParaEliminar).mockResolvedValueOnce({
@@ -778,7 +783,7 @@ describe('D-116: cuenta sin teléfono', () => {
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '');
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
-    expect(await screen.findByText(/Escribe 9 dígitos|obligatorio/)).toBeTruthy();
+    expect(await screen.findByText(/Escribe tu celular/)).toBeTruthy();
     expect(editarPerfil).not.toHaveBeenCalled();
   });
 

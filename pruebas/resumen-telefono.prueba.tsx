@@ -17,6 +17,7 @@ import { limpiarBorradorReserva } from '@/reserva/borrador-reserva';
 
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { comprobarCampoCelular } from './celulares';
 
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
@@ -285,6 +286,14 @@ describe('D-116: Resumen sin teléfono', () => {
     );
   });
 
+  it('D-139: cada forma del celular, pegada o escrita, queda como 09', async () => {
+    api();
+    await renderConConsultas(<ReservaResumen />, clienteConPerfil(PERFIL_SIN_TELEFONO));
+    await screen.findByTestId('campo-telefono-reserva');
+
+    await comprobarCampoCelular('campo-telefono-reserva');
+  }, 30_000);
+
   it.each([
     ['vacío', ''],
     ['inválido', '12345'],
@@ -296,7 +305,7 @@ describe('D-116: Resumen sin teléfono', () => {
     await fireEvent.press(await screen.findByTestId('boton-confirmar'));
 
     await waitFor(() => expect(screen.getByTestId('campo-telefono-reserva')).toBeTruthy());
-    expect(screen.getByText(/Escribe 9 dígitos/)).toBeTruthy();
+    expect(screen.getByText(/Escribe tu celular/)).toBeTruthy();
     expect(llamadas()).toEqual([]);
     expect(mockReemplazar).not.toHaveBeenCalled();
   });

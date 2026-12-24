@@ -10,6 +10,7 @@ import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { CONFIRMACION_ELIMINAR_CUENTA } from '@/api/contrato';
+import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useEliminarCuenta } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -21,8 +22,8 @@ import {
   reautenticarConCorreoParaEliminar,
   reautenticarConGoogleParaEliminar,
   type ReautenticacionEliminar,
-  tieneProveedorCorreo,
 } from '@/firebase/acceso';
+import { EsperaMetodos } from '@/perfil/espera-metodos';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -38,6 +39,7 @@ export default function PantallaEliminarCuenta() {
   const { perfil, salir } = useSesion();
   const { colores } = useTema();
   const eliminacion = useEliminarCuenta();
+  const metodos = useMetodosAcceso();
   const eliminandoRef = useRef(false);
   const [confirmacion, setConfirmacion] = useState('');
   const [clave, setClave] = useState('');
@@ -47,9 +49,20 @@ export default function PantallaEliminarCuenta() {
   const [procesando, setProcesando] = useState<'correo' | 'google' | null>(null);
 
   if (!perfil) return <PantallaCarga />;
+  if (!metodos.isFetchedAfterMount) {
+    return (
+      <EsperaMetodos
+        titulo={t.tituloPantalla}
+        subtitulo={t.subtitulo}
+        respaldoVolver={respaldoVolver}
+      />
+    );
+  }
 
-  const soloCorreo = tieneProveedorCorreo();
-  const mostrarGoogle = !soloCorreo && googleNativoDisponible();
+  // D-139: solo las formas que la cuenta tiene; sin respuesta, las dos.
+  const formas = metodos.data;
+  const mostrarCorreo = formas ? formas.correo || !formas.google : true;
+  const mostrarGoogle = (formas ? formas.google : true) && googleNativoDisponible();
   const ocupado = procesando !== null || eliminacion.isPending;
 
   const validarConfirmacion = (): boolean => {
@@ -145,6 +158,12 @@ export default function PantallaEliminarCuenta() {
         </Text>
       </View>
 
+      {formas?.correoOcupado ? (
+        <Aviso mensaje={textos.cambiarCorreo.ocupado} testID="aviso-correo-ocupado" />
+      ) : null}
+      {!mostrarCorreo && !mostrarGoogle ? (
+        <Aviso tipo="informacion" mensaje={t.soloEnLaApp} testID="aviso-google-no-disponible" />
+      ) : null}
       {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-error-eliminar-cuenta" /> : null}
 
       <CampoTexto
@@ -162,38 +181,44 @@ export default function PantallaEliminarCuenta() {
         testID="campo-confirmacion-eliminar"
       />
 
-      <CampoTexto
-        etiqueta={t.claveEtiqueta}
-        ayuda={t.claveAyuda}
-        esClave
-        icono="candado"
-        autoComplete="current-password"
-        textContentType="password"
-        value={clave}
-        onChangeText={(valor) => {
-          setClave(valor);
-          setErrorClave(undefined);
-        }}
-        error={errorClave}
-        editable={!ocupado}
-        onSubmitEditing={eliminarConCorreo}
-        testID="campo-clave-eliminar"
-      />
+      {mostrarCorreo ? (
+        <>
+          <CampoTexto
+            etiqueta={t.claveEtiqueta}
+            ayuda={t.claveAyuda}
+            esClave
+            icono="candado"
+            autoComplete="current-password"
+            textContentType="password"
+            value={clave}
+            onChangeText={(valor) => {
+              setClave(valor);
+              setErrorClave(undefined);
+            }}
+            error={errorClave}
+            editable={!ocupado}
+            onSubmitEditing={eliminarConCorreo}
+            testID="campo-clave-eliminar"
+          />
 
-      <Boton
-        etiqueta={procesando === 'correo' ? t.cargando : t.botonCorreo}
-        tipo="peligro"
-        cargando={procesando === 'correo'}
-        deshabilitado={ocupado && procesando !== 'correo'}
-        alPresionar={eliminarConCorreo}
-        testID="boton-confirmar-eliminar-correo"
-      />
+          <Boton
+            etiqueta={procesando === 'correo' ? t.cargando : t.botonCorreo}
+            tipo="peligro"
+            cargando={procesando === 'correo'}
+            deshabilitado={ocupado && procesando !== 'correo'}
+            alPresionar={eliminarConCorreo}
+            testID="boton-confirmar-eliminar-correo"
+          />
+        </>
+      ) : null}
 
       {mostrarGoogle ? (
         <View style={estilos.bloqueGoogle}>
-          <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-            {t.separadorGoogle}
-          </Text>
+          {mostrarCorreo ? (
+            <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+              {t.separadorGoogle}
+            </Text>
+          ) : null}
           <Boton
             etiqueta={procesando === 'google' ? t.cargando : t.botonGoogle}
             tipo="secundario"

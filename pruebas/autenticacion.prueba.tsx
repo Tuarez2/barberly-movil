@@ -26,6 +26,7 @@ import RecuperarClave from '../app/(autenticacion)/recuperar-clave';
 import Registro from '../app/(autenticacion)/registro';
 import VerificarCorreo from '../app/(autenticacion)/verificar-correo';
 import { renderConConsultas } from './utilidades';
+import { comprobarCampoCelular } from './celulares';
 
 const mockReemplazar = jest.fn();
 const mockVolver = jest.fn();
@@ -661,7 +662,7 @@ describe('T1.28, D-116: Completa tu perfil solo si falta algo', () => {
     await renderConConsultas(<CompletarPerfil />);
 
     expect(screen.queryByTestId('campo-nombre')).toBeNull();
-    expect(screen.getByTestId('campo-telefono-prefijo')).toBeTruthy();
+    expect(screen.queryByTestId('campo-telefono-prefijo')).toBeNull();
     await fireEvent.press(screen.getByTestId('boton-completar-perfil'));
     expect(editarPerfil).not.toHaveBeenCalled();
 
@@ -671,6 +672,13 @@ describe('T1.28, D-116: Completa tu perfil solo si falta algo', () => {
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith('/'));
     expect(jest.mocked(editarPerfil).mock.calls[0]?.[0]).toEqual({ telefono: '+593991234567' });
   });
+
+  it('D-139: cada forma del celular, pegada o escrita, queda como 09', async () => {
+    mockSesion = { estado: 'con-sesion', perfil: PERFIL_BARBERO_SIN_TELEFONO };
+    await renderConConsultas(<CompletarPerfil />);
+
+    await comprobarCampoCelular('campo-telefono');
+  }, 30_000);
 
   it('con todo en regla no muestra el formulario: la entrada decide', async () => {
     mockSesion = { estado: 'con-sesion', perfil: PERFIL_CLIENTE_NUEVO };

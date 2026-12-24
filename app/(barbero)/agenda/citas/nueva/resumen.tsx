@@ -16,7 +16,7 @@ import {
 import { useBarberia, useServiciosBarberia } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
-import { esquemaRegistrarCita } from '@/api/contrato';
+import { esquemaRegistrarCita, mostrarCelular } from '@/api/contrato';
 import { claveDelIntento, telefonoEcuador, useRegistrarCita } from '@/api/registrar-cita';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -351,7 +351,7 @@ function Ticket({
         testID="cliente"
       >
         <FilaDato etiqueta={t.cliente} valor={nombreCliente} />
-        <FilaDato etiqueta={t.telefono} valor={telefono} />
+        <FilaDato etiqueta={t.telefono} valor={telefono ? mostrarCelular(telefono) : telefono} />
         <View
           accessible
           accessibilityLabel={`${t.notas}: ${notas || t.pasos.sinNotas}`}

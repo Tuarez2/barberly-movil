@@ -21,6 +21,10 @@ import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 let mockReducir = false;
 
+jest.mock('@/api/metodos-acceso', () => ({
+  useMetodosAcceso: () => jest.requireActual('./metodos-falsos').metodos({ correo: true }),
+}));
+
 jest.mock('react-native-reanimated', () => {
   const actual = jest.requireActual('react-native-reanimated');
   return {
@@ -91,7 +95,6 @@ jest.mock('@/api/conexion', () => ({
 }));
 
 jest.mock('@/firebase/acceso', () => ({
-  tieneProveedorCorreo: () => true,
   googleNativoDisponible: () => false,
   reautenticarConCorreoParaEliminar: jest.fn(),
   reautenticarConGoogleParaEliminar: jest.fn(),

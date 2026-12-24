@@ -12,6 +12,7 @@ import EditarPerfilBarbero from '../app/(barbero)/agenda/perfil/editar';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { renderConConsultas } from './utilidades';
+import { comprobarCampoCelular } from './celulares';
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -34,6 +35,11 @@ const PERFIL: PerfilUsuario = {
   notificacionesNoLeidas: 0,
   membresias: [],
 };
+
+let mockFormas: { correo?: boolean; google?: boolean } | 'sin-respuesta' = { google: true };
+jest.mock('@/api/metodos-acceso', () => ({
+  useMetodosAcceso: () => jest.requireActual('./metodos-falsos').metodos(mockFormas),
+}));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -126,14 +132,36 @@ describe('T1.13: enlaces desde el Perfil', () => {
 describe('T1.13: Editar perfil', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  it.each([
+    ['de correo', { correo: true }, true],
+    ['de Google', { google: true }, false],
+    ['con ambas', { correo: true, google: true }, false],
+    ['sin respuesta', 'sin-respuesta', true],
+  ] as const)('D-139: cuenta %s, «Cambiar» el correo', async (_nombre, formas, puede) => {
+    mockFormas = formas;
+    await renderConConsultas(<EditarPerfil />);
+
+    expect(screen.queryByTestId('boton-cambiar-correo') !== null).toBe(puede);
+    expect(screen.queryByText('Este correo viene de tu cuenta de Google.') !== null).toBe(
+      formas !== 'sin-respuesta' && 'google' in formas,
+    );
+    mockFormas = { google: true };
+  });
+
   it('AUT-05: muestra los datos actuales y el correo no se puede editar', async () => {
     await renderConConsultas(<EditarPerfil />);
 
     expect(screen.getByTestId('campo-nombre').props.value).toBe('Ana Pérez');
-    expect(screen.getByTestId('campo-telefono').props.value).toBe('991234567');
-    expect(screen.getByText('+593')).toBeTruthy();
+    expect(screen.getByTestId('campo-telefono').props.value).toBe('0991234567');
+    expect(screen.queryByText('+593')).toBeNull();
     expect(screen.getByTestId('campo-correo').props.editable).toBe(false);
   });
+
+  it('D-139: cada forma del celular, pegada o escrita, queda como 09', async () => {
+    await renderConConsultas(<EditarPerfil />);
+
+    await comprobarCampoCelular('campo-telefono');
+  }, 30_000);
 
   it('AUT-05: guarda el teléfono normalizado, invalida GET /usuarios/yo y vuelve', async () => {
     const invalidar = jest.spyOn(QueryClient.prototype, 'invalidateQueries');
@@ -160,7 +188,7 @@ describe('T1.13: Editar perfil', () => {
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
     expect(await screen.findByText('Usa entre 2 y 50 caracteres')).toBeTruthy();
-    expect(screen.getByText('Escribe 9 dígitos empezando por 9 (sin el 0 inicial)')).toBeTruthy();
+    expect(screen.getByText('Escribe tu celular: 10 dígitos, empezando por 09')).toBeTruthy();
     expect(editarPerfil).not.toHaveBeenCalled();
   });
 
