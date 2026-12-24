@@ -7,6 +7,7 @@ const CLAVE_RENOVACION = 'barberly.tokenRenovacion';
 const CLAVE_MEMBRESIA_ACTIVA = 'barberly.membresiaActiva';
 const CLAVE_USUARIO_ID = 'barberly.usuarioId';
 const PREFIJO_BIENVENIDA_USO = 'barberly.bienvenidaUso.';
+const PREFIJO_GUIA_FOTOS = 'barberly.guiaFotosVista.';
 
 let tokenAcceso: string | null = null;
 
@@ -41,6 +42,13 @@ export const almacenSesion = {
     await SecureStore.setItemAsync(`${PREFIJO_BIENVENIDA_USO}${usuarioId}`, '1').catch(
       () => undefined,
     );
+  },
+  // D-136: las instrucciones de las fotos del asesor se muestran una vez por cuenta en el teléfono;
+  // como la bienvenida, la marca no se borra al cerrar sesión.
+  guiaFotosVista: async (usuarioId: string): Promise<boolean> =>
+    (await SecureStore.getItemAsync(`${PREFIJO_GUIA_FOTOS}${usuarioId}`).catch(() => null)) === '1',
+  marcarGuiaFotosVista: async (usuarioId: string): Promise<void> => {
+    await SecureStore.setItemAsync(`${PREFIJO_GUIA_FOTOS}${usuarioId}`, '1').catch(() => undefined);
   },
   // Cada borrado se intenta aunque el otro falle.
   async limpiar(): Promise<void> {

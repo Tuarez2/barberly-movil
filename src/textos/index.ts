@@ -470,6 +470,14 @@ export const textos = {
         lado: 'Con esta foto verá cómo le quedaría el corte',
       },
     },
+    // D-136: instrucciones de la primera vez y del «?» de la cámara.
+    instrucciones: {
+      titulo: ['Así salen mejor ', 'tus fotos'] as const,
+      frente: 'Mira a la cámara, con todo tu cabello dentro del óvalo',
+      lado: 'Gira solo un poco: debes seguir viendo la pantalla',
+      nota: 'Buena luz, sin gorra y solo tú en la foto',
+      abrir: 'Ver cómo tomar las fotos',
+    },
     // Pantalla «Revisa tus fotos» (T10.84, D-103): el análisis se envía solo con «Analizar mis fotos».
     revision: {
       subtitulo: 'Revisa tus fotos',
