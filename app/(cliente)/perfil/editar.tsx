@@ -13,11 +13,13 @@ import { z } from 'zod';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaNombre, limpiarCelular, mostrarCelular, NOMBRE_MAXIMO } from '@/api/contrato';
+import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { editarPerfil, quitarFotoPerfil, subirFotoPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { EnlaceFormulario } from '@/componentes/enlace-formulario';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { Icono } from '@/componentes/icono';
@@ -86,6 +88,13 @@ function Formulario({
   const { colores } = useTema();
   const avisoBreve = useAvisoBreve();
   const clienteConsultas = useQueryClient();
+  // D-139: «Cambiar» solo en cuentas de correo y contraseña; si la consulta falla, también, y la
+  // pantalla ofrece «Reintentar».
+  const metodos = useMetodosAcceso();
+  const correoDeGoogle = metodos.data?.google === true;
+  const puedeCambiarCorreo = metodos.data
+    ? metodos.data.correo && !metodos.data.google
+    : metodos.isError;
 
   const [urlFotoLocal, setUrlFotoLocal] = useState<string | null>(urlFoto);
   const [hojaFotoAbierta, setHojaFotoAbierta] = useState(false);
@@ -413,16 +422,31 @@ function Formulario({
         )}
       />
 
-      <CampoTexto
-        etiqueta={t.correo}
-        icono="correo"
-        value={correo}
-        bloqueado
-        editable={false}
-        ayuda={t.correoFijo}
-        accessibilityHint={t.correoFijo}
-        testID="campo-correo"
-      />
+      <View style={estilos.grupoCorreo}>
+        <CampoTexto
+          etiqueta={t.correo}
+          icono="correo"
+          value={correo}
+          bloqueado
+          editable={false}
+          ayuda={correoDeGoogle ? t.correoDeGoogle : undefined}
+          accessibilityHint={correoDeGoogle ? t.correoDeGoogle : undefined}
+          testID="campo-correo"
+        />
+        {puedeCambiarCorreo ? (
+          <EnlaceFormulario
+            etiqueta={t.cambiarCorreo}
+            alPresionar={() =>
+              router.push(
+                esBarbero
+                  ? '/(barbero)/agenda/perfil/cambiar-correo'
+                  : '/(cliente)/perfil/cambiar-correo',
+              )
+            }
+            testID="boton-cambiar-correo"
+          />
+        ) : null}
+      </View>
 
       <Boton
         etiqueta={t.guardar}
@@ -446,6 +470,7 @@ const estilos = StyleSheet.create({
     width: TAMANO_AVATAR,
   },
   presionado: { opacity: 0.78 },
+  grupoCorreo: { gap: espacios.espacio2 },
   insigniaCamara: {
     alignItems: 'center',
     borderRadius: TAMANO_INSIGNIA / 2,

@@ -14,6 +14,8 @@ const MENSAJES: Record<string, string> = {
     'Debes aceptar los Términos de uso y la Política de privacidad vigentes para continuar.',
   NO_ENCONTRADO: 'No encontramos lo que buscabas.',
   CORREO_REGISTRADO: 'Ya existe una cuenta con ese correo. Inicia sesión.',
+  CORREO_NO_CAMBIABLE: 'El correo de esta cuenta no se puede cambiar desde aquí.',
+  ACCESO_NO_DISPONIBLE: 'No pudimos consultar cómo entra tu cuenta. Inténtalo de nuevo.',
   DEMASIADAS_SOLICITUDES: 'Demasiados intentos. Espera unos minutos e intenta de nuevo.',
   HORARIO_OCUPADO: 'Ese horario ya fue tomado. Elige otro.',
   BLOQUEO_REPETIDO: 'Ya tienes bloqueado ese horario.',
