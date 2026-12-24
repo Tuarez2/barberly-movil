@@ -11,6 +11,7 @@ import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import {
   esquemaNombre,
   esquemaRegistrarCita,
+  limpiarCelular,
   MAXIMO_NOTAS_CITA,
   NOMBRE_MAXIMO,
 } from '@/api/contrato';
@@ -112,9 +113,8 @@ export default function RegistrarCitaCliente() {
         placeholder={t.placeholderTelefono}
         ayuda={t.ayudaTelefono}
         keyboardType="phone-pad"
-        maxLength={16}
         value={cliente.telefono}
-        onChangeText={cambiarTelefono}
+        onChangeText={(texto) => cambiarTelefono(limpiarCelular(texto))}
         error={
           errores.telefono ??
           (cliente.telefono.trim() && !telefono ? t.telefonoInvalido : undefined)

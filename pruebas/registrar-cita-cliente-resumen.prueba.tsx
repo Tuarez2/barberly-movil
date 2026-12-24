@@ -16,6 +16,7 @@ import RegistrarCitaFechaHora from '../app/(barbero)/agenda/citas/nueva/fecha-ho
 import RegistrarCitaResumen from '../app/(barbero)/agenda/citas/nueva/resumen';
 import RegistrarCitaServicio from '../app/(barbero)/agenda/citas/nueva/servicio';
 import { crearClienteConsultas } from './utilidades';
+import { comprobarCampoCelular } from './celulares';
 
 const BARBERIA = '00000000-0000-4000-8000-0000000000b1';
 const BARBERO = '00000000-0000-4000-8000-0000000000a1';
@@ -207,6 +208,14 @@ afterEach(async () => {
   }
 });
 
+describe('D-139: celular en el paso Cliente', () => {
+  it('cada forma del celular, pegada o escrita, queda como 09', async () => {
+    await llegarACliente();
+
+    await comprobarCampoCelular('campo-telefono');
+  });
+});
+
 describe('T10.105: paso Cliente (D-66, D-67)', () => {
   it('busca por teléfono: sin cuenta pide el nombre, con cuenta ofrece «Usar» y «Quitar»', async () => {
     await llegarACliente();
@@ -261,7 +270,7 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
     expect(screen.getByLabelText('Duración: 45 min')).toBeTruthy();
     expect(screen.getByLabelText('Precio: $25')).toBeTruthy();
     expect(screen.getByLabelText('Cliente: Ana Pérez')).toBeTruthy();
-    expect(screen.getByLabelText('Teléfono: +593991234567')).toBeTruthy();
+    expect(screen.getByLabelText('Teléfono: 0991234567')).toBeTruthy();
     expect(screen.getByLabelText(`Notas: ${t.pasos.sinNotas}`)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-registrar-cita'));
@@ -563,7 +572,7 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
     respuestasPost = [corte];
     await llegarAlEnvioDudoso();
     expect(screen.getByLabelText('Cliente: Ana Pérez')).toBeTruthy();
-    expect(screen.getByLabelText('Teléfono: +593991234567')).toBeTruthy();
+    expect(screen.getByLabelText('Teléfono: 0991234567')).toBeTruthy();
     expect(screen.getByLabelText(`Notas: ${t.pasos.sinNotas}`)).toBeTruthy();
   });
 

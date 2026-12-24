@@ -14,6 +14,8 @@ import { ErrorApi } from '@/api/cliente';
 import {
   type EntradaEdicionPerfil,
   esquemaNombre,
+  limpiarCelular,
+  mostrarCelular,
   NOMBRE_MAXIMO,
   VERSION_TERMINOS_VIGENTE,
 } from '@/api/contrato';
@@ -30,10 +32,8 @@ import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import {
-  digitosTelefonoEcuador,
   esquemaTelefonoEcuador,
   filtrarNombre,
-  filtrarTelefonoEcuador,
   nombreInicialPerfil,
 } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
@@ -60,7 +60,7 @@ export default function CompletarPerfil() {
     <Formulario
       key={perfil.id}
       nombre={filtrarNombre(nombreInicialPerfil(perfil.nombre))}
-      telefono={digitosTelefonoEcuador(perfil.telefono)}
+      telefono={mostrarCelular(perfil.telefono ?? '')}
       faltan={datosFaltantesDelPerfil(perfil)}
       requiereTerminos={!perfil.terminosVigentes}
       versionTerminos={perfil.versionTerminosVigente ?? VERSION_TERMINOS_VIGENTE}
@@ -196,14 +196,12 @@ function Formulario({
             <CampoTexto
               etiqueta={t.telefono}
               icono="telefono"
-              prefijo="+593"
               autoComplete="tel"
               keyboardType="number-pad"
-              maxLength={10}
               textContentType="telephoneNumber"
               placeholder={textos.registro.pistaTelefono}
               value={field.value}
-              onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
+              onChangeText={(texto) => field.onChange(limpiarCelular(texto))}
               onBlur={field.onBlur}
               onSubmitEditing={() => enviar()}
               error={fieldState.error?.message}

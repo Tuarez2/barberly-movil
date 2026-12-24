@@ -12,7 +12,7 @@ import { z } from 'zod';
 
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
-import { esquemaNombre, NOMBRE_MAXIMO } from '@/api/contrato';
+import { esquemaNombre, limpiarCelular, mostrarCelular, NOMBRE_MAXIMO } from '@/api/contrato';
 import { editarPerfil, quitarFotoPerfil, subirFotoPerfil } from '@/api/usuarios';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -29,12 +29,7 @@ import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
-import {
-  digitosTelefonoEcuador,
-  esquemaTelefonoEcuador,
-  filtrarNombre,
-  filtrarTelefonoEcuador,
-} from '@/utilidades/campos-acceso';
+import { esquemaTelefonoEcuador, filtrarNombre } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion';
 
@@ -66,7 +61,7 @@ export default function EditarPerfil() {
   return (
     <Formulario
       nombre={perfil.nombre}
-      telefono={digitosTelefonoEcuador(perfil.telefono)}
+      telefono={mostrarCelular(perfil.telefono ?? '')}
       correo={perfil.correo}
       urlFoto={perfil.urlFoto}
     />
@@ -403,14 +398,12 @@ function Formulario({
           <CampoTexto
             etiqueta={t.telefono}
             icono="telefono"
-            prefijo="+593"
             autoComplete="tel"
             editable={!guardando}
             keyboardType="number-pad"
-            maxLength={9}
             textContentType="telephoneNumber"
             value={field.value}
-            onChangeText={(texto) => field.onChange(filtrarTelefonoEcuador(texto))}
+            onChangeText={(texto) => field.onChange(limpiarCelular(texto))}
             onBlur={field.onBlur}
             onSubmitEditing={enviar}
             ayuda={!esBarbero ? t.notaCliente : undefined}

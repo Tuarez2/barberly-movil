@@ -140,7 +140,7 @@ describe('T9.9: zona horaria de la barbería (Panel, zona horaria)', () => {
     await renderConConsultas(<DetalleCitaBarbero />);
     expect(await screen.findByText(/10 dic · 23:50 a 00:35/)).toBeTruthy();
     expect(screen.getByTestId('nombre-cliente').props.children).toBe('Ana Pérez');
-    expect(screen.getByText('+593991234567')).toBeTruthy();
+    expect(screen.getByText('0991234567')).toBeTruthy();
   });
 });
 

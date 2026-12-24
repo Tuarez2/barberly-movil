@@ -22,7 +22,7 @@ import {
 } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
-import type { CitaPersonal } from '@/api/contrato';
+import { type CitaPersonal, mostrarCelular } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion, NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -445,13 +445,13 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
               ]}
               testID="telefono-cliente"
             >
-              {telefono ?? t.sinTelefono}
+              {telefono ? mostrarCelular(telefono) : t.sinTelefono}
             </Text>
             {telefono ? (
               <View style={estilos.accionesContacto}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t.llamarA(nombre, telefono)}
+                  accessibilityLabel={t.llamarA(nombre, mostrarCelular(telefono))}
                   onPress={() => {
                     haptica.toque();
                     llamar();

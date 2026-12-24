@@ -9,7 +9,8 @@ import { ErrorApi, pedir } from './cliente';
 import {
   type Cita,
   type EntradaRegistrarCita,
-  esquemaConsultaClientes,
+  limpiarCelular,
+  normalizarTelefono,
   type RespuestaClientes,
 } from './contrato';
 
@@ -19,10 +20,10 @@ function rutaBarberia(barberiaId: string): string {
   return `/barberias/${encodeURIComponent(barberiaId)}`;
 }
 
-// "09XXXXXXXX" o "+593XXXXXXXXX" → "+593XXXXXXXXX"; null si no es un teléfono de Ecuador.
+// El celular del cliente en cualquiera de sus formas → "+5939XXXXXXXX"; null si no esta completo.
 export function telefonoEcuador(texto: string): string | null {
-  const resultado = esquemaConsultaClientes.safeParse({ telefono: texto });
-  return resultado.success ? resultado.data.telefono : null;
+  const celular = limpiarCelular(texto);
+  return /^09\d{8}$/.test(celular) ? normalizarTelefono(celular) : null;
 }
 
 export async function buscarClientePorTelefono(
