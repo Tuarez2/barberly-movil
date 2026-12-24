@@ -106,6 +106,7 @@ export function ConsentimientoVolver() {
         <Boton
           etiqueta={t.aceptar}
           cargando={actualizar.isPending}
+          etiquetaEnCurso={textos.enCurso.guardando}
           alPresionar={() => responder(true)}
           testID="boton-aceptar-volver"
         />

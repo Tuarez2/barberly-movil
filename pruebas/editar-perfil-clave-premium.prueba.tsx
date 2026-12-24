@@ -257,14 +257,17 @@ describe('T10.148: Contraseña Premium', () => {
     expect(spyAnunciar).toHaveBeenCalledTimes(3);
     expect(spyAnunciar).toHaveBeenLastCalledWith('Cumplido: Las dos coinciden');
 
-    // Guardar: vacía los campos por código sin anunciar requisitos; solo anuncia el aviso breve.
+    // Guardar: vacía los campos por código sin anunciar requisitos; solo se oyen el botón en espera
+    // (D-140) y el aviso breve.
     await fireEvent.changeText(screen.getByTestId('campo-clave-actual'), 'ClaveVieja1');
     spyAnunciar.mockClear();
     await fireEvent.press(screen.getByTestId('boton-guardar-clave'));
 
     await waitFor(() => expect(mockVolver).toHaveBeenCalledTimes(1));
-    expect(spyAnunciar).toHaveBeenCalledTimes(1);
-    expect(spyAnunciar).toHaveBeenCalledWith(textos.cambiarClave.actualizada);
+    expect(spyAnunciar.mock.calls).toEqual([
+      [textos.enCurso.guardando],
+      [textos.cambiarClave.actualizada],
+    ]);
     expect(screen.getByTestId('campo-clave-actual').props.value).toBe('');
     expect(screen.getByTestId('campo-clave-nueva').props.value).toBe('');
     expect(screen.getByTestId('campo-clave-confirmar').props.value).toBe('');

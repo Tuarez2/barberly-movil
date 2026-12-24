@@ -1556,6 +1556,7 @@ export function PantallaAsesor({
         etiqueta={t.tomarSelfie}
         deshabilitado={!enLinea || !acepta}
         cargando={consentimiento.isPending}
+        etiquetaEnCurso={textos.enCurso.guardando}
         alPresionar={aceptar}
         testID="boton-tomar-selfie"
       />

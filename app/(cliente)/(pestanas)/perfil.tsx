@@ -526,6 +526,7 @@ export default function Perfil() {
           etiquetaCancelar={tHoja.mantener}
           destructiva
           cargando={consentimiento.isPending}
+          etiquetaEnCurso={textos.enCurso.retirando}
           error={consentimiento.isError ? mensajeDeError(consentimiento.error) : null}
           alConfirmar={retirar}
           alCerrar={cerrarHoja}
@@ -545,6 +546,7 @@ export default function Perfil() {
           etiquetaConfirmar={tSalir.confirmar}
           etiquetaCancelar={tSalir.cancelar}
           cargando={cierre.isPending}
+          etiquetaEnCurso={textos.enCurso.cerrandoSesion}
           error={cierre.isError ? mensajeDeError(cierre.error) : null}
           alConfirmar={async () => {
             try {

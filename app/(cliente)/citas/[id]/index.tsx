@@ -561,6 +561,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           etiqueta={t.hoja.confirmar}
           tipo="peligro"
           cargando={mutacion.isPending}
+          etiquetaEnCurso={textos.enCurso.cancelando}
           alPresionar={() => void formulario.handleSubmit(confirmar)()}
           testID="boton-confirmar-cancelar"
         />

@@ -83,6 +83,7 @@ export function HojaPedirCuenta({
           tipo="secundario"
           iconoIzquierdo={<IconoGoogle />}
           cargando={cargandoGoogle}
+          etiquetaEnCurso={textos.enCurso.entrando}
           alPresionar={alGoogle}
           testID={`${testID}-google`}
         />

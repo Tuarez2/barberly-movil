@@ -444,6 +444,7 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
               <Boton
                 etiqueta={resena ? t.guardarCambios : t.publicar}
                 cargando={guardando}
+                etiquetaEnCurso={resena ? textos.enCurso.guardando : textos.enCurso.publicando}
                 alPresionar={alEnviar}
                 testID="boton-guardar-resena"
               />
@@ -453,6 +454,7 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
                 etiqueta={t.borrarResena}
                 tipo="peligro"
                 cargando={eliminar.isPending}
+                etiquetaEnCurso={textos.enCurso.borrando}
                 alPresionar={() => setHojaBorrarAbierta(true)}
                 testID="boton-borrar-resena"
               />
@@ -469,6 +471,7 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
         etiquetaCancelar={t.hojaBorrar.cancelar}
         destructiva
         cargando={eliminar.isPending}
+        etiquetaEnCurso={textos.enCurso.borrando}
         alConfirmar={confirmarBorrado}
         alCerrar={() => setHojaBorrarAbierta(false)}
         testID="hoja-borrar-resena"

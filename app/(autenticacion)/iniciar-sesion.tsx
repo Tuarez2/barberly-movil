@@ -160,6 +160,7 @@ export default function IniciarSesion() {
       <Boton
         etiqueta={textos.inicioSesion.entrar}
         cargando={mutacion.isPending}
+        etiquetaEnCurso={textos.enCurso.entrando}
         deshabilitado={enEspera || google.isPending}
         alPresionar={enviar}
         testID="boton-iniciar-sesion"
@@ -177,6 +178,7 @@ export default function IniciarSesion() {
         tipo="secundario"
         iconoIzquierdo={<IconoGoogle />}
         cargando={google.isPending}
+        etiquetaEnCurso={textos.enCurso.entrando}
         deshabilitado={mutacion.isPending}
         alPresionar={() => google.mutate()}
         testID="boton-google"

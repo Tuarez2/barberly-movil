@@ -423,6 +423,7 @@ export default function PantallaReprogramarCita() {
           <Boton
             etiqueta={t.confirmar}
             cargando={mutacion.isPending}
+            etiquetaEnCurso={textos.enCurso.reprogramando}
             alPresionar={confirmar}
             testID="boton-confirmar-reprogramar"
           />

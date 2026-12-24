@@ -202,6 +202,7 @@ export default function PantallaCambiarCorreo() {
           <Boton
             etiqueta={t.yaConfirme}
             cargando={confirmando}
+            etiquetaEnCurso={textos.enCurso.comprobando}
             deshabilitado={enviando}
             alPresionar={yaLoConfirme}
             testID="boton-ya-confirme"
@@ -210,6 +211,7 @@ export default function PantallaCambiarCorreo() {
             etiqueta={t.otraVez}
             tipo="secundario"
             cargando={enviando}
+            etiquetaEnCurso={textos.enCurso.enviando}
             deshabilitado={confirmando}
             alPresionar={() => enviar(pendiente, true)}
             testID="boton-enviar-otra-vez"
@@ -267,6 +269,7 @@ export default function PantallaCambiarCorreo() {
         <Boton
           etiqueta={t.enviar}
           cargando={enviando}
+          etiquetaEnCurso={textos.enCurso.enviando}
           alPresionar={continuar}
           testID="boton-enviar-enlace"
         />

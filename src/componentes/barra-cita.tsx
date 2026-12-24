@@ -138,6 +138,7 @@ export function BarraCita({
             etiqueta={cancelacionTardia ? t.elegirOtraHora : t.reservarDeNuevo}
             unaLinea
             cargando={reservando}
+            etiquetaEnCurso={textos.enCurso.abriendo}
             deshabilitado={!enLinea}
             alPresionar={alReservarDeNuevo}
             testID="boton-reservar-de-nuevo"

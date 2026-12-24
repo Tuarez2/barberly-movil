@@ -297,6 +297,7 @@ export function PantallaNotificaciones() {
             etiqueta={t.cargarMas}
             tipo="secundario"
             cargando={consulta.isFetchingNextPage}
+            etiquetaEnCurso={textos.enCurso.cargando}
             alPresionar={cargarMas}
             testID="boton-cargar-mas"
           />

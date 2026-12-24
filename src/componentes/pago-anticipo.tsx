@@ -136,8 +136,9 @@ export function PagoAnticipo({ cita }: { cita: Cita }) {
             </Text>
           </Pressable>
           <Boton
-            etiqueta={pago.isPending ? t.abriendo : t.pagar}
+            etiqueta={t.pagar}
             cargando={pago.isPending}
+            etiquetaEnCurso={textos.enCurso.abriendoPago}
             deshabilitado={!acepto || !enLinea}
             alPresionar={() => pago.mutate()}
           />

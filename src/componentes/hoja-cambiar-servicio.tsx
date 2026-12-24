@@ -166,6 +166,7 @@ export function ContenidoCambiarServicio({
         <Boton
           etiqueta={t.confirmar}
           cargando={mutacion.isPending}
+          etiquetaEnCurso={textos.enCurso.guardando}
           deshabilitado={!elegidoId || !enLinea || opciones.cargando}
           alPresionar={confirmar}
           testID="boton-confirmar-cambio-servicio"

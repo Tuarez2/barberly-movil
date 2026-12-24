@@ -84,12 +84,16 @@ export function DevolucionAnticipo({ citaId }: { citaId: string }) {
             <Text style={ayuda}>{t.responderHasta(fecha(caso.responderHastaEn))}</Text>
             <Boton
               etiqueta={t.recibi}
+              cargando={responder.isPending && responder.variables?.recibido === true}
+              etiquetaEnCurso={textos.enCurso.enviando}
               deshabilitado={!enLinea || responder.isPending}
               alPresionar={() => responder.mutate({ recibido: true, version: caso.version })}
             />
             <Boton
               etiqueta={t.noRecibi}
               tipo="secundario"
+              cargando={responder.isPending && responder.variables?.recibido === false}
+              etiquetaEnCurso={textos.enCurso.enviando}
               deshabilitado={!enLinea || responder.isPending}
               alPresionar={() => responder.mutate({ recibido: false, version: caso.version })}
             />

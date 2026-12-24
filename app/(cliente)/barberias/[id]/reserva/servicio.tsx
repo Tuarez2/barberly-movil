@@ -259,6 +259,7 @@ export default function ReservaServicio() {
               etiqueta={textos.reserva.continuar}
               deshabilitado={!elegido || !disponible}
               cargando={validandoHora}
+              etiquetaEnCurso={textos.enCurso.comprobando}
               alPresionar={() => void continuar()}
               testID="boton-continuar"
             />

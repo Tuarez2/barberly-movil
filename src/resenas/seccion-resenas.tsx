@@ -226,6 +226,7 @@ export function SeccionResenas({
               etiqueta={t.cargarMasResenas}
               tipo="secundario"
               cargando={consulta.isFetchingNextPage}
+              etiquetaEnCurso={textos.enCurso.cargando}
               alPresionar={() => void consulta.fetchNextPage()}
               testID="boton-cargar-mas-resenas"
             />
@@ -248,6 +249,7 @@ export function SeccionResenas({
         etiquetaCancelar={nota.hojaEliminar.cancelar}
         destructiva
         cargando={borrando}
+        etiquetaEnCurso={textos.enCurso.borrando}
         error={errorEliminar}
         alConfirmar={borrar}
         alCerrar={() => cerrarHoja()}

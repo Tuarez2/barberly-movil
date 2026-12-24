@@ -596,6 +596,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           <Boton
             etiqueta={t.confirmar}
             cargando={ocupado}
+            etiquetaEnCurso={textos.enCurso.reservando}
             deshabilitado={!enLinea || salida !== null}
             alPresionar={() => void handleSubmit(enviar)()}
             testID="boton-confirmar"

@@ -219,6 +219,7 @@ export default function GaleriaBarbero() {
                 etiqueta={t.cargarMas}
                 tipo="secundario"
                 cargando={consulta.isFetchingNextPage}
+                etiquetaEnCurso={textos.enCurso.cargando}
                 alPresionar={cargarMas}
                 testID="boton-cargar-mas-galeria"
               />

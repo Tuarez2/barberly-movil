@@ -1207,6 +1207,7 @@ function ListaEsperaDia({
             tipo="secundario"
             deshabilitado={!enLinea}
             cargando={crearEspera.isPending}
+            etiquetaEnCurso={textos.enCurso.apuntandote}
             alPresionar={apuntarse}
             testID="boton-lista-espera"
           />

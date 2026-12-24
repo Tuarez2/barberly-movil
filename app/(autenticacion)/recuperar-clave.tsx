@@ -82,6 +82,7 @@ export default function RecuperarClave() {
       <Boton
         etiqueta={textos.recuperarClave.enviar}
         cargando={mutacion.isPending}
+        etiquetaEnCurso={textos.enCurso.enviando}
         alPresionar={enviar}
         testID="boton-enviar-enlace"
       />

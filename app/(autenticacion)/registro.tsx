@@ -174,6 +174,7 @@ export default function Registro() {
       <Boton
         etiqueta={textos.registro.crear}
         cargando={mutacion.isPending}
+        etiquetaEnCurso={textos.enCurso.creandoCuenta}
         alPresionar={enviar}
         testID="boton-registro"
       />

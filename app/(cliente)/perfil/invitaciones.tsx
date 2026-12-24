@@ -261,6 +261,7 @@ export default function Invitaciones() {
                         etiquetaAccesible={t.rechazarEn(nombre)}
                         tipo="secundario"
                         cargando={cargandoRechazar}
+                        etiquetaEnCurso={textos.enCurso.rechazando}
                         deshabilitado={responder.isPending}
                         alPresionar={() => pedirRechazo(invitacion)}
                         testID={`boton-rechazar-${invitacion.id}`}
@@ -271,6 +272,7 @@ export default function Invitaciones() {
                         etiqueta={t.aceptar}
                         etiquetaAccesible={t.aceptarEn(nombre)}
                         cargando={cargandoAceptar}
+                        etiquetaEnCurso={textos.enCurso.aceptando}
                         deshabilitado={responder.isPending}
                         alPresionar={() => void aceptar(invitacion)}
                         testID={`boton-aceptar-${invitacion.id}`}
@@ -322,6 +324,7 @@ export default function Invitaciones() {
           etiquetaCancelar={t.hojaRechazar.cancelar}
           destructiva
           cargando={responder.isPending}
+          etiquetaEnCurso={textos.enCurso.rechazando}
           error={responder.isError ? mensajeDeError(responder.error, t.mensajes) : null}
           alConfirmar={confirmarRechazo}
           alCerrar={() => setRechazando(null)}

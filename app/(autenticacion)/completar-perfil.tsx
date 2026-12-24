@@ -224,6 +224,7 @@ function Formulario({
       <Boton
         etiqueta={t.guardar}
         cargando={mutacion.isPending}
+        etiquetaEnCurso={textos.enCurso.guardando}
         alPresionar={enviar}
         testID="boton-completar-perfil"
       />

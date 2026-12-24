@@ -190,8 +190,11 @@ describe('App 2.0: FotoReferencia (72:838)', () => {
       />,
     );
 
-    const recuadro = screen.getByRole('button', { name: 'Agrega una foto de referencia' });
+    // D-140: en espera lo dice con texto e indicador.
+    const recuadro = screen.getByRole('button', { name: 'Subiendo…' });
     expect(recuadro).toBeBusy();
+    expect(screen.getByText('Subiendo…')).toBeTruthy();
+    expect(screen.getByTestId('indicador-en-curso', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(recuadro);
     expect(alPresionar).not.toHaveBeenCalled();
   });

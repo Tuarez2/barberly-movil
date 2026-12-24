@@ -75,6 +75,7 @@ export default function AceptarTerminos() {
       <Boton
         etiqueta={t.aceptar}
         cargando={mutacion.isPending}
+        etiquetaEnCurso={textos.enCurso.guardando}
         alPresionar={enviar}
         testID="boton-aceptar-terminos"
       />

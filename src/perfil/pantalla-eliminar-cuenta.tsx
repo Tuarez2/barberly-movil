@@ -202,9 +202,10 @@ export default function PantallaEliminarCuenta() {
           />
 
           <Boton
-            etiqueta={procesando === 'correo' ? t.cargando : t.botonCorreo}
+            etiqueta={t.botonCorreo}
             tipo="peligro"
             cargando={procesando === 'correo'}
+            etiquetaEnCurso={textos.enCurso.eliminando}
             deshabilitado={ocupado && procesando !== 'correo'}
             alPresionar={eliminarConCorreo}
             testID="boton-confirmar-eliminar-correo"
@@ -220,9 +221,10 @@ export default function PantallaEliminarCuenta() {
             </Text>
           ) : null}
           <Boton
-            etiqueta={procesando === 'google' ? t.cargando : t.botonGoogle}
+            etiqueta={t.botonGoogle}
             tipo="secundario"
             cargando={procesando === 'google'}
+            etiquetaEnCurso={textos.enCurso.eliminando}
             deshabilitado={ocupado && procesando !== 'google'}
             alPresionar={eliminarConGoogle}
             testID="boton-confirmar-eliminar-google"
