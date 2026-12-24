@@ -3,6 +3,7 @@ import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
+import { almacenSesion } from '@/api/almacen-sesion';
 import { claveBarberia, claveServicios, useAlternarFavorita } from '@/api/barberias';
 import { pedir } from '@/api/cliente';
 
@@ -131,6 +132,21 @@ describe('D-140: corazón de favorita', () => {
     await contestar(0, 'fallar');
 
     await waitFor(() => expect(corazones()).toEqual([false, true]));
+  });
+
+  it('lo que esperaba turno no se envía si la sesión cambió', async () => {
+    const alternar = await montar();
+    await tocar(alternar, 'a', true);
+    await tocar(alternar, 'a', false);
+    await waitFor(() => expect(envios).toHaveLength(1));
+
+    await act(async () => {
+      await almacenSesion.limpiar();
+    });
+    cliente.clear();
+    await contestar(0, 'responder');
+
+    expect(envios).toHaveLength(1);
   });
 
   it('al terminar pone al día los listados y el detalle, no los servicios', async () => {

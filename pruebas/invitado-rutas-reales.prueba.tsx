@@ -768,6 +768,25 @@ describe('D-140: un enlace con la app cerrada', () => {
     await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
   });
 
+  it.each([
+    ['Ver todas', '/barberias', '/explorar'],
+    ['el detalle de una cita', '/citas/00000000-0000-4000-8000-0000000000c1', '/citas'],
+  ])('con sesión: atrás desde %s no cierra la app', async (_, enlace, destino) => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    // La cita del enlace ya no existe: la pantalla queda en su aviso, con la flecha.
+    const previo = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, init) =>
+      new URL(url).pathname.startsWith('/api/v1/citas/0')
+        ? respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } })
+        : previo!(url, init),
+    );
+    const app = await montarApp(enlace);
+    await waitFor(() => expect(app.getPathname()).toBe(enlace));
+
+    await atras();
+    await waitFor(() => expect(app.getPathname()).toBe(destino));
+  });
+
   it('con sesión: atrás desde el barbero pasa por su barbería y llega a Explorar', async () => {
     mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
     const app = await montarApp(rutaBarbero);

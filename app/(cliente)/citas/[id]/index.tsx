@@ -19,6 +19,7 @@ import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
 import { useFreno } from '@/utilidades/freno';
 import { claveBarberia, useBarberosBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
@@ -110,6 +111,7 @@ export default function DetalleCita() {
 
   const volver = () =>
     frenar(() => (router.canGoBack() ? router.back() : router.replace(MIS_CITAS)));
+  useAtrasSinHistorial(volver);
 
   if (consulta.data) {
     return (

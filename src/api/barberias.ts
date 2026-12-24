@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
+import { almacenSesion } from './almacen-sesion';
 import { pedir } from './cliente';
 import type {
   BarberiaListada,
@@ -297,8 +298,8 @@ interface CambiosFavorita {
 }
 
 const cambiosPorCliente = new WeakMap<QueryClient, Map<string, CambiosFavorita>>();
-// Lo que cada toque debe esperar antes de enviarse, en el orden en que se tocó.
-const turnos = new WeakMap<EntradaFavorita, Promise<void>>();
+// Lo que cada toque debe esperar antes de enviarse, en el orden en que se tocó, y de qué sesión es.
+const turnos = new WeakMap<EntradaFavorita, { anterior: Promise<void>; sesion: number }>();
 
 // Solo donde se ve el corazón: los listados y el detalle, no sus servicios, barberos ni turnos.
 function consultasConCorazon(id: string) {
@@ -319,41 +320,49 @@ export function useAlternarFavorita() {
     );
   return useMutation({
     mutationFn: async (entrada: EntradaFavorita) => {
-      await turnos.get(entrada);
+      const turno = turnos.get(entrada);
+      await turno?.anterior;
+      // Si la sesión cambió mientras esperaba, no sale con la cuenta nueva ni sin ninguna.
+      if (turno && turno.sesion !== almacenSesion.sesion()) return;
       await cambiarFavorita(entrada.id, entrada.esFavorita);
     },
     onMutate: async (entrada) => {
       const { id, esFavorita } = entrada;
+      const sesion = almacenSesion.sesion();
+      // Cada sesión lleva su propia cola: nada de la cuenta anterior pasa a la siguiente.
+      const clave = `${sesion}:${id}`;
       const porBarberia =
         cambiosPorCliente.get(clienteConsultas) ?? new Map<string, CambiosFavorita>();
       cambiosPorCliente.set(clienteConsultas, porBarberia);
-      const cambios = porBarberia.get(id) ?? {
+      const cambios = porBarberia.get(clave) ?? {
         pendientes: 0,
         confirmado: !esFavorita,
         cola: Promise.resolve(),
       };
-      porBarberia.set(id, cambios);
+      porBarberia.set(clave, cambios);
       cambios.pendientes += 1;
-      turnos.set(entrada, cambios.cola);
+      turnos.set(entrada, { anterior: cambios.cola, sesion });
       let liberar = () => {};
       cambios.cola = new Promise<void>((resolver) => {
         liberar = resolver;
       });
       await clienteConsultas.cancelQueries(consultasConCorazon(id));
       pintar(id, esFavorita);
-      return { cambios, porBarberia, liberar };
+      return { cambios, porBarberia, clave, sesion, liberar };
     },
     onSuccess: (_respuesta, { esFavorita }, contexto) => {
       contexto.cambios.confirmado = esFavorita;
     },
     onSettled: async (_respuesta, error, { id }, contexto) => {
       if (!contexto) return;
-      const { cambios, porBarberia, liberar } = contexto;
+      const { cambios, porBarberia, clave, sesion, liberar } = contexto;
       cambios.pendientes -= 1;
       liberar();
       // Con otro toque en camino manda ese.
       if (cambios.pendientes > 0) return;
-      porBarberia.delete(id);
+      porBarberia.delete(clave);
+      // La caché ya es de otra sesión: no se toca.
+      if (sesion !== almacenSesion.sesion()) return;
       if (error) pintar(id, cambios.confirmado);
       await clienteConsultas.invalidateQueries(consultasConCorazon(id));
     },
