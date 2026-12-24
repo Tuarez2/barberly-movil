@@ -9,6 +9,8 @@ import { useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { consultarPerfil } from '@/api/autenticacion';
+import { ErrorApi } from '@/api/cliente';
 import { CONFIRMACION_ELIMINAR_CUENTA } from '@/api/contrato';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useEliminarCuenta } from '@/api/usuarios';
@@ -33,6 +35,16 @@ import { haptica } from '@/utilidades/haptica';
 import { respaldoPerfilDeGrupo } from '@/utilidades/navegacion';
 
 const t = textos.eliminarCuenta;
+
+// La API deja de reconocer la sesión de una cuenta eliminada.
+async function cuentaYaEliminada(): Promise<boolean> {
+  try {
+    await consultarPerfil();
+    return false;
+  } catch (error) {
+    return error instanceof ErrorApi && error.codigo === 'AUTENTICACION_REQUERIDA';
+  }
+}
 
 export default function PantallaEliminarCuenta() {
   const segmentos = useSegments();
@@ -88,10 +100,16 @@ export default function PantallaEliminarCuenta() {
     let sesionFirebase: ReautenticacionEliminar | null = null;
     try {
       sesionFirebase = await reautenticar();
-      await eliminacion.mutateAsync({
-        confirmacion: CONFIRMACION_ELIMINAR_CUENTA,
-        idToken: sesionFirebase.idToken,
-      });
+      await eliminacion
+        .mutateAsync({
+          confirmacion: CONFIRMACION_ELIMINAR_CUENTA,
+          idToken: sesionFirebase.idToken,
+        })
+        .catch(async (fallo: unknown) => {
+          // D-140: sin respuesta a tiempo se comprueba; si ya se eliminó, se termina como siempre.
+          const sinConfirmar = fallo instanceof ErrorApi && fallo.codigo === 'SIN_CONFIRMACION';
+          if (!sinConfirmar || !(await cuentaYaEliminada())) throw fallo;
+        });
       // D-56: si la API ya anonimizó la cuenta (204), un error en deleteUser no bloquea el cierre.
       await sesionFirebase.eliminarEnFirebase().catch((errorFirebase: unknown) => {
         if (__DEV__) {

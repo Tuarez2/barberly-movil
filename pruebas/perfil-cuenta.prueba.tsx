@@ -14,6 +14,7 @@ import {
 
 import { soltarFrenos } from '@/utilidades/freno';
 import { textos } from '@/textos';
+import { consultarPerfil } from '@/api/autenticacion';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import type { Invitacion, PerfilUsuario, PreferenciasNotificaciones } from '@/api/contrato';
@@ -108,6 +109,10 @@ jest.mock('@/api/asesor', () => ({
 }));
 jest.mock('@/api/invitaciones', () => ({
   useMisInvitaciones: () => ({ data: mockInvitaciones }),
+}));
+jest.mock('@/api/autenticacion', () => ({
+  ...jest.requireActual<typeof import('@/api/autenticacion')>('@/api/autenticacion'),
+  consultarPerfil: jest.fn(),
 }));
 jest.mock('@/api/usuarios', () => {
   const { useMutation } =
@@ -704,6 +709,44 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     await waitFor(() => expect(mockSalir).toHaveBeenCalled());
     expect(eliminarEnFirebase).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it.each([
+    ['ya se eliminó', true],
+    ['sigue viva', false],
+  ])('D-140: sin respuesta a tiempo y la cuenta %s', async (_, eliminada) => {
+    const eliminarEnFirebase = jest.fn(async () => undefined);
+    jest.mocked(reautenticarConCorreoParaEliminar).mockResolvedValueOnce({
+      idToken: 'token-fresco',
+      eliminarEnFirebase,
+      cerrarSesionFirebase: jest.fn(async () => undefined),
+    });
+    jest
+      .mocked(eliminarCuenta)
+      .mockRejectedValueOnce(new ErrorApi('SIN_CONFIRMACION', 0, 'Sin respuesta'));
+    if (eliminada) {
+      jest
+        .mocked(consultarPerfil)
+        .mockRejectedValueOnce(new ErrorApi('AUTENTICACION_REQUERIDA', 401, 'Sin sesión'));
+    } else {
+      jest.mocked(consultarPerfil).mockResolvedValueOnce(mockPerfil);
+    }
+
+    await renderConConsultas(<PantallaEliminarCuenta />);
+    await fireEvent.changeText(screen.getByTestId('campo-confirmacion-eliminar'), 'ELIMINAR');
+    await fireEvent.changeText(screen.getByTestId('campo-clave-eliminar'), 'MiClave123');
+    await fireEvent.press(screen.getByTestId('boton-confirmar-eliminar-correo'));
+
+    if (eliminada) {
+      await waitFor(() => expect(mockSalir).toHaveBeenCalled());
+      expect(eliminarEnFirebase).toHaveBeenCalled();
+    } else {
+      expect(
+        await screen.findByText('No pudimos confirmarlo; puede que sí se haya guardado.'),
+      ).toBeTruthy();
+      expect(mockSalir).not.toHaveBeenCalled();
+      expect(eliminarEnFirebase).not.toHaveBeenCalled();
+    }
   });
 
   it('muestra el bloqueo 409 (barbero con citas) sin cerrar sesión y cierra Firebase', async () => {

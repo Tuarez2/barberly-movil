@@ -102,21 +102,23 @@ export default function Bienvenida() {
 
   // D-115: «Explorar sin cuenta» abre Explorar o, si un enlace o QR (D-82, D-109) esperaba, ese destino
   // con Explorar debajo (atrás desde la barbería va a Explorar).
-  const explorarSinCuenta = () => {
-    haptica.toque();
-    saliendoAExplorar.current = true;
-    const pendiente = consumirDestinoPendiente();
-    entrarComoInvitado();
-    if (pendiente === null) {
-      frenar(() => router.replace('/explorar'));
-      return;
-    }
-    const armada = rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
-      { name: '(pestanas)' },
-      rutaDeDestino(pendiente),
-    ]);
-    if (!armada) router.replace(pendiente as Href);
-  };
+  // Todo dentro del freno: el destino pendiente no se consume si el salto no va a ocurrir.
+  const explorarSinCuenta = () =>
+    frenar(() => {
+      haptica.toque();
+      saliendoAExplorar.current = true;
+      const pendiente = consumirDestinoPendiente();
+      entrarComoInvitado();
+      if (pendiente === null) {
+        router.replace('/explorar');
+        return;
+      }
+      const armada = rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
+        { name: '(pestanas)' },
+        rutaDeDestino(pendiente),
+      ]);
+      if (!armada) router.replace(pendiente as Href);
+    });
 
   const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;

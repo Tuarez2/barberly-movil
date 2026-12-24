@@ -185,6 +185,25 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     }
   });
 
+  it('D-140: sin red al volver a leer, el botón no se queda en espera', async () => {
+    respuestaCancelar = () => new Promise<Response>(() => undefined);
+    await abrirDetalle();
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    jest.useFakeTimers();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+    fetchSimulado.mockImplementation(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await act(() => jest.advanceTimersByTimeAsync(25_000));
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+    jest.useRealTimers();
+
+    expect(
+      await screen.findByText('No pudimos confirmarlo; puede que sí se haya guardado.'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('boton-confirmar-cancelar')).not.toBeBusy();
+  });
+
   it('D-140: mientras se vuelve a leer la cita no se puede cancelar otra vez', async () => {
     respuestaCancelar = () => new Promise<Response>(() => undefined);
     await abrirDetalle();
@@ -198,6 +217,9 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.getByTestId('boton-confirmar-cancelar')).toBeBusy();
     await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
     expect(pedidosCancelar()).toHaveLength(1);
+    // Tampoco se puede cerrar la hoja: el resultado se perdería.
+    await fireEvent.press(screen.getByTestId('hoja-cancelar-fondo-velo'));
+    expect(screen.getByTestId('boton-confirmar-cancelar')).toBeTruthy();
 
     await act(() => jest.advanceTimersByTimeAsync(60_000));
     jest.useRealTimers();

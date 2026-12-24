@@ -92,6 +92,9 @@ export async function validarHoraDisponible(
     const respuesta = await clienteConsultas.fetchQuery({
       queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
       queryFn: () => obtenerDisponibilidad(barberiaId, consulta),
+      // D-140: un botón espera esta respuesta: sin reintento ni pausa por falta de red.
+      retry: false,
+      networkMode: 'always',
     });
     const sigueLibre = respuesta.horarios.some(
       (horario) => horario.iniciaEn === iniciaEn && !horario.cruzaConTuCita,
