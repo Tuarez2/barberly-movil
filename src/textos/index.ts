@@ -251,6 +251,7 @@ export const textos = {
     seccionBarberias: 'Barberías',
     buscar: 'Buscar barbería',
     pistaBuscar: 'Busca barbería o servicio',
+    borrarBusqueda: 'Borrar la búsqueda',
     filtros: 'Filtros',
     abiertaAhora: 'Abierta ahora',
     // `servicio` busca por nombre en cada barbería (busqueda.md, Duda 1): sugerencias fijas.
@@ -259,10 +260,10 @@ export const textos = {
     cerrada: 'Cerrada',
     pistaFila: 'Abre el detalle de la barbería',
     cargando: 'Cargando barberías',
-    sinResultadosTitulo: 'No encontramos esa barbería',
+    sinResultadosTitulo: 'No encontramos barbería ni servicio',
     sinResultados: (busqueda: string) =>
       busqueda
-        ? `No encontramos barberías con «${busqueda}». Prueba con otro nombre o quita los filtros.`
+        ? `Ninguna barbería ni servicio coincide con «${busqueda}». Prueba con otras palabras o quita los filtros.`
         : 'No encontramos barberías con esos filtros. Prueba quitando alguno.',
     sinBarberias: 'Aún no hay barberías para reservar. Vuelve pronto.',
     quitarFiltros: 'Quitar filtros',

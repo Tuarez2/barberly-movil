@@ -72,10 +72,11 @@ export async function listarBarberias(
   filtros: FiltrosBarberias,
   pagina = 1,
   limite = LIMITE_BARBERIAS,
+  senal?: AbortSignal,
 ): Promise<RespuestaListadoBarberias> {
   const { datos, meta } = await pedir<BarberiaListada[]>(
     `/barberias?${consulta(filtros, pagina, limite)}`,
-    { autenticado: true },
+    { autenticado: true, senal },
   );
   return { datos, meta: meta ?? { pagina, limite, total: datos.length } };
 }
@@ -94,7 +95,9 @@ export function useBarberias(filtros: FiltrosBarberias) {
   return useInfiniteQuery({
     // Las coordenadas viven solo en la caché en memoria; nada se persiste (RN-BUS-A).
     queryKey: [...CLAVE_BARBERIAS, 'lista', filtros],
-    queryFn: ({ pageParam }) => listarBarberias(filtros, pageParam),
+    // D-140: la señal corta las búsquedas de letras anteriores.
+    queryFn: ({ pageParam, signal }) =>
+      listarBarberias(filtros, pageParam, LIMITE_BARBERIAS, signal),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
     // D-118: al llegar la ubicación sin que cambie nada más, se conservan los datos anteriores y la

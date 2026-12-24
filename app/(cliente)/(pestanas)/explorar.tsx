@@ -175,6 +175,7 @@ export default function Explorar() {
 
   const barberias = barberiasUnicas(consulta.data?.pages);
   const hayFiltros = hayFiltrosActivos(filtros, busqueda);
+  const buscandoTexto = filtros.texto.trim() !== '';
   const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
   const anchoDisponible = anchoVentana - margenes.left - margenes.right;
@@ -465,6 +466,20 @@ export default function Explorar() {
                 style={[tipografia.cuerpoMedio, estilos.entrada, { color: colores.colorTinta }]}
                 testID="campo-buscar"
               />
+              {filtros.texto ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.borrarBusqueda}
+                  onPress={() => {
+                    haptica.toque();
+                    cambiarFiltros({ texto: '' });
+                  }}
+                  style={estilos.botonFiltros}
+                  testID="boton-borrar-busqueda"
+                >
+                  <Icono nombre="cerrar" color={colores.colorTextoSecundario} tamano={18} />
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={filtrosDeHojaActivos ? t.abrirFiltrosActivos : t.abrirFiltros}
@@ -487,7 +502,8 @@ export default function Explorar() {
           </View>
         </Entrada>
 
-        {proxima && !invitado ? (
+        {/* D-140: al buscar, la lista sube: ni la próxima cita ni el asesor la empujan. */}
+        {proxima && !invitado && !buscandoTexto ? (
           <Entrada
             indice={2}
             paso={pasoEntrada}
@@ -573,19 +589,21 @@ export default function Explorar() {
           </View>
         ) : null}
 
-        <Entrada
-          indice={4}
-          paso={pasoEntrada}
-          duracion={duracionEntrada}
-          activo={contenidoListoParaEntrar}
-        >
-          <TarjetaAsesor
-            alAbrir={() => {
-              if (pedirCuenta('asesor')) return;
-              router.push('/(cliente)/(pestanas)/asesor');
-            }}
-          />
-        </Entrada>
+        {buscandoTexto ? null : (
+          <Entrada
+            indice={4}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
+            <TarjetaAsesor
+              alAbrir={() => {
+                if (pedirCuenta('asesor')) return;
+                router.push('/(cliente)/(pestanas)/asesor');
+              }}
+            />
+          </Entrada>
+        )}
 
         <View style={estilos.seccion}>
           {barberias.length > 0 ? (
