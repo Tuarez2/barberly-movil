@@ -12,6 +12,7 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import { textos } from '@/textos';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import type { Invitacion, PerfilUsuario, PreferenciasNotificaciones } from '@/api/contrato';
@@ -39,6 +40,8 @@ import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { renderConConsultas } from './utilidades';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { metodos, type MetodosSimulados } from './metodos-falsos';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -667,6 +670,9 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     });
 
     await waitFor(() => expect(mockSalir).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.cuentaEliminada),
+    );
     expect(jest.mocked(eliminarCuenta).mock.calls[0]?.[0]).toEqual({
       confirmacion: 'ELIMINAR',
       idToken: 'token-fresco',

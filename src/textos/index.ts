@@ -191,6 +191,18 @@ export const textos = {
   horaTuCita: 'Tu cita',
   horaTuCitaAccesible: (hora: string) => `${hora}, ya tienes una cita a esa hora`,
   carga: 'Preparando tu agenda',
+  // D-140: confirmación visible de las acciones que no la tenían.
+  confirmaciones: {
+    avisoVolverActivado: 'Listo, te avisaremos.',
+    avisoVolverRechazado: 'Listo, no te avisaremos.',
+    citaCancelada: 'Cancelamos tu cita.',
+    cuentaEliminada: 'Eliminamos tu cuenta.',
+    reembolsoNoRecibido: 'Anotamos que no recibiste el reembolso.',
+    reembolsoRecibido: 'Anotamos que recibiste el reembolso.',
+    resenaBorrada: 'Borramos tu reseña.',
+    resenaGuardada: 'Guardamos los cambios de tu reseña.',
+    resenaPublicada: 'Publicamos tu reseña.',
+  },
   // D-140: texto de un botón mientras su acción está en curso.
   enCurso: {
     abriendo: 'Abriendo…',

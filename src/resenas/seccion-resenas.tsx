@@ -8,6 +8,7 @@ import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
 import type { DetalleBarberia, Resena, ServicioBarberia } from '@/api/contrato';
 import { formatearPromedioCorto, useEliminarResena } from '@/api/resenas';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { EstadoError } from '@/componentes/estado-error';
@@ -54,6 +55,7 @@ export function SeccionResenas({
   const nota = textos.resenasDetalle;
   const ahora = useAhoraVisible();
   const eliminar = useEliminarResena();
+  const avisoBreve = useAvisoBreve();
   // Una sola hoja a la vez: del menú se pasa a la confirmación cuando el menú ya bajó. La reseña elegida
   // y lo que muestran las hojas se conservan mientras bajan, para que su contenido no cambie.
   const [elegida, setElegida] = useState<{ resena: Resena; editable: boolean } | null>(null);
@@ -115,7 +117,7 @@ export function SeccionResenas({
       await eliminar.mutateAsync({ citaId: resena.citaId, resenaId: resena.id });
       haptica.exito();
       cerrarHoja();
-      AccessibilityInfo.announceForAccessibility(nota.eliminada);
+      avisoBreve.mostrar(nota.eliminada);
     } catch (fallo) {
       // Ya no existe (la borraron desde otro lado): se cierra y la lista se recarga sola.
       if (fallo instanceof ErrorApi && fallo.codigo === 'NO_ENCONTRADO') {

@@ -5,14 +5,18 @@
 // 3) Cerrar la hoja sin responder -> 1.a ocasión mantiene volver: null (volverPreguntadoVeces = 1),
 //    no repite en la misma cita, vuelve a preguntar tras otra cita completada, y en esa 2.a ocasión
 //    si tampoco responde guarda volver: false y no vuelve a preguntar.
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { textos } from '@/textos';
 import type { CitaResumida, PreferenciasNotificaciones } from '@/api/contrato';
 import { ConsentimientoVolver, debePreguntarVolver } from '@/notificaciones/consentimiento-volver';
 import PantallaPreferenciasNotificaciones from '@/perfil/pantalla-preferencias-notificaciones';
 import { haptica } from '@/utilidades/haptica';
 
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -177,6 +181,23 @@ describe('D-68: ConsentimientoVolver (tres caminos)', () => {
     await waitFor(() => expect(patches).toEqual([{ volver: true }]));
     await waitFor(() => expect(haptica.exito).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('hoja-consentimiento-volver')).toBeNull();
+    expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.avisoVolverActivado);
+  });
+
+  it('D-140: si no se pudo guardar, la hoja sigue abierta con el error junto a los botones', async () => {
+    configurarApi(inicial, [citaCompletada(CITA_1)]);
+    const responder = jest.mocked(globalThis.fetch).getMockImplementation()!;
+    jest.mocked(globalThis.fetch).mockImplementation(async (url, opciones) => {
+      if (opciones?.method === 'PATCH') throw new TypeError('Network request failed');
+      return responder(url, opciones);
+    });
+    await renderConConsultas(<ConsentimientoVolver />);
+
+    await fireEvent.press(await screen.findByTestId('boton-aceptar-volver'));
+
+    expect(await screen.findByTestId('error-consentimiento-volver')).toBeTruthy();
+    expect(screen.getByTestId('boton-aceptar-volver')).not.toBeBusy();
+    expect(anunciar).not.toHaveBeenCalledWith(textos.confirmaciones.avisoVolverActivado);
   });
 
   it('camino 2: "Ahora no" guarda volver: false y oculta la hoja', async () => {
@@ -185,7 +206,8 @@ describe('D-68: ConsentimientoVolver (tres caminos)', () => {
 
     await fireEvent.press(await screen.findByTestId('boton-rechazar-volver'));
     await waitFor(() => expect(patches).toEqual([{ volver: false }]));
-    expect(screen.queryByTestId('hoja-consentimiento-volver')).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId('hoja-consentimiento-volver')).toBeNull());
+    expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.avisoVolverRechazado);
   });
 
   it('camino 3: cerrar sin responder mantiene volver: null la 1.a vez y guarda false la 2.a tras otra cita', async () => {

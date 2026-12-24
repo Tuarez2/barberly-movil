@@ -3,8 +3,10 @@
 // - Pantalla de reseñar: crear, validar enlaces sin borrar el texto, editar, solo lectura tras 7 días,
 //   borrar con advertencia de 30 días, y citas no reseñables.
 // - Pestaña Reseñas en Detalle de barbería con resumen, badge "Tu reseña" y paginación "Cargar más".
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
+import { textos } from '@/textos';
 import type {
   BarberiaListada,
   BarberoBarberia,
@@ -20,6 +22,8 @@ import { TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import DetalleBarberia from '../app/(cliente)/barberias/[id]/index';
 import PantallaResenar from '../app/(cliente)/citas/[id]/resenar';
 import { renderConConsultas } from './utilidades';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
 const CITA_ID = '00000000-0000-4000-8000-0000000000c1';
@@ -275,6 +279,7 @@ describe('PantallaResenar (T8.16)', () => {
     await fireEvent.press(screen.getByTestId('boton-guardar-resena'));
 
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.resenaPublicada);
     const llamadaPost = fetchSimulado.mock.calls.find(
       ([u, i]) => new URL(u).pathname === `/api/v1/citas/${CITA_ID}/resena` && i?.method === 'POST',
     );
@@ -308,6 +313,7 @@ describe('PantallaResenar (T8.16)', () => {
     await fireEvent.press(screen.getByTestId('estrella-3'));
     await fireEvent.press(screen.getByTestId('boton-guardar-resena'));
     await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.resenaGuardada);
 
     // Borrar abre la hoja con advertencia de 30 días y llama DELETE /resenas/:id.
     await fireEvent.press(screen.getByTestId('boton-borrar-resena'));
@@ -323,6 +329,27 @@ describe('PantallaResenar (T8.16)', () => {
         ),
       ).toBe(true),
     );
+    await waitFor(() => expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.resenaBorrada));
+  });
+
+  it('D-140: si el borrado falla, el error sale dentro de la hoja y se puede reintentar', async () => {
+    const resena = crearResena();
+    const cita = crearCita({ tieneResena: true, puedeResenar: false, resena });
+    fetchSimulado.mockImplementation(async (url, init) => {
+      if (new URL(url).pathname === `/api/v1/citas/${CITA_ID}`) {
+        return respuesta(200, { datos: cita });
+      }
+      if (init?.method === 'DELETE') return respuesta(500, {});
+      return respuesta(404, {});
+    });
+
+    await renderConConsultas(<PantallaResenar />);
+    await fireEvent.press(await screen.findByTestId('boton-borrar-resena'));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-borrado'));
+
+    expect(await screen.findByTestId('hoja-borrar-resena-error')).toBeTruthy();
+    expect(screen.getByTestId('boton-confirmar-borrado')).not.toBeBusy();
+    expect(anunciar).not.toHaveBeenCalledWith(textos.confirmaciones.resenaBorrada);
   });
 
   it('si editableHastaEn ya venció, muestra modo solo lectura sin botón guardar pero con Borrar reseña', async () => {
