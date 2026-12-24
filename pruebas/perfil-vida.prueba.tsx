@@ -305,19 +305,18 @@ describe('D-138: cabecera y última visita del cliente', () => {
   });
 
   it.each([1, 1.3])(
-    'la campana va arriba y debajo avatar, nombre y lápiz (letra %f)',
+    'una sola fila con avatar, nombre y lápiz, sin campana (letra %f)',
     async (fontScale) => {
       mockDimensiones = { ...mockDimensiones, width: 360, fontScale };
-      mockPerfil = { ...mockPerfil, nombre: 'Andrés Montesdeoca' };
+      mockPerfil = { ...mockPerfil, nombre: 'Andrés Montesdeoca', notificacionesNoLeidas: 3 };
       await cargar();
 
-      const [filaCampana, filaAvatar] = screen.getByTestId('cabecera-perfil').children as {
-        props: unknown;
-      }[];
-      expect(within(filaCampana as never).getByTestId('boton-notificaciones')).toBeTruthy();
-      const fila = within(filaAvatar as never);
-      expect(fila.getByTestId('avatar-perfil-iniciales')).toBeTruthy();
-      expect(fila.getByTestId('boton-editar-perfil')).toBeTruthy();
+      const cabecera = within(screen.getByTestId('cabecera-perfil'));
+      expect(cabecera.getByTestId('avatar-perfil-iniciales')).toBeTruthy();
+      expect(cabecera.getByTestId('boton-editar-perfil')).toBeTruthy();
+      expect(estilo('cabecera-perfil').flexDirection).toBe('row');
+      expect(screen.queryByTestId('boton-notificaciones')).toBeNull();
+      expect(screen.queryByTestId('punto-notificaciones')).toBeNull();
 
       const nombre = screen.getByTestId('nombre-perfil');
       expect(nombre.props.allowFontScaling).toBe(false);

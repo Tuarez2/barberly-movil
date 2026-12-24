@@ -13,7 +13,6 @@ import { useUltimaVisita } from '@/api/citas';
 import { useMisInvitaciones } from '@/api/invitaciones';
 import { Aviso } from '@/componentes/aviso';
 import { BotonCircular } from '@/componentes/boton-circular';
-import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Entrada } from '@/componentes/entrada';
 import { FilaOpcion } from '@/componentes/fila-opcion';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
@@ -60,7 +59,6 @@ const TAMANO_ICONO_HOJA = 20;
 // Cada ruta repetida entre grupos se enlaza con su grupo (docs/pantallas.md).
 const RUTAS = {
   '(cliente)': {
-    bandeja: '/(cliente)/notificaciones',
     editar: '/(cliente)/perfil/editar',
     cambiarClave: '/(cliente)/perfil/cambiar-clave',
     notificaciones: '/(cliente)/perfil/notificaciones',
@@ -70,7 +68,6 @@ const RUTAS = {
     eliminarCuenta: '/(cliente)/perfil/eliminar-cuenta',
   },
   '(barbero)': {
-    bandeja: '/(barbero)/agenda/notificaciones',
     editar: '/(barbero)/agenda/perfil/editar',
     cambiarClave: '/(barbero)/agenda/perfil/cambiar-clave',
     notificaciones: '/(barbero)/agenda/perfil/notificaciones',
@@ -317,40 +314,35 @@ export default function Perfil() {
         {/* Cabecera abierta sin tarjeta (D-114, D-138) */}
         <Entrada indice={0}>
           <View style={estilos.cabecera} testID="cabecera-perfil">
-            <View style={estilos.filaCampana}>
-              <CampanaNotificaciones destino={rutas.bandeja} />
-            </View>
-            <View style={estilos.filaAvatar}>
-              <AvatarPerfil
-                nombre={perfil.nombre}
-                urlFoto={perfil.urlFoto}
-                tamano={LADO_AVATAR_CABECERA}
+            <AvatarPerfil
+              nombre={perfil.nombre}
+              urlFoto={perfil.urlFoto}
+              tamano={LADO_AVATAR_CABECERA}
+            />
+            <View style={estilos.datosCabecera}>
+              <TituloDestacado
+                tramos={partirNombrePerfil(perfil.nombre)}
+                estilo={estiloNombre}
+                allowFontScaling={false}
+                testID="nombre-perfil"
               />
-              <View style={estilos.datosCabecera}>
-                <TituloDestacado
-                  tramos={partirNombrePerfil(perfil.nombre)}
-                  estilo={estiloNombre}
-                  allowFontScaling={false}
-                  testID="nombre-perfil"
-                />
-                {visitas > 0 ? (
-                  <Text
-                    style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
-                    testID="visitas-perfil"
-                  >
-                    {t.visitas(visitas)}
-                  </Text>
-                ) : null}
-              </View>
-              <BotonCircular
-                icono="lapiz"
-                etiqueta={t.editar}
-                alPresionar={() => router.push(rutas.editar)}
-                tamano={LADO_BOTON_CABECERA}
-                sobreSuperficie
-                testID="boton-editar-perfil"
-              />
+              {visitas > 0 ? (
+                <Text
+                  style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
+                  testID="visitas-perfil"
+                >
+                  {t.visitas(visitas)}
+                </Text>
+              ) : null}
             </View>
+            <BotonCircular
+              icono="lapiz"
+              etiqueta={t.editar}
+              alPresionar={() => router.push(rutas.editar)}
+              tamano={LADO_BOTON_CABECERA}
+              sobreSuperficie
+              testID="boton-editar-perfil"
+            />
           </View>
         </Entrada>
 
@@ -558,9 +550,7 @@ export default function Perfil() {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
-  cabecera: { gap: espacios.espacio3 },
-  filaCampana: { alignSelf: 'flex-end' },
-  filaAvatar: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
   datosCabecera: { flex: 1, gap: espacios.espacio1, minWidth: 0 },
   grupo: { gap: espacios.espacio3 },
   tarjetaGrupo: { borderRadius: radios.radioOpcion },
