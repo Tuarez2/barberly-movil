@@ -242,7 +242,9 @@ describe('T10.105: paso Cliente (D-66, D-67)', () => {
     await llegarACliente();
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '123');
     await fireEvent.press(screen.getByTestId('boton-continuar'));
-    expect(await screen.findByText(t.telefonoInvalido)).toBeTruthy();
+    expect(
+      await screen.findByText('Escribe el celular del cliente: 10 dígitos, empezando por 09'),
+    ).toBeTruthy();
 
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '0991234567');
     await fireEvent.changeText(await screen.findByTestId('campo-nombre'), 'A');
