@@ -2,7 +2,6 @@
 // Lista paginada de barberías publicadas que ofrecen el estilo recomendado (GET /asesor-estilo/barberias),
 // por cercanía si hay ubicación y si no por precio (D-135). Arriba, el corte, cuántas lo hacen y la
 // simulación si está en memoria; los avisos de lejanía y de única opción salen de `cercania.ts`.
-import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef } from 'react';
 import {
@@ -23,6 +22,7 @@ import {
 } from '@/api/asesor';
 import { esCodigoEstiloCorte, ESTILOS_CORTE } from '@/api/contrato';
 import { avisoCercania, seccionCercania } from '@/asesor/cercania';
+import { SimulacionPequena } from '@/asesor/simulacion-pequena';
 import { useSimulacionesAsesor } from '@/asesor/simulaciones-asesor';
 import { TarjetaBarberiaEstilo } from '@/asesor/tarjeta-barberia-estilo';
 import { useUbicacionCercanas } from '@/asesor/usar-ubicacion-cercanas';
@@ -44,7 +44,6 @@ const t = textos.asesor;
 const tExplorar = textos.explorar;
 const TAMANO_VOLVER = 44;
 const ESQUELETOS = [0, 1, 2];
-const ANCHO_SIMULACION = 88;
 // Con letra grande la simulación baja: al lado del título no caben.
 const ESCALA_LETRA_GRANDE = 1.3;
 
@@ -285,40 +284,7 @@ export default function DondeHacertelo() {
                     </Text>
                   ) : null}
                 </View>
-                {simulacion ? (
-                  <View
-                    accessible
-                    accessibilityLabel={`${t.asiTeQuedaria}. ${t.imagenSimulada}`}
-                    style={estilos.simulacion}
-                    testID="simulacion-donde-hacertelo"
-                  >
-                    <Image
-                      source={{ uri: simulacion.dataUri }}
-                      cachePolicy="none"
-                      contentFit="cover"
-                      style={[estilos.imagenSimulacion, { borderColor: colores.colorBorde }]}
-                      testID="imagen-simulacion"
-                    />
-                    <Text
-                      style={[
-                        tipografia.ayudaFuerte,
-                        estilos.centrado,
-                        { color: colores.colorTinta },
-                      ]}
-                    >
-                      {t.asiTeQuedaria}
-                    </Text>
-                    <Text
-                      style={[
-                        tipografia.ayuda,
-                        estilos.centrado,
-                        { color: colores.colorTextoSecundario },
-                      ]}
-                    >
-                      {t.imagenSimulada}
-                    </Text>
-                  </View>
-                ) : null}
+                {simulacion ? <SimulacionPequena uri={simulacion.dataUri} /> : null}
               </View>
               {aviso ? (
                 <View style={estilos.bloqueAviso}>
@@ -427,13 +393,6 @@ const estilos = StyleSheet.create({
   encabezado: { gap: espacios.espacio3, paddingTop: espacios.espacio1 },
   filaTitulo: { alignItems: 'flex-start', flexDirection: 'row', gap: espacios.espacio3 },
   columna: { gap: espacios.espacio3 },
-  simulacion: { alignItems: 'center', gap: espacios.espacio1, width: ANCHO_SIMULACION },
-  imagenSimulacion: {
-    aspectRatio: 3 / 4,
-    borderRadius: radios.radioHora,
-    borderWidth: 1,
-    width: ANCHO_SIMULACION,
-  },
   bloqueAviso: { gap: espacios.espacio2 },
   fila: { gap: espacios.espacio3 },
   lista: { gap: espacios.espacio4 },

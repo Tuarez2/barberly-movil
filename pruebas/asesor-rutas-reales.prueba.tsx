@@ -474,7 +474,7 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
     // Elige barbería 1 → entra a reserva/barbero → avanza a reserva/fecha-hora → Cerrar (X).
-    await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_1}`));
+    await fireEvent.press(await screen.findByTestId(`reservar-estilo-${BARBERIA_1}`));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_1}/reserva/barbero`),
     );
@@ -496,7 +496,7 @@ describe('E5.E: flujo real del asesor con renderRouter', () => {
     expect(fotoPruebateloReserva(RESULTADO.consultaId)).not.toBeNull();
 
     // Elige barbería 2 → la foto sigue disponible.
-    await fireEvent.press(await screen.findByTestId(`barberia-estilo-${BARBERIA_2}`));
+    await fireEvent.press(await screen.findByTestId(`reservar-estilo-${BARBERIA_2}`));
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_2}/reserva/barbero`),
     );
