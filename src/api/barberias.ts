@@ -284,28 +284,78 @@ export function aplicarFavorita(datos: unknown, id: string, esFavorita: boolean)
   return datos;
 }
 
-// Corazón optimista: la caché cambia al instante y vuelve atrás si la API falla. Al terminar se
-// invalida todo lo de barberías (Explorar, Ver todas, Favoritas y el detalle).
+interface EntradaFavorita {
+  id: string;
+  esFavorita: boolean;
+}
+
+interface CambiosFavorita {
+  // Toques que esperan respuesta y el último valor que confirmó el servidor.
+  pendientes: number;
+  confirmado: boolean;
+  cola: Promise<void>;
+}
+
+const cambiosPorCliente = new WeakMap<QueryClient, Map<string, CambiosFavorita>>();
+// Lo que cada toque debe esperar antes de enviarse, en el orden en que se tocó.
+const turnos = new WeakMap<EntradaFavorita, Promise<void>>();
+
+// Solo donde se ve el corazón: los listados y el detalle, no sus servicios, barberos ni turnos.
+function consultasConCorazon(id: string) {
+  return {
+    queryKey: CLAVE_BARBERIAS,
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+      queryKey[1] === 'lista' || (queryKey.length === 2 && queryKey[1] === id),
+  };
+}
+
+// Corazón optimista: la caché cambia al instante. D-140: los toques seguidos sobre la misma barbería
+// se envían en orden y gana el último; si falla, se revierte solo ese corazón.
 export function useAlternarFavorita() {
   const clienteConsultas = useQueryClient();
+  const pintar = (id: string, esFavorita: boolean) =>
+    clienteConsultas.setQueriesData(consultasConCorazon(id), (datos: unknown) =>
+      aplicarFavorita(datos, id, esFavorita),
+    );
   return useMutation({
-    mutationFn: ({ id, esFavorita }: { id: string; esFavorita: boolean }) =>
-      cambiarFavorita(id, esFavorita),
-    onMutate: async ({ id, esFavorita }) => {
-      await clienteConsultas.cancelQueries({ queryKey: CLAVE_BARBERIAS });
-      const anteriores = clienteConsultas.getQueriesData({ queryKey: CLAVE_BARBERIAS });
-      clienteConsultas.setQueriesData({ queryKey: CLAVE_BARBERIAS }, (datos: unknown) =>
-        aplicarFavorita(datos, id, esFavorita),
-      );
-      return { anteriores };
+    mutationFn: async (entrada: EntradaFavorita) => {
+      await turnos.get(entrada);
+      await cambiarFavorita(entrada.id, entrada.esFavorita);
     },
-    onError: (_error, _entrada, contexto) => {
-      contexto?.anteriores.forEach(([clave, datos]) => {
-        clienteConsultas.setQueryData(clave, datos);
+    onMutate: async (entrada) => {
+      const { id, esFavorita } = entrada;
+      const porBarberia =
+        cambiosPorCliente.get(clienteConsultas) ?? new Map<string, CambiosFavorita>();
+      cambiosPorCliente.set(clienteConsultas, porBarberia);
+      const cambios = porBarberia.get(id) ?? {
+        pendientes: 0,
+        confirmado: !esFavorita,
+        cola: Promise.resolve(),
+      };
+      porBarberia.set(id, cambios);
+      cambios.pendientes += 1;
+      turnos.set(entrada, cambios.cola);
+      let liberar = () => {};
+      cambios.cola = new Promise<void>((resolver) => {
+        liberar = resolver;
       });
+      await clienteConsultas.cancelQueries(consultasConCorazon(id));
+      pintar(id, esFavorita);
+      return { cambios, porBarberia, liberar };
     },
-    onSettled: async () => {
-      await clienteConsultas.invalidateQueries({ queryKey: CLAVE_BARBERIAS });
+    onSuccess: (_respuesta, { esFavorita }, contexto) => {
+      contexto.cambios.confirmado = esFavorita;
+    },
+    onSettled: async (_respuesta, error, { id }, contexto) => {
+      if (!contexto) return;
+      const { cambios, porBarberia, liberar } = contexto;
+      cambios.pendientes -= 1;
+      liberar();
+      // Con otro toque en camino manda ese.
+      if (cambios.pendientes > 0) return;
+      porBarberia.delete(id);
+      if (error) pintar(id, cambios.confirmado);
+      await clienteConsultas.invalidateQueries(consultasConCorazon(id));
     },
   });
 }

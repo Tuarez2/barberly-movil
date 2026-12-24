@@ -19,6 +19,7 @@ import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { espacios, tipografia, useTema } from '@/tema';
 import { barberiasUnicas } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
@@ -35,6 +36,8 @@ export default function BarberiasFavoritas() {
   const margenes = useSafeAreaInsets();
   const consulta = useBarberias(FILTRO);
   const favorita = useAlternarFavorita();
+  // D-140: el círculo de recarga solo sale al deslizar, no al ponerse al día tras un corazón.
+  const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const barberias = barberiasUnicas(consulta.data?.pages);
   const [linea1, resto] = t.titulo;
   const navegandoExplorarRef = useRef(false);
@@ -142,8 +145,8 @@ export default function BarberiasFavoritas() {
         keyExtractor={(barberia) => barberia.id}
         refreshControl={
           <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
