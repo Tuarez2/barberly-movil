@@ -108,6 +108,10 @@ function api({ errorConsentimiento }: { errorConsentimiento?: string } = {}) {
         datos: { consentimientoIaEn: consentimiento ? '2026-11-29T15:00:00.000Z' : null },
       });
     }
+    // Perfil pide además sus citas y su lista de espera (D-138): aquí van vacías.
+    if (url.includes('/citas/mias') || url.endsWith('/lista-espera/mias')) {
+      return respuesta(200, { datos: [], meta: { pagina: 1, limite: 20, total: 0 } });
+    }
     if (url.includes('/barberias?')) {
       return respuesta(200, { datos: [URBAN], meta: { pagina: 1, limite: 10, total: 1 } });
     }

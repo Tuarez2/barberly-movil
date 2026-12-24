@@ -222,12 +222,12 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     else process.env.EXPO_PUBLIC_URL_PANEL = panelOriginal;
   });
 
-  it('cliente sin membresía: cabecera abierta (avatar 80, campana, nombre completo), accesos con subtítulos y sin tarjeta de rol', async () => {
+  it('cliente sin membresía: cabecera abierta (avatar 64, sin campana, nombre completo), accesos con subtítulos y sin tarjeta de rol', async () => {
     mockPerfil = crearPerfil({ notificacionesNoLeidas: 2 });
     await renderConConsultas(<Perfil />);
 
     const avatar = screen.getByTestId('avatar-perfil-iniciales');
-    expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 80, height: 80 });
+    expect(StyleSheet.flatten(avatar.props.style)).toMatchObject({ width: 64, height: 64 });
     expect(avatar.props).toMatchObject({
       accessible: true,
       accessibilityLabel: 'Foto de perfil de Andrés Molina',
@@ -242,13 +242,13 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
       fuentes.fraunces600Cursiva,
     );
 
-    expect(screen.getByTestId('punto-notificaciones')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('boton-notificaciones'));
-    expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/notificaciones');
+    expect(screen.queryByTestId('boton-notificaciones')).toBeNull();
 
     expect(screen.queryByTestId('boton-abrir-cambiar-rol')).toBeNull();
     expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
 
+    // Los accesos cargan sus datos; sin ellos queda el texto de siempre.
+    await screen.findByText('Tus barberías');
     const favoritas = screen.getByTestId('boton-abrir-favoritas');
     expect(favoritas.props.accessibilityLabel).toBe('Favoritas. Tus barberías');
     expect(within(favoritas).getByText('Favoritas')).toBeTruthy();
@@ -314,7 +314,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil/cambiar-rol');
   });
 
-  it('barbero con barberoId muestra tarjeta de rol, campana del grupo y los 4 accesos en orden exacto en 2 columnas (390 / 1,0)', async () => {
+  it('barbero con barberoId muestra tarjeta de rol, sin campana y los 4 accesos en orden exacto en 2 columnas (390 / 1,0)', async () => {
     mockSegmentos = ['(barbero)', 'agenda', '(pestanas)', 'perfil'];
     mockPerfil = crearPerfil({
       membresias: [MEMBRESIA_BARBERO],
@@ -329,8 +329,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     );
     expect(within(tarjetaRol).getByText('Barbería Central')).toBeTruthy();
 
-    await fireEvent.press(screen.getByTestId('boton-notificaciones'));
-    expect(mockEmpujar).toHaveBeenCalledWith('/(barbero)/agenda/notificaciones');
+    expect(screen.queryByTestId('boton-notificaciones')).toBeNull();
 
     const idsAccesos = screen
       .getAllByTestId(/^boton-abrir-(mi-disponibilidad|mi-enlace|mis-trabajos|mis-redes)$/)

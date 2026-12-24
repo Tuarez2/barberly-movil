@@ -205,7 +205,7 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
 
     expect(screen.getByTestId('seccion-cuenta')).toBeTruthy();
     expect(screen.getByTestId('boton-abrir-cambiar-clave')).toBeTruthy();
-    expect(screen.getByTestId('badge-invitaciones')).toBeTruthy();
+    expect(screen.getByText('1 pendiente')).toBeTruthy();
     expect(screen.getByTestId('seccion-privacidad')).toBeTruthy();
     expect(screen.getByTestId('boton-abrir-retirar-consentimiento')).toBeTruthy();
     expect(screen.getByTestId('tarjeta-tengo-barberia')).toBeTruthy();

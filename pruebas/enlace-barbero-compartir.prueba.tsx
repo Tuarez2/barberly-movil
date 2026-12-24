@@ -150,7 +150,12 @@ beforeEach(() => {
   jest.mocked(pngDeSvg).mockResolvedValue(PNG_BASE64);
   jest.mocked(Clipboard.setStringAsync).mockResolvedValue(true);
   mockFetch.mockReset();
-  mockFetch.mockResolvedValue(respuesta(200, { datos: PERFIL_PUBLICO }));
+  // Perfil del cliente pide además listas (D-138): aquí van vacías.
+  mockFetch.mockImplementation(async (url: unknown) =>
+    /citas\/mias|lista-espera|barberias\?/.test(String(url))
+      ? respuesta(200, { datos: [], meta: { pagina: 1, limite: 20, total: 0 } })
+      : respuesta(200, { datos: PERFIL_PUBLICO }),
+  );
   globalThis.fetch = mockFetch as unknown as typeof fetch;
 });
 

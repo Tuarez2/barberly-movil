@@ -1979,7 +1979,36 @@ export const textos = {
       trabajosSubtitulo: 'Tu portafolio',
       redesTitulo: 'Mis redes',
       redesSubtitulo: 'Enlaces públicos',
+      // D-138: datos de cada acceso del cliente.
+      favoritasTotal: (total: number) => (total === 1 ? '1 barbería' : `${total} barberías`),
+      favoritasVacio: 'Guarda las que te gusten',
+      esperaDias: (total: number) => (total === 1 ? '1 día' : `${total} días`),
+      esperaVacio: 'Sin días en espera',
+      // «vie 26», «vie 26 y sáb 27» o «vie 26, sáb 27 y 2 más».
+      esperaDetalle: (primeros: readonly string[], restantes: number) =>
+        restantes > 0 ? `${primeros.join(', ')} y ${restantes} más` : primeros.join(' y '),
     },
+    // D-138: cabecera y «Tu última visita» del cliente.
+    visitas: (total: number) =>
+      total === 1 ? '1 visita con Barlis' : `${total} visitas con Barlis`,
+    ultimaVisita: {
+      titulo: 'Tu última visita',
+      con: (barbero: string, barberia: string) => `con ${barbero} · ${barberia}`,
+      reservarDeNuevo: 'Reservar de nuevo',
+      abrir: 'Abre el detalle de la cita',
+      hoy: 'hoy',
+      ayer: 'ayer',
+      haceDias: (dias: number) => `hace ${dias} días`,
+      haceSemanas: (semanas: number) =>
+        semanas === 1 ? 'hace 1 semana' : `hace ${semanas} semanas`,
+      haceMeses: (meses: number) => (meses === 1 ? 'hace 1 mes' : `hace ${meses} meses`),
+      haceAnios: (anios: number) => (anios === 1 ? 'hace 1 año' : `hace ${anios} años`),
+    },
+    avisosActivados: 'Activados',
+    avisosDesactivados: 'Desactivados',
+    invitacionesPendientes: (cantidad: number) =>
+      cantidad === 1 ? '1 pendiente' : `${cantidad} pendientes`,
+    hojaApariencia: { titulo: ['Elige la ', 'apariencia.'] as const, cerrar: 'Cerrar' },
     panelWeb: {
       administraUna: (barberia: string) => `Administra ${barberia}`,
       variasTitulo: 'Tus barberías',
@@ -2005,7 +2034,8 @@ export const textos = {
       cantidad === 1 ? 'Invitaciones, 1 pendiente' : `Invitaciones, ${cantidad} pendientes`,
     // Retirar el consentimiento del asesor (hoja 75:894; IA-01, RN-28).
     asesor: 'Asesor de estilo',
-    retirarConsentimiento: 'Retirar consentimiento',
+    permisoAsesor: 'Permiso del asesor',
+    permisoActivado: 'Activado',
     hojaSalir: {
       titulo: ['Cerrar ', 'sesión.'] as const,
       texto: 'Para volver a entrar tendrás que iniciar sesión de nuevo.',
