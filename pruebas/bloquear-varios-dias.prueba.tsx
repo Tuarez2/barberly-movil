@@ -356,7 +356,7 @@ describe('Bloquear varios días (pantalla, T10.138)', () => {
     const estilosBanda = [banda.props.style].flat(Infinity);
     expect(estilosBanda).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ backgroundColor: conAlfa(colores.claro.colorPrimario, 0.08) }),
+        expect.objectContaining({ backgroundColor: conAlfa(colores.claro.colorTinta, 0.08) }),
       ]),
     );
 
@@ -959,8 +959,8 @@ describe('Bloquear varios días (pantalla, T10.138)', () => {
         const estilosPunto = [punto.props.style].flat(Infinity);
         const esperado =
           modo === 'dark'
-            ? coloresDeSeleccion('oscuro', colores.oscuro).texto
-            : coloresDeSeleccion('claro', colores.claro).texto;
+            ? coloresDeSeleccion(colores.oscuro).texto
+            : coloresDeSeleccion(colores.claro).texto;
         expect(estilosPunto).toEqual(
           expect.arrayContaining([expect.objectContaining({ backgroundColor: esperado })]),
         );
