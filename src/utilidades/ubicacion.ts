@@ -32,7 +32,7 @@ export type ResultadoUbicacion =
 export const TIEMPO_LIMITE_UBICACION = 10_000;
 // D-118: una posición conocida de hace menos de esto sirve para mostrar la distancia sin encender el GPS.
 export const EDAD_MAXIMA_POSICION = 5 * 60_000;
-// D-140: si la posición nueva no llega a tiempo, sirve una conocida de hasta un día.
+// D-140: si la posición nueva falla o no llega a tiempo, sirve una conocida de hasta un día.
 export const EDAD_MAXIMA_RESPALDO = 24 * 60 * 60_000;
 // Menos que esto no cambia el orden de la lista.
 export const DISTANCIA_APRECIABLE_M = 250;
@@ -181,11 +181,16 @@ export async function obtenerUbicacion(): Promise<ResultadoUbicacion> {
       .catch(() => null);
     return { estado: 'ok', coordenadas: reciente, actualizacion };
   }
+  let fallo: 'tiempo-agotado' | 'error' = 'tiempo-agotado';
   try {
-    const coordenadas = (await nueva(modulo)) ?? (await conocida(modulo, EDAD_MAXIMA_RESPALDO));
+    const coordenadas = await nueva(modulo);
     if (coordenadas) return { estado: 'ok', coordenadas };
-    return { estado: (await estaApagada(modulo)) ? 'apagada' : 'tiempo-agotado' };
   } catch {
-    return { estado: (await estaApagada(modulo)) ? 'apagada' : 'error' };
+    // Android sin señal no agota el tiempo: rechaza («Current location is unavailable»).
+    fallo = 'error';
   }
+  // D-140: apagada manda; si no, la última conocida de hasta un día; sin ninguna, el fallo.
+  if (await estaApagada(modulo)) return { estado: 'apagada' };
+  const respaldo = await conocida(modulo, EDAD_MAXIMA_RESPALDO);
+  return respaldo ? { estado: 'ok', coordenadas: respaldo } : { estado: fallo };
 }

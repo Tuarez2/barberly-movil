@@ -112,6 +112,46 @@ it.each([
   expect(await obtenerUbicacion()).toEqual({ estado });
 });
 
+// Android sin señal no agota el tiempo: rechaza. Fallar y agotarse siguen el mismo orden.
+describe.each([
+  [
+    'falla',
+    () => mockActual.mockRejectedValue(new Error('Current location is unavailable')),
+    'error',
+  ],
+  ['se agota', () => mockActual.mockImplementation(nunca), 'tiempo-agotado'],
+])('cuando la posición nueva %s', (_, preparar, sinNinguna) => {
+  const haceHoras = posicion(-1.02, -80.4);
+  const conUltimaDelDia = () =>
+    mockUltima.mockImplementation(async ({ maxAge }: { maxAge: number }) =>
+      maxAge === EDAD_MAXIMA_RESPALDO ? haceHoras : null,
+    );
+
+  const pedir = async () => {
+    preparar();
+    const pendiente = obtenerUbicacion();
+    await jest.advanceTimersByTimeAsync(TIEMPO_LIMITE_UBICACION);
+    return pendiente;
+  };
+
+  it('con la ubicación apagada lo dice, aunque haya una de hace horas', async () => {
+    conUltimaDelDia();
+    mockEncendida.mockResolvedValue(false);
+
+    expect(await pedir()).toEqual({ estado: 'apagada' });
+  });
+
+  it('encendida, usa la última conocida de hasta 24 horas', async () => {
+    conUltimaDelDia();
+
+    expect(await pedir()).toEqual({ estado: 'ok', coordenadas: { lat: -1.02, lng: -80.4 } });
+  });
+
+  it(`encendida y sin ninguna, responde ${sinNinguna}`, async () => {
+    expect(await pedir()).toEqual({ estado: sinNinguna });
+  });
+});
+
 it('mide la distancia en metros', () => {
   expect(metrosEntre({ lat: 0, lng: 0 }, { lat: 0, lng: 0.01 })).toBeCloseTo(1112, -1);
 });
