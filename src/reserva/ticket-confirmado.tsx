@@ -20,13 +20,14 @@ import { FotoTarjeta } from '@/componentes/foto-tarjeta';
 import { Perforado } from '@/componentes/perforado';
 import { filasPago, textoFilasPago } from './pago-ticket';
 import { textos } from '@/textos';
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { fechaLocal, horaLocal, partesFecha } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.reserva.exito;
 const RADIO_MUESCA = radios.radioTicket;
 const ALTO_CAIDA = espacios.espacio5;
+const ALFA_BORDE_LATON = 0.6;
 
 // Ticket de Cita lista (70:556). La variante "detalle" (D-101, 72:590) es la misma ficha quieta: sin
 // línea diagonal, sin animaciones ni vibración ni resplandor de latón, con el pago, el sello según el
@@ -176,7 +177,10 @@ export function TicketConfirmado({
           estiloEntrada,
           {
             backgroundColor: colores.colorSuperficie,
-            borderColor: colores.colorBorde,
+            // D-137: «Cita lista» lleva el borde en latón; el detalle, neutro.
+            borderColor: enDetalle
+              ? colores.colorBorde
+              : conAlfa(colores.colorAcentoTexto, ALFA_BORDE_LATON),
           },
         ]}
         testID="ticket-cita"
@@ -199,7 +203,7 @@ export function TicketConfirmado({
                 style={[
                   tipografia.textoChicoFuerte,
                   estilos.textoFecha,
-                  { color: colores.colorTextoPrimario },
+                  { color: colores.colorAcentoTexto },
                 ]}
                 testID="falta-ticket"
               >

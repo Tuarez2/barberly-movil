@@ -147,7 +147,7 @@ export function TicketProximaCita({
       </View>
       <View style={[estilos.derecha, apilado && estilos.derechaApilada]}>
         <View style={estilos.cuenta} testID="cuenta-regresiva">
-          <Text style={[tipografia.hora, { color: colores.colorTextoPrimario }]}>
+          <Text style={[tipografia.hora, { color: colores.colorAcentoTexto }]}>
             {falta.compacta}
           </Text>
         </View>
