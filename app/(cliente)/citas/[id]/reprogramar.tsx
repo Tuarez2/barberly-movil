@@ -2,6 +2,7 @@
 // Muestra la fecha/hora y barbero anteriores frente a los nuevos, conserva servicio/duración/precio
 // (y anticipo), advierte si la hora nueva ya cae dentro del plazo de cancelación, y al confirmar
 // hace PATCH /citas/:id/reprogramar con vibración y aviso breve.
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useLocalSearchParams,
   useNavigation,
@@ -14,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFreno } from '@/utilidades/freno';
 import { useBarberia, useBarberosBarberia } from '@/api/barberias';
-import { CODIGOS_RECHAZO, useCita, useReprogramarCita } from '@/api/citas';
+import { CODIGOS_RECHAZO, releerCita, useCita, useReprogramarCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaReprogramarCita } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
@@ -96,6 +97,7 @@ export default function PantallaReprogramarCita() {
   const consultaBarberia = useBarberia(barberiaId);
   const consultaBarberos = useBarberosBarberia(barberiaId);
   const mutacion = useReprogramarCita();
+  const clienteConsultas = useQueryClient();
   const enviando = useRef(false);
   const [comprobando, setComprobando] = useState(false);
   const montada = useRef(true);
@@ -272,7 +274,7 @@ export default function PantallaReprogramarCita() {
           // Mientras se lee no se puede volver a enviar.
           if (error instanceof ErrorApi && error.codigo === 'SIN_CONFIRMACION') {
             setComprobando(true);
-            const { data } = await consultaCita.refetch();
+            const data = await releerCita(clienteConsultas, cita.id);
             if (!montada.current) return;
             setComprobando(false);
             const movida = data && Date.parse(data.iniciaEn) === Date.parse(iniciaEn);

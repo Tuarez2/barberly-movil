@@ -24,7 +24,7 @@ import { useFreno } from '@/utilidades/freno';
 import { claveBarberia, useBarberosBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
 import { PagoAnticipo } from '@/componentes/pago-anticipo';
-import { useCancelarCita, useCita } from '@/api/citas';
+import { releerCita, useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import {
@@ -235,7 +235,6 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   const longitud = propia.longitud ?? barberia.data?.longitud ?? null;
   const reserva = useReservarDeNuevo();
   const mutacion = useCancelarCita();
-  const { refetch: recargar } = useCita(cita.id);
   const [comprobando, setComprobando] = useState(false);
   const montada = useRef(true);
   useEffect(() => {
@@ -406,7 +405,8 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
     setHojaAbierta(true);
   };
   const cerrarHoja = () => {
-    if (!mutacion.isPending) setHojaAbierta(false);
+    // D-140: mientras se comprueba no se cierra: el resultado se dice en la hoja.
+    if (!mutacion.isPending && !comprobando) setHojaAbierta(false);
   };
 
   const confirmar = (datos: SalidaMotivo) => {
@@ -428,7 +428,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           // Mientras se lee no se puede volver a enviar.
           if (error instanceof ErrorApi && error.codigo === 'SIN_CONFIRMACION') {
             setComprobando(true);
-            const { data } = await recargar();
+            const data = await releerCita(clienteConsultas, cita.id);
             if (!montada.current) return;
             setComprobando(false);
             if (data?.estado.startsWith('CANCELADA')) {

@@ -119,7 +119,8 @@ export function ConsentimientoVolver() {
         {error ? <Aviso mensaje={error} testID="error-consentimiento-volver" /> : null}
         <Boton
           etiqueta={t.aceptar}
-          cargando={actualizar.isPending}
+          cargando={actualizar.isPending && actualizar.variables?.volver !== false}
+          deshabilitado={actualizar.isPending}
           etiquetaEnCurso={textos.enCurso.guardando}
           alPresionar={() => responder(true)}
           testID="boton-aceptar-volver"
@@ -127,7 +128,9 @@ export function ConsentimientoVolver() {
         <Boton
           etiqueta={t.rechazar}
           tipo="texto"
+          cargando={actualizar.isPending && actualizar.variables?.volver === false}
           deshabilitado={actualizar.isPending}
+          etiquetaEnCurso={textos.enCurso.guardando}
           alPresionar={() => responder(false)}
           testID="boton-rechazar-volver"
         />

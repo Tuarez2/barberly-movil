@@ -4,7 +4,13 @@
 // (PATCH /citas/:id/cancelar) siguen docs/especificaciones/reservas.md. La foto de referencia
 // (PUT y DELETE /citas/:id/foto-referencia; T4.11, RES-14, RN-31) sigue docs/especificaciones/agenda.md.
 // El detalle, el cierre y la cancelación del barbero (T4.7) siguen agenda.md y pagos.md.
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useState } from 'react';
 
 import { useAgenda } from '@/agenda/agenda';
@@ -202,6 +208,21 @@ export function useUltimaVisita({ habilitada = true }: { habilitada?: boolean } 
 export async function obtenerCita(id: string): Promise<CitaConFoto> {
   const { datos } = await pedir<CitaConFoto>(rutaCita(id), { autenticado: true });
   return datos;
+}
+
+// D-140: relee la cita tras un guardado sin confirmar. Va directa, sin reintentos ni pausa por falta
+// de red: la espera siempre termina. `undefined` = no se pudo saber.
+export async function releerCita(
+  cliente: QueryClient,
+  id: string,
+): Promise<CitaConFoto | undefined> {
+  try {
+    const cita = await obtenerCita(id);
+    cliente.setQueryData(claveCita(id), cita);
+    return cita;
+  } catch {
+    return undefined;
+  }
 }
 
 export async function abrirAnticipo(id: string) {

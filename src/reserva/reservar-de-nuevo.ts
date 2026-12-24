@@ -32,6 +32,9 @@ export interface CitaParaReservar {
   barbero: { id: string };
 }
 
+// D-140: un botón espera estas respuestas: sin reintento ni pausa por falta de red.
+const SIN_ESPERA = { retry: false, networkMode: 'always' } as const;
+
 // Comprueba barbería, servicio y barbero con la caché de TanStack Query (D-59) y devuelve el paso
 // de reserva correspondiente. Reutilizado por el Historial, Detalle de cita y avisos TOCA_VOLVER.
 export async function resolverRutaReservaDeNuevo(
@@ -43,15 +46,18 @@ export async function resolverRutaReservaDeNuevo(
   await clienteConsultas.ensureQueryData({
     queryKey: claveBarberia(barberiaId),
     queryFn: () => obtenerBarberia(barberiaId),
+    ...SIN_ESPERA,
   });
   const [servicios, barberos] = await Promise.all([
     clienteConsultas.ensureQueryData({
       queryKey: claveServicios(barberiaId),
       queryFn: () => listarServiciosBarberia(barberiaId),
+      ...SIN_ESPERA,
     }),
     clienteConsultas.ensureQueryData({
       queryKey: claveBarberos(barberiaId),
       queryFn: () => listarBarberosBarberia(barberiaId),
+      ...SIN_ESPERA,
     }),
   ]);
   const base = { barberiaId, servicioId: null, barberoId: null };
