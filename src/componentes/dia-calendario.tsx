@@ -104,9 +104,7 @@ export function DiaCalendario({
   const colorPunto = seleccionado
     ? seleccion.texto
     : puntos === 1
-      ? modo === 'claro'
-        ? colores.colorAcentoTexto
-        : colores.colorAcento
+      ? colores.colorAviso
       : colores.colorTinta;
 
   const colorNota = seleccionado && !deshabilitado ? seleccion.texto : colores.colorTextoSecundario;
