@@ -199,7 +199,7 @@ describe('App 2.0: OpcionTarjeta (65:332)', () => {
     expect(haptica.toque).toHaveBeenCalledTimes(1);
   });
 
-  it('seleccionada lleva borde de tinta de 2 y el radio en rojo', async () => {
+  it('D-141: seleccionada va en tinta: borde de 2, círculo relleno y ✓', async () => {
     await render(
       <OpcionTarjeta titulo="Andrés" inicial="A" seleccionada alPresionar={jest.fn()} />,
     );
@@ -208,8 +208,10 @@ describe('App 2.0: OpcionTarjeta (65:332)', () => {
     expect(opcion.props.accessibilityState).toMatchObject({ checked: true });
     expect(estiloPlano(opcion)).toMatchObject({ borderColor: claro.colorTinta, borderWidth: 2 });
     expect(estiloPlano(screen.getByTestId('radio-seleccionado'))).toMatchObject({
-      backgroundColor: claro.colorPrimario,
+      backgroundColor: claro.colorTinta,
+      borderColor: claro.colorTinta,
     });
+    expect(screen.getByTestId('marca-seleccion', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByText('A')).toBeTruthy();
   });
 });

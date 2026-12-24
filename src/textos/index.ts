@@ -810,6 +810,7 @@ export const textos = {
       posicionAccesible: (actual: number, total: number) => `Barbero ${actual} de ${total}`,
       cualquiera: 'Cualquiera disponible',
       cualquieraDetalle: 'Te asignamos uno al confirmar.',
+      susTrabajos: 'Sus trabajos',
       pista: 'Elige este barbero',
       sinBarberos: 'Ningún barbero ofrece este servicio por ahora. Elige otro.',
       servicioNoDisponible: 'Este servicio ya no está disponible. Elige otro.',
