@@ -1,7 +1,8 @@
 // Una opción de «Tu corte ideal» (D-128, T10.212): abierta, con todo lo del corte, o compacta.
-// Tocar la compacta solo la abre; el botón la abre y genera su imagen. El dorado queda únicamente
-// para «Mejor opción».
+// Tocar la compacta solo la abre; el botón la abre y genera su imagen. El latón queda únicamente en
+// la tarjeta «Mejor opción»: borde, etiqueta e íconos de cuidados (D-137).
 import { Image } from 'expo-image';
+import type { ReactNode } from 'react';
 import { Image as ImagenEnMemoria, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CodigoEstiloCorte } from '@/api/asesor';
@@ -9,12 +10,13 @@ import { urlArchivo } from '@/api/cliente';
 import { MarcoImagen } from '@/asesor/marco-imagen';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
-import { Icono } from '@/componentes/icono';
+import { Icono, type NombreIcono } from '@/componentes/icono';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 
 const t = textos.asesor;
 const ANCHO_MINIATURA = 72;
+const TAMANO_ICONO_CUIDADO = 14;
 
 export interface ElementoRecomendacion {
   clave: string;
@@ -61,14 +63,18 @@ interface PropiedadesTarjeta {
 
 export function TarjetaOpcion(propiedades: PropiedadesTarjeta) {
   const { colores } = useTema();
-  const { elemento, abierta } = propiedades;
+  const { elemento, abierta, mejor } = propiedades;
   return (
     <View
       style={[
         estilos.tarjeta,
         {
           backgroundColor: colores.colorSuperficie,
-          borderColor: abierta ? colores.colorBordeSecundario : colores.colorBorde,
+          borderColor: mejor
+            ? colores.colorAcentoTexto
+            : abierta
+              ? colores.colorBordeSecundario
+              : colores.colorBorde,
         },
       ]}
       testID={elemento.testID}
@@ -117,7 +123,13 @@ function Abierta({
         <View style={estilos.cuidados}>
           {elemento.semanas !== null ? (
             <View accessible style={estilos.cuidado} testID={`mantenimiento-${elemento.clave}`}>
-              <Text style={[tipografia.ayuda, secundario]}>{t.mantenimiento}</Text>
+              <ConIcono
+                icono="tijera"
+                mejor={mejor}
+                testID={`icono-mantenimiento-${elemento.clave}`}
+              >
+                <Text style={[tipografia.ayuda, secundario]}>{t.mantenimiento}</Text>
+              </ConIcono>
               <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
                 {t.cadaSemanas(elemento.semanas)}
               </Text>
@@ -125,7 +137,9 @@ function Abierta({
           ) : null}
           {elemento.minutos !== null ? (
             <View accessible style={estilos.cuidado} testID={`peinado-${elemento.clave}`}>
-              <Text style={[tipografia.ayuda, secundario]}>{t.peinado}</Text>
+              <ConIcono icono="reloj" mejor={mejor} testID={`icono-peinado-${elemento.clave}`}>
+                <Text style={[tipografia.ayuda, secundario]}>{t.peinado}</Text>
+              </ConIcono>
               <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
                 {t.minutosPeinado(elemento.minutos)}
               </Text>
@@ -138,7 +152,9 @@ function Abierta({
           style={[estilos.indicacion, { borderColor: colores.colorBorde }]}
           testID={`dile-a-tu-barbero-${elemento.clave}`}
         >
-          <Text style={[tipografia.ayudaFuerte, secundario]}>{t.dileATuBarbero}</Text>
+          <ConIcono icono="tijera" mejor={mejor} testID={`icono-indicacion-${elemento.clave}`}>
+            <Text style={[tipografia.ayudaFuerte, secundario]}>{t.dileATuBarbero}</Text>
+          </ConIcono>
           <Text style={[tipografia.cuerpoMedio, { color: colores.colorTinta }]}>
             {elemento.indicacion}
           </Text>
@@ -211,9 +227,11 @@ function Compacta({
             {elemento.motivo}
           </Text>
           {elemento.semanas !== null ? (
-            <Text style={[tipografia.ayuda, estilos.numeros, secundario]}>
-              {`${t.mantenimiento} ${t.cadaSemanas(elemento.semanas)}`}
-            </Text>
+            <ConIcono icono="tijera" mejor={mejor} testID={`icono-mantenimiento-${elemento.clave}`}>
+              <Text style={[tipografia.ayuda, estilos.numeros, estilos.ajustable, secundario]}>
+                {`${t.mantenimiento} ${t.cadaSemanas(elemento.semanas)}`}
+              </Text>
+            </ConIcono>
           ) : null}
         </View>
       </Pressable>
@@ -290,6 +308,32 @@ function AccionSimulacion({
   );
 }
 
+// Ícono decorativo (el lector de pantalla lee solo el texto): latón en «Mejor opción» (D-137).
+function ConIcono({
+  icono,
+  mejor,
+  testID,
+  children,
+}: {
+  icono: NombreIcono;
+  mejor: boolean;
+  testID: string;
+  children: ReactNode;
+}) {
+  const { colores } = useTema();
+  return (
+    <View style={estilos.conIcono}>
+      <Icono
+        nombre={icono}
+        color={mejor ? colores.colorAcentoTexto : colores.colorTextoSecundario}
+        tamano={TAMANO_ICONO_CUIDADO}
+        testID={testID}
+      />
+      {children}
+    </View>
+  );
+}
+
 function MejorOpcion() {
   const { colores } = useTema();
   return (
@@ -320,6 +364,8 @@ const estilos = StyleSheet.create({
   },
   cuidados: { flexDirection: 'row', flexWrap: 'wrap', gap: espacios.espacio5 },
   cuidado: { gap: 2 },
+  conIcono: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  ajustable: { flexShrink: 1 },
   indicacion: {
     borderRadius: radios.radioHora,
     borderWidth: 1,
