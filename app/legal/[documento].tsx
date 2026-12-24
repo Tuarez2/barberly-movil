@@ -5,6 +5,7 @@ import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -25,6 +26,7 @@ function resolverDocumento(valor: string | string[] | undefined): TipoDocumentoL
 
 export default function PantallaLegal() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const parametros = useLocalSearchParams<{ documento?: string | string[] }>();
@@ -35,9 +37,9 @@ export default function PantallaLegal() {
   const volver = () => {
     haptica.toque();
     if (router.canGoBack()) {
-      router.back();
+      frenar(() => router.back());
     } else {
-      router.replace('/bienvenida' as Href);
+      frenar(() => router.replace('/bienvenida' as Href));
     }
   };
 
@@ -126,7 +128,9 @@ export default function PantallaLegal() {
         <Boton
           etiqueta={documento.etiquetaOtroDocumento}
           tipo="secundario"
-          alPresionar={() => router.replace(`/legal/${documento.otroDocumento}` as Href)}
+          alPresionar={() =>
+            frenar(() => router.replace(`/legal/${documento.otroDocumento}` as Href))
+          }
           testID="boton-cambiar-documento-legal"
         />
       </ScrollView>

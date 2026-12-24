@@ -19,6 +19,7 @@ import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
+import { useFreno } from '@/utilidades/freno';
 import { claveBarberia, useBarberosBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
 import { PagoAnticipo } from '@/componentes/pago-anticipo';
@@ -102,11 +103,13 @@ function esActiva(cita: Cita): boolean {
 export default function DetalleCita() {
   const parametros = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useCita(unico(parametros.id));
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(MIS_CITAS));
+  const volver = () =>
+    frenar(() => (router.canGoBack() ? router.back() : router.replace(MIS_CITAS)));
 
   if (consulta.data) {
     return (
@@ -144,7 +147,7 @@ export default function DetalleCita() {
             titulo={t.noEncontradaTitulo}
             mensaje={mensajeDeError(consulta.error, MENSAJES_CITA)}
             etiquetaAccion={t.irMisCitas}
-            alAccionar={() => router.replace(MIS_CITAS)}
+            alAccionar={() => frenar(() => router.replace(MIS_CITAS))}
             tipoAccion="secundario"
             testID="cita-no-encontrada"
             testIDAccion="boton-mis-citas"
@@ -212,6 +215,7 @@ interface PropiedadesContenido {
 
 function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
@@ -320,15 +324,18 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
       calendarioAbierto.current = false;
     }
   };
-  const abrirResenar = () => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`);
+  const abrirResenar = () =>
+    frenar(() => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`));
   const abrirReprogramar = () =>
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: cita.barberia.id,
-        servicioId: cita.servicio.id,
-        barberoId: cita.barbero.id,
-        reprogramarCitaId: cita.id,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: cita.barberia.id,
+          servicioId: cita.servicio.id,
+          barberoId: cita.barbero.id,
+          reprogramarCitaId: cita.id,
+        }),
+      ),
     );
 
   // T10.133: al elegir otro barbero desde la hoja, valida la misma hora con excluirCitaId y
@@ -350,14 +357,16 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
     );
     setHojaCambioAbierta(false);
     if (resultado === 'libre') {
-      router.push({
-        pathname: '/(cliente)/citas/[id]/reprogramar',
-        params: {
-          id: cita.id,
-          barberoId: barbero.id,
-          iniciaEn: cita.iniciaEn,
-        },
-      });
+      frenar(() =>
+        router.push({
+          pathname: '/(cliente)/citas/[id]/reprogramar',
+          params: {
+            id: cita.id,
+            barberoId: barbero.id,
+            iniciaEn: cita.iniciaEn,
+          },
+        }),
+      );
       return;
     }
     if (resultado === 'no-disponible') {
@@ -369,18 +378,22 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         iniciaEn: null,
         reprogramarCitaId: cita.id,
       });
-      router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } });
+      frenar(() =>
+        router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } }),
+      );
       return;
     }
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: cita.barberia.id,
-        servicioId: cita.servicio.id,
-        barberoId: barbero.id,
-        fecha: fechaCita,
-        iniciaEn: cita.iniciaEn,
-        reprogramarCitaId: cita.id,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: cita.barberia.id,
+          servicioId: cita.servicio.id,
+          barberoId: barbero.id,
+          fecha: fechaCita,
+          iniciaEn: cita.iniciaEn,
+          reprogramarCitaId: cita.id,
+        }),
+      ),
     );
   };
 

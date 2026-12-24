@@ -10,6 +10,7 @@ import { Controller, type Resolver, useForm } from 'react-hook-form';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { z } from 'zod';
 
+import { useFreno } from '@/utilidades/freno';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaNombre, limpiarCelular, mostrarCelular, NOMBRE_MAXIMO } from '@/api/contrato';
@@ -82,6 +83,7 @@ function Formulario({
   urlFoto: string | null;
 }) {
   const router = useRouter();
+  const frenar = useFreno();
   const segmentos: string[] = useSegments();
   const esBarbero = segmentos[0] === '(barbero)';
   const respaldoVolver = respaldoPerfilDeGrupo(segmentos);
@@ -438,10 +440,12 @@ function Formulario({
           <EnlaceFormulario
             etiqueta={t.cambiarCorreo}
             alPresionar={() =>
-              router.push(
-                esBarbero
-                  ? '/(barbero)/agenda/perfil/cambiar-correo'
-                  : '/(cliente)/perfil/cambiar-correo',
+              frenar(() =>
+                router.push(
+                  esBarbero
+                    ? '/(barbero)/agenda/perfil/cambiar-correo'
+                    : '/(cliente)/perfil/cambiar-correo',
+                ),
               )
             }
             testID="boton-cambiar-correo"

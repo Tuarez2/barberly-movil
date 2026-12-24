@@ -8,6 +8,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { reiniciarOfertaDeBarbero } from '@/api/barberias';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
@@ -202,11 +203,14 @@ export function PantallaPaso({ hayEleccion, ocupado = false, ...marco }: Propied
 // Volver regresa al paso anterior; si el paso se abrió sin historial, al detalle de la barbería.
 export function useVolverReserva() {
   const router = useRouter();
+  const frenar = useFreno();
   const { barberiaId } = useEstadoReserva();
   return () =>
-    router.canGoBack()
-      ? router.back()
-      : router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+    frenar(() =>
+      router.canGoBack()
+        ? router.back()
+        : router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } }),
+    );
 }
 
 // T1: cierra el Stack anidado completo de `reserva/` y vuelve a la pantalla desde la que se entró
@@ -217,9 +221,10 @@ export function useVolverReserva() {
 // barbería, o al de la cita si se estaba reprogramando.
 export function useCerrarReserva() {
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const { barberiaId, reprogramarCitaId } = useEstadoReserva();
-  return () => {
+  const cerrar = () => {
     limpiarBorradorReserva();
     const padre = navegacion.getParent();
     // Solo si el propio padre tiene una pantalla debajo: canGoBack() también mira los navegadores de
@@ -234,6 +239,7 @@ export function useCerrarReserva() {
     }
     router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
   };
+  return () => frenar(cerrar);
 }
 
 const CODIGOS_NO_DISPONIBLE = new Set(['NO_ENCONTRADO', 'DATOS_INVALIDOS']);
@@ -334,6 +340,7 @@ const ETIQUETA_VOLVER = {
 // enlace manipulado).
 export function VolverAElegir({ paso, texto, testID }: PropiedadesVolverAElegir) {
   const router = useRouter();
+  const frenar = useFreno();
   const clienteConsultas = useQueryClient();
   const estado = useEstadoReserva();
   const mantenerBarbero = estado.barberoFijo && paso !== 'fecha-hora';
@@ -352,10 +359,12 @@ export function VolverAElegir({ paso, texto, testID }: PropiedadesVolverAElegir)
         tipo="secundario"
         alPresionar={() => {
           const ruta = rutaPaso(pasoDestino, destino);
-          if (mantenerBarbero && estado.barberoId) {
-            void reiniciarOfertaDeBarbero(clienteConsultas, estado.barberiaId, estado.barberoId);
-            router.dismissTo(ruta);
-          } else router.replace(ruta);
+          frenar(() => {
+            if (mantenerBarbero && estado.barberoId) {
+              void reiniciarOfertaDeBarbero(clienteConsultas, estado.barberiaId, estado.barberoId);
+              router.dismissTo(ruta);
+            } else router.replace(ruta);
+          });
         }}
       />
     </View>

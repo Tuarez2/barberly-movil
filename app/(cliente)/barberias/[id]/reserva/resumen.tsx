@@ -19,6 +19,7 @@ import { Pressable, StyleSheet, Text, type TextInput, View } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated';
 import type { z } from 'zod';
 
+import { useFreno } from '@/utilidades/freno';
 import { reiniciarOfertaDeBarbero, useBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, useCrearCita, useSubirFotoReferencia } from '@/api/citas';
 import { CLAVE_PERFIL } from '@/api/claves-sesion';
@@ -219,6 +220,7 @@ interface PropiedadesConfirmar {
 
 function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirmar) {
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const clienteConsultas = useQueryClient();
   const { colores } = useTema();
@@ -308,7 +310,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     ...estado,
     iniciaEn: null,
   });
-  const elegirOtraHora = () => router.dismissTo(rutaFechaHoraSinHora);
+  const elegirOtraHora = () => frenar(() => router.dismissTo(rutaFechaHoraSinHora));
 
   // D-110, T10.131: si el paso destino ya está en la pila de reserva, volvemos con dismissTo sin
   // duplicar; si se saltó al entrar (servicio desde detalle o «Quiero este corte»), reseteamos la
@@ -317,7 +319,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const volverAlPaso = (paso: PasoReserva, destino: ReturnType<typeof rutaPaso>) => {
     const rutas = navegacion.getState?.()?.routes;
     if (!rutas || rutas.some((ruta) => ruta.name === paso)) {
-      router.dismissTo(destino);
+      frenar(() => router.dismissTo(destino));
       return;
     }
     const reseteado = resetearPilaAtomica(
@@ -325,7 +327,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       [{ name: paso, params: destino.params }],
       0,
     );
-    if (!reseteado) router.replace(destino);
+    if (!reseteado) frenar(() => router.replace(destino));
   };
   const cambiarHora = () => {
     if (edicionBloqueada) return;

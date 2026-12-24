@@ -9,6 +9,7 @@ import { useCallback, useRef, useState } from 'react';
 import { BackHandler, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useBarberia } from '@/api/barberias';
 import { type CitaEnCache, useCitaEnCache } from '@/api/citas';
 import { Aviso } from '@/componentes/aviso';
@@ -36,6 +37,7 @@ function unico(valor: string | string[] | undefined): string {
 
 export default function ReservaExito() {
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -45,7 +47,7 @@ export default function ReservaExito() {
   const falloFoto = unico(parametros.foto) === 'fallo';
 
   const citaId = unico(parametros.citaId);
-  const volverExplorar = () => router.dismissTo(EXPLORAR);
+  const volverExplorar = () => frenar(() => router.dismissTo(EXPLORAR));
   // T10.131: una sola acción atómica en el Stack de (cliente) deja Explorar → Detalle de la cita,
   // reutilizando la ruta (pestanas) existente (misma key y estado interno) para que Explorar no se
   // remonte ni pierda filtros/scroll, sin carreras entre dismissTo y push.
@@ -59,7 +61,7 @@ export default function ReservaExito() {
       1,
     );
     if (!reseteado) {
-      router.replace({ pathname: '/(cliente)/citas/[id]', params: { id: citaId } });
+      frenar(() => router.replace({ pathname: '/(cliente)/citas/[id]', params: { id: citaId } }));
     }
   };
 

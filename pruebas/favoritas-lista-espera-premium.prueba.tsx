@@ -25,7 +25,8 @@ const mockVolver = jest.fn();
 const mockReemplazar = jest.fn();
 const mockResetNavegador = jest.fn();
 let mockEstadoNavegador: unknown = undefined;
-let mockCallbackEnfoque: (() => void) | null = null;
+// Todos, como en la app: al volver a la pantalla se ejecutan todos sus efectos de enfoque.
+const mockEnfoques = new Set<() => void>();
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -39,7 +40,7 @@ jest.mock('expo-router', () => ({
     reset: mockResetNavegador,
   }),
   useFocusEffect: (cb: () => void) => {
-    mockCallbackEnfoque = cb;
+    mockEnfoques.add(cb);
   },
 }));
 
@@ -118,7 +119,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   onlineManager.setOnline(true);
   mockEstadoNavegador = undefined;
-  mockCallbackEnfoque = null;
+  mockEnfoques.clear();
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
   spyAnunciar = jest
@@ -476,7 +477,7 @@ describe('T10.149: Lista de espera Premium', () => {
 
     // Al volver a enfocar la pantalla se libera el freno.
     await act(async () => {
-      mockCallbackEnfoque?.();
+      mockEnfoques.forEach((enfocar) => enfocar());
     });
     await fireEvent.press(botonHorarios);
     expect(mockEmpujar).toHaveBeenCalledTimes(2);

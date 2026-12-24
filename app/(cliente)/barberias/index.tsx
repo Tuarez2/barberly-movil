@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useAlternarFavorita, useBarberias } from '@/api/barberias';
 import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
@@ -35,6 +36,7 @@ const t = textos.explorar;
 
 export default function VerTodasBarberias() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const filtros = useFiltrosExplorar();
@@ -136,7 +138,7 @@ export default function VerTodasBarberias() {
             <BotonCircular
               icono="atras"
               etiqueta={textos.verTodas.atras}
-              alPresionar={() => volverORespaldo(router, '/explorar')}
+              alPresionar={() => frenar(() => volverORespaldo(router, '/explorar'))}
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
@@ -158,7 +160,9 @@ export default function VerTodasBarberias() {
             portadaRecta
             alAlternarFavorita={alternarFavorita}
             alPresionar={() =>
-              router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
+              frenar(() =>
+                router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),
+              )
             }
           />
         )}

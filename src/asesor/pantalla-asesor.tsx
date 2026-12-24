@@ -26,6 +26,7 @@ import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import { useCameraPermission } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import {
   borrarTemporales,
   CLAVE_CORTES_DISPONIBLES,
@@ -172,6 +173,7 @@ export function PantallaAsesor({
   enPestana = false,
 }: PropiedadesPantallaAsesor) {
   const router = useRouter();
+  const frenar = useFreno();
   const { perfil } = useSesion();
   const tema = useTema();
   const enLinea = useEnLinea();
@@ -411,7 +413,8 @@ export function PantallaAsesor({
   // D-136: se espera a saber si ya se vieron las instrucciones; es una lectura local.
   if (enCaptura && guiaFotos.vista === null) return <PantallaCarga />;
 
-  const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
+  const cerrar = () =>
+    frenar(() => (router.canGoBack() ? router.back() : router.replace(EXPLORAR)));
   const conConsentimiento = perfil.consentimientoIaEn !== null;
   const espacioInferior =
     enPestana && !pantallaCompleta ? margenNav : margenes.bottom + espacios.espacio4;
@@ -721,20 +724,24 @@ export function PantallaAsesor({
     consulta.reset();
   };
 
-  const irAExplorar = () => router.push(EXPLORAR);
+  const irAExplorar = () => frenar(() => router.push(EXPLORAR));
   const reservar = () => {
     if (!barberiaId) {
       irAExplorar();
       return;
     }
-    router.push(rutaPaso('servicio', { barberiaId, servicioId: null, barberoId: null }));
+    frenar(() =>
+      router.push(rutaPaso('servicio', { barberiaId, servicioId: null, barberoId: null })),
+    );
   };
   const volverBarberia = () => {
     if (!barberiaId) {
       irAExplorar();
       return;
     }
-    router.dismissTo({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+    frenar(() =>
+      router.dismissTo({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } }),
+    );
   };
 
   // La X del encabezado y el botón atrás del teléfono (D-127).
@@ -764,8 +771,11 @@ export function PantallaAsesor({
       return;
     }
     // La misma pantalla que ya estaba abierta (con su pestaña y su servicio), no una copia.
-    if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+    if (router.canGoBack()) frenar(() => router.back());
+    else
+      frenar(() =>
+        router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } }),
+      );
   };
 
   const alternar = () => {

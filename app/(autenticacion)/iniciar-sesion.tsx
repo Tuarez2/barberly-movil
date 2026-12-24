@@ -9,6 +9,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { StyleSheet, type TextInput, View } from 'react-native';
 import { z } from 'zod';
 
+import { useFreno } from '@/utilidades/freno';
 import { esquemaCorreo } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -40,6 +41,7 @@ const CREDENCIALES_INCORRECTAS = [
 
 export default function IniciarSesion() {
   const router = useRouter();
+  const frenar = useFreno();
   const parametros = useLocalSearchParams<{ correo?: string }>();
   const { control, handleSubmit, setError, setValue, clearErrors, getValues } = useForm<
     Entrada,
@@ -149,10 +151,12 @@ export default function IniciarSesion() {
         <EnlaceFormulario
           etiqueta={textos.inicioSesion.olvideClave}
           alPresionar={() =>
-            router.push({
-              pathname: '/recuperar-clave',
-              params: { correo: getValues('correo') },
-            })
+            frenar(() =>
+              router.push({
+                pathname: '/recuperar-clave',
+                params: { correo: getValues('correo') },
+              }),
+            )
           }
           testID="boton-olvide-clave"
         />
@@ -187,7 +191,7 @@ export default function IniciarSesion() {
         pregunta={textos.inicioSesion.sinCuentaPrefijo}
         accion={textos.inicioSesion.sinCuentaAccion}
         etiquetaAccesible={textos.inicioSesion.sinCuenta}
-        alPresionar={() => router.replace('/registro')}
+        alPresionar={() => frenar(() => router.replace('/registro'))}
         testID="boton-ir-registro"
       />
     </PantallaFormulario>

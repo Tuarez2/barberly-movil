@@ -12,6 +12,7 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { textos } from '@/textos';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
@@ -231,6 +232,7 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
     expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('boton-abrir-terminos'));
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('boton-abrir-privacidad'));
     expect(mockEmpujar).toHaveBeenNthCalledWith(1, '/legal/terminos');
     expect(mockEmpujar).toHaveBeenNthCalledWith(2, '/legal/privacidad');

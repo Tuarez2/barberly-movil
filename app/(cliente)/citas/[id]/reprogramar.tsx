@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useBarberia, useBarberosBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, useCita, useReprogramarCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
@@ -84,6 +85,7 @@ export default function PantallaReprogramarCita() {
   const iniciaEn = unico(parametros.iniciaEn);
 
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -134,14 +136,14 @@ export default function PantallaReprogramarCita() {
   // T10.133: cuando se llega directo desde «Cambiar barbero» sin Fecha y hora en la pila, se
   // oculta el indicador de pasos («Paso 1 de 1») y queda solo el botón de atrás.
   const encabezado = hayFechaHoraEnPila ? (
-    <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+    <EncabezadoPaso paso={2} total={2} alVolver={() => frenar(volver)} />
   ) : (
     <View style={estilos.atrasSolo}>
       <BotonCircular
         icono="atras"
         etiqueta={textos.volver}
         tamano={TAMANO_ATRAS}
-        alPresionar={volver}
+        alPresionar={() => frenar(volver)}
         testID="boton-volver"
       />
     </View>

@@ -11,6 +11,7 @@ import {
   withSpring,
 } from 'react-native-reanimated';
 
+import { useFreno } from '@/utilidades/freno';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { movimiento, useTema } from '@/tema';
 import { textos } from '@/textos';
@@ -35,6 +36,7 @@ export function CampanaNotificaciones({
   testID = 'boton-notificaciones',
 }: PropiedadesCampanaNotificaciones) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const { perfil } = useSesion();
   const clienteConsultas = useQueryClient();
@@ -73,7 +75,7 @@ export function CampanaNotificaciones({
       onPressOut={() => animarA(1)}
       onPress={() => {
         haptica.toque();
-        router.push(destino);
+        frenar(() => router.push(destino));
       }}
       estilo={({ pressed }) => [
         estilos.boton,

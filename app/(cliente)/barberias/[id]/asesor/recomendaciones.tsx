@@ -5,6 +5,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 
+import { useFreno } from '@/utilidades/freno';
 import { useResultadoAsesor } from '@/api/asesor';
 import { claveBarberos, listarBarberosBarberia } from '@/api/barberias';
 import { useEnLinea } from '@/api/conexion';
@@ -42,6 +43,7 @@ export default function Recomendaciones() {
   const parametros = useLocalSearchParams<{ id: string }>();
   const id = String(parametros.id);
   const router = useRouter();
+  const frenar = useFreno();
   const enLinea = useEnLinea();
   const { data: resultado } = useResultadoAsesor(id);
   const recomendaciones = resultado?.recomendaciones.slice(0, MAXIMO_RECOMENDACIONES) ?? [];
@@ -100,8 +102,11 @@ export default function Recomendaciones() {
   });
 
   const volver = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
+    if (router.canGoBack()) frenar(() => router.back());
+    else
+      frenar(() =>
+        router.replace({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } }),
+      );
   };
 
   const reservar = (elemento: ElementoRecomendacion, simulacion: SimulacionPruebatelo | null) => {
@@ -114,15 +119,17 @@ export default function Recomendaciones() {
     } else {
       descartarFotoPruebateloReserva();
     }
-    router.push(
-      rutaPaso('barbero', {
-        barberiaId: id,
-        servicioId: elemento.servicioId ?? elemento.clave,
-        barberoId: null,
-        consultaEstiloId: resultado.consultaId,
-        estilo: elemento.estiloPruebatelo ?? undefined,
-        sinPasoServicio: true,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('barbero', {
+          barberiaId: id,
+          servicioId: elemento.servicioId ?? elemento.clave,
+          barberoId: null,
+          consultaEstiloId: resultado.consultaId,
+          estilo: elemento.estiloPruebatelo ?? undefined,
+          sinPasoServicio: true,
+        }),
+      ),
     );
   };
 

@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
@@ -87,6 +88,7 @@ describe('T1.13: enlaces desde el Perfil', () => {
     await renderConConsultas(<Perfil />);
 
     await fireEvent.press(screen.getByTestId('nombre-perfil'));
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('identidad-perfil'));
 
     expect(mockEmpujar.mock.calls).toEqual([

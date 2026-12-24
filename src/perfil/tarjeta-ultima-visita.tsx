@@ -4,6 +4,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { urlArchivo } from '@/api/cliente';
 import type { CitaResumida } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
@@ -23,6 +24,7 @@ const TAMANO_ICONO = 22;
 export function TarjetaUltimaVisita({ cita }: { cita: CitaResumida }) {
   const { colores } = useTema();
   const router = useRouter();
+  const frenar = useFreno();
   const reserva = useReservarDeNuevo();
   const con = t.con(cita.barbero.nombreVisible, cita.barberia.nombre);
   const hace = haceCuanto(cita.iniciaEn, cita.barberia.zonaHoraria);
@@ -45,7 +47,7 @@ export function TarjetaUltimaVisita({ cita }: { cita: CitaResumida }) {
         accessibilityHint={t.abrir}
         onPress={() => {
           haptica.toque();
-          router.push({ pathname: '/(cliente)/citas/[id]', params: { id: cita.id } });
+          frenar(() => router.push({ pathname: '/(cliente)/citas/[id]', params: { id: cita.id } }));
         }}
         style={({ pressed }) => [estilos.datos, pressed && estilos.presionado]}
         testID="abrir-ultima-visita"

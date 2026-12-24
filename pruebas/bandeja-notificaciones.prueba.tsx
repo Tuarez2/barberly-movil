@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import type { ReactElement } from 'react';
 import { AccessibilityInfo, AppState, type AppStateStatus } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import type { MembresiaUsuario, NotificacionUsuario, PerfilUsuario } from '@/api/contrato';
 import { CLAVE_NOTIFICACIONES } from '@/api/notificaciones';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
@@ -276,6 +277,7 @@ describe('E4B.D (T8.10): PantallaNotificaciones', () => {
     });
 
     const llamadasAntes = fetchSimulado.mock.calls.length;
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('notificacion-n-2'));
     expect(mockNavigate).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',

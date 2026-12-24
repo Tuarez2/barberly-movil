@@ -27,6 +27,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
+import { useFreno } from '@/utilidades/freno';
 import {
   useAlternarFavorita,
   useBarberia,
@@ -120,6 +122,7 @@ function EstadoDetalle() {
   const { width: ancho, height: alto } = useWindowDimensions();
   const altoPortada = Math.round(Math.max(200, Math.min(300, ancho * 0.67, alto * 0.36)));
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
@@ -136,7 +139,9 @@ function EstadoDetalle() {
   const fallida = consultas.find((c) => c.isError && c.data === undefined);
   const refrescoFallido = consultas.find((c) => c.isError && c.data !== undefined);
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace('/explorar'));
+  const volver = () =>
+    frenar(() => (router.canGoBack() ? router.back() : router.replace('/explorar')));
+  useAtrasSinHistorial(volver);
   const reintentar = () => {
     void reintentarConRed(() =>
       Promise.all(consultas.filter((c) => c.isError).map((c) => c.refetch())),
@@ -149,19 +154,23 @@ function EstadoDetalle() {
   const reservar = () => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
-    router.push(rutaPaso('servicio', { barberiaId: id, servicioId: null, barberoId: null }));
+    frenar(() =>
+      router.push(rutaPaso('servicio', { barberiaId: id, servicioId: null, barberoId: null })),
+    );
   };
   const reservarServicio = (servicioId: string) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
-    router.push(
-      rutaPaso('barbero', {
-        barberiaId: id,
-        servicioId,
-        barberoId: null,
-        sinPasoServicio: true,
-        ...corteDelAsesor(servicioId),
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('barbero', {
+          barberiaId: id,
+          servicioId,
+          barberoId: null,
+          sinPasoServicio: true,
+          ...corteDelAsesor(servicioId),
+        }),
+      ),
     );
   };
   // D-123: con barbero elegido y sin servicio abre el paso Servicio con solo los servicios de ese barbero
@@ -169,26 +178,30 @@ function EstadoDetalle() {
   const reservarBarbero = (barberoId: string) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
-    router.push(
-      rutaPaso('servicio', {
-        barberiaId: id,
-        servicioId: null,
-        barberoId,
-        barberoFijo: true,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('servicio', {
+          barberiaId: id,
+          servicioId: null,
+          barberoId,
+          barberoFijo: true,
+        }),
+      ),
     );
   };
   const reservarServicioBarbero = (servicioId: string, barberoId: string) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: id,
-        servicioId,
-        barberoId,
-        sinPasoServicio: true,
-        ...corteDelAsesor(servicioId),
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: id,
+          servicioId,
+          barberoId,
+          sinPasoServicio: true,
+          ...corteDelAsesor(servicioId),
+        }),
+      ),
     );
   };
   // D-124: «Reservar ese turno» abre Fecha y hora con el día y la hora del primer turno; `desdeTurno` hace
@@ -201,37 +214,41 @@ function EstadoDetalle() {
   ) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: id,
-        servicioId,
-        barberoId,
-        sinPasoServicio: true,
-        fecha,
-        iniciaEn,
-        desdeTurno: true,
-        ...corteDelAsesor(servicioId),
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: id,
+          servicioId,
+          barberoId,
+          sinPasoServicio: true,
+          fecha,
+          iniciaEn,
+          desdeTurno: true,
+          ...corteDelAsesor(servicioId),
+        }),
+      ),
     );
   };
   const reservarResena = (resena: Resena) => {
     if (pedirCuenta('reservar')) return;
     if (!enLinea) return;
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: id,
-        servicioId: resena.servicio.id,
-        barberoId: resena.barbero.id,
-        sinPasoServicio: true,
-        desdeResena: true,
-        ...corteDelAsesor(resena.servicio.id),
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: id,
+          servicioId: resena.servicio.id,
+          barberoId: resena.barbero.id,
+          sinPasoServicio: true,
+          desdeResena: true,
+          ...corteDelAsesor(resena.servicio.id),
+        }),
+      ),
     );
   };
   const abrirAsesor = () => {
     if (pedirCuenta('asesor')) return;
     if (!enLinea) return;
-    router.push({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } });
+    frenar(() => router.push({ pathname: '/(cliente)/barberias/[id]/asesor', params: { id } }));
   };
 
   const marco = (contenido: ReactNode) => (
@@ -320,10 +337,12 @@ function EstadoDetalle() {
       alReservarResena={reservarResena}
       alAbrirAsesor={abrirAsesor}
       alVerTrabajos={(barbero) =>
-        router.push({
-          pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
-          params: { id, perfilId: barbero.id, nombre: barbero.nombreVisible },
-        })
+        frenar(() =>
+          router.push({
+            pathname: '/(cliente)/barberias/[id]/barberos/[perfilId]/trabajos',
+            params: { id, perfilId: barbero.id, nombre: barbero.nombreVisible },
+          }),
+        )
       }
     />
   );

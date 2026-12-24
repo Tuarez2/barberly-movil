@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
+import { useFreno } from '@/utilidades/freno';
 import { usePerfilBarberoReserva } from '@/api/barberias';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -43,6 +45,7 @@ export default function PerfilBarbero() {
 
 function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilId: string }) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
@@ -65,7 +68,9 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
     pathname: '/(cliente)/barberias/[id]',
     params: { id: barberiaId },
   } as const;
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(rutaBarberia));
+  const volver = () =>
+    frenar(() => (router.canGoBack() ? router.back() : router.replace(rutaBarberia)));
+  useAtrasSinHistorial(volver);
 
   if (noEncontrado) {
     return (
@@ -161,13 +166,15 @@ function ContenidoPerfil({ barberiaId, perfilId }: { barberiaId: string; perfilI
                   deshabilitado={!enLinea || perfil.isError}
                   alPresionar={() => {
                     if (pedirCuenta('reservar')) return;
-                    router.push(
-                      rutaPaso('servicio', {
-                        barberiaId,
-                        servicioId: null,
-                        barberoId: perfilId,
-                        barberoFijo: true,
-                      }),
+                    frenar(() =>
+                      router.push(
+                        rutaPaso('servicio', {
+                          barberiaId,
+                          servicioId: null,
+                          barberoId: perfilId,
+                          barberoFijo: true,
+                        }),
+                      ),
                     );
                   }}
                 />
