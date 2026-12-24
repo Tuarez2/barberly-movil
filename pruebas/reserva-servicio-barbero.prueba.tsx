@@ -193,7 +193,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
     await renderConConsultas(<ReservaServicio />);
 
     await fireEvent.press(
-      await screen.findByRole('radio', { name: 'Corte, Corte a tijera y máquina, $25.00, 30 min' }),
+      await screen.findByRole('radio', { name: 'Corte, Corte a tijera y máquina, $25, 30 min' }),
     );
     expect(screen.queryByText('Barba')).toBeNull();
     expect(screen.queryByText('Cejas')).toBeNull();

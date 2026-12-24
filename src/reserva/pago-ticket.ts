@@ -17,7 +17,7 @@ export interface FilaPago {
 export function filasPago(
   cita: Pick<CitaEnCache, 'estado' | 'precioReserva' | 'anticipoPagado'>,
 ): FilaPago[] {
-  const precio = textos.detalleBarberia.precio(cita.precioReserva);
+  const precio = textos.detalleBarberia.precioExacto(cita.precioReserva);
   const soloPrecio = [{ etiqueta: t.precio, valor: precio }];
   if (cita.estado !== 'CONFIRMADA' || cita.anticipoPagado === undefined) return soloPrecio;
 
@@ -27,12 +27,15 @@ export function filasPago(
   const resto = centavos(cita.precioReserva) - anticipo;
   const pagado = {
     etiqueta: t.anticipoPagado,
-    valor: textos.detalleBarberia.precio(textoDeCentavos(anticipo)),
+    valor: textos.detalleBarberia.precioExacto(textoDeCentavos(anticipo)),
   };
   if (resto <= 0) return [pagado, { etiqueta: t.pagadoConAnticipo, valor: null }];
   return [
     pagado,
-    { etiqueta: t.pagasEnBarberia, valor: textos.detalleBarberia.precio(textoDeCentavos(resto)) },
+    {
+      etiqueta: t.pagasEnBarberia,
+      valor: textos.detalleBarberia.precioExacto(textoDeCentavos(resto)),
+    },
   ];
 }
 

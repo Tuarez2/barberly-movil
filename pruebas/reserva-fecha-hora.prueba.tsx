@@ -809,7 +809,7 @@ describe('T3.8: resumen provisional', () => {
     expect(screen.getByLabelText('Miércoles 2 de diciembre, de 13:00 a 13:30')).toBeTruthy();
     expect(screen.getByLabelText('Servicio: Corte, 30 minutos')).toBeTruthy();
     expect(screen.getByLabelText('Te atiende: te asignamos uno al confirmar')).toBeTruthy();
-    expect(screen.getByLabelText('Total: 25,00 dólares')).toBeTruthy();
+    expect(screen.getByLabelText('Total: 25 dólares')).toBeTruthy();
     expect(screen.getByRole('progressbar', { name: 'Paso 4 de 4' })).toBeTruthy();
   });
 

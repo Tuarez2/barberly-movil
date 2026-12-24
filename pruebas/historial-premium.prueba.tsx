@@ -81,7 +81,7 @@ function trazosDe(testID: string): NodoJson[] {
   return encontrados;
 }
 
-const LINEA_PRECIO = 'Fade alto + diseño con Kevin C. · $9.00';
+const LINEA_PRECIO = 'Fade alto + diseño con Kevin C. · $9';
 
 describe('Precio en el Historial (D-121)', () => {
   it('COMPLETADA: la línea del servicio termina con el precio y la etiqueta accesible lo incluye', async () => {
@@ -304,7 +304,7 @@ describe('Estado visible solo con «Todas» (D-121)', () => {
     expect(screen.getByText('Completada')).toBeTruthy();
     expect(screen.getByText('Cancelada')).toBeTruthy();
     expect(screen.getByText('Ausente')).toBeTruthy();
-    expect(screen.getAllByText(/\$9\.00/)).toHaveLength(1);
+    expect(screen.getAllByText(/\$9/)).toHaveLength(1);
   });
 
   it.each([

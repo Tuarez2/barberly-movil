@@ -1,4 +1,6 @@
 // «Cabello liso» aunque la IA responda «liso» o «cabello liso».
+import { montoCorto, montoExacto } from '@/utilidades/precio';
+
 function conRasgo(nombre: string, valor: string, repetido: RegExp): string {
   const limpio = valor.trim().replace(repetido, '').toLocaleLowerCase('es');
   const texto = nombre ? `${nombre} ${limpio}` : limpio;
@@ -331,7 +333,9 @@ export const textos = {
     hoyAbreDia: (dia: string, hora: string) => `Cerrado · Abre el ${dia} a las ${hora}`,
     sinServicios: 'Esta barbería aún no publica servicios.',
     duracion: (minutos: number) => `${minutos} min`,
-    precio: (precio: string) => `$${precio}`,
+    // D-135: «$18» o «$18.50»; `precioExacto` («$18.00») solo en sumas de pago.
+    precio: (precio: string) => `$${montoCorto(precio)}`,
+    precioExacto: (precio: string) => `$${montoExacto(precio)}`,
     precioDuracion: (precio: string, duracion: string) => `${precio} · ${duracion}`,
     reservarServicio: 'Reservar',
     desde: 'Desde',
@@ -657,13 +661,26 @@ export const textos = {
     sinResultadosMensaje: 'No pudimos mostrar tus resultados, intenta de nuevo.',
     volverAsesor: 'Volver al asesor',
     dondeHacerteloTitulo: ['Dónde ', 'hacértelo.'] as const,
-    dondeHacerteloSubtitulo: (estilo: string) => `Barberías que hacen ${estilo}`,
+    // D-135: cuántas lo hacen, simulación, ubicación y lejanía.
+    dondeHacerteloTotal: (total: number) =>
+      total === 1 ? '1 barbería hace este corte' : `${total} barberías hacen este corte`,
+    asiTeQuedaria: 'Así te quedaría',
+    imagenSimulada: 'Imagen simulada',
+    verCercanas: 'Ver las más cercanas',
+    sinCercanas: 'No hay barberías cerca que hagan este corte. Estas son las más próximas.',
+    unicaBarberia: 'Es la única que hace este corte por ahora',
+    unicaBarberiaLejos: 'Es la única que hace este corte por ahora y está lejos de ti',
+    verOtrasOpciones: 'Ver mis otras opciones',
+    masLejos: 'Más lejos',
+    sinUbicacion: 'Sin ubicación registrada',
     dondeHacerteloCargando: 'Buscando barberías con este estilo',
     dondeHacerteloVacioTitulo: 'Aún no hay barberías con este estilo',
     dondeHacerteloVacioTexto:
       'Ninguna barbería publicada ofrece este estilo todavía. Prueba con otro corte o explora todas las barberías.',
-    dondeHacerteloDesde: (precio: string, duracion: string) => `Desde ${precio} · ${duracion}`,
-    dondeHacerteloPista: 'Abre la reserva en esta barbería con el servicio elegido',
+    dondeHacerteloPista: 'Abre la barbería con este servicio marcado',
+    trabajosConCorte: 'Trabajos de la barbería con este corte',
+    servicioConCorte: (nombre: string) => `Servicio: ${nombre}`,
+    reservarEn: (barberia: string) => `Reservar en ${barberia}`,
     // Tu corte ideal (D-128): la imagen simulada vive solo en memoria (RN-IA-B).
     verComoQuedaria: 'Ver cómo me quedaría',
     reintentarSimulacion: 'Reintentar',
@@ -860,9 +877,8 @@ export const textos = {
         return `Te atiende: ${nombre}, ${calificacion} estrellas, ${resenas}`;
       },
       etiquetaTeAtiendeCualquiera: 'Te atiende: te asignamos uno al confirmar',
-      etiquetaTotal: (precio: string) => {
-        const valor = Number(precio);
-        const monto = (Number.isFinite(valor) ? valor.toFixed(2) : precio).replace('.', ',');
+      etiquetaTotal: (precio: string, exacto: boolean) => {
+        const monto = (exacto ? montoExacto(precio) : montoCorto(precio)).replace('.', ',');
         return `Total: ${monto} dólares`;
       },
       servicio: 'Servicio',

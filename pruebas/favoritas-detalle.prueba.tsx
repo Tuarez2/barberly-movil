@@ -114,7 +114,7 @@ describe('Detalle 2.0 (56:132)', () => {
     expect(screen.getByText('4.8 (12)')).toBeTruthy();
     expect(screen.getByTestId('icono-estrella', { includeHiddenElements: true })).toBeTruthy();
     expect(screen.getByText('Desde')).toBeTruthy();
-    expect(screen.getByText('$8.00')).toBeTruthy();
+    expect(screen.getByText('$8')).toBeTruthy();
   });
 
   it('con precioDesde "0.00" (sin servicios activos) no muestra "Desde $0.00"', async () => {

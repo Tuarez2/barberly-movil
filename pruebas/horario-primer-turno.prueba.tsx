@@ -848,7 +848,7 @@ describe('Barra en la pestaña Horario (D-124)', () => {
     await waitFor(() => expect(pedidosDeTurnos().length).toBeGreaterThanOrEqual(1));
 
     expect(barra().getByText('Corte')).toBeTruthy();
-    expect(barra().getByText('$25.00')).toBeTruthy();
+    expect(barra().getByText('$25')).toBeTruthy();
     expect(barra().getByRole('button', { name: 'Reservar' })).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-reservar'));
     expect(mockEmpujar).toHaveBeenCalledWith({
@@ -862,7 +862,7 @@ describe('Barra en la pestaña Horario (D-124)', () => {
 
     for (const pestana of ['Servicios', 'Barberos', 'Reseñas']) {
       await irA(pestana);
-      expect(barra().getByText('$25.00')).toBeTruthy();
+      expect(barra().getByText('$25')).toBeTruthy();
       expect(barra().getByRole('button', { name: /^Reservar/ })).toBeTruthy();
       expect(barra().queryByText('Reservar ese turno')).toBeNull();
     }

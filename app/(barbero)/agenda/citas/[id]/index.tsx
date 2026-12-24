@@ -226,7 +226,9 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
   // D-105: el personal cambia el servicio solo mientras ahora < terminaEn; después, Completar y Ausente.
   const puedeCambiarServicio = cita.estado === 'CONFIRMADA' && restante > 0;
   const anticipo = anticipoPagado(cita);
-  const precio = textos.detalleBarberia.precio;
+  // D-135: con anticipo o pago registrado hay una suma, y todo va con dos decimales.
+  const precio =
+    anticipo || cita.pago ? textos.detalleBarberia.precioExacto : textos.detalleBarberia.precio;
   const ocupada = ausente.isPending || cancelar.isPending;
 
   const llamar = () => {

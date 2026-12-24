@@ -25,6 +25,9 @@ import {
   guardarFotoAsesor,
 } from '@/asesor/foto-asesor';
 
+import type { Coordenadas } from '@/utilidades/ubicacion';
+
+import { redondearCoordenada } from './barberias';
 import { CLAVE_PERFIL } from './claves-sesion';
 import { asegurarTokenVigente, ErrorApi, pedir } from './cliente';
 import { crearFormularioFotos, crearFormularioImagen } from './subida-archivo';
@@ -429,12 +432,18 @@ export async function listarBarberiasPorEstilo(
   estilo: CodigoEstiloCorte,
   pagina = 1,
   limite = LIMITE_BARBERIAS_ESTILO,
+  coordenadas: Coordenadas | null = null,
 ): Promise<RespuestaBarberiasPorEstilo> {
   const parametros = new URLSearchParams({
     estilo,
     pagina: String(pagina),
     limite: String(limite),
   });
+  // D-135, RN-BUS-A: juntas, redondeadas a 3 decimales y solo en la consulta.
+  if (coordenadas) {
+    parametros.set('lat', String(redondearCoordenada(coordenadas.lat)));
+    parametros.set('lng', String(redondearCoordenada(coordenadas.lng)));
+  }
   const respuesta = await pedir<BarberiaPorEstilo[]>(
     `/asesor-estilo/barberias?${parametros.toString()}`,
     { autenticado: true },
@@ -449,13 +458,26 @@ export async function listarBarberiasPorEstilo(
   };
 }
 
-export function useBarberiasPorEstilo(estilo: CodigoEstiloCorte | null) {
-  return useInfiniteQuery<RespuestaBarberiasPorEstilo>({
-    queryKey: ['asesor', 'barberias', estilo],
-    enabled: estilo !== null,
+export function useBarberiasPorEstilo(
+  estilo: CodigoEstiloCorte | null,
+  coordenadas: Coordenadas | null = null,
+  habilitada = true,
+) {
+  return useInfiniteQuery({
+    // Las coordenadas viven solo en la caché en memoria: esta clave no se guarda en el teléfono.
+    queryKey: ['asesor', 'barberias', estilo, coordenadas],
+    enabled: habilitada && estilo !== null,
     initialPageParam: 1,
     queryFn: ({ pageParam }) =>
-      listarBarberiasPorEstilo(estilo as CodigoEstiloCorte, Number(pageParam)),
+      listarBarberiasPorEstilo(
+        estilo as CodigoEstiloCorte,
+        Number(pageParam),
+        LIMITE_BARBERIAS_ESTILO,
+        coordenadas,
+      ),
+    // Al llegar la ubicación se sigue viendo la lista anterior hasta que llega la ordenada.
+    placeholderData: (anterior, consultaAnterior) =>
+      consultaAnterior?.queryKey[2] === estilo ? anterior : undefined,
     getNextPageParam: (ultima) =>
       ultima.meta.pagina * ultima.meta.limite < ultima.meta.total
         ? ultima.meta.pagina + 1

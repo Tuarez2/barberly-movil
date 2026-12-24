@@ -552,7 +552,10 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const horaInicioTexto = horaLocal(iniciaEn, zona);
   const horaFinTexto = horaLocal(termina, zona);
   const fechaLarga = partesFecha(fechaActual).completa.replace(/,/g, '');
-  const precioTexto = tDetalle.precio(servicio.precio);
+  // D-135: si la barbería puede pedir anticipo, el total es parte de una suma de pago.
+  const precioTexto = barberia.anticipoPosible
+    ? tDetalle.precioExacto(servicio.precio)
+    : tDetalle.precio(servicio.precio);
   const duracionTexto = tDetalle.duracion(servicio.duracionMinutos);
   const progreso = progresoPaso(4, estado.sinPasoServicio, estado.barberoFijo);
   const colorLaton = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
@@ -574,7 +577,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         barbero.totalResenas,
       )
     : t.etiquetaTeAtiendeCualquiera;
-  const etiquetaTotal = t.etiquetaTotal(servicio.precio);
+  const etiquetaTotal = t.etiquetaTotal(servicio.precio, Boolean(barberia.anticipoPosible));
 
   return (
     <PantallaPaso

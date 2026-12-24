@@ -69,6 +69,7 @@ import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { useValorConRetardo } from '@/utilidades/retardo';
 import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
+import { MENSAJES_UBICACION } from '@/explorar/mensajes-ubicacion';
 import { obtenerUbicacion, obtenerUbicacionSiHayPermiso } from '@/utilidades/ubicacion';
 
 // busqueda.md, Pantallas: se busca 300 ms después de la última tecla.
@@ -81,12 +82,6 @@ const ANCHO_MINIMO_TARJETA = 180;
 const TAMANO_CIRCULO_VACIO = 56;
 const TAMANO_ICONO_VACIO = 24;
 const t = textos.explorar;
-const MENSAJES_UBICACION = {
-  negada: t.ubicacionNegada,
-  'no-disponible': t.ubicacionNoDisponible,
-  'tiempo-agotado': t.ubicacionTiempo,
-  error: t.ubicacionError,
-} as const;
 
 export default function Explorar() {
   const { perfil, invitado } = useSesion();

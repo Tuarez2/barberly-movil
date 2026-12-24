@@ -175,7 +175,7 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
     expect(screen.getByText('Motivo de Textured crop')).toBeTruthy();
     expect(screen.getByText('Motivo de Mid fade').props.numberOfLines).toBe(2);
     // Precio, duración y barberos van en la opción abierta.
-    expect(screen.getAllByText('$8.00 · 30 min')).toHaveLength(1);
+    expect(screen.getAllByText('$8 · 30 min')).toHaveLength(1);
     expect(screen.getByText('Con Luis, Mario')).toBeTruthy();
     expect(screen.queryByText('Cuarto corte')).toBeNull();
     expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar Textured crop');
@@ -198,7 +198,7 @@ describe('T5.5, T5.13: recomendaciones del asesor (59:139)', () => {
 
     expect(await screen.findByTestId('recomendacion-french-crop')).toBeTruthy();
     expect(screen.getByRole('header', { name: 'French crop' })).toBeTruthy();
-    expect(screen.getByText('Corte completo · $8.00 · 30 min')).toBeTruthy();
+    expect(screen.getByText('Corte completo · $8 · 30 min')).toBeTruthy();
     expect(screen.getByTestId('boton-reservar-corte')).toHaveTextContent('Reservar French crop');
 
     await fireEvent.press(screen.getByTestId('boton-reservar-corte'));
