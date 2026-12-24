@@ -34,6 +34,9 @@ type PropiedadesPresionable = Omit<PressableProps, 'style' | 'children'> & {
 
 // E4D.BG (D-140): la zona táctil es fija y cubre todo el botón; solo se anima lo que se ve. Ni el
 // elemento que recibe el toque ni ninguno que lo contenga se transforma al presionar.
+// La capa visual no crece sola: con `flexGrow` llenaría el alto libre de una pantalla sin
+// desplazamiento. El componente que necesite llenar su zona lo declara en su `estilo`, y va en la
+// lista de `pruebas/capa-visual.prueba.tsx`.
 export function Presionable({
   estiloZona,
   estilo,
@@ -45,11 +48,7 @@ export function Presionable({
     <Pressable {...propiedades} style={estiloZona}>
       {(estado) => (
         <Animated.View
-          style={[
-            estilos.visual,
-            typeof estilo === 'function' ? estilo(estado) : estilo,
-            estiloPresion,
-          ]}
+          style={[typeof estilo === 'function' ? estilo(estado) : estilo, estiloPresion]}
           testID={CAPA_VISUAL}
         >
           {typeof children === 'function' ? children(estado) : children}
@@ -121,8 +120,3 @@ export function TonoPresion({
     />
   );
 }
-
-const estilos = StyleSheet.create({
-  // Si la zona es más alta que el contenido (una fila que la estira), lo que se ve la llena.
-  visual: { flexGrow: 1 },
-});

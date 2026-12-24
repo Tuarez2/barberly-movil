@@ -249,6 +249,8 @@ const estilos = StyleSheet.create({
   tarjetaVertical: {
     borderRadius: radios.radioOpcion,
     borderWidth: 1,
+    // Las dos tarjetas de una fila miden lo mismo: la corta llena su zona.
+    flexGrow: 1,
     gap: espacios.espacio3,
     minHeight: 112,
     overflow: 'hidden',
