@@ -355,9 +355,7 @@ export default function PantallaReprogramarCita() {
             </View>
 
             <View style={estilos.bloqueCambio} testID="reprogramar-despues">
-              <Text style={[tipografia.bloque, { color: colores.colorTextoPrimario }]}>
-                {t.despues}
-              </Text>
+              <Text style={[tipografia.bloque, { color: colores.colorTinta }]}>{t.despues}</Text>
               <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
                 {despuesCuando}
               </Text>

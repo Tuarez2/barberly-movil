@@ -55,6 +55,8 @@ import { esMedioLado, type Indicacion } from '@/asesor/escaneo/logica';
 import { lineaDeApoyo, MensajeGuia } from '@/asesor/escaneo/mensaje-guia';
 import { ASPECTO_VISTA } from '@/asesor/escaneo/vista';
 import { descartarFotoAsesor } from '@/asesor/foto-asesor';
+import { useGuiaFotos } from '@/asesor/guia-fotos';
+import { ContenidoInstrucciones, InstruccionesSobreCamara } from '@/asesor/instrucciones-fotos';
 import { type FaseAnalisis, useIntentoAnalisis } from '@/asesor/intento-analisis';
 import { vigilarSegundoPlano } from '@/asesor/flujo-asesor';
 import { textoDelFallo } from '@/asesor/error-analisis';
@@ -63,7 +65,7 @@ import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
 import { textoLimites } from '@/asesor/limites';
 import { GuiaPose } from '@/asesor/silueta-pose';
 import { PantallaAnalizando } from '@/asesor/pantalla-analizando';
-import { recortarACabeza } from '@/asesor/recortar-foto';
+import { type EstadoFoto, type FotoRecortada, recortarACabeza } from '@/asesor/recortar-foto';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
@@ -248,6 +250,8 @@ export function PantallaAsesor({
   // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
   const [pose, setPose] = useState<PoseAsesor>('frente');
   const [fotos, setFotos] = useState<Partial<FotosAsesor>>({});
+  // D-136: lo que se vio en cada foto al recortarla; solo en memoria.
+  const [estados, setEstados] = useState<Partial<Record<PoseAsesor, EstadoFoto | null>>>({});
   // T10.84: tras frente y perfil se abre «Revisa tus fotos»; desde ahí se repite o se agrega una pose
   // y, al tomarla, se vuelve a la revisión (`desdeRevision`). El análisis solo sale de la revisión.
   const [fase, setFase] = useState<'captura' | 'revision'>('captura');
@@ -267,6 +271,9 @@ export function PantallaAsesor({
   // posterior falla, se deja entrar.
   const cortes = useCortesDisponibles(!barberiaId && enfocada);
   const sinCortes = !barberiaId && cortes.data === false && !cortes.isError;
+  // D-136: instrucciones de las fotos, solas la primera vez y desde el «?» de la cámara.
+  const guiaFotos = useGuiaFotos(perfil?.id);
+  const [ayudaAbierta, setAyudaAbierta] = useState(false);
 
   // D-129: abiertos los resultados, la pantalla de análisis se queda mientras entran, sin asomar la
   // cámara. Si en 1 s no perdió el foco, no queda atascada; si lo perdió, se suelta ya tapada (al
@@ -285,6 +292,7 @@ export function PantallaAsesor({
     temporalesIntento.current = [];
     setPose('frente');
     setFotos({});
+    setEstados({});
     setFase('captura');
     setDesdeRevision(false);
   }, []);
@@ -306,11 +314,13 @@ export function PantallaAsesor({
     if (!enfocada) {
       setPose('frente');
       setFotos({});
+      setEstados({});
       setFase('captura');
       setDesdeRevision(false);
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
       setCamaraLista(false);
       setVeloFlash(false);
+      setAyudaAbierta(false);
     } else {
       // D-129: al volver de los resultados se ve el inicio de la cámara.
       soltarAnalisis();
@@ -373,11 +383,14 @@ export function PantallaAsesor({
     Boolean(consulta.data?.sinCoincidencias),
     sinCortes,
   );
-  const camaraVisible =
+  const enCaptura =
     !noEncontrada &&
     Boolean(perfil?.consentimientoIaEn) &&
     vista === 'camara' &&
     fase === 'captura';
+  // D-136: la cámara no se abre hasta haber visto las instrucciones.
+  const camaraVisible = enCaptura && guiaFotos.vista === true;
+  const conInstrucciones = enCaptura && guiaFotos.vista === false;
   const modo = camaraVisible ? 'oscuro' : tema.modo;
   const colores = paletas[modo];
   const enRevision =
@@ -388,13 +401,15 @@ export function PantallaAsesor({
     Boolean(fotos.frente);
   // D-127, D-129: la cámara, la revisión, el análisis y su error usan toda la pantalla, sin el menú.
   const pantallaCompleta =
-    camaraVisible || enRevision || vista === 'analizando' || vista === 'fallo';
+    camaraVisible || conInstrucciones || enRevision || vista === 'analizando' || vista === 'fallo';
   useOcultarMenu(enPestana && pantallaCompleta);
   const pestanaPrevia = usePestanaPrevia();
 
   if (!perfil) return <PantallaCarga />;
   // Solo la primera vez: un reintento posterior no quita lo que ya está en pantalla.
   if (!barberiaId && cortes.isLoading && cortes.errorUpdateCount === 0) return <PantallaCarga />;
+  // D-136: se espera a saber si ya se vieron las instrucciones; es una lectura local.
+  if (enCaptura && guiaFotos.vista === null) return <PantallaCarga />;
 
   const cerrar = () => (router.canGoBack() ? router.back() : router.replace(EXPLORAR));
   const conConsentimiento = perfil.consentimientoIaEn !== null;
@@ -414,6 +429,7 @@ export function PantallaAsesor({
     setDesdeRevision(false);
     setPose('frente');
     setFotos({});
+    setEstados({});
     setCamaraLista(false);
     setLado('front');
   };
@@ -532,15 +548,19 @@ export function PantallaAsesor({
 
   // D-133: frente y lado se recortan a cabeza y hombros; la nuca no tiene rostro que buscar. Una
   // foto de un intento ya descartado no se recorta: `registrarFoto` la borra.
-  const recortarSiHaceFalta = (uri: string, destino: PoseAsesor, numero: number) =>
+  const recortarSiHaceFalta = (
+    uri: string,
+    destino: PoseAsesor,
+    numero: number,
+  ): Promise<FotoRecortada> =>
     destino === 'nuca' || !montado.current || numero !== numeroIntento.current
-      ? Promise.resolve(uri)
+      ? Promise.resolve({ uri, estado: null })
       : recortarACabeza(uri, temporalesIntento);
 
   // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false. Una foto
   // nueva de una pose que ya existía reemplaza solo esa y borra el archivo anterior.
   const registrarFoto = (
-    uri: string,
+    { uri, estado }: FotoRecortada,
     numero: number,
     destino: PoseAsesor = pose,
     aRevision: boolean = desdeRevision,
@@ -558,17 +578,11 @@ export function PantallaAsesor({
     }
     temporalesIntento.current.push(uri);
     setFotos({ ...fotos, [destino]: uri });
+    setEstados((previos) => ({ ...previos, [destino]: estado }));
     setPoseTomada(destino);
     if (aRevision || destino !== 'frente') irARevision();
     else pasarA('perfil');
     return true;
-  };
-
-  // La revisión se cancela: se borran las fotos y no se consulta nada (no descuenta).
-  const cancelarRevision = () => {
-    haptica.toque();
-    descartarIntento();
-    reiniciarIntento();
   };
 
   const quitarNuca = () => {
@@ -679,8 +693,8 @@ export function PantallaAsesor({
       capturaEnCurso.current = true;
       setCapturando(true);
       try {
-        const uri = await recortarSiHaceFalta(foto.uri, destino, numero);
-        if (registrarFoto(uri, numero, destino, aRevision)) {
+        const recortada = await recortarSiHaceFalta(foto.uri, destino, numero);
+        if (registrarFoto(recortada, numero, destino, aRevision)) {
           // Desde «foto no válida»: con una foto nueva se limpia el error y sigue el flujo normal.
           consulta.reset();
           setFallaFoto(false);
@@ -772,6 +786,10 @@ export function PantallaAsesor({
       salida?: boolean;
       // D-129: analizando, solo el título: sin X, subtítulo ni distintivo.
       soloTitulo?: boolean;
+      // D-136: solo el título, con la X: sin subtítulo, barbería ni «Estilos para ti».
+      sinSubtitulo?: boolean;
+      // D-136: «?» de la cámara, que vuelve a abrir las instrucciones.
+      ayuda?: boolean;
     } = {},
   ) => (
     <ForzarModo modo={modo}>
@@ -805,7 +823,7 @@ export function PantallaAsesor({
                 >
                   {t.titulo}
                 </Text>
-                {opciones.soloTitulo ? null : opciones.subtitulo ? (
+                {opciones.soloTitulo || opciones.sinSubtitulo ? null : opciones.subtitulo ? (
                   <Text
                     numberOfLines={1}
                     style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
@@ -832,6 +850,24 @@ export function PantallaAsesor({
                 ) : null}
                 {opciones.pasos !== undefined ? <BarrasPaso activa={opciones.pasos} /> : null}
               </View>
+              {opciones.ayuda ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.instrucciones.abrir}
+                  accessibilityState={{ disabled: capturando }}
+                  disabled={capturando}
+                  onPress={() => {
+                    // Con una foto en camino se espera a que entre.
+                    if (capturaEnCurso.current) return;
+                    haptica.toque();
+                    setAyudaAbierta(true);
+                  }}
+                  style={[estilos.cerrar, { backgroundColor: colores.colorSuperficie }]}
+                  testID="boton-ayuda-fotos"
+                >
+                  <Icono nombre="ayuda" color={colores.colorTinta} tamano={20} />
+                </Pressable>
+              ) : null}
               {opciones.soloTitulo || opciones.pasos !== undefined ? null : (
                 <View
                   style={[
@@ -970,12 +1006,17 @@ export function PantallaAsesor({
 
     if (analisis.fase.tipo === 'analizando') {
       const { fotos: enviadas, enviada, listo, sinFoto } = analisis.fase;
+      const [rasgos, cabello, cortesDe] = barberiaId
+        ? t.pasosAnalisis(nombreMostrar)
+        : t.pasosAnalisisApp;
       return marco(
         <PantallaAnalizando
           enviada={enviada}
           foto={sinFoto ? null : enviadas.frente}
+          fotoLado={sinFoto ? null : (enviadas.perfil ?? null)}
           listo={listo}
-          pasos={barberiaId ? t.pasosAnalisis(nombreMostrar) : t.pasosAnalisisApp}
+          // D-136: con foto de lado, el segundo paso mira también el corte que ya lleva.
+          pasos={[rasgos, enviadas.perfil ? t.pasoCabelloYCorte : cabello, cortesDe]}
         />,
         <Boton
           etiqueta={t.cancelarAnalisis}
@@ -1114,6 +1155,7 @@ export function PantallaAsesor({
           }}
           alQuitarNuca={quitarNuca}
           alRepetir={irACapturar}
+          estados={estados}
           fotos={fotos}
         />,
         <AccionesRevision
@@ -1126,11 +1168,25 @@ export function PantallaAsesor({
             haptica.toque();
             enviar(fotos);
           }}
-          alCancelar={cancelarRevision}
           enLinea={enLinea}
           ocupado={capturando}
         />,
-        { subtitulo: t.revision.subtitulo, salida: true },
+        { sinSubtitulo: true, salida: true },
+      );
+    }
+
+    if (conInstrucciones) {
+      return marco(
+        <ContenidoInstrucciones />,
+        <Boton
+          etiqueta={t.entendido}
+          alPresionar={() => {
+            haptica.toque();
+            guiaFotos.marcarVista();
+          }}
+          testID="boton-entendido-instrucciones"
+        />,
+        { sinSubtitulo: true, salida: true },
       );
     }
 
@@ -1138,8 +1194,14 @@ export function PantallaAsesor({
     // D-103: escaneo automático con la frontal o la trasera en frente y lado; la nuca y las cámaras
     // sin análisis solo capturan al tocar el botón.
     const escaneoAutomatico = conPermiso && pose !== 'nuca' && !sinAnalisis;
+    // D-136: con las instrucciones abiertas no se dispara; al cerrarlas, la cuenta empieza de cero.
     const escaneoActivo =
-      escaneoAutomatico && camaraLista && !capturando && !veloFlash && !consulta.isPending;
+      escaneoAutomatico &&
+      camaraLista &&
+      !capturando &&
+      !veloFlash &&
+      !consulta.isPending &&
+      !ayudaAbierta;
     const avisoError = fallaFoto
       ? t.errorFoto
       : consulta.isError
@@ -1224,7 +1286,7 @@ export function PantallaAsesor({
                       pose={pose}
                     />
                   ) : (
-                    <GuiaPose medioLado={esMedioLado(pose, lado === 'back')} pose={pose} />
+                    <GuiaPose pose={pose} />
                   )}
                   <SenalFotoTomada disparo={fotoTomada} pose={poseTomada} />
                   <BotonFlash
@@ -1271,6 +1333,14 @@ export function PantallaAsesor({
             </View>
           </Entrada>
         </View>
+        <InstruccionesSobreCamara
+          alCerrar={() => {
+            setAyudaAbierta(false);
+            setReinicioEscaneo((n) => n + 1);
+          }}
+          modo={tema.modo}
+          visible={ayudaAbierta}
+        />
         <HojaInferior
           visible={Boolean(avisoError) && !avisoCerrado}
           alCerrar={() => setAvisoCerrado(true)}
@@ -1418,6 +1488,7 @@ export function PantallaAsesor({
         fijo: true,
         pasos: paso,
         salida: true,
+        ayuda: true,
       },
     );
   }

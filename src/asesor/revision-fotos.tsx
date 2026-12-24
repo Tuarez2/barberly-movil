@@ -10,10 +10,12 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { FotosAsesor, PoseAsesor } from '@/api/asesor';
 import type { LimitesIa } from '@/api/contrato';
 import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
-import { textoLimites, textoRestantes } from '@/asesor/limites';
+import { textoRestantes } from '@/asesor/limites';
+import type { EstadoFoto } from '@/asesor/recortar-foto';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { HojaInferior } from '@/componentes/hoja-inferior';
+import { Icono } from '@/componentes/icono';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { espacios, radios, tipografia, useTema } from '@/tema';
@@ -60,14 +62,36 @@ function FotoTemporal({
   );
 }
 
+// D-136: cómo salió la foto. Es un aviso: recomienda repetir, pero nunca impide analizar.
+function EstadoDeFoto({ estado, pose }: { estado: EstadoFoto; pose: PoseAsesor }) {
+  const { colores } = useTema();
+  const bien = estado === 'bien';
+  const color = bien ? colores.colorExito : colores.colorAviso;
+  return (
+    <View style={estilos.estado} testID={`estado-${pose}`}>
+      <Icono nombre={bien ? 'check' : 'alerta'} color={color} tamano={16} />
+      <Text style={[tipografia.ayudaFuerte, estilos.textoEstado, { color }]}>
+        {t.revision.estado[estado]}
+      </Text>
+    </View>
+  );
+}
+
 interface PropiedadesRevision {
+  estados: Partial<Record<PoseAsesor, EstadoFoto | null>>;
   fotos: Partial<FotosAsesor>;
   alRepetir: (pose: PoseAsesor) => void;
   alAgregar: (pose: PoseAgregable, origen: 'camara' | 'galeria') => void;
   alQuitarNuca: () => void;
 }
 
-export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: PropiedadesRevision) {
+export function RevisionFotos({
+  estados,
+  fotos,
+  alRepetir,
+  alAgregar,
+  alQuitarNuca,
+}: PropiedadesRevision) {
   const { colores } = useTema();
   const [grande, setGrande] = useState<PoseAsesor | null>(null);
   const [agregando, setAgregando] = useState<PoseAgregable | null>(null);
@@ -94,6 +118,7 @@ export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: Pro
         const uri = fotos[pose];
         if (!uri) return null;
         const etiqueta = t.revision.fotoDe[pose];
+        const estado = estados[pose];
         return (
           <View
             key={pose}
@@ -125,6 +150,18 @@ export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: Pro
               >
                 {etiqueta}
               </Text>
+              {pose === 'nuca' ? (
+                <Text
+                  style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                  testID="ayuda-nuca"
+                >
+                  {t.revision.nucaAyuda}
+                </Text>
+              ) : null}
+              {/* Sin detección de rostro, solo la de frente lo dice: de lado puede no verse. */}
+              {estado && (estado !== 'sinRostro' || pose === 'frente') ? (
+                <EstadoDeFoto estado={estado} pose={pose} />
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t.revision.repetirFoto(etiqueta)}
@@ -132,7 +169,7 @@ export function RevisionFotos({ fotos, alRepetir, alAgregar, alQuitarNuca }: Pro
                 style={[estilos.accion, { borderColor: colores.colorBorde }]}
                 testID={`repetir-${pose}`}
               >
-                <Text style={[tipografia.textoChicoFuerte, { color: colores.colorAcentoTexto }]}>
+                <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
                   {t.revision.repetir}
                 </Text>
               </Pressable>
@@ -244,32 +281,22 @@ export function AccionesRevision({
   renuevaEn,
   limites,
   alAnalizar,
-  alCancelar,
 }: {
   enLinea: boolean;
   // D-133: se está recortando una foto que aún no entró.
   ocupado: boolean;
-  // Simulaciones que quedan este mes (IA-07), cuándo se renuevan y los límites de la API (D-128).
+  // Simulaciones que quedan este mes (IA-07), cuándo se renuevan y los límites de la API (D-128):
+  // aquí solo se avisa cuando quedan pocas (D-136).
   simulaciones: number;
   renuevaEn: string | null;
   limites: LimitesIa | undefined;
   alAnalizar: () => void;
-  alCancelar: () => void;
 }) {
   const { colores } = useTema();
   const conSimulacion = simulacionDisponibleRecordada();
-  const textoDeLimites = textoLimites(limites, { simulacion: conSimulacion, usaUna: false });
   const restantes = conSimulacion ? textoRestantes(simulaciones, renuevaEn, limites) : null;
   return (
     <>
-      {textoDeLimites ? (
-        <Text
-          style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
-          testID="limites-asesor"
-        >
-          {textoDeLimites}
-        </Text>
-      ) : null}
       {restantes ? (
         <Text
           style={[tipografia.ayuda, estilos.centrado, { color: colores.colorTextoSecundario }]}
@@ -284,12 +311,6 @@ export function AccionesRevision({
         deshabilitado={!enLinea || ocupado}
         alPresionar={alAnalizar}
         testID="boton-analizar-fotos"
-      />
-      <Boton
-        etiqueta={t.revision.cancelar}
-        tipo="texto"
-        alPresionar={alCancelar}
-        testID="boton-cancelar-revision"
       />
     </>
   );
@@ -309,6 +330,8 @@ const estilos = StyleSheet.create({
   },
   marcoMiniatura: { borderRadius: radios.radioBoton, overflow: 'hidden' },
   datos: { flex: 1, gap: espacios.espacio2 },
+  estado: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
+  textoEstado: { flexShrink: 1 },
   accion: {
     alignItems: 'center',
     alignSelf: 'flex-start',

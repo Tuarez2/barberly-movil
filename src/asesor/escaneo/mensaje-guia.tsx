@@ -22,7 +22,8 @@ export function textoDeIndicacion(
   const grupo = trasera ? t.escaneo.trasera : t.escaneo;
   const medioLado = esMedioLado(pose, trasera);
   if (indicacion === 'sinRostro' || indicacion === 'centrar') {
-    return pose === 'perfil' && !medioLado ? grupo.ubicaSilueta : grupo.centraOvalo;
+    if (pose !== 'perfil') return grupo.centraOvalo;
+    return medioLado ? t.escaneo.ubicaSiluetaSelfie : grupo.ubicaSilueta;
   }
   if (indicacion === 'girarLado' && medioLado) return t.escaneo.girarPoco;
   if (indicacion === 'listo') return grupo.quieto;

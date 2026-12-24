@@ -9,6 +9,8 @@ import { StyleSheet, AppState, type AppStateStatus } from 'react-native';
 import { claveResultadoAsesor, comprimirFoto, type DatosConsultaEstilo } from '@/api/asesor';
 import { descartarFotoAsesor, fotoAsesor } from '@/asesor/foto-asesor';
 import type { PerfilUsuario } from '@/api/contrato';
+import type { EstadoFoto, FotoRecortada } from '@/asesor/recortar-foto';
+import { colores } from '@/tema/colores';
 
 import Asesor from '../app/(cliente)/barberias/[id]/asesor';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
@@ -23,8 +25,9 @@ const mockBorrados: string[] = [];
 const mockRedimensionar = jest.fn();
 const mockGuardar = jest.fn();
 // D-133: por defecto la foto pasa tal cual; el recorte tiene sus propias pruebas.
-const mockRecortar = jest.fn((uri: string, _intento: { current: string[] }) =>
-  Promise.resolve(uri),
+const mockRecortar = jest.fn(
+  (uri: string, _intento: { current: string[] }): Promise<FotoRecortada> =>
+    Promise.resolve({ uri, estado: null }),
 );
 let mockEnfocada = true;
 
@@ -526,7 +529,7 @@ describe('T10.69: simulaciones del mes (IA-07, D-102, D-127)', () => {
     await revisarSinFotoDeLado();
   }
 
-  it('D-128: la cámara no las muestra; la revisión muestra los límites y, con 2 o menos, las que quedan', async () => {
+  it('D-136: la cámara no las muestra; la revisión no dice los límites y, con 2 o menos, las que quedan', async () => {
     mockPerfil = {
       ...mockPerfilConConsentimiento,
       pruebasIaRestantes: 2,
@@ -542,12 +545,11 @@ describe('T10.69: simulaciones del mes (IA-07, D-102, D-127)', () => {
     expect(await screen.findByTestId('simulaciones-revision')).toHaveTextContent(
       'Te quedan 2 simulaciones este mes',
     );
-    expect(screen.getByTestId('limites-asesor').props.children).toBe(
-      '5 análisis al día y 6 simulaciones al mes.',
-    );
+    expect(screen.queryByTestId('limites-asesor')).toBeNull();
+    expect(screen.queryByText(/análisis al día/)).toBeNull();
   });
 
-  it('D-128: con más de 2 la revisión solo dice los límites', async () => {
+  it('D-136: con más de 2 la revisión no dice nada de simulaciones ni de límites', async () => {
     mockPerfil = {
       ...mockPerfilConConsentimiento,
       pruebasIaRestantes: 3,
@@ -557,7 +559,8 @@ describe('T10.69: simulaciones del mes (IA-07, D-102, D-127)', () => {
     await screen.findByTestId('boton-capturar');
     await hastaLaRevisionSoloDeFrente();
 
-    expect(await screen.findByTestId('limites-asesor')).toBeTruthy();
+    expect(await screen.findByTestId('boton-analizar-fotos')).toBeTruthy();
+    expect(screen.queryByTestId('limites-asesor')).toBeNull();
     expect(screen.queryByTestId('simulaciones-revision')).toBeNull();
   });
 
@@ -650,7 +653,9 @@ describe('T8.34: captura guiada frente → perfil → nuca (D-76, RN-27)', () =>
 
     // Al terminar frente y perfil: «Revisa tus fotos». Todavía no se analiza nada.
     expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
-    expect(screen.getByText('Revisa tus fotos')).toBeTruthy();
+    expect(screen.getByTestId('titulo-revision').props.accessibilityLabel).toBe(
+      'Revisa tus fotos.',
+    );
     expect(llamadasConsulta()).toHaveLength(0);
 
     // Nuca: opcional, desde la revisión, con la cámara trasera y el texto para quien sostiene el teléfono.
@@ -1230,11 +1235,15 @@ describe('T10.84: «Revisa tus fotos» antes de analizar (D-103, RN-27)', () => 
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
   });
 
-  it('cancelar borra las fotos temporales, no consulta (no descuenta) y vuelve a la cámara de frente', async () => {
+  it('D-136: sin «Cancelar» ni subtítulo repetido; la X borra las fotos y no consulta', async () => {
     await hastaLaRevision();
-    await fireEvent.press(screen.getByTestId('boton-cancelar-revision'));
+    expect(screen.queryByTestId('boton-cancelar-revision')).toBeNull();
+    expect(screen.queryByTestId('subtitulo-asesor')).toBeNull();
+    expect(screen.queryByTestId('nombre-barberia')).toBeNull();
+    expect(screen.queryByText('Revisa tus fotos')).toBeNull();
 
-    expect(await screen.findByTestId('guia-frente')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('boton-cerrar-asesor'));
+
     expect(mockBorrados).toEqual(expect.arrayContaining([FOTO_CAMARA, FOTO_PERFIL]));
     expect(llamadasConsulta()).toHaveLength(0);
   });
@@ -1384,8 +1393,8 @@ describe('D-133: mientras la foto se recorta', () => {
   const recorteEnEspera = () =>
     mockRecortar.mockImplementationOnce(
       () =>
-        new Promise<string>((resolver) => {
-          terminarRecorte = (uri) => act(async () => resolver(uri));
+        new Promise<FotoRecortada>((resolver) => {
+          terminarRecorte = (uri) => act(async () => resolver({ uri, estado: null }));
         }),
     );
 
@@ -1394,7 +1403,7 @@ describe('D-133: mientras la foto se recorta', () => {
       .mockResolvedValueOnce({ uri: FOTO_CAMARA })
       .mockResolvedValueOnce({ uri: PERFIL })
       .mockResolvedValueOnce({ uri: 'file:///cache/Camera/nuca.jpg' });
-    mockRecortar.mockImplementationOnce(() => Promise.resolve(RECORTADA));
+    mockRecortar.mockImplementationOnce(() => Promise.resolve({ uri: RECORTADA, estado: null }));
     await renderConConsultas(<Asesor />);
     await fireEvent.press(await screen.findByTestId('boton-capturar'));
     await screen.findByTestId('guia-perfil');
@@ -1444,8 +1453,9 @@ describe('D-133: mientras la foto se recorta', () => {
     });
     mockRecortar.mockImplementationOnce((uri, intento) => {
       intento.current.push(uri);
-      return new Promise<string>((resolver) => {
-        terminarRecorte = (recortada) => act(async () => resolver(recortada));
+      return new Promise<FotoRecortada>((resolver) => {
+        terminarRecorte = (recortada) =>
+          act(async () => resolver({ uri: recortada, estado: null }));
       });
     });
     await renderConConsultas(<Asesor />);
@@ -1487,5 +1497,108 @@ describe('D-133: mientras la foto se recorta', () => {
     mockRedimensionar.mockClear();
     await comprimirFoto(FOTO_CAMARA, temporales, true, [{ ancho: 4000, calidad: 0.9 }]);
     expect(mockRedimensionar).not.toHaveBeenCalled();
+  });
+});
+
+describe('D-136: cómo salió cada foto, en la revisión', () => {
+  const FOTO_PERFIL = 'file:///cache/Camera/perfil.jpg';
+  const TEXTOS: Record<EstadoFoto, string> = {
+    bien: 'Se ve bien',
+    caraCortada: 'Tu cara sale cortada',
+    cabelloCortado: 'Tu cabello sale cortado',
+    variasPersonas: 'Se ve más de una persona',
+    sinRostro: 'No vemos bien tu cara',
+  };
+  const ESTADOS = Object.keys(TEXTOS) as EstadoFoto[];
+  const conEstado = (estado: EstadoFoto | null) =>
+    mockRecortar.mockImplementationOnce((uri) => Promise.resolve({ uri, estado }));
+
+  // Toma frente y lado, cada una con su estado, y llega a la revisión.
+  async function revisar(frente: EstadoFoto | null, lado: EstadoFoto | null) {
+    mockTomarFoto
+      .mockResolvedValueOnce({ uri: FOTO_CAMARA })
+      .mockResolvedValueOnce({ uri: FOTO_PERFIL });
+    conEstado(frente);
+    conEstado(lado);
+    api({ status: 200, cuerpo: { datos: RESULTADO } });
+    await renderConConsultas(<Asesor />);
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('guia-perfil');
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await screen.findByTestId('revision-perfil');
+  }
+
+  it.each(ESTADOS)('de frente, «%s»: lo dice y no bloquea', async (estado) => {
+    await revisar(estado, null);
+
+    expect(screen.getByTestId('estado-frente')).toHaveTextContent(TEXTOS[estado]);
+    const icono = estado === 'bien' ? 'icono-check' : 'icono-alerta';
+    expect(
+      within(screen.getByTestId('estado-frente')).getByTestId(icono, {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('estado-perfil')).toBeNull();
+    expect(screen.getByTestId('boton-analizar-fotos')).toBeEnabled();
+    await fireEvent.press(screen.getByTestId('boton-analizar-fotos'));
+    await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
+  });
+
+  it.each(ESTADOS.filter((estado) => estado !== 'sinRostro'))(
+    'de lado, «%s»: lo dice y no bloquea',
+    async (estado) => {
+      await revisar(null, estado);
+
+      expect(screen.getByTestId('estado-perfil')).toHaveTextContent(TEXTOS[estado]);
+      expect(screen.queryByTestId('estado-frente')).toBeNull();
+      expect(screen.getByTestId('boton-analizar-fotos')).toBeEnabled();
+    },
+  );
+
+  it('de lado sin rostro detectado no dice nada', async () => {
+    await revisar('bien', 'sinRostro');
+
+    expect(screen.queryByTestId('estado-perfil')).toBeNull();
+    expect(screen.queryByText('No vemos bien tu cara')).toBeNull();
+    expect(screen.getByTestId('estado-frente')).toHaveTextContent('Se ve bien');
+  });
+
+  it('repetir una foto actualiza su estado y deja el de las demás', async () => {
+    await revisar('bien', 'caraCortada');
+    mockTomarFoto.mockResolvedValueOnce({ uri: 'file:///cache/Camera/perfil-2.jpg' });
+    conEstado('cabelloCortado');
+
+    await fireEvent.press(screen.getByTestId('repetir-perfil'));
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+
+    await screen.findByTestId('revision-perfil');
+    expect(screen.getByTestId('estado-perfil')).toHaveTextContent('Tu cabello sale cortado');
+    expect(screen.getByTestId('estado-frente')).toHaveTextContent('Se ve bien');
+  });
+
+  it('una foto de galería también trae su estado', async () => {
+    await revisar('bien', 'bien');
+    mockGaleria.mockResolvedValueOnce({ canceled: false, assets: [{ uri: FOTO_GALERIA }] });
+    conEstado('variasPersonas');
+
+    await fireEvent.press(screen.getByTestId('repetir-frente'));
+    await fireEvent.press(await screen.findByTestId('boton-galeria'));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('estado-frente')).toHaveTextContent('Se ve más de una persona'),
+    );
+  });
+
+  it('la nuca no lleva estado: dice para qué sirve; «Repetir» va en tinta', async () => {
+    await revisar('bien', 'bien');
+    mockTomarFoto.mockResolvedValueOnce({ uri: 'file:///cache/Camera/nuca.jpg' });
+    await agregarNucaConCamara();
+
+    await screen.findByTestId('revision-nuca');
+    expect(screen.queryByTestId('estado-nuca')).toBeNull();
+    expect(screen.getByTestId('ayuda-nuca')).toHaveTextContent('Ayuda a elegir el degradado');
+    expect(within(screen.getByTestId('repetir-frente')).getByText('Repetir')).toHaveStyle({
+      color: colores.claro.colorTinta,
+    });
   });
 });

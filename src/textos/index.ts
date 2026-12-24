@@ -470,15 +470,30 @@ export const textos = {
         lado: 'Con esta foto verá cómo le quedaría el corte',
       },
     },
+    // D-136: instrucciones de la primera vez y del «?» de la cámara.
+    instrucciones: {
+      titulo: ['Así salen mejor ', 'tus fotos'] as const,
+      frente: 'Mira a la cámara, con todo tu cabello dentro del óvalo',
+      lado: 'Gira solo un poco: debes seguir viendo la pantalla',
+      nota: 'Buena luz, sin gorra y solo tú en la foto',
+      abrir: 'Ver cómo tomar las fotos',
+    },
     // Pantalla «Revisa tus fotos» (T10.84, D-103): el análisis se envía solo con «Analizar mis fotos».
     revision: {
-      subtitulo: 'Revisa tus fotos',
       titulo: ['Revisa tus ', 'fotos.'],
       ayuda:
         'Toca una foto para verla en grande. Se analizan solo al tocar «Analizar mis fotos» y no se guardan.',
       analizar: 'Analizar mis fotos',
-      cancelar: 'Cancelar',
       repetir: 'Repetir',
+      // D-136: cómo salió cada foto y para qué sirve la nuca.
+      estado: {
+        bien: 'Se ve bien',
+        caraCortada: 'Tu cara sale cortada',
+        cabelloCortado: 'Tu cabello sale cortado',
+        variasPersonas: 'Se ve más de una persona',
+        sinRostro: 'No vemos bien tu cara',
+      },
+      nucaAyuda: 'Ayuda a elegir el degradado',
       repetirFoto: (foto: string) => `Repetir ${foto.toLowerCase()}`,
       verEnGrande: (foto: string) => `${foto}. Toca para verla en grande`,
       cerrarFoto: 'Cerrar la foto',
@@ -509,7 +524,8 @@ export const textos = {
       cabello: 'Aléjate un poco, que se vea tu cabello',
       mirarFrente: 'Mira al frente',
       girarLado: 'Gira la cabeza de lado',
-      girarPoco: 'Gira un poco la cabeza, sin dejar de mirar la pantalla',
+      ubicaSiluetaSelfie: 'Ubica tu rostro en la silueta, sin dejar de ver la pantalla',
+      girarPoco: 'Gira un poco la cabeza, sin dejar de ver la pantalla',
       giraMas: 'Gira un poco más',
       giraMenos: 'Gira un poco menos',
       enderezar: 'Endereza la cabeza',
@@ -565,6 +581,7 @@ export const textos = {
     pasosAnalisis: (barberia: string) =>
       ['Forma del rostro', 'Tipo y largo del cabello', `Cortes de ${barberia}`] as const,
     pasosAnalisisApp: ['Forma del rostro', 'Tipo y largo del cabello', 'Estilos para ti'] as const,
+    pasoCabelloYCorte: 'Tu cabello y tu corte actual',
     subtituloApp: 'Estilos para ti',
     estaBarberia: 'esta barbería',
     pasoHecho: (paso: string) => `${paso}, listo`,

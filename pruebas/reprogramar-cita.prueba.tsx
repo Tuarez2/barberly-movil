@@ -10,6 +10,7 @@ import { AccessibilityInfo, Linking } from 'react-native';
 import type { CitaConFoto, DetalleBarberia, PerfilUsuario } from '@/api/contrato';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
+import { colores } from '@/tema/colores';
 
 jest.setTimeout(30_000);
 
@@ -459,6 +460,10 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
     expect(within(bloqueAntes).getByText('Carlos')).toBeTruthy();
     expect(within(bloqueDespues).getByText('Luis')).toBeTruthy();
     expect(screen.queryByTestId('aviso-nueva-hora-no-cancelable')).toBeNull();
+    // D-136: «Después» va en tinta; solo la flecha sigue en rojo.
+    expect(within(bloqueDespues).getByText(textos.detalleCita.reprogramar.despues)).toHaveStyle({
+      color: colores.claro.colorTinta,
+    });
 
     // Confirmar el cambio.
     await fireEvent.press(screen.getByTestId('boton-confirmar-reprogramar'));

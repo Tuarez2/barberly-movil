@@ -73,7 +73,7 @@ jest.mock('@/asesor/escaneo/disparador', () => {
 });
 // D-133: el recorte tiene sus propias pruebas (recortar-foto); aquí la foto pasa tal cual.
 jest.mock('@/asesor/recortar-foto', () => ({
-  recortarACabeza: (uri: string) => Promise.resolve(uri),
+  recortarACabeza: (uri: string) => Promise.resolve({ uri, estado: null }),
 }));
 jest.mock('expo-image-picker', () => ({
   launchImageLibraryAsync: (...argumentos: unknown[]) => mockGaleria(...argumentos),
@@ -140,6 +140,8 @@ function simular(opciones: {
   narizX?: number;
   roll?: number;
   caja?: Caja;
+  // La frontal entrega el cuadro sin voltear y la vista lo muestra en espejo.
+  espejo?: boolean;
 }) {
   if (lecturas) clearInterval(lecturas);
   const publicar = () => {
@@ -147,7 +149,9 @@ function simular(opciones: {
     const cara =
       opciones.yaw === null ? null : rostro(opciones.yaw, opciones.narizX, opciones.roll);
     publicarRostros(
-      cara ? [{ ...cara, ...(opciones.caja && { bounds: opciones.caja }) }] : [],
+      cara
+        ? [{ ...cara, ...(opciones.caja && { bounds: opciones.caja }), espejo: opciones.espejo }]
+        : [],
       ahora,
     );
     publicarBrillo(opciones.brillo, ahora);
@@ -311,6 +315,17 @@ describe('D-127: una sola guía fija por pose', () => {
     expect(await screen.findByTestId('silueta-mira-izquierda', OCULTOS)).toBeTruthy();
   });
 
+  it('de lado en selfie: la silueta mira hacia la nariz, también vista en espejo', async () => {
+    await irADeLado();
+    expect(screen.getByTestId('silueta-mira-izquierda', OCULTOS)).toBeTruthy();
+
+    // En el cuadro, la nariz a la izquierda de la cara; en espejo se ve a la derecha.
+    simular({ yaw: 20, brillo: 130, narizX: 440, espejo: true });
+    expect(await screen.findByTestId('silueta-mira-derecha', OCULTOS)).toBeTruthy();
+    simular({ yaw: 20, brillo: 130, narizX: 560, espejo: true });
+    expect(await screen.findByTestId('silueta-mira-izquierda', OCULTOS)).toBeTruthy();
+  });
+
   it('la silueta sigue a la nariz también con la trasera', async () => {
     await irADeLado(true);
     simular({ yaw: 20 * SIGNO_YAW_IZQUIERDA, brillo: 130, narizX: 560 });
@@ -397,9 +412,9 @@ describe('T10.75, D-127: captura automática', () => {
     expect(mockTomarFoto).not.toHaveBeenCalled();
   });
 
-  it('de lado en selfie: pide girar un poco, 24° no basta, 25° dispara y la nuca se toma tocando', async () => {
+  it('de lado en selfie: pide girar un poco, 24° no basta, 61° es de más, 60° dispara y la nuca se toma tocando', async () => {
     await irADeLado();
-    await esperarIndicacion('Gira un poco la cabeza, sin dejar de mirar la pantalla');
+    await esperarIndicacion('Gira un poco la cabeza, sin dejar de ver la pantalla');
     expect(apoyo()).toHaveTextContent('Vibrará cuando la foto esté lista');
 
     simular({ yaw: 24 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
@@ -407,7 +422,12 @@ describe('T10.75, D-127: captura automática', () => {
     await pausa(900);
     expect(mockTomarFoto).toHaveBeenCalledTimes(1);
 
-    simular({ yaw: 25 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    simular({ yaw: 61 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
+    await esperarIndicacion('Gira un poco menos');
+    await pausa(900);
+    expect(mockTomarFoto).toHaveBeenCalledTimes(1);
+
+    simular({ yaw: 60 * SIGNO_YAW_IZQUIERDA, brillo: 130 });
     await esperarFotos(2);
     expect(await screen.findByTestId('revision-perfil')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('agregar-nuca'));
@@ -440,16 +460,16 @@ describe('T10.75, D-127: captura automática', () => {
     await esperarFotos(2);
   });
 
-  it('al cambiar de cámara de lado cambian la guía y los textos, y la cuenta empieza de cero', async () => {
+  it('de lado, la silueta está en las dos cámaras; al cambiar, cambian los textos y la cuenta empieza de cero', async () => {
     ajustarUmbral('selfieEstableMs', 100);
     await irADeLado();
     const silueta = () => screen.queryByTestId('silueta-mira-izquierda', OCULTOS);
     const ovaloDeLado = () =>
       within(screen.getByTestId('guia-perfil', OCULTOS)).queryAllByTestId('ovalo-guia', OCULTOS);
-    expect(ovaloDeLado()).toHaveLength(2);
-    expect(silueta()).toBeNull();
+    expect(silueta()).toBeTruthy();
+    expect(ovaloDeLado()).toHaveLength(0);
     simular({ yaw: 0, brillo: 130, caja: { x: 750, y: 250, width: 250, height: 500 } });
-    await esperarIndicacion('Centra tu rostro en el óvalo');
+    await esperarIndicacion('Ubica tu rostro en la silueta, sin dejar de ver la pantalla');
     simular({ yaw: 25, brillo: 130 });
     await esperarIndicacion('Perfecto, no te muevas');
 
@@ -462,9 +482,9 @@ describe('T10.75, D-127: captura automática', () => {
     expect(apoyo()).toHaveTextContent('Con esta foto verá cómo le quedaría el corte');
 
     await fireEvent.press(screen.getByTestId('boton-girar-camara'));
-    expect(ovaloDeLado()).toHaveLength(2);
-    expect(silueta()).toBeNull();
-    await esperarIndicacion('Gira un poco la cabeza, sin dejar de mirar la pantalla');
+    expect(silueta()).toBeTruthy();
+    expect(ovaloDeLado()).toHaveLength(0);
+    await esperarIndicacion('Gira un poco la cabeza, sin dejar de ver la pantalla');
   });
 
   it('en selfie de lado vibra suave al estar en posición y distinto con la foto, sin toques de más', async () => {

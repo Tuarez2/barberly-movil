@@ -1,6 +1,11 @@
 // D-133: recorte a cabeza y hombros (RN-27). Se simulan la compresión de imágenes, el detector de
 // rostro y el sistema de archivos: aquí se prueba la geometría y qué archivos quedan.
-import { calcularRecorte, type CajaRostro, recortarACabeza } from '@/asesor/recortar-foto';
+import {
+  calcularRecorte,
+  type CajaRostro,
+  estadoDeFoto,
+  recortarACabeza,
+} from '@/asesor/recortar-foto';
 
 const mockBorrados: string[] = [];
 const mockRecortes = jest.fn();
@@ -171,6 +176,50 @@ describe('D-133: el recorte, sobre la foto ya derecha', () => {
   });
 });
 
+describe('D-136: cómo salió la foto (3000 × 4000, cara de 300 × 360)', () => {
+  const estado = (...rostros: CajaRostro[]) => estadoDeFoto(rostros, 3000, 4000);
+
+  it('centrada y con sitio arriba: se ve bien', () => {
+    expect(estado(rostro(1350, 1500))).toBe('bien');
+  });
+
+  // El margen de un borde es el 1 %: 30 px de ancho y 40 px de alto.
+  it.each([
+    ['la izquierda', rostro(30, 1500), rostro(31, 1500)],
+    ['la derecha', rostro(2670, 1500), rostro(2669, 1500)],
+    ['abajo', rostro(1350, 3600), rostro(1350, 3599)],
+  ])('cara pegada a %s: cortada; un píxel adentro, no', (_borde, fuera, dentro) => {
+    expect(estado(fuera)).toBe('caraCortada');
+    expect(estado(dentro)).toBe('bien');
+  });
+
+  it('una caja que se sale de la foto es cara cortada, antes que cabello cortado', () => {
+    expect(estado(rostro(-20, 1500))).toBe('caraCortada');
+    expect(estado(rostro(1350, 40))).toBe('caraCortada');
+    expect(estado(rostro(1350, -5))).toBe('caraCortada');
+  });
+
+  // 0,15 de 360 px de cara son 54 px sobre ella.
+  it('con menos de 0,15 del alto de la cara arriba, el cabello sale cortado', () => {
+    expect(estado(rostro(1350, 53))).toBe('cabelloCortado');
+    expect(estado(rostro(1350, 54))).toBe('bien');
+  });
+
+  it('dos caras parecidas: más de una persona, antes que cualquier corte', () => {
+    expect(estado(rostro(500, 1500), rostro(2000, 1500, 260, 300))).toBe('variasPersonas');
+    expect(estado(rostro(0, 0), rostro(2000, 1500, 260, 300))).toBe('variasPersonas');
+  });
+
+  it('una cara lejana mucho más pequeña no cuenta como otra persona', () => {
+    expect(estado(rostro(1350, 1500), rostro(100, 200, 90, 110))).toBe('bien');
+  });
+
+  it('sin cara, o con una caja vacía: no se ve la cara', () => {
+    expect(estado()).toBe('sinRostro');
+    expect(estado(rostro(10, 10, 0, 0))).toBe('sinRostro');
+  });
+});
+
 describe('D-133, RN-27: qué archivos quedan al recortar', () => {
   const intento = { current: [] as string[] };
 
@@ -187,7 +236,12 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
   });
 
   it('devuelve la recortada y borra la copia de detección y la original', async () => {
-    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(RECORTADA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toEqual({
+      uri: RECORTADA,
+      estado: 'bien',
+    });
+    // D-136: el estado sale de la misma búsqueda del recorte.
+    expect(mockDetectar).toHaveBeenCalledTimes(1);
 
     expect(mockDetectar).toHaveBeenCalledWith(REDUCIDA);
     // Las cajas vuelven a píxeles de la original.
@@ -220,15 +274,21 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
 
   it('sin rostro devuelve la original, que no se borra', async () => {
     mockDetectar.mockReturnValue([]);
-    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(GALERIA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toEqual({
+      uri: GALERIA,
+      estado: 'sinRostro',
+    });
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 
-  it('si el detector falla devuelve la original y borra la copia', async () => {
+  it('si el detector falla devuelve la original sin decir nada y borra la copia', async () => {
     mockDetectar.mockImplementation(() => {
       throw new Error('sin detector');
     });
-    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(GALERIA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toEqual({
+      uri: GALERIA,
+      estado: null,
+    });
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 
@@ -238,13 +298,15 @@ describe('D-133, RN-27: qué archivos quedan al recortar', () => {
         ? Promise.reject(new Error('sin espacio'))
         : Promise.resolve({ uri: REDUCIDA }),
     );
-    await expect(recortarACabeza(GALERIA, intento)).resolves.toBe(GALERIA);
+    await expect(recortarACabeza(GALERIA, intento)).resolves.toMatchObject({ uri: GALERIA });
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 
   it('nunca borra un archivo de fuera de la caché de la app', async () => {
     const deLaGaleria = 'file:///storage/emulated/0/DCIM/yo.jpg';
-    await expect(recortarACabeza(deLaGaleria, intento)).resolves.toBe(RECORTADA);
+    await expect(recortarACabeza(deLaGaleria, intento)).resolves.toMatchObject({
+      uri: RECORTADA,
+    });
     expect(mockBorrados).toEqual([REDUCIDA]);
   });
 

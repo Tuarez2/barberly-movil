@@ -76,6 +76,40 @@ export function calcularRecorte(
   };
 }
 
+// D-136: lo que la revisión dice de una foto, con los rostros que ya se buscaron para el recorte.
+export type EstadoFoto = 'bien' | 'caraCortada' | 'cabelloCortado' | 'variasPersonas' | 'sinRostro';
+
+// Una caja a menos de este margen de un borde (en partes de la foto) está cortada.
+export const MARGEN_BORDE = 0.01;
+// Espacio mínimo sobre el rostro, en altos de cara, para que entre el cabello.
+export const CABELLO_MINIMO = 0.15;
+
+// En píxeles de la foto ya derecha, como el recorte.
+export function estadoDeFoto(
+  rostros: readonly CajaRostro[],
+  ancho: number,
+  alto: number,
+): EstadoFoto {
+  const rostro = principal(rostros);
+  if (!rostro) return rostros.length > 1 ? 'variasPersonas' : 'sinRostro';
+  if (!(rostro.width > 0) || !(rostro.height > 0)) return 'sinRostro';
+  if (
+    rostro.x <= ancho * MARGEN_BORDE ||
+    rostro.y <= alto * MARGEN_BORDE ||
+    rostro.x + rostro.width >= ancho * (1 - MARGEN_BORDE) ||
+    rostro.y + rostro.height >= alto * (1 - MARGEN_BORDE)
+  ) {
+    return 'caraCortada';
+  }
+  return rostro.y < rostro.height * CABELLO_MINIMO ? 'cabelloCortado' : 'bien';
+}
+
+export interface FotoRecortada {
+  uri: string;
+  // null si no se pudo buscar el rostro: la revisión no dice nada.
+  estado: EstadoFoto | null;
+}
+
 let detector: ImageFaceDetector | null = null;
 
 // Síncrono.
@@ -99,14 +133,16 @@ function registrarDuracion(que: string, inicio: number): void {
   }
 }
 
-// Devuelve la foto recortada (y borra la original si está en la caché) o la misma que recibió.
+// Devuelve la foto recortada (y borra la original si está en la caché) o la misma que recibió, con
+// lo que se vio en ella.
 // `intento`: los archivos por borrar del intento. Cada uno se anota en cuanto existe, así salir o
 // pasar a segundo plano lo borra sin esperar a que termine el recorte (RN-27).
 export async function recortarACabeza(
   uri: string,
   intento: { current: string[] },
-): Promise<string> {
+): Promise<FotoRecortada> {
   const inicio = Date.now();
+  let estado: EstadoFoto | null = null;
   const abiertos: { release: () => void }[] = [];
   const temporales: string[] = [];
   // Los que dejan de estar pendientes al terminar: la recortada la anota quien la recibe.
@@ -138,8 +174,9 @@ export async function recortarACabeza(
       width: caja.width * escala,
       height: caja.height * escala,
     }));
+    estado = estadoDeFoto(rostros, original.width, original.height);
     const recorte = calcularRecorte(rostros, original.width, original.height);
-    if (!recorte) return uri;
+    if (!recorte) return { uri, estado };
     const contexto = ImageManipulator.manipulate(original).crop(recorte);
     // Nunca se agranda: solo se reduce lo que pasa de lo que se va a subir.
     if (recorte.width > ANCHO_FOTO_ASESOR) contexto.resize({ width: ANCHO_FOTO_ASESOR });
@@ -147,9 +184,9 @@ export async function recortarACabeza(
     const guardada = await recortada.saveAsync({ format: SaveFormat.JPEG, compress: 0.95 });
     anotar(guardada.uri);
     borrarTemporales([uri]);
-    return guardada.uri;
+    return { uri: guardada.uri, estado };
   } catch {
-    return uri;
+    return { uri, estado };
   } finally {
     borrarTemporales(temporales);
     intento.current = intento.current.filter((archivo) => !anotados.includes(archivo));

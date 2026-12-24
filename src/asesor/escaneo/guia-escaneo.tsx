@@ -13,7 +13,6 @@ import { GuiaPose } from '../silueta-pose';
 import { aLecturaEscaneo, leerLecturas, useLecturas } from './lecturas';
 import {
   type Diagnostico,
-  esMedioLado,
   estadoInicial,
   evaluarEscaneo,
   type EstadoEscaneo,
@@ -160,7 +159,6 @@ export function GuiaEscaneo({
         <GuiaPose
           completa={guiaCompleta(indicacion)}
           lado={diagnostico?.ladoGiro ?? null}
-          medioLado={esMedioLado(pose, trasera)}
           pose={pose}
         />
         {__DEV__ && panel ? <CajaDepuracion ancho={vista.ancho} alto={vista.alto} /> : null}

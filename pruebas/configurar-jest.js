@@ -36,3 +36,9 @@ const { onlineManager } = require('@tanstack/react-query');
 beforeEach(() => {
   onlineManager.setOnline(true);
 });
+
+// D-136: en las pruebas, las instrucciones de las fotos ya se vieron; instrucciones-fotos.prueba.tsx
+// usa la marca real.
+jest.mock('@/asesor/guia-fotos', () => ({
+  useGuiaFotos: () => ({ vista: true, marcarVista: () => undefined }),
+}));

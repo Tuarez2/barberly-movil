@@ -175,18 +175,48 @@ export function publicarRostros(rostros: readonly RostroDetectado[], ahora = Dat
   });
 }
 
-// Solo desarrollo: ancho y alto de la última foto, para comprobar en el panel qué abarca respecto a
-// la vista previa. Son dos números; ni la foto ni su ruta se guardan o registran (RN-27).
+// Solo desarrollo: medidas de la última foto de la cámara y lo que se veía del rostro al dispararla,
+// para calibrar el encuadre desde el panel (D-136). Solo números en memoria; ni la foto ni su ruta se
+// guardan, y nada de esto se registra (RN-27).
+export interface RostroAlDisparar {
+  yaw: number | null;
+  tamano: number | null;
+  centroX: number | null;
+  centroY: number | null;
+  anchoCara: number | null;
+  narizDesvio: number | null;
+  trasera: boolean;
+}
+
 export interface MedidaFoto {
   ancho: number;
   alto: number;
+  rostro: RostroAlDisparar | null;
+}
+
+export function rostroAlDisparar(trasera: boolean, ahora = Date.now()): RostroAlDisparar | null {
+  if (!__DEV__) return null;
+  const lectura = aLecturaEscaneo(leerLecturas(), ahora);
+  return {
+    yaw: lectura.yaw,
+    tamano: lectura.tamano,
+    centroX: lectura.centroX,
+    centroY: lectura.centroY,
+    anchoCara: lectura.anchoCara ?? null,
+    narizDesvio: lectura.narizDesvio ?? null,
+    trasera,
+  };
 }
 
 let medidaFoto: MedidaFoto | null = null;
 
-export function publicarMedidaFoto(ancho: number, alto: number) {
+export function publicarMedidaFoto(
+  ancho: number,
+  alto: number,
+  rostro: RostroAlDisparar | null = null,
+) {
   if (!__DEV__ || !(ancho > 0) || !(alto > 0)) return;
-  medidaFoto = { ancho, alto };
+  medidaFoto = { ancho, alto, rostro };
   for (const oyente of oyentes) oyente();
 }
 
