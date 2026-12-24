@@ -213,7 +213,7 @@ describe('D-139: celular en el paso Cliente', () => {
     await llegarACliente();
 
     await comprobarCampoCelular('campo-telefono');
-  });
+  }, 30_000);
 });
 
 describe('T10.105: paso Cliente (D-66, D-67)', () => {

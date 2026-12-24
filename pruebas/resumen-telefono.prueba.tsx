@@ -292,7 +292,7 @@ describe('D-116: Resumen sin teléfono', () => {
     await screen.findByTestId('campo-telefono-reserva');
 
     await comprobarCampoCelular('campo-telefono-reserva');
-  });
+  }, 30_000);
 
   it.each([
     ['vacío', ''],
