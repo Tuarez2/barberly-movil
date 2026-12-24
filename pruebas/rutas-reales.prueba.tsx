@@ -10,6 +10,8 @@ import { notifyManager, type QueryClient } from '@tanstack/react-query';
 import * as WebBrowser from 'expo-web-browser';
 import * as Notifications from 'expo-notifications';
 import { within } from '@testing-library/react-native';
+import { BackHandler } from 'react-native';
+import { claveServicios } from '@/api/barberias';
 import {
   act,
   fireEvent,
@@ -1554,4 +1556,143 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       ).toMatchObject({ disabled: false }),
     );
   });
+});
+
+// Atrás de Android como lo despacha el sistema: del último manejador registrado al primero.
+type ManejadorAtras = Parameters<typeof BackHandler.addEventListener>[1];
+const manejadoresAtras: ManejadorAtras[] = [];
+function atrasDeAndroid(): boolean {
+  for (let i = manejadoresAtras.length - 1; i >= 0; i -= 1) {
+    if (manejadoresAtras[i]?.({ type: 'hardwareBackPress', timeStamp: 0 })) return true;
+  }
+  return false;
+}
+
+describe('D-140: quien regresa durante una comprobación no es llevado a otra pantalla', () => {
+  beforeEach(() => {
+    manejadoresAtras.length = 0;
+    jest.spyOn(BackHandler, 'addEventListener').mockImplementation((evento, manejador) => {
+      if (evento === 'hardwareBackPress') manejadoresAtras.push(manejador);
+      return {
+        remove: () => {
+          const indice = manejadoresAtras.indexOf(manejador);
+          if (indice >= 0) manejadoresAtras.splice(indice, 1);
+        },
+      };
+    });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  type AppMontada = Awaited<ReturnType<typeof montarApp>>;
+  type Regreso = 'la flecha' | 'el atrás de Android';
+
+  // La respuesta de las rutas que terminan así queda retenida hasta soltarla.
+  function retener(final: string) {
+    const base = fetchSimulado.getMockImplementation()!;
+    let soltar = () => {};
+    const retenida = new Promise<void>((resolver) => {
+      soltar = resolver;
+    });
+    fetchSimulado.mockImplementation(async (url, init) => {
+      if (new URL(url).pathname.endsWith(final)) await retenida;
+      return base(url, init);
+    });
+    return () =>
+      act(async () => {
+        soltar();
+        await new Promise((resolver) => setImmediate(resolver));
+      });
+  }
+
+  async function regresar(app: AppMontada, como: Regreso) {
+    const desde = app.getPathname();
+    if (como === 'la flecha') {
+      await fireEvent.press(screen.getAllByTestId('boton-volver').at(-1)!);
+    } else {
+      await act(async () => {
+        expect(atrasDeAndroid()).toBe(true);
+      });
+    }
+    await waitFor(() => expect(app.getPathname()).not.toBe(desde));
+    return app.getPathname();
+  }
+
+  // Del Resumen se toca «Cambiar», se elige otra opción y «Continuar» queda comprobando la hora.
+  async function cambiarDesdeElResumen(paso: 'servicio' | 'barbero', libre: boolean) {
+    const ruta = `/barberias/${BARBERIA_ID}/reserva`;
+    let comprobando = false;
+    configurarApi(
+      CITA_DETALLE,
+      undefined,
+      (fecha) =>
+        fecha === '2026-12-05' && (libre || !comprobando)
+          ? [{ iniciaEn: '2026-12-05T15:00:00.000Z', cruzaConTuCita: false }]
+          : [],
+      [SERVICIO, SERVICIO_DOS],
+    );
+    // La reserva se abre encima del detalle, como en el teléfono: «Cambiar» deja un solo paso y el
+    // atrás cierra la reserva.
+    const app = await montarApp(`/barberias/${BARBERIA_ID}`);
+    await act(async () => {
+      testRouter.push(`${ruta}/servicio`);
+    });
+    await fireEvent.press(await screen.findByText(SERVICIO.nombre));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await fireEvent.press(await screen.findByTestId('dia-2026-12-05'));
+    await fireEvent.press(await screen.findByTestId('hora-2026-12-05T15:00:00.000Z'));
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() => expect(app.getPathname()).toBe(`${ruta}/resumen`));
+
+    await fireEvent.press(await screen.findByTestId(`boton-cambiar-${paso}`));
+    await waitFor(() => expect(app.getPathname()).toBe(`${ruta}/${paso}`));
+    if (paso === 'servicio') {
+      await fireEvent.press(await screen.findByText(SERVICIO_DOS.nombre));
+    } else {
+      await fireEvent.press(await screen.findByTestId(`fila-barbero-${BARBERO_DOS_ID}`));
+    }
+    comprobando = true;
+    const soltar = retener('/disponibilidad');
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    return { app, soltar };
+  }
+
+  it.each(
+    (['servicio', 'barbero'] as const).flatMap((paso) =>
+      (['la flecha', 'el atrás de Android'] as const).flatMap((como) =>
+        [true, false].map((libre) => [paso, como, libre] as const),
+      ),
+    ),
+  )('paso %s, regreso con %s y hora libre=%s', async (paso, como, libre) => {
+    const { app, soltar } = await cambiarDesdeElResumen(paso, libre);
+    const destino = await regresar(app, como);
+
+    await soltar();
+
+    expect(app.getPathname()).toBe(destino);
+  });
+
+  it.each(['la flecha', 'el atrás de Android'] as const)(
+    '«Reservar de nuevo» en el detalle, regreso con %s',
+    async (como) => {
+      configurarApi({ ...CITA_DETALLE, estado: 'COMPLETADA', puedeCancelar: false });
+      const app = await montarApp('/citas');
+      await act(async () => {
+        testRouter.push(`/citas/${CITA_ID}`);
+      });
+      const boton = await screen.findByTestId('boton-reservar-de-nuevo');
+      // El detalle ya trajo los servicios: se olvidan para que «Reservar de nuevo» tenga que esperar.
+      await act(async () => {
+        mockClientesConsultas.at(-1)!.removeQueries({ queryKey: claveServicios(BARBERIA_ID) });
+      });
+      const soltar = retener('/servicios');
+      await fireEvent.press(boton);
+      const destino = await regresar(app, como);
+
+      await soltar();
+
+      expect(app.getPathname()).toBe(destino);
+    },
+  );
 });

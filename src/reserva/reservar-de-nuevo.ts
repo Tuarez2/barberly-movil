@@ -8,6 +8,7 @@ import { type Href, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
 import { useFreno } from '@/utilidades/freno';
+import { useSigueEnfocada } from '@/utilidades/usar-sigue-enfocada';
 import {
   claveBarberia,
   claveBarberos,
@@ -75,6 +76,7 @@ export async function resolverRutaReservaDeNuevo(
 export function useReservarDeNuevo() {
   const router = useRouter();
   const frenar = useFreno();
+  const vigilarFoco = useSigueEnfocada();
   const clienteConsultas = useQueryClient();
   // Un ref y no solo el estado: dos toques en el mismo fotograma ven el mismo estado.
   const enCurso = useRef(false);
@@ -86,6 +88,7 @@ export function useReservarDeNuevo() {
     enCurso.current = true;
     setCargandoId(cita.id ?? cita.barberia.id);
     setMensaje(null);
+    const sigueEnfocada = vigilarFoco();
     try {
       const ruta = await reintentarConRed(() =>
         resolverRutaReservaDeNuevo(clienteConsultas, {
@@ -94,7 +97,7 @@ export function useReservarDeNuevo() {
           barberoId: cita.barbero.id,
         }),
       );
-      if (ruta && sigueVigente?.() !== false) frenar(() => router.push(ruta));
+      if (ruta && sigueEnfocada() && sigueVigente?.() !== false) frenar(() => router.push(ruta));
     } catch (error) {
       if (sigueVigente?.() === false) return;
       // La barbería ya no es visible (404): mensaje propio; lo demás, el aviso de siempre.

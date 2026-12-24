@@ -6,6 +6,7 @@ import { Redirect, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
 import { useFreno } from '@/utilidades/freno';
+import { useSigueEnfocada } from '@/utilidades/usar-sigue-enfocada';
 import {
   useBarberia,
   useBarberosBarberia,
@@ -45,6 +46,7 @@ const tDetalle = textos.detalleBarberia;
 export default function ReservaServicio() {
   const router = useRouter();
   const frenar = useFreno();
+  const vigilarFoco = useSigueEnfocada();
   const navegacion = useNavigation();
   const clienteConsultas = useQueryClient();
   const estado = useEstadoReserva();
@@ -149,6 +151,7 @@ export default function ReservaServicio() {
       if (estado.fecha && estado.iniciaEn) {
         validandoRef.current = true;
         setValidandoHora(true);
+        const sigueEnfocada = vigilarFoco();
         try {
           const resultado = await validarHoraDisponible(
             clienteConsultas,
@@ -161,6 +164,8 @@ export default function ReservaServicio() {
             },
             estado.iniciaEn,
           );
+          // D-140: quien regresó mientras se comprobaba no es llevado a otra pantalla.
+          if (!sigueEnfocada()) return;
           if (resultado === 'libre') {
             const estadoResumen = {
               barberiaId: estado.barberiaId,
