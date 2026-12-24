@@ -661,7 +661,18 @@ export const textos = {
     sinResultadosMensaje: 'No pudimos mostrar tus resultados, intenta de nuevo.',
     volverAsesor: 'Volver al asesor',
     dondeHacerteloTitulo: ['Dónde ', 'hacértelo.'] as const,
-    dondeHacerteloSubtitulo: (estilo: string) => `Barberías que hacen ${estilo}`,
+    // D-135: cuántas lo hacen, simulación, ubicación y lejanía.
+    dondeHacerteloTotal: (total: number) =>
+      total === 1 ? '1 barbería hace este corte' : `${total} barberías hacen este corte`,
+    asiTeQuedaria: 'Así te quedaría',
+    imagenSimulada: 'Imagen simulada',
+    verCercanas: 'Ver las más cercanas',
+    sinCercanas: 'No hay barberías cerca que hagan este corte. Estas son las más próximas.',
+    unicaBarberia: 'Es la única que hace este corte por ahora',
+    unicaBarberiaLejos: 'Es la única que hace este corte por ahora y está lejos de ti',
+    verOtrasOpciones: 'Ver mis otras opciones',
+    masLejos: 'Más lejos',
+    sinUbicacion: 'Sin ubicación registrada',
     dondeHacerteloCargando: 'Buscando barberías con este estilo',
     dondeHacerteloVacioTitulo: 'Aún no hay barberías con este estilo',
     dondeHacerteloVacioTexto:
