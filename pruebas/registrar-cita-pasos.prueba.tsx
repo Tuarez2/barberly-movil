@@ -131,7 +131,7 @@ describe('T10.104: Servicio y Fecha y hora del barbero', () => {
     await montar(`?fecha=${MANANA}&hora=10:30`);
     const tarjeta = await screen.findByTestId(`opcion-servicio-${CORTE}`);
     expect(within(tarjeta).getByText('45 min')).toBeTruthy();
-    expect(within(tarjeta).getByText('$25.00')).toBeTruthy();
+    expect(within(tarjeta).getByText('$25')).toBeTruthy();
     expect(screen.queryByTestId(`opcion-servicio-${AJENO}`)).toBeNull();
     expect(screen.getByRole('progressbar', { name: 'Paso 1 de 4' })).toBeTruthy();
     expect(screen.getByTestId('boton-continuar')).toBeDisabled();

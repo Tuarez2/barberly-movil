@@ -357,7 +357,7 @@ describe('T2.13: Detalle de barbería', () => {
 
     const corte = within(screen.getByTestId(`fila-servicio-${CORTE.id}`));
     expect(corte.getByText('Corte')).toBeTruthy();
-    expect(corte.getByText('$25.00')).toBeTruthy();
+    expect(corte.getByText('$25')).toBeTruthy();
     expect(corte.getByText('30 min')).toBeTruthy();
     expect(corte.queryByText('Reservar')).toBeNull();
     expect(corte.getByText('Corte a tijera y máquina')).toBeTruthy();
@@ -496,7 +496,7 @@ describe('T2.13: Detalle de barbería', () => {
     await screen.findByText('Clásica Norte');
 
     await fireEvent.press(
-      screen.getByRole('button', { name: 'Corte, Corte a tijera y máquina, $25.00, 30 min' }),
+      screen.getByRole('button', { name: 'Corte, Corte a tijera y máquina, $25, 30 min' }),
     );
     expect(mockEmpujar).not.toHaveBeenCalled();
     await fireEvent.press(screen.getByTestId('boton-reservar'));

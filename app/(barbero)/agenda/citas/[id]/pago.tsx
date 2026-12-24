@@ -50,7 +50,8 @@ import { haptica } from '@/utilidades/haptica';
 
 const t = textos.registrarPago;
 const tCita = textos.citaBarbero;
-const precio = textos.detalleBarberia.precio;
+// D-135: el cobro es una suma de pago, siempre con dos decimales.
+const precio = textos.detalleBarberia.precioExacto;
 
 const MONTO = /^\d{1,8}(\.\d{1,2})?$/;
 const CAMPOS = ['metodo', 'monto', 'motivoAjuste'] as const;

@@ -259,7 +259,7 @@ describe('T10.105: paso Resumen y envío (RES-16, D2)', () => {
     expect(screen.getByLabelText(/^Fecha: .*19/)).toBeTruthy();
     expect(screen.getByLabelText('Hora: 10:30 – 11:15')).toBeTruthy();
     expect(screen.getByLabelText('Duración: 45 min')).toBeTruthy();
-    expect(screen.getByLabelText('Precio: $25.00')).toBeTruthy();
+    expect(screen.getByLabelText('Precio: $25')).toBeTruthy();
     expect(screen.getByLabelText('Cliente: Ana Pérez')).toBeTruthy();
     expect(screen.getByLabelText('Teléfono: +593991234567')).toBeTruthy();
     expect(screen.getByLabelText(`Notas: ${t.pasos.sinNotas}`)).toBeTruthy();
@@ -553,7 +553,7 @@ describe('T10.105: envío dudoso (sin respuesta)', () => {
     const ticket = within(screen.getByTestId('ticket-resumen'));
     expect(ticket.getByLabelText('Servicio: Degradado')).toBeTruthy();
     expect(ticket.getByLabelText('Duración: 45 min')).toBeTruthy();
-    expect(ticket.getByLabelText('Precio: $25.00')).toBeTruthy();
+    expect(ticket.getByLabelText('Precio: $25')).toBeTruthy();
     expect(screen.queryByTestId('servicio-no-disponible')).toBeNull();
     // El reintento sigue habilitado y reenvía lo mismo.
     expect(screen.getByTestId('boton-registrar-cita')).toBeEnabled();

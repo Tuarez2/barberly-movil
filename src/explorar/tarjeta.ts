@@ -30,8 +30,7 @@ export function textoDistancia(km: number | null): string | null {
 export function textoPrecioDesde(precio: string | null | undefined): string | null {
   const numero = Number(precio);
   if (!precio || !Number.isFinite(numero) || numero <= 0) return null;
-  const mostrado = Number.isInteger(numero) ? String(numero) : numero.toFixed(2);
-  return t.precioDesde(textos.detalleBarberia.precio(mostrado));
+  return t.precioDesde(textos.detalleBarberia.precio(precio));
 }
 
 // Partes de la línea bajo el nombre, sin la dirección.

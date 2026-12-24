@@ -481,7 +481,7 @@ describe('T10.87, D-125: reservar desde una reseña (BUS-10, RES-02, RN-23)', ()
   function comprobarBarraNormal() {
     const barra = within(screen.getByTestId('barra-reserva-barberia'));
     expect(barra.getByText('Desde')).toBeTruthy();
-    expect(barra.getByText('$8.00')).toBeTruthy();
+    expect(barra.getByText('$8')).toBeTruthy();
     expect(barra.getByRole('button', { name: 'Reservar' })).toBeTruthy();
     expect(barra.queryByText('Reservar este corte')).toBeNull();
   }
