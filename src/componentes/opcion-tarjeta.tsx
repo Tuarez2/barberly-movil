@@ -7,7 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { coloresDeSeleccion, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono } from './icono';
@@ -42,11 +42,10 @@ export const TAMANO_AVATAR = 48;
 export const RELLENO_OPCION_BARBERO = espacios.espacio3;
 export const ALTO_OPCION_CUALQUIERA = 76;
 const TAMANO_RADIO = 22;
-const PUNTO_RADIO = 8;
 
-// Opción elegible de la reserva (App 2.0, Figma 65:332): servicio o barbero. Seleccionada lleva
-// borde de tinta de 2 y el radio en rojo. D-26: baja a 0,97 al presionar, el punto del radio entra
-// con resorte y da un toque háptico al elegir.
+// Opción elegible de la reserva (App 2.0, Figma 65:332): servicio o barbero. Seleccionada va en
+// tinta (D-137, D-141): borde de 2 y círculo relleno con ✓. D-26: baja a 0,97 al presionar, la marca
+// entra con resorte y da un toque háptico al elegir.
 export function OpcionTarjeta({
   titulo,
   meta,
@@ -72,18 +71,18 @@ export function OpcionTarjeta({
   const esCualquiera = estiloVisual === 'cualquiera';
   const opcionProfesional = esBarbero || esCualquiera;
   const relleno = opcionProfesional ? RELLENO_OPCION_BARBERO : espacios.espacio4;
-  const colorSeleccion = opcionProfesional ? colores.colorPrimario : colores.colorTinta;
+  const seleccion = coloresDeSeleccion(colores);
   const colorMeta = esBarbero ? colores.colorAcentoTexto : colores.colorTinta;
   const escala = useSharedValue(1);
-  const punto = useSharedValue(seleccionada ? 1 : 0);
+  const marca = useSharedValue(seleccionada ? 1 : 0);
 
   useEffect(() => {
     const destino = seleccionada ? 1 : 0;
-    punto.set(reducir ? destino : withSpring(destino, movimiento.resorteFirme));
-  }, [punto, reducir, seleccionada]);
+    marca.set(reducir ? destino : withSpring(destino, movimiento.resorteFirme));
+  }, [marca, reducir, seleccionada]);
 
   const estiloTarjeta = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
-  const estiloPunto = useAnimatedStyle(() => ({ transform: [{ scale: punto.get() }] }));
+  const estiloMarca = useAnimatedStyle(() => ({ transform: [{ scale: marca.get() }] }));
 
   const animarA = (valorEscala: number) => {
     if (!reducir && !deshabilitada) escala.set(withSpring(valorEscala, movimiento.resorteFirme));
@@ -115,7 +114,7 @@ export function OpcionTarjeta({
         esCualquiera && estilos.tarjetaCualquiera,
         {
           backgroundColor: colores.colorSuperficie,
-          borderColor: seleccionada ? colorSeleccion : colores.colorBorde,
+          borderColor: seleccionada ? seleccion.borde : colores.colorBorde,
           borderWidth: seleccionada ? 2 : 1,
           // El borde de 2 no debe mover el contenido.
           padding: seleccionada ? relleno - 1 : relleno,
@@ -130,13 +129,13 @@ export function OpcionTarjeta({
           <View
             style={[
               estilos.avatar,
-              { backgroundColor: seleccionada ? colores.colorPrimario : colores.colorFondo },
+              { backgroundColor: seleccionada ? seleccion.fondo : colores.colorFondo },
             ]}
           >
             <Text
               style={[
                 tipografia.inicial,
-                { color: seleccionada ? colores.colorSobrePrimario : colores.colorTinta },
+                { color: seleccionada ? seleccion.texto : colores.colorTinta },
               ]}
             >
               {inicial}
@@ -192,28 +191,17 @@ export function OpcionTarjeta({
           style={[
             estilos.radio,
             {
-              backgroundColor: seleccionada ? colores.colorPrimario : colores.colorSuperficie,
-              borderColor: seleccionada ? colores.colorPrimario : colores.colorBorde,
+              backgroundColor: seleccionada ? seleccion.fondo : colores.colorSuperficie,
+              borderColor: seleccionada ? seleccion.borde : colores.colorBordeSecundario,
             },
           ]}
           testID={seleccionada ? 'radio-seleccionado' : 'radio'}
         >
-          {opcionProfesional ? (
-            seleccionada && (
-              <Animated.View style={estiloPunto}>
-                <Icono
-                  nombre="check"
-                  color={colores.colorSobrePrimario}
-                  tamano={14}
-                  testID="marca-seleccion"
-                />
-              </Animated.View>
-            )
-          ) : (
-            <Animated.View
-              style={[estilos.punto, { backgroundColor: colores.colorSobrePrimario }, estiloPunto]}
-            />
-          )}
+          {seleccionada ? (
+            <Animated.View style={estiloMarca}>
+              <Icono nombre="check" color={seleccion.texto} tamano={14} testID="marca-seleccion" />
+            </Animated.View>
+          ) : null}
         </View>
       </View>
       {pie ? <View style={estilos.pie}>{pie}</View> : null}
@@ -260,5 +248,4 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_RADIO,
   },
-  punto: { borderRadius: PUNTO_RADIO / 2, height: PUNTO_RADIO, width: PUNTO_RADIO },
 });
