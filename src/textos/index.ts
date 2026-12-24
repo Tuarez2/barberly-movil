@@ -480,13 +480,20 @@ export const textos = {
     },
     // Pantalla «Revisa tus fotos» (T10.84, D-103): el análisis se envía solo con «Analizar mis fotos».
     revision: {
-      subtitulo: 'Revisa tus fotos',
       titulo: ['Revisa tus ', 'fotos.'],
       ayuda:
         'Toca una foto para verla en grande. Se analizan solo al tocar «Analizar mis fotos» y no se guardan.',
       analizar: 'Analizar mis fotos',
-      cancelar: 'Cancelar',
       repetir: 'Repetir',
+      // D-136: cómo salió cada foto y para qué sirve la nuca.
+      estado: {
+        bien: 'Se ve bien',
+        caraCortada: 'Tu cara sale cortada',
+        cabelloCortado: 'Tu cabello sale cortado',
+        variasPersonas: 'Se ve más de una persona',
+        sinRostro: 'No vemos bien tu cara',
+      },
+      nucaAyuda: 'Ayuda a elegir el degradado',
       repetirFoto: (foto: string) => `Repetir ${foto.toLowerCase()}`,
       verEnGrande: (foto: string) => `${foto}. Toca para verla en grande`,
       cerrarFoto: 'Cerrar la foto',

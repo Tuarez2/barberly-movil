@@ -53,7 +53,7 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').moduloCamara());
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 jest.mock('@/asesor/recortar-foto', () => ({
-  recortarACabeza: (uri: string) => Promise.resolve(uri),
+  recortarACabeza: (uri: string) => Promise.resolve({ uri, estado: null }),
 }));
 jest.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: { JPEG: 'jpeg' } }));
 jest.mock('expo-file-system', () => ({
