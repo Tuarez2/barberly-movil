@@ -1006,12 +1006,17 @@ export function PantallaAsesor({
 
     if (analisis.fase.tipo === 'analizando') {
       const { fotos: enviadas, enviada, listo, sinFoto } = analisis.fase;
+      const [rasgos, cabello, cortesDe] = barberiaId
+        ? t.pasosAnalisis(nombreMostrar)
+        : t.pasosAnalisisApp;
       return marco(
         <PantallaAnalizando
           enviada={enviada}
           foto={sinFoto ? null : enviadas.frente}
+          fotoLado={sinFoto ? null : (enviadas.perfil ?? null)}
           listo={listo}
-          pasos={barberiaId ? t.pasosAnalisis(nombreMostrar) : t.pasosAnalisisApp}
+          // D-136: con foto de lado, el segundo paso mira también el corte que ya lleva.
+          pasos={[rasgos, enviadas.perfil ? t.pasoCabelloYCorte : cabello, cortesDe]}
         />,
         <Boton
           etiqueta={t.cancelarAnalisis}

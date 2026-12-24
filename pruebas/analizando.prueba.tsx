@@ -2,7 +2,8 @@
 // la app, ignora las respuestas que ya no valen y borra las fotos temporales en cada salida.
 import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { AppState, BackHandler } from 'react-native';
+import { AppState, BackHandler, StyleSheet } from 'react-native';
+import { getAnimatedStyle } from 'react-native-reanimated';
 
 import { almacenSesion } from '@/api/almacen-sesion';
 import { claveResultadoAsesor, claveResultadoAsesorApp } from '@/api/asesor';
@@ -800,5 +801,103 @@ describe('D-129: el error del análisis tiene salida', () => {
     expect(mensaje('2026-12-24T05:00:00.000Z')).toBe(
       'Podrás volver a intentarlo el jueves, 24 de diciembre, a las 00:00.',
     );
+  });
+});
+
+describe('D-136: con foto de lado, el óvalo pasa a ella en el segundo paso', () => {
+  const LADO = 'file:///cache/Camera/lado.jpg';
+  const OCULTOS = { includeHiddenElements: true } as const;
+  const fotoLado = () => screen.queryByTestId('foto-analisis-lado', OCULTOS);
+  const capaLado = () => screen.getByTestId('capa-lado', OCULTOS);
+  const puntos = () => screen.queryAllByTestId(/punto-rostro-/, OCULTOS);
+  // El tipo publicado no declara el argumento ni el estilo que devuelve.
+  const estiloAplicado = getAnimatedStyle as unknown as (vista: unknown) => { opacity?: number };
+  const opacidadLado = () => estiloAplicado(capaLado()).opacity;
+  const marca = (paso: number) =>
+    screen.getByTestId(`paso-analisis-${paso}`).children[0] as unknown as {
+      props: { style: object[] };
+    };
+  const borde = (paso: number) =>
+    (StyleSheet.flatten(marca(paso).props.style) as { borderStyle?: string }).borderStyle;
+
+  async function analizarConLado(Pantalla: () => React.JSX.Element = PestanaAsesor) {
+    jest.useFakeTimers();
+    mockDetectar.mockReturnValue([ROSTRO]);
+    await montar(Pantalla);
+    camara.tomarFoto.mockResolvedValueOnce({ uri: FOTO }).mockResolvedValueOnce({ uri: LADO });
+    await fireEvent.press(await screen.findByTestId('boton-capturar'));
+    await screen.findByTestId('guia-perfil', OCULTOS);
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await fireEvent.press(await screen.findByTestId('boton-analizar-fotos'));
+    await waitFor(() => expect(envios).toHaveLength(1));
+    await fireEvent(screen.getByTestId('foto-analisis', OCULTOS), 'display');
+    await avanzar(ESPERA_DETECCION_MS);
+    return envios[0] as EnvioPendiente;
+  }
+
+  it.each([
+    ['desde la pestaña', PestanaAsesor],
+    ['desde una barbería', AsesorDeBarberia],
+  ] as const)(
+    '%s: primero la de frente con puntos; después la de lado, sin ellos',
+    async (_n, P) => {
+      await analizarConLado(P);
+      expect(JSON.stringify(fotoLado()?.props.source)).toContain(LADO);
+      expect(opacidadLado()).toBe(0);
+      expect(puntos()).toHaveLength(3);
+      expect(screen.getByLabelText('Tu cabello y tu corte actual, pendiente')).toBeTruthy();
+      expect(screen.queryByText('Tipo y largo del cabello')).toBeNull();
+
+      await avanzar(DURACION_PASO_MS);
+      await avanzar(600);
+
+      expect(screen.getByLabelText('Tu cabello y tu corte actual, en curso')).toBeTruthy();
+      expect(opacidadLado()).toBe(1);
+      expect(puntos()).toHaveLength(0);
+    },
+  );
+
+  it('con «reducir movimiento» cambia sin fundido', async () => {
+    mockReducir = true;
+    await analizarConLado();
+
+    await avanzar(DURACION_PASO_MS);
+    await avanzar(20);
+
+    expect(opacidadLado()).toBe(1);
+  });
+
+  it('las dos fotos se borran como hasta ahora', async () => {
+    const envio = await analizarConLado();
+
+    await envio.responder();
+    await avanzar(PAUSA_RESULTADO_MS);
+
+    expect(mockBorrados).toEqual(expect.arrayContaining([FOTO, LADO]));
+  });
+
+  it('el paso terminado deja el borde continuo', async () => {
+    await analizarConLado();
+    expect(borde(0)).toBe('dashed');
+    expect(borde(1)).toBe('solid');
+
+    await avanzar(DURACION_PASO_MS);
+
+    expect(borde(0)).toBe('solid');
+    expect(borde(1)).toBe('dashed');
+  });
+
+  it('sin foto de lado sigue la de frente y el paso de siempre', async () => {
+    jest.useFakeTimers();
+    mockDetectar.mockReturnValue([ROSTRO]);
+    await montar(PestanaAsesor);
+    await analizar();
+    await fireEvent(screen.getByTestId('foto-analisis', OCULTOS), 'display');
+    await avanzar(DURACION_PASO_MS);
+    await avanzar(600);
+
+    expect(fotoLado()).toBeNull();
+    expect(puntos()).toHaveLength(3);
+    expect(screen.getByLabelText('Tipo y largo del cabello, en curso')).toBeTruthy();
   });
 });
