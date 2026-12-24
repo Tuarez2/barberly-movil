@@ -75,7 +75,7 @@ import { type NavegadorConReset, resetearPilaAtomica } from '@/reserva/navegacio
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
 import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
-import { conAlfa, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { erroresPorCampo, mensajeDeError } from '@/textos/errores';
 import {
@@ -97,8 +97,6 @@ const TAMANO_LOGO_BARBERIA = 40;
 const TAMANO_AVATAR_BARBERO = 36;
 const TAMANO_ICONO_AVISO = 16;
 const TAMANO_ESTRELLA = 13;
-const OPACIDAD_LATON_SUAVE = 0.14;
-const OPACIDAD_BORDE_LATON = 0.25;
 const HIT_SLOP_CAMBIAR = { top: 10, bottom: 10, left: 10, right: 10 };
 const MS_POR_MINUTO = 60_000;
 
@@ -221,7 +219,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const router = useRouter();
   const navegacion = useNavigation();
   const clienteConsultas = useQueryClient();
-  const { modo, colores } = useTema();
+  const { colores } = useTema();
   const reducir = useReducedMotion();
   const enLinea = useEnLinea();
   const estado = useEstadoReserva();
@@ -558,7 +556,6 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     : tDetalle.precio(servicio.precio);
   const duracionTexto = tDetalle.duracion(servicio.duracionMinutos);
   const progreso = progresoPaso(4, estado.sinPasoServicio, estado.barberoFijo);
-  const colorLaton = modo === 'claro' ? colores.colorAcentoTexto : colores.colorAcento;
   const calificacionBarbero = barbero
     ? resumenCalificacionBarbero(
         barbero.calificacionPromedio,
@@ -630,13 +627,13 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
                   estilos.logoBarberia,
                   estilos.inicialCaja,
                   {
-                    backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_LATON_SUAVE),
-                    borderColor: conAlfa(colorLaton, OPACIDAD_BORDE_LATON),
+                    backgroundColor: colores.colorFondo,
+                    borderColor: colores.colorBorde,
                   },
                 ]}
                 testID="inicial-barberia-resumen"
               >
-                <Text style={[tipografia.inicial, { color: colores.colorAcentoTexto }]}>
+                <Text style={[tipografia.inicial, { color: colores.colorTinta }]}>
                   {barberia.nombre.trim().charAt(0).toUpperCase()}
                 </Text>
               </View>
@@ -726,18 +723,18 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
                     estilos.avatarBarbero,
                     estilos.inicialCaja,
                     {
-                      backgroundColor: conAlfa(colores.colorAcento, OPACIDAD_LATON_SUAVE),
-                      borderColor: conAlfa(colorLaton, OPACIDAD_BORDE_LATON),
+                      backgroundColor: colores.colorFondo,
+                      borderColor: colores.colorBorde,
                     },
                   ]}
                   testID="avatar-barbero-resumen-inicial"
                 >
                   {barbero ? (
-                    <Text style={[tipografia.cuerpoFuerte, { color: colores.colorAcentoTexto }]}>
+                    <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
                       {barbero.nombreVisible.trim().charAt(0).toUpperCase()}
                     </Text>
                   ) : (
-                    <Icono nombre="usuarios" color={colores.colorAcentoTexto} tamano={18} />
+                    <Icono nombre="usuarios" color={colores.colorTextoSecundario} tamano={18} />
                   )}
                 </View>
               )}
@@ -796,7 +793,11 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
 
       <View style={estilos.avisos}>
         <View style={estilos.filaAviso} testID="nota-cancelacion">
-          <Icono nombre="calendario" color={colores.colorAcentoTexto} tamano={TAMANO_ICONO_AVISO} />
+          <Icono
+            nombre="calendario"
+            color={colores.colorTextoSecundario}
+            tamano={TAMANO_ICONO_AVISO}
+          />
           <Text
             style={[
               tipografia.detalle,
@@ -808,7 +809,11 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           </Text>
         </View>
         <View style={estilos.filaAviso} testID="linea-pago-reserva">
-          <Icono nombre="tarjeta" color={colores.colorAcentoTexto} tamano={TAMANO_ICONO_AVISO} />
+          <Icono
+            nombre="tarjeta"
+            color={colores.colorTextoSecundario}
+            tamano={TAMANO_ICONO_AVISO}
+          />
           <Text
             style={[
               tipografia.detalle,

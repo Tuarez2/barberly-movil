@@ -224,7 +224,7 @@ export default function PantallaPreferenciasNotificaciones() {
                   <View style={estilos.iconoFijo}>
                     <Icono
                       nombre={opcion.icono}
-                      color={colores.colorAcentoTexto}
+                      color={colores.colorTextoSecundario}
                       tamano={TAMANO_ICONO_OPCION}
                     />
                   </View>

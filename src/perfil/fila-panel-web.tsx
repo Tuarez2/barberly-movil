@@ -53,7 +53,7 @@ export function FilaPanelWeb({ membresias, hayPanel, alAbrirPanel }: Propiedades
 
   const contenido = (
     <>
-      <Icono nombre="tienda" color={colores.colorAcentoTexto} tamano={TAMANO_ICONO} />
+      <Icono nombre="tienda" color={colores.colorTextoSecundario} tamano={TAMANO_ICONO} />
       <View style={estilos.textos}>
         <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>{titulo}</Text>
         {subtitulo ? (
@@ -63,7 +63,11 @@ export function FilaPanelWeb({ membresias, hayPanel, alAbrirPanel }: Propiedades
         ) : null}
       </View>
       {hayPanel ? (
-        <Icono nombre="enlaceExterno" color={colores.colorAcentoTexto} tamano={TAMANO_EXTERNO} />
+        <Icono
+          nombre="enlaceExterno"
+          color={colores.colorTextoSecundario}
+          tamano={TAMANO_EXTERNO}
+        />
       ) : null}
     </>
   );

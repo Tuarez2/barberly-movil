@@ -136,7 +136,7 @@ export default function PantallaAyuda() {
                 >
                   <Icono
                     nombre={expandida ? 'arriba' : 'abajo'}
-                    color={colores.colorAcentoTexto}
+                    color={colores.colorTextoSecundario}
                     tamano={TAMANO_ICONO}
                   />
                 </View>
@@ -193,7 +193,11 @@ export default function PantallaAyuda() {
                   testID={`boton-soporte-${clave}`}
                 >
                   <View style={estilos.icono}>
-                    <Icono nombre={icono} color={colores.colorAcentoTexto} tamano={TAMANO_ICONO} />
+                    <Icono
+                      nombre={icono}
+                      color={colores.colorTextoSecundario}
+                      tamano={TAMANO_ICONO}
+                    />
                   </View>
                   <View style={estilos.textoFlex}>
                     <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
