@@ -104,6 +104,7 @@ export default function VerificarCorreo() {
       <Boton
         etiqueta={t.yaVerifique}
         cargando={comprobacion.isPending}
+        etiquetaEnCurso={textos.enCurso.comprobando}
         alPresionar={() => {
           ultimaComprobacionRef.current = Date.now();
           esAutomaticaRef.current = false;
@@ -117,6 +118,7 @@ export default function VerificarCorreo() {
         etiqueta={t.reenviar}
         tipo="secundario"
         cargando={reenvio.isPending}
+        etiquetaEnCurso={textos.enCurso.enviando}
         alPresionar={() => {
           setSinVerificar(false);
           comprobacion.reset();

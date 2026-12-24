@@ -245,6 +245,7 @@ export default function Bienvenida() {
               tipo="secundario"
               iconoIzquierdo={<IconoGoogle />}
               cargando={google.isPending}
+              etiquetaEnCurso={textos.enCurso.entrando}
               alPresionar={() => google.mutate()}
               testID="boton-google"
             />

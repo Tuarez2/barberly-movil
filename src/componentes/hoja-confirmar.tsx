@@ -39,6 +39,8 @@ interface PropiedadesHojaConfirmar {
   // Solo si la acción borra o pierde algo.
   destructiva?: boolean;
   cargando?: boolean;
+  // Texto del botón principal mientras `cargando` («Cancelando…»).
+  etiquetaEnCurso?: string;
   deshabilitado?: boolean;
   desplazable?: boolean;
   // Lista opcional de elementos (un elemento por línea, accesible al lector de pantalla).
@@ -61,6 +63,7 @@ export function HojaConfirmar({
   alCerrada,
   destructiva = false,
   cargando = false,
+  etiquetaEnCurso,
   deshabilitado = false,
   desplazable = false,
   elementos,
@@ -138,6 +141,7 @@ export function HojaConfirmar({
           etiqueta={etiquetaConfirmar}
           tipo={destructiva ? 'peligro' : 'primario'}
           cargando={cargando}
+          etiquetaEnCurso={etiquetaEnCurso}
           deshabilitado={deshabilitado}
           alPresionar={() => void confirmar()}
           testID={identificadores.confirmar}

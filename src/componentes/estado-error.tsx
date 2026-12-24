@@ -46,6 +46,7 @@ export function EstadoError({
           etiqueta={etiquetaReintentar}
           tipo="secundario"
           cargando={cargando}
+          etiquetaEnCurso={textos.enCurso.reintentando}
           iconoIzquierdo={
             <Icono nombre="reintentar" color={colores.colorTinta} tamano={TAMANO_ICONO_BOTON} />
           }

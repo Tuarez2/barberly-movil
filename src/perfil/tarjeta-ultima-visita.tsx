@@ -79,6 +79,7 @@ export function TarjetaUltimaVisita({ cita }: { cita: CitaResumida }) {
           etiqueta={t.reservarDeNuevo}
           tipo="secundario"
           cargando={reserva.cargandoId === cita.id}
+          etiquetaEnCurso={textos.enCurso.abriendo}
           alPresionar={() => void reserva.reservar(cita)}
           testID="boton-reservar-ultima-visita"
         />

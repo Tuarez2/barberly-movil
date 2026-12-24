@@ -364,6 +364,7 @@ function Formulario({
             tipo="peligro"
             deshabilitado={fotoDeshabilitada}
             cargando={mutacionQuitarFoto.isPending}
+            etiquetaEnCurso={textos.enCurso.quitando}
             alPresionar={() => {
               if (fotoDeshabilitada) return;
               setHojaFotoAbierta(false);
@@ -452,6 +453,7 @@ function Formulario({
         etiqueta={t.guardar}
         deshabilitado={!isDirty || fotoOcupada}
         cargando={guardando}
+        etiquetaEnCurso={textos.enCurso.guardando}
         alPresionar={enviar}
         testID="boton-guardar-perfil"
       />

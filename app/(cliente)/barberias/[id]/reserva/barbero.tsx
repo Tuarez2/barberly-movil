@@ -202,6 +202,7 @@ function SeleccionarBarbero() {
               etiqueta={textos.reserva.continuar}
               deshabilitado={!hayEleccion}
               cargando={validandoHora}
+              etiquetaEnCurso={textos.enCurso.comprobando}
               alPresionar={() => void continuar()}
               testID="boton-continuar"
             />

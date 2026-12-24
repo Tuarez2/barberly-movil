@@ -199,6 +199,7 @@ export default function MiListaEspera() {
           etiquetaCancelar={t.hojaSalir.cancelar}
           destructiva
           cargando={eliminar.isPending}
+          etiquetaEnCurso={textos.enCurso.saliendo}
           error={eliminar.isError ? mensajeDeError(eliminar.error, t.mensajes) : null}
           alConfirmar={confirmarSalir}
           alCerrar={() => setSaliendoDe(null)}

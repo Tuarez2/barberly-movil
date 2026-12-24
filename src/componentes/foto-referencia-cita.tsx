@@ -313,6 +313,7 @@ export function FotoReferenciaCita({
                   tipo="textoNeutro"
                   deshabilitado={inactiva}
                   cargando={ocupada === 'quitando'}
+                  etiquetaEnCurso={textos.enCurso.quitando}
                   alPresionar={alQuitar}
                   testID={`${testID}-quitar`}
                 />
@@ -467,6 +468,7 @@ export function FotoReferenciaGuardada({
         etiquetaCancelar={t.hojaQuitar.cancelar}
         destructiva
         cargando={quitar.isPending}
+        etiquetaEnCurso={textos.enCurso.quitando}
         error={errorQuitar}
         alConfirmar={borrar}
         alCerrar={() => setConfirmandoQuitar(false)}

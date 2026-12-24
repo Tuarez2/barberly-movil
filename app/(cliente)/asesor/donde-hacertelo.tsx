@@ -312,6 +312,7 @@ export default function DondeHacertelo() {
                   etiqueta={t.verCercanas}
                   tipo="textoTinta"
                   cargando={ubicacion.pidiendo || ordenando || (sinCercania && cercana.isFetching)}
+                  etiquetaEnCurso={textos.enCurso.buscando}
                   iconoIzquierdo={
                     <Icono nombre="ubicacion" color={colores.colorTinta} tamano={16} />
                   }
