@@ -65,7 +65,7 @@ import { simulacionDisponibleRecordada } from '@/asesor/bandera-simulacion';
 import { textoLimites } from '@/asesor/limites';
 import { GuiaPose } from '@/asesor/silueta-pose';
 import { PantallaAnalizando } from '@/asesor/pantalla-analizando';
-import { recortarACabeza } from '@/asesor/recortar-foto';
+import { type EstadoFoto, type FotoRecortada, recortarACabeza } from '@/asesor/recortar-foto';
 import { Aviso } from '@/componentes/aviso';
 import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
@@ -250,6 +250,8 @@ export function PantallaAsesor({
   // D-76: la pose en curso y las fotos ya tomadas en este intento (archivos temporales).
   const [pose, setPose] = useState<PoseAsesor>('frente');
   const [fotos, setFotos] = useState<Partial<FotosAsesor>>({});
+  // D-136: lo que se vio en cada foto al recortarla; solo en memoria.
+  const [estados, setEstados] = useState<Partial<Record<PoseAsesor, EstadoFoto | null>>>({});
   // T10.84: tras frente y perfil se abre «Revisa tus fotos»; desde ahí se repite o se agrega una pose
   // y, al tomarla, se vuelve a la revisión (`desdeRevision`). El análisis solo sale de la revisión.
   const [fase, setFase] = useState<'captura' | 'revision'>('captura');
@@ -290,6 +292,7 @@ export function PantallaAsesor({
     temporalesIntento.current = [];
     setPose('frente');
     setFotos({});
+    setEstados({});
     setFase('captura');
     setDesdeRevision(false);
   }, []);
@@ -311,6 +314,7 @@ export function PantallaAsesor({
     if (!enfocada) {
       setPose('frente');
       setFotos({});
+      setEstados({});
       setFase('captura');
       setDesdeRevision(false);
       // T8.35: la cámara se desmonta sin foco; al volver se monta de nuevo y avisa cuando está lista.
@@ -425,6 +429,7 @@ export function PantallaAsesor({
     setDesdeRevision(false);
     setPose('frente');
     setFotos({});
+    setEstados({});
     setCamaraLista(false);
     setLado('front');
   };
@@ -543,15 +548,19 @@ export function PantallaAsesor({
 
   // D-133: frente y lado se recortan a cabeza y hombros; la nuca no tiene rostro que buscar. Una
   // foto de un intento ya descartado no se recorta: `registrarFoto` la borra.
-  const recortarSiHaceFalta = (uri: string, destino: PoseAsesor, numero: number) =>
+  const recortarSiHaceFalta = (
+    uri: string,
+    destino: PoseAsesor,
+    numero: number,
+  ): Promise<FotoRecortada> =>
     destino === 'nuca' || !montado.current || numero !== numeroIntento.current
-      ? Promise.resolve(uri)
+      ? Promise.resolve({ uri, estado: null })
       : recortarACabeza(uri, temporalesIntento);
 
   // Devuelve si la foto entró en el intento; una que llega tarde se borra y devuelve false. Una foto
   // nueva de una pose que ya existía reemplaza solo esa y borra el archivo anterior.
   const registrarFoto = (
-    uri: string,
+    { uri, estado }: FotoRecortada,
     numero: number,
     destino: PoseAsesor = pose,
     aRevision: boolean = desdeRevision,
@@ -569,17 +578,11 @@ export function PantallaAsesor({
     }
     temporalesIntento.current.push(uri);
     setFotos({ ...fotos, [destino]: uri });
+    setEstados((previos) => ({ ...previos, [destino]: estado }));
     setPoseTomada(destino);
     if (aRevision || destino !== 'frente') irARevision();
     else pasarA('perfil');
     return true;
-  };
-
-  // La revisión se cancela: se borran las fotos y no se consulta nada (no descuenta).
-  const cancelarRevision = () => {
-    haptica.toque();
-    descartarIntento();
-    reiniciarIntento();
   };
 
   const quitarNuca = () => {
@@ -690,8 +693,8 @@ export function PantallaAsesor({
       capturaEnCurso.current = true;
       setCapturando(true);
       try {
-        const uri = await recortarSiHaceFalta(foto.uri, destino, numero);
-        if (registrarFoto(uri, numero, destino, aRevision)) {
+        const recortada = await recortarSiHaceFalta(foto.uri, destino, numero);
+        if (registrarFoto(recortada, numero, destino, aRevision)) {
           // Desde «foto no válida»: con una foto nueva se limpia el error y sigue el flujo normal.
           consulta.reset();
           setFallaFoto(false);
@@ -1147,6 +1150,7 @@ export function PantallaAsesor({
           }}
           alQuitarNuca={quitarNuca}
           alRepetir={irACapturar}
+          estados={estados}
           fotos={fotos}
         />,
         <AccionesRevision
@@ -1159,11 +1163,10 @@ export function PantallaAsesor({
             haptica.toque();
             enviar(fotos);
           }}
-          alCancelar={cancelarRevision}
           enLinea={enLinea}
           ocupado={capturando}
         />,
-        { subtitulo: t.revision.subtitulo, salida: true },
+        { sinSubtitulo: true, salida: true },
       );
     }
 

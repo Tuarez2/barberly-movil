@@ -75,7 +75,7 @@ jest.mock('@/asesor/escaneo/camara-escaneo', () => require('./camara-simulada').
 jest.mock('react-native-vision-camera', () => require('./camara-simulada').moduloVisionCamera());
 // D-133: el recorte tiene sus propias pruebas (recortar-foto); aquí la foto pasa tal cual.
 jest.mock('@/asesor/recortar-foto', () => ({
-  recortarACabeza: (uri: string) => Promise.resolve(uri),
+  recortarACabeza: (uri: string) => Promise.resolve({ uri, estado: null }),
 }));
 jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: jest.fn() }));
 jest.mock('expo-image-manipulator', () => {
