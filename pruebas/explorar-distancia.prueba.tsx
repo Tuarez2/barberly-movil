@@ -260,7 +260,9 @@ describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', 
 
   it('esa solicitud gana a la posición pasiva: sin carreras ni consulta doble', async () => {
     let resolverPasiva: ((valor: unknown) => void) | undefined;
-    mockUltimaPosicion.mockImplementation(
+    // La primera lectura es la pasiva y se queda esperando; «Cerca de ti» no tiene una reciente.
+    mockUltimaPosicion.mockResolvedValue(null);
+    mockUltimaPosicion.mockImplementationOnce(
       () =>
         new Promise((resolver) => {
           resolverPasiva = resolver;
@@ -278,6 +280,53 @@ describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', 
     expect(filtrosActuales().ubicacion).toEqual({ lat: -2.1, lng: -79.9 });
     // Una sola consulta con coordenadas: la de «Cerca de ti».
     expect(consultas().filter((c) => c.has('lat'))).toHaveLength(1);
+  });
+
+  it('D-140: «Quitar filtros» desde otra pantalla (Ver todas) cancela la búsqueda', async () => {
+    mockPermisoActual.mockResolvedValue({ status: 'undetermined' });
+    mockUltimaPosicion.mockResolvedValue(null);
+    let resolver: ((valor: unknown) => void) | undefined;
+    mockPosicionActual.mockImplementation(
+      () =>
+        new Promise((listo) => {
+          resolver = listo;
+        }),
+    );
+    await abrir();
+    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    await waitFor(() => expect(resolver).toBeDefined());
+
+    await act(async () => quitarFiltros());
+    expect(screen.queryByText('Buscando tu ubicación')).toBeNull();
+    await act(async () => resolver?.(POSICION));
+
+    expect(filtrosActuales().orden).toBe('nombre');
+  });
+
+  it.each([
+    ['quieta, vuelve a ordenar', false],
+    ['deslizando, no mueve la lista', true],
+  ])('D-140: llega una posición distinta con la lista %s', async (_, deslizando) => {
+    mockPermisoActual.mockResolvedValue({ status: 'undetermined' });
+    mockUltimaPosicion.mockResolvedValue(POSICION);
+    let resolver: ((valor: unknown) => void) | undefined;
+    mockPosicionActual.mockImplementation(
+      () =>
+        new Promise((listo) => {
+          resolver = listo;
+        }),
+    );
+    await abrir();
+    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    // Ordena al instante con la reciente.
+    await waitFor(() => expect(filtrosActuales().ubicacion).toEqual({ lat: -2.171, lng: -79.922 }));
+    if (deslizando) await fireEvent(screen.getByTestId('explorar'), 'scrollBeginDrag');
+
+    await act(async () => resolver?.({ coords: { latitude: -2.1, longitude: -79.9 } }));
+
+    expect(filtrosActuales().ubicacion).toEqual(
+      deslizando ? { lat: -2.171, lng: -79.922 } : { lat: -2.1, lng: -79.9 },
+    );
   });
 
   it('desmarcarlo conserva la ubicación y las tarjetas siguen con distancia', async () => {

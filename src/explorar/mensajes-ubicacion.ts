@@ -8,5 +8,6 @@ export const MENSAJES_UBICACION = {
   negada: t.ubicacionNegada,
   'no-disponible': t.ubicacionNoDisponible,
   'tiempo-agotado': t.ubicacionTiempo,
+  apagada: t.ubicacionApagada,
   error: t.ubicacionError,
 } as const;

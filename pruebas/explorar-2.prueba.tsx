@@ -167,7 +167,7 @@ describe('Cerca de ti: solicitud en curso y tiempo límite', () => {
     return () => liberar();
   }
 
-  it('ignora toques repetidos mientras se obtiene la ubicación', async () => {
+  it('D-140: un segundo toque mientras busca cancela la búsqueda', async () => {
     fetchSimulado.mockImplementation(async (url) =>
       url.includes('/citas/mias') ? listado([]) : listado([barberia()]),
     );
@@ -176,12 +176,16 @@ describe('Cerca de ti: solicitud en curso y tiempo límite', () => {
     await screen.findByText('Clásica Norte');
 
     await fireEvent.press(screen.getByTestId('chip-cerca'));
+    expect(screen.getByText('Buscando tu ubicación')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('chip-cerca'));
-    await fireEvent.press(screen.getByTestId('chip-cerca'));
+    expect(screen.queryByText('Buscando tu ubicación')).toBeNull();
     await act(async () => liberar());
 
-    await waitFor(() => expect(consultasBarberias().at(-1)?.get('orden')).toBe('cercania'));
     expect(mockPermiso).toHaveBeenCalledTimes(1);
+    expect(consultasBarberias().every((consulta) => consulta.get('orden') !== 'cercania')).toBe(
+      true,
+    );
+    expect(screen.queryByTestId('aviso-ubicacion')).toBeNull();
   });
 
   it('si el usuario quita los filtros antes de que llegue la ubicación, la descarta', async () => {

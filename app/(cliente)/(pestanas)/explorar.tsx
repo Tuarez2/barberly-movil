@@ -56,6 +56,12 @@ import {
   fijarUbicacionPasiva,
   mostrarTodo,
   quitarFiltros as quitarTodosLosFiltros,
+  busquedasIniciadas,
+  cancelarBusquedaUbicacion,
+  estaBuscandoUbicacion,
+  iniciarBusquedaUbicacion,
+  terminarBusquedaUbicacion,
+  useBuscandoUbicacion,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
 import { barberiasUnicas } from '@/explorar/tarjeta';
@@ -124,11 +130,9 @@ export default function Explorar() {
     }, [filtrosAbiertos, invitado, router]),
   );
   const filaChips = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
-  const buscandoRef = useRef(false);
-  const solicitudUbicacion = useRef(0);
-  // Sube cada vez que se toca «Cerca de ti» para buscar: esa solicitud gana a la posición pasiva.
-  const versionCerca = useRef(0);
+  const buscandoUbicacion = useBuscandoUbicacion();
+  // D-140: la posición nueva no reordena la lista mientras la persona la desliza.
+  const deslizando = useRef(false);
   const montada = useRef(false);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
@@ -148,11 +152,11 @@ export default function Explorar() {
   // nunca se pide aquí (solo «Cerca de ti»). No cambia el orden ni marca ningún chip, y si «Cerca de
   // ti» está buscando o se toca mientras tanto, esa solicitud gana y esta se descarta sin avisos.
   const actualizarUbicacionPasiva = useCallback(async () => {
-    if (buscandoRef.current) return;
-    const version = versionCerca.current;
+    if (estaBuscandoUbicacion()) return;
+    const antes = busquedasIniciadas();
     const resultado = await obtenerUbicacionSiHayPermiso();
     if (resultado.estado !== 'ok') return;
-    if (!montada.current || buscandoRef.current || version !== versionCerca.current) return;
+    if (!montada.current || estaBuscandoUbicacion() || antes !== busquedasIniciadas()) return;
     fijarUbicacionPasiva(resultado.coordenadas);
   }, []);
 
@@ -181,10 +185,6 @@ export default function Explorar() {
 
   const quitarFiltros = () => {
     haptica.toque();
-    // Descarta una ubicación que aún esté en camino.
-    solicitudUbicacion.current += 1;
-    buscandoRef.current = false;
-    setBuscandoUbicacion(false);
     setAvisoUbicacion(undefined);
     quitarTodosLosFiltros();
   };
@@ -199,39 +199,50 @@ export default function Explorar() {
 
   // RN-BUS-A: el permiso se pide solo aquí, al tocar "Cerca de ti"; la posición queda en memoria.
   const alternarCerca = async () => {
-    // Mientras llega la ubicación, los toques repetidos no hacen nada.
-    if (buscandoRef.current) return;
+    // D-140: un segundo toque mientras busca cancela la búsqueda.
+    if (estaBuscandoUbicacion()) {
+      cancelarBusquedaUbicacion();
+      return;
+    }
     setAvisoUbicacion(undefined);
     if (filtros.orden === 'cercania') {
       // D-118: la ubicación se conserva; solo se quita el orden por cercanía.
+      cancelarBusquedaUbicacion();
       cambiarFiltros({ orden: 'nombre' });
       return;
     }
-    versionCerca.current += 1;
-    const solicitud = (solicitudUbicacion.current += 1);
-    buscandoRef.current = true;
-    setBuscandoUbicacion(true);
+    const vigente = iniciarBusquedaUbicacion();
     const resultado = await obtenerUbicacion();
-    // Quitar filtros mientras tanto invalida la solicitud: la respuesta tardía se descarta.
-    if (solicitud !== solicitudUbicacion.current) return;
-    buscandoRef.current = false;
-    setBuscandoUbicacion(false);
-    if (resultado.estado === 'ok') {
-      cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
-    } else {
+    // Cancelada o con los filtros quitados mientras tanto: la respuesta tardía se descarta.
+    if (!vigente()) return;
+    terminarBusquedaUbicacion();
+    if (resultado.estado !== 'ok') {
       setAvisoUbicacion(MENSAJES_UBICACION[resultado.estado]);
+      return;
     }
+    cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
+    const nueva = await resultado.actualizacion;
+    if (nueva && vigente() && !deslizando.current) cambiarFiltros({ ubicacion: nueva });
   };
 
   // D-118: «Todo» quita los filtros de la fila, conserva el texto y la ubicación y vuelve al inicio.
   const mostrarTodoEnLista = () => {
     if (!mostrarTodo()) return;
-    // Una ubicación que aún esté en camino ya no cuenta: «Cerca de ti» se quitó.
-    solicitudUbicacion.current += 1;
-    buscandoRef.current = false;
-    setBuscandoUbicacion(false);
     setAvisoUbicacion(undefined);
     filaChips.current?.scrollTo({ x: 0, animated: true });
+  };
+
+  const empezarADeslizar = () => {
+    deslizando.current = true;
+  };
+  const dejarDeDeslizar = () => {
+    deslizando.current = false;
+  };
+  const alDeslizar = {
+    onScrollBeginDrag: empezarADeslizar,
+    onScrollEndDrag: dejarDeDeslizar,
+    onMomentumScrollBegin: empezarADeslizar,
+    onMomentumScrollEnd: dejarDeDeslizar,
   };
 
   const alternarValoradas = () =>
@@ -363,6 +374,7 @@ export default function Explorar() {
       <ScrollView
         ref={scrollRef}
         testID="explorar"
+        {...alDeslizar}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         refreshControl={
@@ -615,6 +627,7 @@ export default function Explorar() {
                 horizontal
                 keyboardShouldPersistTaps="handled"
                 testID="lista-barberias"
+                {...alDeslizar}
                 data={barberias}
                 keyExtractor={(barberia) => barberia.id}
                 renderItem={({ item, index }) => (
