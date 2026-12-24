@@ -778,7 +778,7 @@ describe('D-116: cuenta sin teléfono', () => {
     await fireEvent.changeText(screen.getByTestId('campo-telefono'), '');
     await fireEvent.press(screen.getByTestId('boton-guardar-perfil'));
 
-    expect(await screen.findByText(/Escribe 9 dígitos|obligatorio/)).toBeTruthy();
+    expect(await screen.findByText(/Escribe tu celular/)).toBeTruthy();
     expect(editarPerfil).not.toHaveBeenCalled();
   });
 

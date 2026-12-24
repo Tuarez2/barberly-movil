@@ -241,7 +241,7 @@ describe('T4.7: detalle de la cita del barbero', () => {
     await abrirDetalle();
 
     expect(screen.getByTestId('nombre-cliente')).toHaveTextContent(/Carlos Mendoza/);
-    expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('+593998887766');
+    expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('0998887766');
     expect(screen.getByText('Degradado')).toBeTruthy();
     expect(screen.getByText('Confirmada')).toBeTruthy();
     expect(await screen.findByTestId('notas-cita')).toHaveTextContent(
@@ -354,7 +354,7 @@ describe('T5.6: ficha de estilo (AGE-12, IA-06, HU-IA-03, RES-14, D-38, D-43)', 
     await abrirDetalle();
 
     expect(screen.getByTestId('cargando-ficha')).toBeTruthy();
-    expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('+593998887766');
+    expect(screen.getByTestId('telefono-cliente')).toHaveTextContent('0998887766');
   });
 });
 
