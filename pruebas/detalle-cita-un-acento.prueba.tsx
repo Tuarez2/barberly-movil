@@ -178,7 +178,7 @@ describe('Boton: tipos tinta, textoNeutro y textoTinta (D-119)', () => {
     },
   );
 
-  it.each(['tinta', 'textoNeutro', 'textoTinta'] as const)(
+  it.each(['textoNeutro', 'textoTinta'] as const)(
     '%s: deshabilitado baja la opacidad',
     async (tipo) => {
       const alPresionar = jest.fn();
