@@ -184,10 +184,12 @@ export function useMisCitas({
 // Perfil (D-138): una sola consulta da la última cita completada y cuántas van. La API ordena el
 // historial de la más reciente a la más antigua. Cuelga de CLAVE_MIS_CITAS para refrescarse con las
 // demás; D-73 no la guarda en disco.
+export const CLAVE_ULTIMA_VISITA = [...CLAVE_MIS_CITAS, 'ultima-visita'] as const;
+
 export function useUltimaVisita({ habilitada = true }: { habilitada?: boolean } = {}) {
   return useQuery({
     enabled: habilitada,
-    queryKey: [...CLAVE_MIS_CITAS, 'ultima-visita'],
+    queryKey: CLAVE_ULTIMA_VISITA,
     queryFn: async () => {
       const { datos, meta } = await listarMisCitas({ estados: ['COMPLETADA'] }, 1, 1);
       return { cita: datos[0] ?? null, total: meta.total };

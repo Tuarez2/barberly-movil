@@ -33,8 +33,16 @@ import { AvatarPerfil } from '@/perfil/avatar-perfil';
 import { type AccesoPerfil, CuadriculaAccesos } from '@/perfil/cuadricula-accesos';
 import { FilaPanelWeb, muestraFilaPanelWeb } from '@/perfil/fila-panel-web';
 import { partirNombrePerfil } from '@/perfil/nombre-perfil';
+import {
+  ESPACIADO_NOMBRE,
+  INTERLINEADO_NOMBRE,
+  LADO_AVATAR_CABECERA,
+  LADO_BOTON_CABECERA,
+  tamanoNombre,
+} from '@/perfil/tamano-nombre';
 import { TarjetaRol } from '@/perfil/tarjeta-rol';
 import { TarjetaUltimaVisita } from '@/perfil/tarjeta-ultima-visita';
+import { useRefrescoAlVolver } from '@/perfil/usar-refresco-al-volver';
 import { membresiasElegibles, ofreceCambio } from '@/sesion/barberia-activa';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
@@ -47,12 +55,7 @@ const t = textos.perfil;
 const tHoja = textos.perfil.hojaRetirar;
 const tSalir = textos.perfil.hojaSalir;
 
-const TAMANO_AVATAR = 64;
-const TAMANO_BOTON_CABECERA = 44;
 const TAMANO_ICONO_HOJA = 20;
-// Con letra grande o pantalla angosta los botones pasan arriba para que el nombre no se apriete.
-const ESCALA_APILADA = 1.3;
-const ANCHO_APILADO = 360;
 
 // Cada ruta repetida entre grupos se enlaza con su grupo (docs/pantallas.md).
 const RUTAS = {
@@ -208,6 +211,7 @@ export default function Perfil() {
   // D-138: visitas y «Tu última visita» son solo del cliente.
   const ultimaVisita = useUltimaVisita({ habilitada: !esBarbero });
   const permisoAvisos = usePermisoAvisos();
+  useRefrescoAlVolver();
   const [eligiendoTema, setEligiendoTema] = useState(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
   const [confirmandoSalida, setConfirmandoSalida] = useState(false);
@@ -230,20 +234,13 @@ export default function Perfil() {
         ? t.avisosDesactivados
         : undefined;
   const temaActual = OPCIONES_TEMA.find((opcion) => opcion.valor === preferencia)!;
-  const apilada = fontScale >= ESCALA_APILADA || width < ANCHO_APILADO;
-  const botonesCabecera = (
-    <View style={estilos.botonesCabecera}>
-      <BotonCircular
-        icono="lapiz"
-        etiqueta={t.editar}
-        alPresionar={() => router.push(rutas.editar)}
-        tamano={TAMANO_BOTON_CABECERA}
-        sobreSuperficie
-        testID="boton-editar-perfil"
-      />
-      <CampanaNotificaciones destino={rutas.bandeja} />
-    </View>
-  );
+  const tamano = tamanoNombre(perfil.nombre, width, fontScale);
+  const estiloNombre = {
+    ...tipografia.tituloDetalle,
+    fontSize: tamano,
+    letterSpacing: ESPACIADO_NOMBRE * tamano,
+    lineHeight: Math.ceil(INTERLINEADO_NOMBRE * tamano),
+  };
 
   const accesosBarbero: AccesoPerfil[] = [
     {
@@ -320,17 +317,20 @@ export default function Perfil() {
         {/* Cabecera abierta sin tarjeta (D-114, D-138) */}
         <Entrada indice={0}>
           <View style={estilos.cabecera} testID="cabecera-perfil">
-            {apilada ? botonesCabecera : null}
+            <View style={estilos.filaCampana}>
+              <CampanaNotificaciones destino={rutas.bandeja} />
+            </View>
             <View style={estilos.filaAvatar}>
               <AvatarPerfil
                 nombre={perfil.nombre}
                 urlFoto={perfil.urlFoto}
-                tamano={TAMANO_AVATAR}
+                tamano={LADO_AVATAR_CABECERA}
               />
               <View style={estilos.datosCabecera}>
                 <TituloDestacado
                   tramos={partirNombrePerfil(perfil.nombre)}
-                  estilo={tipografia.tituloDetalle}
+                  estilo={estiloNombre}
+                  allowFontScaling={false}
                   testID="nombre-perfil"
                 />
                 {visitas > 0 ? (
@@ -342,7 +342,14 @@ export default function Perfil() {
                   </Text>
                 ) : null}
               </View>
-              {apilada ? null : botonesCabecera}
+              <BotonCircular
+                icono="lapiz"
+                etiqueta={t.editar}
+                alPresionar={() => router.push(rutas.editar)}
+                tamano={LADO_BOTON_CABECERA}
+                sobreSuperficie
+                testID="boton-editar-perfil"
+              />
             </View>
           </View>
         </Entrada>
@@ -551,14 +558,10 @@ export default function Perfil() {
 const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
-  cabecera: { gap: espacios.espacio4 },
+  cabecera: { gap: espacios.espacio3 },
+  filaCampana: { alignSelf: 'flex-end' },
   filaAvatar: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
   datosCabecera: { flex: 1, gap: espacios.espacio1, minWidth: 0 },
-  botonesCabecera: {
-    alignSelf: 'flex-end',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-  },
   grupo: { gap: espacios.espacio3 },
   tarjetaGrupo: { borderRadius: radios.radioOpcion },
   opcionHoja: {

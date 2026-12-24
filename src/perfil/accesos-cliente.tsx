@@ -14,9 +14,14 @@ const FILTRO_FAVORITAS = { favoritas: true } as const;
 const MAX_PORTADAS = 3;
 const MAX_DIAS = 2;
 
-// Pendiente y pidiéndose: sin red la consulta queda en pausa y no hay nada que esperar.
-function cargando(consulta: { isPending: boolean; fetchStatus: string }): boolean {
-  return consulta.isPending && consulta.fetchStatus !== 'paused';
+// Solo la primera carga lleva esqueleto: sin red la consulta queda en pausa, y al reintentar una que
+// falló se deja el texto que ya se veía.
+function cargando(consulta: {
+  isPending: boolean;
+  fetchStatus: string;
+  errorUpdateCount: number;
+}): boolean {
+  return consulta.isPending && consulta.fetchStatus !== 'paused' && consulta.errorUpdateCount === 0;
 }
 
 function diaCorto(fecha: string): string {
