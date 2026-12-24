@@ -21,6 +21,7 @@ import { CampoTexto } from '@/componentes/campo-texto';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { reautenticarParaCambiarCorreo } from '@/firebase/acceso';
+import { EsperaMetodos } from '@/perfil/espera-metodos';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { espacios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
@@ -78,7 +79,10 @@ export default function PantallaCambiarCorreo() {
     },
   });
 
-  if (!perfil || !metodos.isFetchedAfterMount) return <PantallaCarga />;
+  if (!perfil) return <PantallaCarga />;
+  if (!metodos.isFetchedAfterMount) {
+    return <EsperaMetodos titulo={t.tituloPantalla} respaldoVolver={respaldoVolver} />;
+  }
 
   const enviando = envio.isPending;
   const confirmando = confirmacion.isPending;
@@ -212,7 +216,7 @@ export default function PantallaCambiarCorreo() {
           />
           <Boton
             etiqueta={t.otroCorreo}
-            tipo="texto"
+            tipo="textoNeutro"
             deshabilitado={enviando || confirmando}
             alPresionar={usarOtroCorreo}
             testID="boton-otro-correo"

@@ -16,6 +16,7 @@ import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { RequisitosClave } from '@/componentes/requisitos-clave';
 import { cambiarClaveConCorreo, recuperarClave } from '@/firebase/acceso';
+import { EsperaMetodos } from '@/perfil/espera-metodos';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { espacios } from '@/tema';
 import { textos } from '@/textos';
@@ -83,7 +84,10 @@ export default function PantallaCambiarClave() {
   });
 
   // D-139: se espera la respuesta de ahora, que puede traer un correo recien confirmado.
-  if (!perfil || !metodos.isFetchedAfterMount) return <PantallaCarga />;
+  if (!perfil) return <PantallaCarga />;
+  if (!metodos.isFetchedAfterMount) {
+    return <EsperaMetodos titulo={t.tituloPantalla} respaldoVolver={respaldoVolver} />;
+  }
 
   const revision = revisarClaveNueva(claveNueva, confirmacion);
   const guardando = mutacion.isPending;

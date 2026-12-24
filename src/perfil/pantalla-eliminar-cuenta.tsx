@@ -23,6 +23,7 @@ import {
   reautenticarConGoogleParaEliminar,
   type ReautenticacionEliminar,
 } from '@/firebase/acceso';
+import { EsperaMetodos } from '@/perfil/espera-metodos';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -47,7 +48,16 @@ export default function PantallaEliminarCuenta() {
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
   const [procesando, setProcesando] = useState<'correo' | 'google' | null>(null);
 
-  if (!perfil || !metodos.isFetchedAfterMount) return <PantallaCarga />;
+  if (!perfil) return <PantallaCarga />;
+  if (!metodos.isFetchedAfterMount) {
+    return (
+      <EsperaMetodos
+        titulo={t.tituloPantalla}
+        subtitulo={t.subtitulo}
+        respaldoVolver={respaldoVolver}
+      />
+    );
+  }
 
   // D-139: solo las formas que la cuenta tiene; sin respuesta, las dos.
   const formas = metodos.data;
