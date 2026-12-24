@@ -1224,7 +1224,7 @@ export function PantallaAsesor({
                       pose={pose}
                     />
                   ) : (
-                    <GuiaPose medioLado={esMedioLado(pose, lado === 'back')} pose={pose} />
+                    <GuiaPose pose={pose} />
                   )}
                   <SenalFotoTomada disparo={fotoTomada} pose={poseTomada} />
                   <BotonFlash

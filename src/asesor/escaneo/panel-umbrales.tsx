@@ -6,7 +6,10 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
   ajustarUmbral,
+  CALIBRACION_LADO,
   CONFIG_ESCANEO,
+  invertirSiluetaSelfie,
+  ladoDeGiro,
   type Diagnostico,
   leerUmbral,
   type PoseEscaneo,
@@ -17,8 +20,8 @@ import {
   type UmbralAjustable,
   UMBRALES_AJUSTABLES,
 } from './logica';
-import { margenLateralFoto } from './geometria';
-import { useLecturas, useMedidaFoto } from './lecturas';
+import { espaciosLibres, margenLateralFoto } from './geometria';
+import { type RostroAlDisparar, useLecturas, useMedidaFoto } from './lecturas';
 import { CALIBRACION_VISTA, cambiarCalibracionVista, restaurarCalibracionVista } from './vista';
 
 const AJUSTABLES = Object.keys(UMBRALES_AJUSTABLES) as UmbralAjustable[];
@@ -31,6 +34,33 @@ interface Props {
 
 function numero(valor: number | null, decimales = 1, unidad = ''): string {
   return valor === null ? '—' : `${valor.toFixed(decimales)}${unidad}`;
+}
+
+// D-136: con qué giro, tamaño, centro y sitio libre se disparó la última foto de la cámara.
+function textoUltimaFoto(rostro: RostroAlDisparar | null): string {
+  if (!rostro) return 'Al disparar: —';
+  const { yaw, tamano, centroX, centroY, anchoCara, narizDesvio, trasera } = rostro;
+  let libre = 'libre —';
+  if (centroX !== null && anchoCara !== null) {
+    const { izquierda, derecha } = espaciosLibres(
+      centroX,
+      anchoCara,
+      CONFIG_ESCANEO.toleranciaCostado,
+    );
+    const lado = yaw === null ? null : ladoDeGiro(yaw, trasera, narizDesvio);
+    // Delante es hacia donde mira la nariz; sin saberlo, por lado de la pantalla.
+    libre =
+      lado === null
+        ? `libre izq. ${numero(izquierda, 2)} der. ${numero(derecha, 2)}`
+        : `libre delante ${numero(lado === 'izquierda' ? izquierda : derecha, 2)} detrás ${numero(
+            lado === 'izquierda' ? derecha : izquierda,
+            2,
+          )}`;
+  }
+  return `Al disparar: giro ${numero(yaw)}° · tamaño ${numero(tamano, 2)} · centro ${numero(
+    centroX,
+    2,
+  )}, ${numero(centroY, 2)} · ${libre}`;
 }
 
 export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
@@ -52,8 +82,13 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-yaw">
         Yaw {numero(lecturas.yaw)}° · vale |yaw| {pose === 'frente' ? '<' : ''}
-        {pose === 'frente' ? rango.maximo : `${rango.minimo}+`}° · lado{' '}
-        {diagnostico?.ladoGiro ?? '—'} · signo izq. {SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1)}
+        {pose === 'frente'
+          ? rango.maximo
+          : rango.maximo === null
+            ? `${rango.minimo}+`
+            : `${rango.minimo}–${rango.maximo}`}
+        ° · lado {diagnostico?.ladoGiro ?? '—'} · signo izq.{' '}
+        {SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1)}
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-nariz">
         Nariz {numero(lecturas.narizDesvio, 2)} (− = izquierda de la pantalla) · lado por{' '}
@@ -73,9 +108,8 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-posicion">
         Centro {numero(lecturas.centroX, 2)}, {numero(lecturas.centroY, 2)} (zona{' '}
-        {CONFIG_ESCANEO.zonaCentral}, de lado {CONFIG_ESCANEO.zonaCentralLado}, selfie{' '}
-        {CONFIG_ESCANEO.selfieZona}) · tamaño {numero(lecturas.tamano, 2)} (
-        {CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
+        {CONFIG_ESCANEO.zonaCentral}, de lado {CONFIG_ESCANEO.zonaCentralLado}) · tamaño{' '}
+        {numero(lecturas.tamano, 2)} ({CONFIG_ESCANEO.tamanoMinimo}–{CONFIG_ESCANEO.tamanoMaximo})
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-foto">
         Última foto{' '}
@@ -83,6 +117,9 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
           ? `${foto.ancho}×${foto.alto} (${(Math.min(foto.ancho, foto.alto) / Math.max(foto.ancho, foto.alto)).toFixed(2)})`
           : '—'}{' '}
         · margen por costado {margenLateralFoto().toFixed(2)}
+      </Text>
+      <Text style={estilos.linea} testID="panel-umbrales-ultima">
+        {textoUltimaFoto(foto?.rostro ?? null)}
       </Text>
       <Text style={estilos.linea} testID="panel-umbrales-vista">
         Vista {numero(lecturas.vistaX, 2)},{numero(lecturas.vistaY, 2)}{' '}
@@ -152,10 +189,24 @@ export function PanelUmbrales({ pose, trasera, diagnostico }: Props) {
           </Text>
         </Pressable>
         <Pressable
+          accessibilityLabel="Invertir la silueta de la selfie"
+          onPress={() => {
+            invertirSiluetaSelfie(!CALIBRACION_LADO.invertirSelfie);
+            repintar((n) => n + 1);
+          }}
+          style={estilos.restaurar}
+          testID="panel-silueta-selfie"
+        >
+          <Text style={estilos.textoBoton}>
+            Silueta selfie: {CALIBRACION_LADO.invertirSelfie ? 'invertida' : 'normal'}
+          </Text>
+        </Pressable>
+        <Pressable
           accessibilityLabel="Restaurar umbrales"
           onPress={() => {
             restaurarUmbrales();
             restaurarCalibracionVista();
+            invertirSiluetaSelfie(false);
             repintar((n) => n + 1);
           }}
           style={estilos.restaurar}

@@ -80,6 +80,20 @@ export interface ReglasEncuadre {
   toleranciaCostado: number;
   // De lado, espacio mínimo tras la cara para la nuca (fracción del ancho).
   espacioNuca: number;
+  // Margen del centro a lo alto, hacia cada lado; sin él, la mitad de `zonaCentral`.
+  margenAlto?: number;
+}
+
+// Sitio libre, dentro de la franja que sale en la foto, a cada costado de la cara ya descontada la
+// tolerancia del recuadro. Negativo = se sale.
+export function espaciosLibres(
+  cx: number,
+  ancho: number,
+  toleranciaCostado: number,
+): { util: number; izquierda: number; derecha: number } {
+  const margen = margenLateralFoto();
+  const util = ancho * Math.max(0, 1 - 2 * toleranciaCostado);
+  return { util, izquierda: cx - util / 2 - margen, derecha: 1 - margen - (cx + util / 2) };
 }
 
 export type FallaEncuadre = 'alejar' | 'cabello' | 'centrar';
@@ -101,8 +115,9 @@ export function fallaDeEncuadre(
     lado,
     pose === 'frente' ? reglas.zonaCentral : reglas.zonaCentralLado,
   );
+  const margenAlto = reglas.margenAlto ?? reglas.zonaCentral / 2;
   if (
-    Math.abs(cy - ideal.cy) > reglas.zonaCentral / 2 + HOLGURA_DECIMAL ||
+    Math.abs(cy - ideal.cy) > margenAlto + HOLGURA_DECIMAL ||
     cx < enX.minimo - HOLGURA_DECIMAL ||
     cx > enX.maximo + HOLGURA_DECIMAL
   ) {
@@ -117,12 +132,14 @@ export function fallaDeEncuadre(
   if (ancho === null) return null;
 
   const margen = margenLateralFoto();
-  const util = ancho * Math.max(0, 1 - 2 * reglas.toleranciaCostado);
+  const {
+    util,
+    izquierda: libreIzquierda,
+    derecha: libreDerecha,
+  } = espaciosLibres(cx, ancho, reglas.toleranciaCostado);
   const atras = pose === 'perfil' && lado !== null ? reglas.espacioNuca : 0;
   // Ni centrada cabría (con su nuca): hay que alejarse.
   if (util + atras > 1 - 2 * margen + HOLGURA_DECIMAL) return 'alejar';
-  const libreIzquierda = cx - util / 2 - margen;
-  const libreDerecha = 1 - margen - (cx + util / 2);
   // Mirando a la izquierda la nuca queda a la derecha, y al revés.
   const minimoIzquierda = lado === 'derecha' ? atras : 0;
   const minimoDerecha = lado === 'izquierda' ? atras : 0;

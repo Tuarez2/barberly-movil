@@ -2,7 +2,12 @@
 // posición, brillo y tiempo), si se puede disparar y qué indicación mostrar. No toca la cámara ni
 // guarda nada: lo que entra son lecturas y lo que sale es un diagnóstico, así que se prueba con
 // datos simulados. Los umbrales son iniciales y se ajustan en el teléfono (D-103).
-import { fallaDeEncuadre, type LadoPerfil, type PoseEscaneo } from './geometria';
+import {
+  fallaDeEncuadre,
+  type LadoPerfil,
+  type PoseEscaneo,
+  type ReglasEncuadre,
+} from './geometria';
 import { type CajaPixeles, cajaAVista, centroDeCaja, type CuadroRostro } from './vista';
 
 // Vale girar hacia cualquiera de los dos lados, el que se gire primero (D-103). El signo del yaw de ML
@@ -37,10 +42,13 @@ export interface ConfigEscaneo {
   espacioNuca: number;
   // Solo de frente: inclinación máxima de la cabeza (grados, valor absoluto de `roll`).
   inclinacionMaxima: number;
-  // Foto de lado en selfie, a medio lado (ver `esMedioLado`): giro mínimo, ancho y alto de la zona
-  // del centro alrededor del óvalo y tiempo de estabilidad.
+  // Foto de lado en selfie, a medio lado (ver `esMedioLado`, D-136): rango del giro, espacio para la
+  // nuca, margen a lo alto respecto al rostro ideal (hacia cada lado) y tiempo de estabilidad. El
+  // resto del encuadre es el de la silueta, igual que con la trasera.
   selfieGiroMinimo: number;
-  selfieZona: number;
+  selfieGiroMaximo: number;
+  selfieNuca: number;
+  selfieAlto: number;
   selfieEstableMs: number;
 }
 
@@ -61,7 +69,9 @@ function valoresIniciales(): ConfigEscaneo {
     espacioNuca: 0.08,
     inclinacionMaxima: 12,
     selfieGiroMinimo: 25,
-    selfieZona: 0.4,
+    selfieGiroMaximo: 60,
+    selfieNuca: 0.04,
+    selfieAlto: 0.2,
     selfieEstableMs: 400,
   };
 }
@@ -84,7 +94,9 @@ export type UmbralAjustable =
   | 'espacioNuca'
   | 'inclinacionMaxima'
   | 'selfieGiroMinimo'
-  | 'selfieZona'
+  | 'selfieGiroMaximo'
+  | 'selfieNuca'
+  | 'selfieAlto'
   | 'selfieEstableMs';
 
 export const UMBRALES_AJUSTABLES: Record<
@@ -97,15 +109,17 @@ export const UMBRALES_AJUSTABLES: Record<
   estableMs: { nombre: 'Estable', paso: 100, unidad: ' ms' },
   brilloMinimo: { nombre: 'Brillo mín.', paso: 5, unidad: '' },
   zonaCentral: { nombre: 'Zona frente', paso: 0.05, unidad: '' },
-  zonaCentralLado: { nombre: 'Trasera zona lado', paso: 0.05, unidad: '' },
+  zonaCentralLado: { nombre: 'Zona lado', paso: 0.05, unidad: '' },
   tamanoMinimo: { nombre: 'Tamaño mín.', paso: 0.05, unidad: '' },
   tamanoMaximo: { nombre: 'Tamaño máx.', paso: 0.05, unidad: '' },
   margenCabello: { nombre: 'Cabello', paso: 0.05, unidad: '' },
   toleranciaCostado: { nombre: 'Costado', paso: 0.05, unidad: '' },
-  espacioNuca: { nombre: 'Nuca', paso: 0.02, unidad: '' },
+  espacioNuca: { nombre: 'Trasera nuca', paso: 0.02, unidad: '' },
   inclinacionMaxima: { nombre: 'Inclinación máx.', paso: 1, unidad: '°' },
   selfieGiroMinimo: { nombre: 'Selfie lado desde', paso: 1, unidad: '°' },
-  selfieZona: { nombre: 'Selfie zona lado', paso: 0.05, unidad: '' },
+  selfieGiroMaximo: { nombre: 'Selfie lado hasta', paso: 1, unidad: '°' },
+  selfieNuca: { nombre: 'Selfie nuca', paso: 0.02, unidad: '' },
+  selfieAlto: { nombre: 'Selfie alto ±', paso: 0.05, unidad: '' },
   selfieEstableMs: { nombre: 'Selfie estable', paso: 100, unidad: ' ms' },
 };
 
@@ -150,6 +164,15 @@ export function restaurarUmbrales(): void {
 // dónde apunta la flecha de la guía: el perfil vale hacia cualquiera de los dos lados.
 export const SIGNO_YAW_IZQUIERDA = 1;
 
+// D-136: si en el teléfono la silueta de la selfie mira al lado contrario, se invierte aquí (con el
+// botón del panel de desarrollo para probarlo; este valor inicial para dejarlo fijo).
+export const CALIBRACION_LADO = { invertirSelfie: false };
+
+export function invertirSiluetaSelfie(invertir: boolean): void {
+  if (!__DEV__) return;
+  CALIBRACION_LADO.invertirSelfie = invertir;
+}
+
 // Por debajo de este giro (grados) todavía no se sabe hacia qué lado gira.
 export const GIRO_PARA_SABER_LADO = 8;
 // Lecturas seguidas hacia el otro lado antes de voltear la silueta (y su centro), para que no
@@ -169,11 +192,14 @@ export function ladoDeGiro(
   narizDesvio: number | null = null,
 ): LadoPerfil | null {
   if (Math.abs(yaw) < GIRO_PARA_SABER_LADO) return null;
+  let izquierda: boolean;
   if (narizDesvio !== null && Math.abs(narizDesvio) >= DESVIO_NARIZ_MINIMO) {
-    return narizDesvio < 0 ? 'izquierda' : 'derecha';
+    izquierda = narizDesvio < 0;
+  } else {
+    izquierda = yaw * SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1) > 0;
   }
-  const signo = SIGNO_YAW_IZQUIERDA * (trasera ? -1 : 1);
-  return yaw * signo > 0 ? 'izquierda' : 'derecha';
+  if (!trasera && CALIBRACION_LADO.invertirSelfie) izquierda = !izquierda;
+  return izquierda ? 'izquierda' : 'derecha';
 }
 
 export interface LecturaEscaneo {
@@ -268,23 +294,33 @@ export function hayLuz(lectura: Pick<LecturaEscaneo, 'brillo' | 'luzRespaldo'>):
   return lectura.luzRespaldo === 'suficiente';
 }
 
-// La foto de lado depende de la cámara (D-127): en selfie es de medio lado, con el óvalo de frente,
-// porque de perfil la persona deja de ver la pantalla; con la trasera, de perfil con la silueta.
+// La foto de lado depende de la cámara (D-127, D-136): en selfie es de medio lado, con un giro
+// acotado, porque de perfil la persona deja de ver la pantalla; con la trasera, de perfil. La guía es
+// la silueta en las dos.
 export function esMedioLado(pose: PoseEscaneo | 'nuca', trasera: boolean): boolean {
   return pose === 'perfil' && !trasera;
 }
 
 // Rango de giro (grados, en valor absoluto) que vale en la pose: frente de 0 a `giroMaximo` (sin
-// incluirlo); de lado desde el mínimo de su cámara, sin tope (`maximo` es null).
+// incluirlo); de lado desde el mínimo de su cámara y, en selfie, hasta el máximo incluido (con la
+// trasera `maximo` es null).
 export function rangoGiro(
   pose: PoseEscaneo,
   trasera = false,
 ): { minimo: number; maximo: number | null } {
   if (pose === 'frente') return { minimo: 0, maximo: CONFIG_ESCANEO.frente.giroMaximo };
-  const minimo = esMedioLado(pose, trasera)
-    ? CONFIG_ESCANEO.selfieGiroMinimo
-    : CONFIG_ESCANEO.perfil.giroMinimo;
-  return { minimo, maximo: null };
+  return esMedioLado(pose, trasera)
+    ? { minimo: CONFIG_ESCANEO.selfieGiroMinimo, maximo: CONFIG_ESCANEO.selfieGiroMaximo }
+    : { minimo: CONFIG_ESCANEO.perfil.giroMinimo, maximo: null };
+}
+
+export function reglasDeEncuadre(pose: PoseEscaneo, trasera: boolean): ReglasEncuadre {
+  if (!esMedioLado(pose, trasera)) return CONFIG_ESCANEO;
+  return {
+    ...CONFIG_ESCANEO,
+    espacioNuca: CONFIG_ESCANEO.selfieNuca,
+    margenAlto: CONFIG_ESCANEO.selfieAlto,
+  };
 }
 
 // Cuánto tiempo (ms) tras un giro grande se atribuye a «giró demasiado» que la cara desaparezca.
@@ -329,9 +365,8 @@ export function evaluarEscaneo(
       ? { ...previo, giroVisto: Math.abs(lectura.yaw), giroVistoEn: ahora }
       : previo;
   const medioLado = esMedioLado(previo.pose, previo.trasera);
-  // Solo la silueta de la trasera tiene lado: en selfie de lado la guía es el óvalo.
   const lado =
-    previo.pose === 'perfil' && !medioLado && lectura.rostros === 1 && lectura.yaw !== null
+    previo.pose === 'perfil' && lectura.rostros === 1 && lectura.yaw !== null
       ? ladoDeGiro(lectura.yaw, previo.trasera, lectura.narizDesvio ?? null)
       : null;
   const estado = conLado(conGiro, lado);
@@ -371,15 +406,20 @@ export function evaluarEscaneo(
   if (yaw === null || centroX === null || centroY === null || tamano === null) {
     return sinCumplir('sinRostro');
   }
+  // D-136: un giro de más se dice antes que cualquier aviso de encuadre.
+  const { maximo } = rangoGiro(estado.pose, estado.trasera);
+  if (estado.pose === 'perfil' && maximo !== null && Math.abs(yaw) > maximo) {
+    return sinCumplir('giraMenos');
+  }
   if (tamano < CONFIG_ESCANEO.tamanoMinimo) return sinCumplir('acercar');
   if (tamano > CONFIG_ESCANEO.tamanoMaximo) return sinCumplir('alejar');
-  // La cara dentro de la guía y de la foto (geometria.ts). A medio lado valen las reglas del óvalo
-  // (sin centro hacia la nariz ni espacio de nuca), con su propia zona.
+  // La cara dentro de la guía y de la foto (geometria.ts). De lado valen las reglas de la silueta en
+  // las dos cámaras; la selfie es algo más tolerante a lo alto y con la nuca (D-136).
   const falla = fallaDeEncuadre(
     { cx: centroX, cy: centroY, alto: tamano, ancho: lectura.anchoCara ?? null },
-    medioLado ? 'frente' : estado.pose,
+    estado.pose,
     estado.ladoGuia,
-    medioLado ? { ...CONFIG_ESCANEO, zonaCentral: CONFIG_ESCANEO.selfieZona } : CONFIG_ESCANEO,
+    reglasDeEncuadre(estado.pose, estado.trasera),
   );
   if (falla) return sinCumplir(falla);
   const deYaw = indicacionDeYaw(estado.pose, estado.trasera, yaw);
