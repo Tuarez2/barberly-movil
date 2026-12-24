@@ -1,5 +1,6 @@
 // «Analizando tu estilo» (D-129): la foto de frente del propio cliente en un óvalo, con una línea que
-// la recorre y los puntos de su rostro real. La foto se pinta sin ninguna copia en disco (RN-27).
+// la recorre y los puntos de su rostro real; en el segundo paso, si hay foto de lado, el óvalo pasa a
+// ella con un fundido y sin puntos (D-136). Las fotos se pintan sin ninguna copia en disco (RN-27).
 // Los pasos avanzan con el tiempo, porque la API responde una sola vez.
 import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
@@ -39,6 +40,8 @@ export const ESPERA_DETECCION_MS = 600;
 export interface PropiedadesAnalizando {
   // Archivo temporal de la foto de frente, o null si ya no se debe pintar (ni sus puntos).
   foto: string | null;
+  // La de lado, o null si no la hay o ya no se debe pintar.
+  fotoLado: string | null;
   // Copia comprimida que ya se está enviando, o null si aún no salió.
   enviada: string | null;
   pasos: readonly string[];
@@ -46,7 +49,13 @@ export interface PropiedadesAnalizando {
   listo: boolean;
 }
 
-export function PantallaAnalizando({ foto, enviada, pasos, listo }: PropiedadesAnalizando) {
+export function PantallaAnalizando({
+  foto,
+  fotoLado,
+  enviada,
+  pasos,
+  listo,
+}: PropiedadesAnalizando) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const ventana = useWindowDimensions();
@@ -68,6 +77,14 @@ export function PantallaAnalizando({ foto, enviada, pasos, listo }: PropiedadesA
   const ancho = Math.round(alto * PROPORCION);
   const interior = { ancho: ancho - BORDE * 2, alto: alto - BORDE * 2 };
   const recorrido = interior.alto - ALTO_LINEA;
+  // Desde el segundo paso se ve la de lado, si la hay.
+  const deLado = fotoLado !== null && (listo || actual >= 1);
+  const opacidadLado = useSharedValue(0);
+
+  useEffect(() => {
+    if (!deLado) return;
+    opacidadLado.set(reducir ? 1 : withTiming(1, { duration: movimiento.duracionLenta }));
+  }, [deLado, opacidadLado, reducir]);
 
   useEffect(() => {
     if (reducir) {
@@ -113,6 +130,7 @@ export function PantallaAnalizando({ foto, enviada, pasos, listo }: PropiedadesA
   const estiloLinea = useAnimatedStyle(() => ({
     transform: [{ translateY: barrido.get() * recorrido }],
   }));
+  const estiloLado = useAnimatedStyle(() => ({ opacity: opacidadLado.get() }));
 
   return (
     <View style={estilos.contenedor} testID="asesor-analizando">
@@ -142,7 +160,20 @@ export function PantallaAnalizando({ foto, enviada, pasos, listo }: PropiedadesA
             transition={0}
           />
         ) : null}
-        {foto && rostro
+        {/* Montada desde el principio y transparente, para que ya esté pintada al fundir. */}
+        {fotoLado ? (
+          <Animated.View style={[StyleSheet.absoluteFill, estiloLado]} testID="capa-lado">
+            <Image
+              cachePolicy="none"
+              contentFit="cover"
+              source={{ uri: fotoLado }}
+              style={StyleSheet.absoluteFill}
+              testID="foto-analisis-lado"
+              transition={0}
+            />
+          </Animated.View>
+        ) : null}
+        {foto && rostro && !deLado
           ? puntosEnOvalo(rostro, interior.ancho, interior.alto).map((punto, indice) => (
               <View
                 key={indice}
@@ -210,11 +241,12 @@ export function PantallaAnalizando({ foto, enviada, pasos, listo }: PropiedadesA
               <View
                 style={[
                   estilos.marca,
+                  // El estilo del borde se dice siempre: Android conserva el punteado si se omite.
                   hecho
-                    ? { borderColor: colores.colorTinta }
+                    ? { borderColor: colores.colorTinta, borderStyle: 'solid' }
                     : enCurso
                       ? { borderColor: colores.colorAcento, borderStyle: 'dashed' }
-                      : { borderColor: colores.colorBorde },
+                      : { borderColor: colores.colorBorde, borderStyle: 'solid' },
                 ]}
               >
                 {hecho ? <Icono nombre="check" color={colores.colorTinta} tamano={12} /> : null}

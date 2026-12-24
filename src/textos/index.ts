@@ -581,6 +581,7 @@ export const textos = {
     pasosAnalisis: (barberia: string) =>
       ['Forma del rostro', 'Tipo y largo del cabello', `Cortes de ${barberia}`] as const,
     pasosAnalisisApp: ['Forma del rostro', 'Tipo y largo del cabello', 'Estilos para ti'] as const,
+    pasoCabelloYCorte: 'Tu cabello y tu corte actual',
     subtituloApp: 'Estilos para ti',
     estaBarberia: 'esta barbería',
     pasoHecho: (paso: string) => `${paso}, listo`,
