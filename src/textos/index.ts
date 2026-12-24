@@ -2230,6 +2230,10 @@ export const textos = {
     permisoCamaraDenegado:
       'El acceso a la cámara está bloqueado. Actívalo en los ajustes del teléfono o elige una foto de tu galería.',
   },
+  cambiarCorreo: {
+    ocupado: 'Ese correo ya se usa en otra cuenta. Sigues con el anterior.',
+    reintentar: 'Reintentar',
+  },
   cambiarClave: {
     tituloPantalla: ['Cambia tu ', { texto: 'contraseña.' }] as const,
     actual: 'Contraseña actual',
@@ -2372,6 +2376,7 @@ export const textos = {
     botonCorreo: 'Eliminar mi cuenta',
     botonGoogle: 'Confirmar con Google y eliminar',
     separadorGoogle: 'O si entraste con Google',
+    soloEnLaApp: 'Entraste con Google: confírmalo desde la app instalada para eliminar tu cuenta.',
     cargando: 'Eliminando tu cuenta…',
   },
   // Pestaña Reseñas del detalle de la barbería (E4D.AQ, D-125).

@@ -7,12 +7,7 @@ import { comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaClave, type PerfilUsuario } from '@/api/contrato';
 import { editarPerfil, subirFotoPerfil } from '@/api/usuarios';
-import {
-  cambiarClaveConCorreo,
-  ErrorAcceso,
-  recuperarClave,
-  tieneProveedorCorreo,
-} from '@/firebase/acceso';
+import { cambiarClaveConCorreo, ErrorAcceso, recuperarClave } from '@/firebase/acceso';
 import { revisarClaveNueva } from '@/perfil/clave-nueva';
 import PantallaCambiarClave from '@/perfil/pantalla-cambiar-clave';
 import { colores, ForzarModo, tipografia } from '@/tema';
@@ -21,12 +16,16 @@ import { respaldoPerfilDeGrupo, volverORespaldo } from '@/utilidades/navegacion'
 
 import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { useMetodosAcceso } from '@/api/metodos-acceso';
+import { metodos, type MetodosSimulados } from './metodos-falsos';
 
 const mockVolver = jest.fn();
 const mockReemplazar = jest.fn();
 let mockPuedeVolver = true;
 let mockSegmentos = ['(cliente)', 'perfil', 'editar'];
 let mockPerfil: PerfilUsuario;
+
+jest.mock('@/api/metodos-acceso', () => ({ useMetodosAcceso: jest.fn() }));
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({
@@ -62,7 +61,6 @@ jest.mock('@/firebase/acceso', () => {
   const real = jest.requireActual<typeof import('@/firebase/acceso')>('@/firebase/acceso');
   return {
     ...real,
-    tieneProveedorCorreo: jest.fn(() => true),
     cambiarClaveConCorreo: jest.fn(),
     recuperarClave: jest.fn(),
   };
@@ -112,12 +110,15 @@ function aplanarEstilos(estilo: unknown): Record<string, unknown> {
 
 let spyAnunciar: jest.SpyInstance;
 
+const conMetodos = (formas: Parameters<typeof metodos>[0]) =>
+  jest.mocked(useMetodosAcceso).mockReturnValue(metodos(formas) as unknown as MetodosSimulados);
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockPuedeVolver = true;
   mockSegmentos = ['(cliente)', 'perfil', 'editar'];
   mockPerfil = crearPerfil();
-  jest.mocked(tieneProveedorCorreo).mockReturnValue(true);
+  conMetodos({ correo: true });
   spyAnunciar = jest
     .spyOn(AccessibilityInfo, 'announceForAccessibility')
     .mockImplementation(() => undefined);

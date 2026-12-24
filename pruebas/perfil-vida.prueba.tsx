@@ -12,6 +12,8 @@ import { colores, conAlfa, ProveedorTema } from '@/tema';
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { usosDeLaton } from './usos-de-laton';
 import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
+import { useMetodosAcceso } from '@/api/metodos-acceso';
+import { metodos, type MetodosSimulados } from './metodos-falsos';
 
 const mockEmpujar = jest.fn();
 let mockSegmentos: string[] = ['(cliente)', '(pestanas)', 'perfil'];
@@ -21,6 +23,8 @@ let mockPermiso = 'concedido';
 let mockDimensiones = { width: 390, height: 844, scale: 3, fontScale: 1 };
 // Los efectos de enfoque montados: corren al montar y la prueba los repite al «volver».
 const mockEnfoques = new Set<() => void | (() => void)>();
+
+jest.mock('@/api/metodos-acceso', () => ({ useMetodosAcceso: jest.fn() }));
 
 jest.mock('react-native', () => {
   const actual = jest.requireActual('react-native');
@@ -50,8 +54,6 @@ jest.mock('expo-router', () => ({
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 24, right: 0, bottom: 16, left: 0 }),
 }));
-
-jest.mock('@/firebase/acceso', () => ({ tieneProveedorCorreo: jest.fn(() => true) }));
 
 jest.mock('@/notificaciones/usar-permiso-avisos', () => ({
   usePermisoAvisos: () => ({ estado: mockPermiso }),
@@ -181,7 +183,11 @@ beforeAll(() => {
 
 afterAll(() => jest.useRealTimers());
 
+const conMetodos = (formas: Parameters<typeof metodos>[0]) =>
+  jest.mocked(useMetodosAcceso).mockReturnValue(metodos(formas) as unknown as MetodosSimulados);
+
 beforeEach(() => {
+  conMetodos({ correo: true });
   jest.clearAllMocks();
   mockSegmentos = ['(cliente)', '(pestanas)', 'perfil'];
   mockActiva = null;
