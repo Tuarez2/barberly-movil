@@ -4,7 +4,7 @@
 // simulación si está en memoria; los avisos de lejanía y de única opción salen de `cercania.ts`.
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import {
   FlatList,
   Pressable,
@@ -21,32 +21,29 @@ import {
   LIMITE_BARBERIAS_ESTILO,
   useBarberiasPorEstilo,
 } from '@/api/asesor';
-import { urlArchivo } from '@/api/cliente';
 import { esCodigoEstiloCorte, ESTILOS_CORTE } from '@/api/contrato';
 import { avisoCercania, seccionCercania } from '@/asesor/cercania';
 import { useSimulacionesAsesor } from '@/asesor/simulaciones-asesor';
+import { TarjetaBarberiaEstilo } from '@/asesor/tarjeta-barberia-estilo';
 import { useUbicacionCercanas } from '@/asesor/usar-ubicacion-cercanas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Entrada } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
 import { EsqueletoTarjetaBarberia } from '@/componentes/tarjeta-barberia';
-import { estadoBarberia, estaDisponibleAhora } from '@/explorar/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { irAExplorarSinDuplicar } from '@/reserva/ir-a-explorar';
 import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { rutaPaso } from '@/reserva/estado-reserva';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
-import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
+import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.asesor;
-const tDetalle = textos.detalleBarberia;
 const tExplorar = textos.explorar;
 const TAMANO_VOLVER = 44;
 const ESQUELETOS = [0, 1, 2];
-const ALTO_PORTADA = 112;
 const ANCHO_SIMULACION = 88;
 // Con letra grande la simulación baja: al lado del título no caben.
 const ESCALA_LETRA_GRANDE = 1.3;
@@ -124,6 +121,20 @@ export default function DondeHacertelo() {
         sinPasoServicio: true,
       }),
     );
+  };
+
+  const abrirBarberia = (opcion: BarberiaPorEstilo) => {
+    haptica.toque();
+    // D-135: la barbería se abre con el servicio marcado; el corte y la consulta viajan en la ruta.
+    router.push({
+      pathname: '/(cliente)/barberias/[id]',
+      params: {
+        id: opcion.barberia.id,
+        servicioId: opcion.servicio.id,
+        ...(codigo ? { estilo: codigo } : {}),
+        ...(consultaEstiloId ? { consultaEstiloId } : {}),
+      },
+    });
   };
 
   const cargarMas = () => {
@@ -351,7 +362,11 @@ export default function DondeHacertelo() {
                     {seccion === 'mas-lejos' ? t.masLejos : t.sinUbicacion}
                   </Text>
                 ) : null}
-                <TarjetaBarberiaEstilo opcion={item} alPresionar={() => abrirReserva(item)} />
+                <TarjetaBarberiaEstilo
+                  opcion={item}
+                  alAbrir={() => abrirBarberia(item)}
+                  alReservar={() => abrirReserva(item)}
+                />
               </View>
             </Entrada>
           );
@@ -375,128 +390,6 @@ export default function DondeHacertelo() {
         ]}
       />
     </View>
-  );
-}
-
-function TarjetaBarberiaEstilo({
-  opcion,
-  alPresionar,
-}: {
-  opcion: BarberiaPorEstilo;
-  alPresionar: () => void;
-}) {
-  const { colores } = useTema();
-  const [fallidas, setFallidas] = useState<Record<string, string>>({});
-  const fotos = (opcion.fotosPortafolio ?? [])
-    .filter((foto) => foto.url && fallidas[foto.id] !== foto.url)
-    .slice(0, 3);
-  const { barberia, servicio, precioDesde, duracionMinutos } = opcion;
-  const estado = estadoBarberia(barberia);
-  const disponible = estaDisponibleAhora(barberia);
-
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${barberia.nombre}, ${servicio.nombre}, ${tDetalle.precio(precioDesde)}, ${tDetalle.duracion(duracionMinutos)}, ${estado}`}
-      accessibilityHint={t.dondeHacerteloPista}
-      onPress={alPresionar}
-      style={[
-        estilos.tarjeta,
-        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-      ]}
-      testID={`barberia-estilo-${barberia.id}`}
-    >
-      {barberia.urlPortada ? (
-        <Image
-          accessible={false}
-          source={{ uri: urlArchivo(barberia.urlPortada) }}
-          cachePolicy="disk"
-          contentFit="cover"
-          style={estilos.portada}
-        />
-      ) : null}
-      <View style={estilos.cuerpoTarjeta}>
-        <View style={estilos.filaSuperior}>
-          <Text
-            numberOfLines={1}
-            style={[tipografia.opcion, estilos.flexible, { color: colores.colorTinta }]}
-          >
-            {barberia.nombre}
-          </Text>
-          <View
-            style={[
-              estilos.estadoChip,
-              {
-                backgroundColor: conAlfa(
-                  disponible ? colores.colorExito : colores.colorTextoSecundario,
-                  0.14,
-                ),
-              },
-            ]}
-          >
-            <View
-              style={[
-                estilos.puntoEstado,
-                {
-                  backgroundColor: disponible ? colores.colorExito : colores.colorTextoSecundario,
-                },
-              ]}
-            />
-            <Text
-              style={[
-                tipografia.ayudaFuerte,
-                {
-                  color: disponible ? colores.colorExito : colores.colorTextoSecundario,
-                },
-              ]}
-            >
-              {estado}
-            </Text>
-          </View>
-        </View>
-        <Text numberOfLines={1} style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-          {barberia.direccion}
-        </Text>
-        {fotos.length > 0 ? (
-          <View style={estilos.filaFotosEstilo} testID={`fotos-estilo-barberia-${barberia.id}`}>
-            {fotos.map((foto) => (
-              <Image
-                key={foto.id}
-                accessible={false}
-                source={{ uri: urlArchivo(foto.url) }}
-                onError={() => setFallidas((actuales) => ({ ...actuales, [foto.id]: foto.url }))}
-                cachePolicy="disk"
-                contentFit="cover"
-                style={[
-                  estilos.fotoEstilo,
-                  { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde },
-                ]}
-                testID={`foto-estilo-${foto.id}`}
-              />
-            ))}
-          </View>
-        ) : null}
-        <View style={[estilos.divisor, { backgroundColor: colores.colorBorde }]} />
-        <View style={estilos.filaServicio}>
-          <View style={estilos.flexible}>
-            <Text style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}>
-              {servicio.nombre}
-            </Text>
-            <Text
-              style={[tipografia.ayuda, estilos.numeros, { color: colores.colorTextoSecundario }]}
-            >
-              {t.dondeHacerteloDesde(
-                tDetalle.precio(precioDesde),
-                tDetalle.duracion(duracionMinutos),
-              )}
-            </Text>
-          </View>
-          <Text style={[tipografia.detalleFuerte, { color: colores.colorPrimario }]}>
-            {tDetalle.reservarServicio}
-          </Text>
-        </View>
-      </View>
-    </Pressable>
   );
 }
 
@@ -543,45 +436,5 @@ const estilos = StyleSheet.create({
     width: 64,
   },
   centrado: { textAlign: 'center' },
-  tarjeta: {
-    borderRadius: radios.radioCita,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  portada: { height: ALTO_PORTADA, width: '100%' },
-  cuerpoTarjeta: { gap: espacios.espacio2, padding: espacios.espacio4 },
-  filaSuperior: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-  },
   flexible: { flex: 1 },
-  estadoChip: {
-    alignItems: 'center',
-    borderRadius: radios.radioHora,
-    flexDirection: 'row',
-    gap: espacios.espacio1,
-    paddingHorizontal: espacios.espacio2,
-    paddingVertical: 3,
-  },
-  puntoEstado: { borderRadius: 3, height: 6, width: 6 },
-  filaFotosEstilo: {
-    flexDirection: 'row',
-    gap: espacios.espacio2,
-    marginTop: espacios.espacio1,
-  },
-  fotoEstilo: {
-    aspectRatio: 1,
-    borderRadius: radios.radioHora,
-    borderWidth: 1,
-    flex: 1,
-    maxWidth: 92,
-  },
-  divisor: { height: 1, marginVertical: espacios.espacio1 },
-  filaServicio: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio3,
-  },
-  numeros: { fontVariant: ['tabular-nums'] },
 });

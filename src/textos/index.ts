@@ -677,8 +677,10 @@ export const textos = {
     dondeHacerteloVacioTitulo: 'Aún no hay barberías con este estilo',
     dondeHacerteloVacioTexto:
       'Ninguna barbería publicada ofrece este estilo todavía. Prueba con otro corte o explora todas las barberías.',
-    dondeHacerteloDesde: (precio: string, duracion: string) => `Desde ${precio} · ${duracion}`,
-    dondeHacerteloPista: 'Abre la reserva en esta barbería con el servicio elegido',
+    dondeHacerteloPista: 'Abre la barbería con este servicio marcado',
+    trabajosConCorte: 'Trabajos de la barbería con este corte',
+    servicioConCorte: (nombre: string) => `Servicio: ${nombre}`,
+    reservarEn: (barberia: string) => `Reservar en ${barberia}`,
     // Tu corte ideal (D-128): la imagen simulada vive solo en memoria (RN-IA-B).
     verComoQuedaria: 'Ver cómo me quedaría',
     reintentarSimulacion: 'Reintentar',

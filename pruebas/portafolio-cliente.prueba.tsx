@@ -303,7 +303,7 @@ describe('T10.25 (D-74): portafolio del cliente', () => {
       expect(img.props.cachePolicy).toBe('disk');
     }
 
-    await fireEvent.press(screen.getByTestId(`barberia-estilo-${BARBERIA_ID}`));
+    await fireEvent.press(screen.getByTestId(`reservar-estilo-${BARBERIA_ID}`));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
       params: {

@@ -349,13 +349,15 @@ export default function PantallaReprogramarCita() {
                   { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde },
                 ]}
               >
-                <Icono nombre="abajo" color={colores.colorPrimario} tamano={16} />
+                <Icono nombre="abajo" color={colores.colorTextoPrimario} tamano={16} />
               </View>
               <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
             </View>
 
             <View style={estilos.bloqueCambio} testID="reprogramar-despues">
-              <Text style={[tipografia.bloque, { color: colores.colorPrimario }]}>{t.despues}</Text>
+              <Text style={[tipografia.bloque, { color: colores.colorTextoPrimario }]}>
+                {t.despues}
+              </Text>
               <Text style={[tipografia.tituloTarjeta, { color: colores.colorTinta }]}>
                 {despuesCuando}
               </Text>

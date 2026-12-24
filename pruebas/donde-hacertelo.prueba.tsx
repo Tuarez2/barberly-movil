@@ -330,3 +330,74 @@ describe('D-135, RN-27, RN-IA-B: simulación', () => {
     expect(screen.queryByTestId('simulacion-donde-hacertelo')).toBeNull();
   });
 });
+
+describe('D-135: tarjeta de cada barbería', () => {
+  const NOMBRE_LARGO = 'Señorío Añejo Barbería y Salón de Caballeros del Centro Histórico';
+  const foto = {
+    id: 'f1',
+    perfilBarberoId: 'p1',
+    barberiaId: 'a',
+    url: 'https://cdn.test/f1.jpg',
+    estilo: 'fade' as const,
+    descripcion: null,
+    creadaEn: '2026-12-07T15:00:00.000Z',
+  };
+
+  it('muestra el nombre completo en hasta 2 líneas, calificación y distancia, dirección y servicio', async () => {
+    paginas = [[opcion('a', 1.2, { nombre: NOMBRE_LARGO }), opcion('b', 5)]];
+    await abrir();
+
+    expect(screen.getByText(NOMBRE_LARGO).props.numberOfLines).toBe(2);
+    expect(screen.getByTestId('linea-barberia-a').props.children).toBe(
+      '★\u00A04.8\u00A0(8) · A\u00A01,2\u00A0km',
+    );
+    expect(screen.getAllByText('Av. Principal 1')).toHaveLength(2);
+    expect(screen.getAllByText('Servicio: Fade clásico')).toHaveLength(2);
+    expect(screen.getAllByText('$18 · 45 min')).toHaveLength(2);
+    expect(screen.queryByText(/Desde/)).toBeNull();
+  });
+
+  it('con fotos pone el título «Trabajos…»; sin fotos, no', async () => {
+    paginas = [[{ ...opcion('a', 1), fotosPortafolio: [foto] }, opcion('b', 5)]];
+    await abrir();
+
+    expect(screen.getAllByText(t.trabajosConCorte)).toHaveLength(1);
+    expect(screen.queryByTestId('fotos-estilo-barberia-b')).toBeNull();
+
+    await fireEvent(screen.getByTestId('foto-estilo-f1'), 'error', { nativeEvent: { error: 'x' } });
+    expect(screen.queryByText(t.trabajosConCorte)).toBeNull();
+  });
+
+  it('«Reservar» va al flujo de hoy y el resto abre la barbería, los dos con el corte y la consulta', async () => {
+    await abrir();
+
+    await fireEvent.press(screen.getByTestId('reservar-estilo-a'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: {
+        id: 'a',
+        servicioId: 'servicio-a',
+        consultaEstiloId: 'c-1',
+        estilo: 'fade',
+        sinPasoServicio: '1',
+      },
+    });
+
+    await fireEvent.press(screen.getByTestId('barberia-estilo-a'));
+    expect(mockEmpujar).toHaveBeenLastCalledWith({
+      pathname: '/(cliente)/barberias/[id]',
+      params: { id: 'a', servicioId: 'servicio-a', consultaEstiloId: 'c-1', estilo: 'fade' },
+    });
+  });
+
+  it('son dos acciones separadas para el lector de pantalla', async () => {
+    await abrir();
+
+    expect(screen.getByRole('button', { name: 'Reservar en Barbería a' })).toBeTruthy();
+    const abrirBarberia = screen.getByTestId('barberia-estilo-a');
+    expect(abrirBarberia.props.accessibilityLabel).toContain('Barbería a');
+    expect(abrirBarberia.props.accessibilityLabel).toContain(
+      'Servicio: Fade clásico, $18 · 45 min',
+    );
+  });
+});
