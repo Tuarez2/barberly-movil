@@ -294,7 +294,11 @@ export default function ReservaFechaHora() {
                 horaEfectiva ? horaEfectiva.etiquetaAccesible : t.etiquetaContinuarSinHora
               }
               iconoDerecho={
-                <Icono nombre="flechaDerecha" color={colores.colorSobrePrimario} tamano={18} />
+                <Icono
+                  nombre="flechaDerecha"
+                  color={horaEfectiva ? colores.colorSobrePrimario : colores.colorTextoSecundario}
+                  tamano={18}
+                />
               }
               deshabilitado={!horaEfectiva}
               alPresionar={() => {
