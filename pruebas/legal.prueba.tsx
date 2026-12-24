@@ -2,6 +2,7 @@
 // resumido de legal-lopdp.md y marcadores [entre corchetes] visibles (sin inventar datos legales).
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { VERSION_TERMINOS_VIGENTE } from '@/api/contrato';
 
 import PantallaLegal from '../app/legal/[documento]';
@@ -62,6 +63,7 @@ describe('T5: Pantalla legal interna (Términos de uso y Política de privacidad
     await fireEvent.press(screen.getByTestId('boton-volver-legal'));
     expect(mockVolver).toHaveBeenCalledTimes(1);
 
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('boton-cambiar-documento-legal'));
     expect(mockReemplazar).toHaveBeenCalledWith('/legal/terminos');
   });

@@ -19,10 +19,12 @@ import { AppState, Linking, ScrollView, StyleSheet, Text, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { z } from 'zod';
 
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
+import { useFreno } from '@/utilidades/freno';
 import { claveBarberia, useBarberosBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
 import { PagoAnticipo } from '@/componentes/pago-anticipo';
-import { useCancelarCita, useCita } from '@/api/citas';
+import { releerCita, useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import {
@@ -102,11 +104,14 @@ function esActiva(cita: Cita): boolean {
 export default function DetalleCita() {
   const parametros = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useCita(unico(parametros.id));
 
-  const volver = () => (router.canGoBack() ? router.back() : router.replace(MIS_CITAS));
+  const volver = () =>
+    frenar(() => (router.canGoBack() ? router.back() : router.replace(MIS_CITAS)));
+  useAtrasSinHistorial(volver);
 
   if (consulta.data) {
     return (
@@ -144,7 +149,7 @@ export default function DetalleCita() {
             titulo={t.noEncontradaTitulo}
             mensaje={mensajeDeError(consulta.error, MENSAJES_CITA)}
             etiquetaAccion={t.irMisCitas}
-            alAccionar={() => router.replace(MIS_CITAS)}
+            alAccionar={() => frenar(() => router.replace(MIS_CITAS))}
             tipoAccion="secundario"
             testID="cita-no-encontrada"
             testIDAccion="boton-mis-citas"
@@ -212,6 +217,7 @@ interface PropiedadesContenido {
 
 function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: PropiedadesContenido) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
@@ -229,6 +235,14 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   const longitud = propia.longitud ?? barberia.data?.longitud ?? null;
   const reserva = useReservarDeNuevo();
   const mutacion = useCancelarCita();
+  const [comprobando, setComprobando] = useState(false);
+  const montada = useRef(true);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
@@ -311,15 +325,18 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
       calendarioAbierto.current = false;
     }
   };
-  const abrirResenar = () => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`);
+  const abrirResenar = () =>
+    frenar(() => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`));
   const abrirReprogramar = () =>
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: cita.barberia.id,
-        servicioId: cita.servicio.id,
-        barberoId: cita.barbero.id,
-        reprogramarCitaId: cita.id,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: cita.barberia.id,
+          servicioId: cita.servicio.id,
+          barberoId: cita.barbero.id,
+          reprogramarCitaId: cita.id,
+        }),
+      ),
     );
 
   // T10.133: al elegir otro barbero desde la hoja, valida la misma hora con excluirCitaId y
@@ -341,14 +358,16 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
     );
     setHojaCambioAbierta(false);
     if (resultado === 'libre') {
-      router.push({
-        pathname: '/(cliente)/citas/[id]/reprogramar',
-        params: {
-          id: cita.id,
-          barberoId: barbero.id,
-          iniciaEn: cita.iniciaEn,
-        },
-      });
+      frenar(() =>
+        router.push({
+          pathname: '/(cliente)/citas/[id]/reprogramar',
+          params: {
+            id: cita.id,
+            barberoId: barbero.id,
+            iniciaEn: cita.iniciaEn,
+          },
+        }),
+      );
       return;
     }
     if (resultado === 'no-disponible') {
@@ -360,18 +379,22 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         iniciaEn: null,
         reprogramarCitaId: cita.id,
       });
-      router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } });
+      frenar(() =>
+        router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } }),
+      );
       return;
     }
-    router.push(
-      rutaPaso('fecha-hora', {
-        barberiaId: cita.barberia.id,
-        servicioId: cita.servicio.id,
-        barberoId: barbero.id,
-        fecha: fechaCita,
-        iniciaEn: cita.iniciaEn,
-        reprogramarCitaId: cita.id,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          barberiaId: cita.barberia.id,
+          servicioId: cita.servicio.id,
+          barberoId: barbero.id,
+          fecha: fechaCita,
+          iniciaEn: cita.iniciaEn,
+          reprogramarCitaId: cita.id,
+        }),
+      ),
     );
   };
 
@@ -382,7 +405,8 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
     setHojaAbierta(true);
   };
   const cerrarHoja = () => {
-    if (!mutacion.isPending) setHojaAbierta(false);
+    // D-140: mientras se comprueba no se cierra: el resultado se dice en la hoja.
+    if (!mutacion.isPending && !comprobando) setHojaAbierta(false);
   };
 
   const confirmar = (datos: SalidaMotivo) => {
@@ -397,8 +421,24 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           enviando.current = false;
           haptica.exito();
           setHojaAbierta(false);
+          avisoBreve.mostrar(textos.confirmaciones.citaCancelada);
         },
-        onError: (error) => {
+        onError: async (error) => {
+          // D-140: sin respuesta a tiempo se vuelve a leer la cita; si ya quedó cancelada, se dice.
+          // Mientras se lee no se puede volver a enviar.
+          if (error instanceof ErrorApi && error.codigo === 'SIN_CONFIRMACION') {
+            setComprobando(true);
+            const data = await releerCita(clienteConsultas, cita.id);
+            if (!montada.current) return;
+            setComprobando(false);
+            if (data?.estado.startsWith('CANCELADA')) {
+              enviando.current = false;
+              haptica.exito();
+              setHojaAbierta(false);
+              avisoBreve.mostrar(textos.confirmaciones.citaCancelada);
+              return;
+            }
+          }
           enviando.current = false;
           haptica.error();
           const mensajeMotivo = erroresPorCampo(error).motivo;
@@ -544,7 +584,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
               etiqueta={t.hoja.motivo}
               placeholder={t.hoja.pistaMotivo}
               maxLength={MAXIMO_MOTIVO_CANCELACION}
-              editable={!mutacion.isPending}
+              editable={!mutacion.isPending && !comprobando}
               returnKeyType="done"
               value={field.value ?? ''}
               onChangeText={field.onChange}
@@ -560,14 +600,15 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         <Boton
           etiqueta={t.hoja.confirmar}
           tipo="peligro"
-          cargando={mutacion.isPending}
+          cargando={mutacion.isPending || comprobando}
+          etiquetaEnCurso={textos.enCurso.cancelando}
           alPresionar={() => void formulario.handleSubmit(confirmar)()}
           testID="boton-confirmar-cancelar"
         />
         <Boton
           etiqueta={t.hoja.mantener}
           tipo="secundario"
-          deshabilitado={mutacion.isPending}
+          deshabilitado={mutacion.isPending || comprobando}
           alPresionar={cerrarHoja}
           testID="boton-mantener"
         />

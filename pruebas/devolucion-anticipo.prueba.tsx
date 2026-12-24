@@ -1,10 +1,14 @@
+import { AccessibilityInfo } from 'react-native';
 import { fireEvent, waitFor } from '@testing-library/react-native';
 
+import { textos } from '@/textos';
 import { pedir } from '@/api/cliente';
 import type { Devolucion } from '@/api/contrato';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
 
 import { renderConConsultas } from './utilidades';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 jest.mock('@/api/cliente', () => ({ pedir: jest.fn() }));
 jest.mock('@/api/conexion', () => ({ useEnLinea: () => true }));
@@ -51,5 +55,11 @@ it.each([
       }),
     );
     await waitFor(() => expect(vista.queryByRole('button', { name: etiqueta })).toBeNull());
+    // D-140: queda dicho que se registró.
+    expect(anunciar).toHaveBeenCalledWith(
+      recibido
+        ? textos.confirmaciones.reembolsoRecibido
+        : textos.confirmaciones.reembolsoNoRecibido,
+    );
   },
 );

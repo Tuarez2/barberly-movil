@@ -5,6 +5,7 @@ import { pedir } from '@/api/cliente';
 import { useEnLinea } from '@/api/conexion';
 import type { Devolucion, EntradaResponderDevolucion } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { espacios, tipografia, useTema } from '@/tema';
@@ -31,6 +32,7 @@ export function DevolucionAnticipo({ citaId }: { citaId: string }) {
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const cliente = useQueryClient();
+  const avisoBreve = useAvisoBreve();
   const clave = ['devolucion-anticipo', citaId];
   const ruta = `/citas/${encodeURIComponent(citaId)}/devolucion`;
   const consulta = useQuery({
@@ -43,7 +45,14 @@ export function DevolucionAnticipo({ citaId }: { citaId: string }) {
   const responder = useMutation({
     mutationFn: async (cuerpo: EntradaResponderDevolucion) =>
       (await pedir<Devolucion>(ruta, { metodo: 'PATCH', cuerpo, autenticado: true })).datos,
-    onSuccess: (caso) => cliente.setQueryData(clave, caso),
+    onSuccess: (caso, cuerpo) => {
+      cliente.setQueryData(clave, caso);
+      avisoBreve.mostrar(
+        cuerpo.recibido
+          ? textos.confirmaciones.reembolsoRecibido
+          : textos.confirmaciones.reembolsoNoRecibido,
+      );
+    },
     onSettled: () => cliente.invalidateQueries({ queryKey: clave }),
   });
   if (consulta.isError && !consulta.data) {
@@ -84,12 +93,16 @@ export function DevolucionAnticipo({ citaId }: { citaId: string }) {
             <Text style={ayuda}>{t.responderHasta(fecha(caso.responderHastaEn))}</Text>
             <Boton
               etiqueta={t.recibi}
+              cargando={responder.isPending && responder.variables?.recibido === true}
+              etiquetaEnCurso={textos.enCurso.enviando}
               deshabilitado={!enLinea || responder.isPending}
               alPresionar={() => responder.mutate({ recibido: true, version: caso.version })}
             />
             <Boton
               etiqueta={t.noRecibi}
               tipo="secundario"
+              cargando={responder.isPending && responder.variables?.recibido === false}
+              etiquetaEnCurso={textos.enCurso.enviando}
               deshabilitado={!enLinea || responder.isPending}
               alPresionar={() => responder.mutate({ recibido: false, version: caso.version })}
             />

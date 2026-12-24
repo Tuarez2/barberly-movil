@@ -249,6 +249,7 @@ export default function PantallaCambiarClave() {
           <Boton
             etiqueta={t.guardar}
             cargando={guardando}
+            etiquetaEnCurso={textos.enCurso.guardando}
             alPresionar={enviar}
             testID="boton-guardar-clave"
           />

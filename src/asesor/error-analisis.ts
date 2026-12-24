@@ -21,6 +21,7 @@ export function falloDe(error: unknown): FalloAnalisis | null {
     case 'SIN_CONEXION':
       return { causa: 'sinConexion' };
     case 'IA_NO_DISPONIBLE':
+    case 'TIEMPO_AGOTADO':
       return { causa: 'noDisponible' };
     case 'DEMASIADAS_SOLICITUDES': {
       const { renuevaEn } = (error.detalles ?? {}) as { renuevaEn?: unknown };

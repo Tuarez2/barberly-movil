@@ -15,6 +15,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
+import { useFreno } from '@/utilidades/freno';
 import { urlArchivo } from '@/api/cliente';
 import { ESTILOS_CORTE, type CodigoEstiloCorte } from '@/api/contrato';
 import { nombreEstiloCorte, usePortafolioBarbero } from '@/api/portafolio';
@@ -44,6 +46,7 @@ export default function GaleriaBarbero() {
       : null;
 
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const [estiloActivo, setEstiloActivo] = useState<CodigoEstiloCorte | undefined>(undefined);
@@ -61,9 +64,13 @@ export default function GaleriaBarbero() {
 
   const volver = () => {
     haptica.toque();
-    if (router.canGoBack()) router.back();
-    else router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } });
+    if (router.canGoBack()) frenar(() => router.back());
+    else
+      frenar(() =>
+        router.replace({ pathname: '/(cliente)/barberias/[id]', params: { id: barberiaId } }),
+      );
   };
+  useAtrasSinHistorial(volver);
 
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
@@ -219,6 +226,7 @@ export default function GaleriaBarbero() {
                 etiqueta={t.cargarMas}
                 tipo="secundario"
                 cargando={consulta.isFetchingNextPage}
+                etiquetaEnCurso={textos.enCurso.cargando}
                 alPresionar={cargarMas}
                 testID="boton-cargar-mas-galeria"
               />

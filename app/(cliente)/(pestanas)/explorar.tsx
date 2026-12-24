@@ -20,8 +20,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
-import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
+import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
+import { useFreno } from '@/utilidades/freno';
+import {
+  CLAVE_BARBERIAS,
+  LIMITE_BARBERIAS,
+  useAlternarFavorita,
+  useBarberias,
+} from '@/api/barberias';
+import { CLAVE_MIS_CITAS, ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -56,6 +63,12 @@ import {
   fijarUbicacionPasiva,
   mostrarTodo,
   quitarFiltros as quitarTodosLosFiltros,
+  busquedasIniciadas,
+  cancelarBusquedaUbicacion,
+  estaBuscandoUbicacion,
+  iniciarBusquedaUbicacion,
+  terminarBusquedaUbicacion,
+  useBuscandoUbicacion,
   useFiltrosExplorar,
 } from '@/explorar/filtros';
 import { barberiasUnicas } from '@/explorar/tarjeta';
@@ -83,10 +96,17 @@ const TAMANO_CIRCULO_VACIO = 56;
 const TAMANO_ICONO_VACIO = 24;
 const t = textos.explorar;
 
+// D-140: lo que se pone al día al volver a Explorar.
+const CONSULTAS_AL_VOLVER = [
+  { queryKey: [...CLAVE_BARBERIAS, 'lista'] },
+  { queryKey: CLAVE_MIS_CITAS },
+] as const;
+
 export default function Explorar() {
   const { perfil, invitado } = useSesion();
   const pedirCuenta = usePedirCuenta();
   const router = useRouter();
+  const frenar = useFreno();
   const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
@@ -124,11 +144,9 @@ export default function Explorar() {
     }, [filtrosAbiertos, invitado, router]),
   );
   const filaChips = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [buscandoUbicacion, setBuscandoUbicacion] = useState(false);
-  const buscandoRef = useRef(false);
-  const solicitudUbicacion = useRef(0);
-  // Sube cada vez que se toca «Cerca de ti» para buscar: esa solicitud gana a la posición pasiva.
-  const versionCerca = useRef(0);
+  const buscandoUbicacion = useBuscandoUbicacion();
+  // D-140: la posición nueva no reordena la lista mientras la persona la desliza.
+  const deslizando = useRef(false);
   const montada = useRef(false);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
@@ -143,16 +161,17 @@ export default function Explorar() {
     habilitada: !invitado,
   });
   const favorita = useAlternarFavorita();
+  useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
 
   // D-118, RN-BUS-A: si el permiso ya estaba concedido, la distancia llega sola y en segundo plano;
   // nunca se pide aquí (solo «Cerca de ti»). No cambia el orden ni marca ningún chip, y si «Cerca de
   // ti» está buscando o se toca mientras tanto, esa solicitud gana y esta se descarta sin avisos.
   const actualizarUbicacionPasiva = useCallback(async () => {
-    if (buscandoRef.current) return;
-    const version = versionCerca.current;
+    if (estaBuscandoUbicacion()) return;
+    const antes = busquedasIniciadas();
     const resultado = await obtenerUbicacionSiHayPermiso();
     if (resultado.estado !== 'ok') return;
-    if (!montada.current || buscandoRef.current || version !== versionCerca.current) return;
+    if (!montada.current || estaBuscandoUbicacion() || antes !== busquedasIniciadas()) return;
     fijarUbicacionPasiva(resultado.coordenadas);
   }, []);
 
@@ -171,6 +190,7 @@ export default function Explorar() {
 
   const barberias = barberiasUnicas(consulta.data?.pages);
   const hayFiltros = hayFiltrosActivos(filtros, busqueda);
+  const buscandoTexto = filtros.texto.trim() !== '';
   const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
   const anchoDisponible = anchoVentana - margenes.left - margenes.right;
@@ -181,10 +201,6 @@ export default function Explorar() {
 
   const quitarFiltros = () => {
     haptica.toque();
-    // Descarta una ubicación que aún esté en camino.
-    solicitudUbicacion.current += 1;
-    buscandoRef.current = false;
-    setBuscandoUbicacion(false);
     setAvisoUbicacion(undefined);
     quitarTodosLosFiltros();
   };
@@ -199,43 +215,57 @@ export default function Explorar() {
 
   // RN-BUS-A: el permiso se pide solo aquí, al tocar "Cerca de ti"; la posición queda en memoria.
   const alternarCerca = async () => {
-    // Mientras llega la ubicación, los toques repetidos no hacen nada.
-    if (buscandoRef.current) return;
+    // D-140: un segundo toque mientras busca cancela la búsqueda.
+    if (estaBuscandoUbicacion()) {
+      cancelarBusquedaUbicacion();
+      return;
+    }
     setAvisoUbicacion(undefined);
     if (filtros.orden === 'cercania') {
       // D-118: la ubicación se conserva; solo se quita el orden por cercanía.
+      cancelarBusquedaUbicacion();
       cambiarFiltros({ orden: 'nombre' });
       return;
     }
-    versionCerca.current += 1;
-    const solicitud = (solicitudUbicacion.current += 1);
-    buscandoRef.current = true;
-    setBuscandoUbicacion(true);
+    const vigente = iniciarBusquedaUbicacion();
     const resultado = await obtenerUbicacion();
-    // Quitar filtros mientras tanto invalida la solicitud: la respuesta tardía se descarta.
-    if (solicitud !== solicitudUbicacion.current) return;
-    buscandoRef.current = false;
-    setBuscandoUbicacion(false);
-    if (resultado.estado === 'ok') {
-      cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
-    } else {
+    // Cancelada o con los filtros quitados mientras tanto: la respuesta tardía se descarta.
+    if (!vigente()) return;
+    terminarBusquedaUbicacion();
+    if (resultado.estado !== 'ok') {
       setAvisoUbicacion(MENSAJES_UBICACION[resultado.estado]);
+      return;
     }
+    cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
+    const nueva = await resultado.actualizacion;
+    if (nueva && vigente() && !deslizando.current) cambiarFiltros({ ubicacion: nueva });
   };
 
   // D-118: «Todo» quita los filtros de la fila, conserva el texto y la ubicación y vuelve al inicio.
   const mostrarTodoEnLista = () => {
     if (!mostrarTodo()) return;
-    // Una ubicación que aún esté en camino ya no cuenta: «Cerca de ti» se quitó.
-    solicitudUbicacion.current += 1;
-    buscandoRef.current = false;
-    setBuscandoUbicacion(false);
     setAvisoUbicacion(undefined);
     filaChips.current?.scrollTo({ x: 0, animated: true });
   };
 
-  const alternarValoradas = () =>
+  const empezarADeslizar = () => {
+    deslizando.current = true;
+  };
+  const dejarDeDeslizar = () => {
+    deslizando.current = false;
+  };
+  const alDeslizar = {
+    onScrollBeginDrag: empezarADeslizar,
+    onScrollEndDrag: dejarDeDeslizar,
+    onMomentumScrollBegin: empezarADeslizar,
+    onMomentumScrollEnd: dejarDeDeslizar,
+  };
+
+  const alternarValoradas = () => {
+    // D-140: elegir otro orden descarta la búsqueda de ubicación que siguiera en camino.
+    cancelarBusquedaUbicacion();
     cambiarFiltros({ orden: filtros.orden === 'valoracion' ? 'nombre' : 'valoracion' });
+  };
 
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
@@ -363,6 +393,7 @@ export default function Explorar() {
       <ScrollView
         ref={scrollRef}
         testID="explorar"
+        {...alDeslizar}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         refreshControl={
@@ -453,6 +484,20 @@ export default function Explorar() {
                 style={[tipografia.cuerpoMedio, estilos.entrada, { color: colores.colorTinta }]}
                 testID="campo-buscar"
               />
+              {filtros.texto ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t.borrarBusqueda}
+                  onPress={() => {
+                    haptica.toque();
+                    cambiarFiltros({ texto: '' });
+                  }}
+                  style={estilos.botonFiltros}
+                  testID="boton-borrar-busqueda"
+                >
+                  <Icono nombre="cerrar" color={colores.colorTextoSecundario} tamano={18} />
+                </Pressable>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={filtrosDeHojaActivos ? t.abrirFiltrosActivos : t.abrirFiltros}
@@ -475,7 +520,8 @@ export default function Explorar() {
           </View>
         </Entrada>
 
-        {proxima && !invitado ? (
+        {/* D-140: al buscar, la lista sube: ni la próxima cita ni el asesor la empujan. */}
+        {proxima && !invitado && !buscandoTexto ? (
           <Entrada
             indice={2}
             paso={pasoEntrada}
@@ -485,7 +531,7 @@ export default function Explorar() {
             <View style={estilos.margen}>
               <TicketProximaCita
                 cita={proxima}
-                alAbrir={() => router.push(`/citas/${proxima.id}`)}
+                alAbrir={() => frenar(() => router.push(`/citas/${proxima.id}`))}
               />
             </View>
           </Entrada>
@@ -561,19 +607,21 @@ export default function Explorar() {
           </View>
         ) : null}
 
-        <Entrada
-          indice={4}
-          paso={pasoEntrada}
-          duracion={duracionEntrada}
-          activo={contenidoListoParaEntrar}
-        >
-          <TarjetaAsesor
-            alAbrir={() => {
-              if (pedirCuenta('asesor')) return;
-              router.push('/(cliente)/(pestanas)/asesor');
-            }}
-          />
-        </Entrada>
+        {buscandoTexto ? null : (
+          <Entrada
+            indice={4}
+            paso={pasoEntrada}
+            duracion={duracionEntrada}
+            activo={contenidoListoParaEntrar}
+          >
+            <TarjetaAsesor
+              alAbrir={() => {
+                if (pedirCuenta('asesor')) return;
+                frenar(() => router.push('/(cliente)/(pestanas)/asesor'));
+              }}
+            />
+          </Entrada>
+        )}
 
         <View style={estilos.seccion}>
           {barberias.length > 0 ? (
@@ -601,7 +649,7 @@ export default function Explorar() {
                     style={estilos.enlaceSeccion}
                     onPress={() => {
                       haptica.toque();
-                      router.push('/(cliente)/barberias');
+                      frenar(() => router.push('/(cliente)/barberias'));
                     }}
                     testID="ver-todas"
                   >
@@ -615,6 +663,7 @@ export default function Explorar() {
                 horizontal
                 keyboardShouldPersistTaps="handled"
                 testID="lista-barberias"
+                {...alDeslizar}
                 data={barberias}
                 keyExtractor={(barberia) => barberia.id}
                 renderItem={({ item, index }) => (
@@ -625,10 +674,12 @@ export default function Explorar() {
                       portadaRecta
                       alAlternarFavorita={alternarFavorita}
                       alPresionar={() =>
-                        router.push({
-                          pathname: '/(cliente)/barberias/[id]',
-                          params: { id: item.id },
-                        })
+                        frenar(() =>
+                          router.push({
+                            pathname: '/(cliente)/barberias/[id]',
+                            params: { id: item.id },
+                          }),
+                        )
                       }
                     />
                   </Entrada>

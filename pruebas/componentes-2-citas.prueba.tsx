@@ -11,6 +11,8 @@ import { diasHastaCita, TarjetaProximaCita } from '@/componentes/tarjeta-proxima
 import { colores, ForzarModo, movimiento, radios, tipografia } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { capaVisual } from './utilidades';
+
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
@@ -28,14 +30,14 @@ jest.mock('react-native-reanimated', () => {
 
 const claro = colores.claro;
 
-function estiloPlano(elemento: { props: { style?: unknown } }) {
+function estiloPlano(elemento: Parameters<typeof capaVisual>[0]) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
     Array.isArray(estilo)
       ? Object.assign({}, ...estilo.map(aplanar))
       : estilo && typeof estilo === 'object'
         ? (estilo as Record<string, unknown>)
         : {};
-  return aplanar(elemento.props.style);
+  return aplanar(capaVisual(elemento).props.style);
 }
 
 function cita(estado: EstadoCita, iniciaEn = '2026-12-12T21:00:00Z'): CitaResumida {

@@ -4,6 +4,8 @@
 import { dehydrate } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
+import { olvidarUbicacion } from '@/utilidades/ubicacion';
 import { pedir } from '@/api/cliente';
 import type { BarberiaPorEstilo } from '@/api/contrato';
 import { debePersistirConsulta, sanitizarDatosPersistidos } from '@/api/persistencia-cache';
@@ -103,6 +105,8 @@ function rutas(): URLSearchParams[] {
 beforeEach(() => {
   jest.clearAllMocks();
   descartarSimulaciones();
+  // La posición en memoria no pasa de un caso al siguiente.
+  olvidarUbicacion();
   mockParametros = { estilo: 'fade', consultaEstiloId: 'c-1' };
   mockPermisoActual.mockResolvedValue({ status: 'granted' });
   mockPedirPermiso.mockResolvedValue({ status: 'granted' });
@@ -407,6 +411,7 @@ describe('D-135: tarjeta de cada barbería', () => {
       },
     });
 
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('barberia-estilo-a'));
     expect(mockEmpujar).toHaveBeenLastCalledWith({
       pathname: '/(cliente)/barberias/[id]',

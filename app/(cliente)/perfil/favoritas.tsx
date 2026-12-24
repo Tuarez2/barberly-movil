@@ -5,6 +5,7 @@ import { useCallback, useRef } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { reintentarConRed } from '@/api/conexion';
 import type { BarberiaListada } from '@/api/contrato';
@@ -18,6 +19,7 @@ import type { NavegadorConReset } from '@/reserva/navegacion-reserva';
 import { espacios, tipografia, useTema } from '@/tema';
 import { barberiasUnicas } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
+import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 import { mensajeDeError } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
@@ -28,11 +30,14 @@ const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 
 export default function BarberiasFavoritas() {
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useBarberias(FILTRO);
   const favorita = useAlternarFavorita();
+  // D-140: el círculo de recarga solo sale al deslizar, no al ponerse al día tras un corazón.
+  const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const barberias = barberiasUnicas(consulta.data?.pages);
   const [linea1, resto] = t.titulo;
   const navegandoExplorarRef = useRef(false);
@@ -58,7 +63,7 @@ export default function BarberiasFavoritas() {
   const abrirExplorar = () => {
     if (navegandoExplorarRef.current) return;
     navegandoExplorarRef.current = true;
-    irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router);
+    frenar(() => irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router));
   };
 
   const hayBarberias = barberias.length > 0;
@@ -140,8 +145,8 @@ export default function BarberiasFavoritas() {
         keyExtractor={(barberia) => barberia.id}
         refreshControl={
           <RefreshControl
-            refreshing={consulta.isRefetching && !consulta.isFetchingNextPage}
-            onRefresh={() => void consulta.refetch()}
+            refreshing={refrescando}
+            onRefresh={alRefrescar}
             colors={[colores.colorPrimario]}
             tintColor={colores.colorPrimario}
             progressBackgroundColor={colores.colorSuperficie}
@@ -173,7 +178,9 @@ export default function BarberiasFavoritas() {
             portadaRecta
             alAlternarFavorita={quitar}
             alPresionar={() =>
-              router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
+              frenar(() =>
+                router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),
+              )
             }
           />
         )}

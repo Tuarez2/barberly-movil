@@ -4,7 +4,10 @@ import { useRouter } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAlternarFavorita, useBarberias } from '@/api/barberias';
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
+import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
+import { useFreno } from '@/utilidades/freno';
+import { CLAVE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
 import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -33,8 +36,11 @@ const RETARDO_BUSQUEDA = 300;
 const ESQUELETOS = [0, 1, 2];
 const t = textos.explorar;
 
+const CONSULTAS_AL_VOLVER = [{ queryKey: [...CLAVE_BARBERIAS, 'lista'] }] as const;
+
 export default function VerTodasBarberias() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const filtros = useFiltrosExplorar();
@@ -47,10 +53,14 @@ export default function VerTodasBarberias() {
   );
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const favorita = useAlternarFavorita();
+  // D-140: al volver, en silencio.
+  useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
   const barberias = barberiasUnicas(consulta.data?.pages);
   const mostrarErrorRefresco =
     barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
+  const volver = () => frenar(() => volverORespaldo(router, '/explorar'));
+  useAtrasSinHistorial(volver);
 
   const alternarFavorita = (barberia: BarberiaListada) => {
     if (pedirCuenta('favoritas')) return;
@@ -136,7 +146,7 @@ export default function VerTodasBarberias() {
             <BotonCircular
               icono="atras"
               etiqueta={textos.verTodas.atras}
-              alPresionar={() => volverORespaldo(router, '/explorar')}
+              alPresionar={volver}
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
@@ -158,7 +168,9 @@ export default function VerTodasBarberias() {
             portadaRecta
             alAlternarFavorita={alternarFavorita}
             alPresionar={() =>
-              router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
+              frenar(() =>
+                router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),
+              )
             }
           />
         )}

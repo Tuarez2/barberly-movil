@@ -4,6 +4,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 
+import { useFreno } from '@/utilidades/freno';
 import { listarBarberiasPorEstilo, useResultadoAsesorApp } from '@/api/asesor';
 import { useEnLinea } from '@/api/conexion';
 import { AMBITO_ASESOR_APP } from '@/asesor/foto-asesor';
@@ -25,6 +26,7 @@ const BARBERIAS_PARA_FOTO = 3;
 
 export default function RecomendacionesApp() {
   const router = useRouter();
+  const frenar = useFreno();
   const enLinea = useEnLinea();
   const { data: resultado } = useResultadoAsesorApp();
   const recomendaciones = resultado?.recomendaciones.slice(0, MAXIMO_RECOMENDACIONES) ?? [];
@@ -59,8 +61,8 @@ export default function RecomendacionesApp() {
   });
 
   const volver = () => {
-    if (router.canGoBack()) router.back();
-    else router.replace('/(cliente)/(pestanas)/asesor');
+    if (router.canGoBack()) frenar(() => router.back());
+    else frenar(() => router.replace('/(cliente)/(pestanas)/asesor'));
   };
 
   const abrirDondeHacertelo = (
@@ -76,13 +78,15 @@ export default function RecomendacionesApp() {
     } else {
       descartarFotoPruebateloReserva();
     }
-    router.push({
-      pathname: '/(cliente)/asesor/donde-hacertelo',
-      params: {
-        estilo: elemento.clave,
-        consultaEstiloId: resultado.consultaId,
-      },
-    });
+    frenar(() =>
+      router.push({
+        pathname: '/(cliente)/asesor/donde-hacertelo',
+        params: {
+          estilo: elemento.clave,
+          consultaEstiloId: resultado.consultaId,
+        },
+      }),
+    );
   };
 
   return (

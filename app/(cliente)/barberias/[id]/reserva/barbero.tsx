@@ -18,6 +18,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
+import { useSigueEnfocada } from '@/utilidades/usar-sigue-enfocada';
 import { urlArchivo } from '@/api/cliente';
 import type { BarberoBarberia, CodigoEstiloCorte } from '@/api/contrato';
 import { validarHoraDisponible } from '@/api/disponibilidad';
@@ -73,6 +75,8 @@ export default function ReservaBarbero() {
 
 function SeleccionarBarbero() {
   const router = useRouter();
+  const frenar = useFreno();
+  const vigilarFoco = useSigueEnfocada();
   const navegacion = useNavigation();
   const clienteConsultas = useQueryClient();
   const [validandoHora, setValidandoHora] = useState(false);
@@ -121,6 +125,7 @@ function SeleccionarBarbero() {
     ) {
       validandoRef.current = true;
       setValidandoHora(true);
+      const sigueEnfocada = vigilarFoco();
       try {
         const resultado = await validarHoraDisponible(
           clienteConsultas,
@@ -133,6 +138,8 @@ function SeleccionarBarbero() {
           },
           estado.iniciaEn,
         );
+        // D-140: quien regresó mientras se comprobaba no es llevado a otra pantalla.
+        if (!sigueEnfocada()) return;
         if (resultado === 'libre') {
           const estadoResumen = {
             ...estado,
@@ -144,7 +151,8 @@ function SeleccionarBarbero() {
             estadoResumen,
             estado.fecha,
           );
-          if (!reseteado) router.push(rutaPaso('resumen', { ...estadoResumen, fecha: null }));
+          if (!reseteado)
+            frenar(() => router.push(rutaPaso('resumen', { ...estadoResumen, fecha: null })));
           return;
         }
         if (resultado === 'no-disponible') {
@@ -154,16 +162,20 @@ function SeleccionarBarbero() {
             iniciaEn: null,
             cambiar: null,
           });
-          router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } });
+          frenar(() =>
+            router.push({ ...destino, params: { ...destino.params, avisoHora: 'barbero' } }),
+          );
           return;
         }
         // Error de red o servidor: ir a Fecha y hora con fecha y hora preseleccionadas, sin aviso.
-        router.push(
-          rutaPaso('fecha-hora', {
-            ...estado,
-            barberoId,
-            cambiar: null,
-          }),
+        frenar(() =>
+          router.push(
+            rutaPaso('fecha-hora', {
+              ...estado,
+              barberoId,
+              cambiar: null,
+            }),
+          ),
         );
         return;
       } finally {
@@ -171,12 +183,14 @@ function SeleccionarBarbero() {
         setValidandoHora(false);
       }
     }
-    router.push(
-      rutaPaso('fecha-hora', {
-        ...estado,
-        barberoId,
-        cambiar: null,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('fecha-hora', {
+          ...estado,
+          barberoId,
+          cambiar: null,
+        }),
+      ),
     );
   };
 
@@ -202,6 +216,7 @@ function SeleccionarBarbero() {
               etiqueta={textos.reserva.continuar}
               deshabilitado={!hayEleccion}
               cargando={validandoHora}
+              etiquetaEnCurso={textos.enCurso.comprobando}
               alPresionar={() => void continuar()}
               testID="boton-continuar"
             />

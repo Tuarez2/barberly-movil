@@ -1,6 +1,6 @@
 // D-118, T10.171: lo que dicen las tarjetas de barbería (Explorar, Ver todas, Favoritas y la fila).
-// Una función arma la línea «★ 4.8 (8) · A 800 m · desde $5» y otra el estado («Abre mañana 09:00»);
-// ambas son puras para probarlas sin pantalla.
+// Una función arma las dos líneas bajo el nombre y otra el estado («Abre mañana 09:00»); ambas son
+// puras para probarlas sin pantalla.
 import type { BarberiaListada } from '@/api/contrato';
 import { resumenCalificacion } from '@/api/resenas';
 import { textos } from '@/textos';
@@ -12,15 +12,19 @@ const ESPACIO_FIJO = '\u00A0';
 const METROS_POR_KM = 1000;
 // La API da la distancia con 1 decimal (100 m): por debajo no hay precisión que mostrar.
 const METROS_MINIMOS = 100;
+// Desde aquí un decimal no ayuda a decidir (D-140).
+const KM_SIN_DECIMAL = 10;
 const DIAS_CORTOS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] as const;
 
-// «A 800 m» por debajo de 1 km, «A 1,2 km» (o «A 3 km» sin decimal) desde 1 km y «A menos de 100 m» si llega 0 (o menos de 100 m).
+// «A 800 m» por debajo de 1 km, «A 1,2 km» (o «A 3 km») desde 1 km, «A 202 km» sin decimales desde
+// 10 km y «A menos de 100 m» si llega 0 (o menos de 100 m).
 export function textoDistancia(km: number | null): string | null {
   if (km === null || !Number.isFinite(km)) return null;
   if (km < 1) {
     const metros = Math.round(km * METROS_POR_KM);
     return metros < METROS_MINIMOS ? t.distanciaMuyCerca : t.distanciaMetros(metros);
   }
+  if (km >= KM_SIN_DECIMAL) return t.distanciaKm(String(Math.round(km)));
   // «A 3 km» si el decimal es 0; «A 1,2 km» si no.
   const texto = km.toFixed(1);
   return t.distanciaKm(texto.endsWith('.0') ? texto.slice(0, -2) : texto.replace('.', ','));
@@ -31,16 +35,6 @@ export function textoPrecioDesde(precio: string | null | undefined): string | nu
   const numero = Number(precio);
   if (!precio || !Number.isFinite(numero) || numero <= 0) return null;
   return t.precioDesde(textos.detalleBarberia.precio(precio));
-}
-
-// Partes de la línea bajo el nombre, sin la dirección.
-export function partesLineaBarberia(barberia: BarberiaListada): string[] {
-  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
-  return [
-    calificacion.texto,
-    textoDistancia(barberia.distanciaKm),
-    textoPrecioDesde(barberia.precioDesde),
-  ].filter((parte): parte is string => parte !== null);
 }
 
 // «★ 4.8 (8) · A 800 m», para «Dónde hacértelo» (D-135): ahí el precio es el del servicio.
@@ -65,17 +59,19 @@ export function etiquetaCalificacionDistancia(barberia: BarberiaListada): string
     .join(', ');
 }
 
-// «★ 4.8 (8) · A 800 m · desde $5»: sin distancia, «★ 4.8 (8) · desde $5».
-export function lineaBarberia(barberia: BarberiaListada): string {
-  return partesLineaBarberia(barberia).join(SEPARADOR);
-}
-
-// La misma línea con espacios fijos dentro de cada parte: al estrecharse la tarjeta o crecer la letra
-// solo se parte en los puntos medios y el precio no se corta.
-export function lineaBarberiaSinCortes(barberia: BarberiaListada): string {
-  return partesLineaBarberia(barberia)
-    .map((parte) => parte.replace(/ /g, ESPACIO_FIJO))
-    .join(SEPARADOR);
+// D-140 (ajusta D-118): las dos líneas bajo el nombre, «★ 4.8 (8) · desde $5» y la distancia o, sin
+// ella, la dirección; `lugar` es nulo si faltan las dos.
+export function lineasBarberia(barberia: BarberiaListada): {
+  calificacion: string;
+  lugar: string | null;
+} {
+  const { texto } = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
+  return {
+    calificacion: [texto, textoPrecioDesde(barberia.precioDesde)]
+      .filter((parte): parte is string => parte !== null)
+      .join(SEPARADOR),
+    lugar: textoDistancia(barberia.distanciaKm) ?? (barberia.direccion || null),
+  };
 }
 
 // Estado en este orden: pausada, libre hoy, abierta, abre (hoy, mañana o día) y cerrada. Las horas

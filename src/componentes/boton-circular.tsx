@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
+import { StyleSheet, Text, View } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -11,6 +11,7 @@ import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
 import { LogoWhatsapp } from './logo-whatsapp';
+import { Presionable } from './presion';
 
 interface PropiedadesBotonCircular {
   icono: NombreIcono | 'whatsapp';
@@ -64,40 +65,9 @@ export function BotonCircular({
 
   if (!etiquetaVisible) {
     return (
-      <Animated.View style={estiloAnimado}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={etiqueta}
-          accessibilityState={{ disabled: deshabilitado }}
-          disabled={deshabilitado}
-          hitSlop={MARGEN_TACTIL}
-          testID={testID}
-          onPressIn={() => animarA(movimiento.escalaPresionado)}
-          onPressOut={() => animarA(1)}
-          onPress={() => {
-            haptica.toque();
-            alPresionar();
-          }}
-          style={({ pressed }) => [
-            estilos.boton,
-            dimensiones,
-            {
-              backgroundColor:
-                pressed !== sobreSuperficie ? colores.colorSuperficie : colores.colorFondo,
-              borderColor: colores.colorBorde,
-            },
-            deshabilitado && estilos.inactivo,
-          ]}
-        >
-          {dibujo}
-        </Pressable>
-      </Animated.View>
-    );
-  }
-
-  return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
+      <Presionable
+        estiloZona={{ height: tamano, width: tamano }}
+        estiloPresion={estiloAnimado}
         accessibilityRole="button"
         accessibilityLabel={etiqueta}
         accessibilityState={{ disabled: deshabilitado }}
@@ -110,33 +80,63 @@ export function BotonCircular({
           haptica.toque();
           alPresionar();
         }}
-        style={estilos.contenedor}
+        estilo={({ pressed }) => [
+          estilos.boton,
+          dimensiones,
+          {
+            backgroundColor:
+              pressed !== sobreSuperficie ? colores.colorSuperficie : colores.colorFondo,
+            borderColor: colores.colorBorde,
+          },
+          deshabilitado && estilos.inactivo,
+        ]}
       >
-        {({ pressed }) => (
-          <>
-            <View
-              style={[
-                estilos.boton,
-                dimensiones,
-                {
-                  backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
-                  borderColor: colores.colorBorde,
-                },
-                deshabilitado && estilos.inactivo,
-              ]}
-            >
-              {dibujo}
-            </View>
-            <Text
-              numberOfLines={1}
-              style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-            >
-              {etiquetaVisible}
-            </Text>
-          </>
-        )}
-      </Pressable>
-    </Animated.View>
+        {dibujo}
+      </Presionable>
+    );
+  }
+
+  return (
+    <Presionable
+      estiloPresion={estiloAnimado}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      accessibilityState={{ disabled: deshabilitado }}
+      disabled={deshabilitado}
+      hitSlop={MARGEN_TACTIL}
+      testID={testID}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      estilo={estilos.contenedor}
+    >
+      {({ pressed }) => (
+        <>
+          <View
+            style={[
+              estilos.boton,
+              dimensiones,
+              {
+                backgroundColor: pressed ? colores.colorSuperficie : colores.colorFondo,
+                borderColor: colores.colorBorde,
+              },
+              deshabilitado && estilos.inactivo,
+            ]}
+          >
+            {dibujo}
+          </View>
+          <Text
+            numberOfLines={1}
+            style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+          >
+            {etiquetaVisible}
+          </Text>
+        </>
+      )}
+    </Presionable>
   );
 }
 

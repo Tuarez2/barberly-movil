@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 
+import { almacenSesion } from './almacen-sesion';
 import { pedir } from './cliente';
 import type {
   BarberiaListada,
@@ -72,10 +73,11 @@ export async function listarBarberias(
   filtros: FiltrosBarberias,
   pagina = 1,
   limite = LIMITE_BARBERIAS,
+  senal?: AbortSignal,
 ): Promise<RespuestaListadoBarberias> {
   const { datos, meta } = await pedir<BarberiaListada[]>(
     `/barberias?${consulta(filtros, pagina, limite)}`,
-    { autenticado: true },
+    { autenticado: true, senal },
   );
   return { datos, meta: meta ?? { pagina, limite, total: datos.length } };
 }
@@ -94,7 +96,9 @@ export function useBarberias(filtros: FiltrosBarberias) {
   return useInfiniteQuery({
     // Las coordenadas viven solo en la caché en memoria; nada se persiste (RN-BUS-A).
     queryKey: [...CLAVE_BARBERIAS, 'lista', filtros],
-    queryFn: ({ pageParam }) => listarBarberias(filtros, pageParam),
+    // D-140: la señal corta las búsquedas de letras anteriores.
+    queryFn: ({ pageParam, signal }) =>
+      listarBarberias(filtros, pageParam, LIMITE_BARBERIAS, signal),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
     // D-118: al llegar la ubicación sin que cambie nada más, se conservan los datos anteriores y la
@@ -281,28 +285,86 @@ export function aplicarFavorita(datos: unknown, id: string, esFavorita: boolean)
   return datos;
 }
 
-// Corazón optimista: la caché cambia al instante y vuelve atrás si la API falla. Al terminar se
-// invalida todo lo de barberías (Explorar, Ver todas, Favoritas y el detalle).
+interface EntradaFavorita {
+  id: string;
+  esFavorita: boolean;
+}
+
+interface CambiosFavorita {
+  // Toques que esperan respuesta y el último valor que confirmó el servidor.
+  pendientes: number;
+  confirmado: boolean;
+  cola: Promise<void>;
+}
+
+const cambiosPorCliente = new WeakMap<QueryClient, Map<string, CambiosFavorita>>();
+// Lo que cada toque debe esperar antes de enviarse, en el orden en que se tocó, y de qué sesión es.
+const turnos = new WeakMap<EntradaFavorita, { anterior: Promise<void>; sesion: number }>();
+
+// Solo donde se ve el corazón: los listados y el detalle, no sus servicios, barberos ni turnos.
+function consultasConCorazon(id: string) {
+  return {
+    queryKey: CLAVE_BARBERIAS,
+    predicate: ({ queryKey }: { queryKey: readonly unknown[] }) =>
+      queryKey[1] === 'lista' || (queryKey.length === 2 && queryKey[1] === id),
+  };
+}
+
+// Corazón optimista: la caché cambia al instante. D-140: los toques seguidos sobre la misma barbería
+// se envían en orden y gana el último; si falla, se revierte solo ese corazón.
 export function useAlternarFavorita() {
   const clienteConsultas = useQueryClient();
+  const pintar = (id: string, esFavorita: boolean) =>
+    clienteConsultas.setQueriesData(consultasConCorazon(id), (datos: unknown) =>
+      aplicarFavorita(datos, id, esFavorita),
+    );
   return useMutation({
-    mutationFn: ({ id, esFavorita }: { id: string; esFavorita: boolean }) =>
-      cambiarFavorita(id, esFavorita),
-    onMutate: async ({ id, esFavorita }) => {
-      await clienteConsultas.cancelQueries({ queryKey: CLAVE_BARBERIAS });
-      const anteriores = clienteConsultas.getQueriesData({ queryKey: CLAVE_BARBERIAS });
-      clienteConsultas.setQueriesData({ queryKey: CLAVE_BARBERIAS }, (datos: unknown) =>
-        aplicarFavorita(datos, id, esFavorita),
-      );
-      return { anteriores };
+    mutationFn: async (entrada: EntradaFavorita) => {
+      const turno = turnos.get(entrada);
+      await turno?.anterior;
+      // Si la sesión cambió mientras esperaba, no sale con la cuenta nueva ni sin ninguna.
+      if (turno && turno.sesion !== almacenSesion.sesion()) return;
+      await cambiarFavorita(entrada.id, entrada.esFavorita);
     },
-    onError: (_error, _entrada, contexto) => {
-      contexto?.anteriores.forEach(([clave, datos]) => {
-        clienteConsultas.setQueryData(clave, datos);
+    onMutate: async (entrada) => {
+      const { id, esFavorita } = entrada;
+      const sesion = almacenSesion.sesion();
+      // Cada sesión lleva su propia cola: nada de la cuenta anterior pasa a la siguiente.
+      const clave = `${sesion}:${id}`;
+      const porBarberia =
+        cambiosPorCliente.get(clienteConsultas) ?? new Map<string, CambiosFavorita>();
+      cambiosPorCliente.set(clienteConsultas, porBarberia);
+      const cambios = porBarberia.get(clave) ?? {
+        pendientes: 0,
+        confirmado: !esFavorita,
+        cola: Promise.resolve(),
+      };
+      porBarberia.set(clave, cambios);
+      cambios.pendientes += 1;
+      turnos.set(entrada, { anterior: cambios.cola, sesion });
+      let liberar = () => {};
+      cambios.cola = new Promise<void>((resolver) => {
+        liberar = resolver;
       });
+      await clienteConsultas.cancelQueries(consultasConCorazon(id));
+      pintar(id, esFavorita);
+      return { cambios, porBarberia, clave, sesion, liberar };
     },
-    onSettled: async () => {
-      await clienteConsultas.invalidateQueries({ queryKey: CLAVE_BARBERIAS });
+    onSuccess: (_respuesta, { esFavorita }, contexto) => {
+      contexto.cambios.confirmado = esFavorita;
+    },
+    onSettled: async (_respuesta, error, { id }, contexto) => {
+      if (!contexto) return;
+      const { cambios, porBarberia, clave, sesion, liberar } = contexto;
+      cambios.pendientes -= 1;
+      liberar();
+      // Con otro toque en camino manda ese.
+      if (cambios.pendientes > 0) return;
+      porBarberia.delete(clave);
+      // La caché ya es de otra sesión: no se toca.
+      if (sesion !== almacenSesion.sesion()) return;
+      if (error) pintar(id, cambios.confirmado);
+      await clienteConsultas.invalidateQueries(consultasConCorazon(id));
     },
   });
 }

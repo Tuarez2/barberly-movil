@@ -4,6 +4,7 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { espacioParaRequisitos } from '@/componentes/requisitos-clave';
 import { colores, espacios, tipografia } from '@/tema';
@@ -172,6 +173,7 @@ describe('D-117: encabezado premium en las pantallas de acceso', () => {
     expect(mockVolver).toHaveBeenCalledTimes(1);
 
     mockPuedeVolver = false;
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('boton-volver'));
     expect(mockReemplazar).toHaveBeenCalledWith('/bienvenida');
   });
@@ -184,6 +186,7 @@ describe('D-117: encabezado premium en las pantallas de acceso', () => {
     expect(mockVolver).toHaveBeenCalledTimes(1);
 
     mockPuedeVolver = false;
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('boton-volver'));
     expect(mockReemplazar).toHaveBeenCalledWith('/bienvenida');
   });

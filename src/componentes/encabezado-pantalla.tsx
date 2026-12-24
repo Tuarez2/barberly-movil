@@ -5,6 +5,7 @@ import { type Href, useRouter } from 'expo-router';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { textos } from '@/textos';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -35,11 +36,12 @@ export function EncabezadoPantalla({
   ocultarVolver = false,
 }: PropiedadesEncabezadoPantalla) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
 
   const volver = () => {
     haptica.toque();
-    volverORespaldo(router, respaldoVolver);
+    frenar(() => volverORespaldo(router, respaldoVolver));
   };
 
   return (

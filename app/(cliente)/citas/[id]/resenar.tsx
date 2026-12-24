@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import {
@@ -20,6 +21,7 @@ import {
   type Resena,
 } from '@/api/contrato';
 import { useCrearResena, useEditarResena, useEliminarResena } from '@/api/resenas';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Aviso } from '@/componentes/aviso';
 import { ALTO_BARRA_INFERIOR, BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
@@ -51,6 +53,7 @@ export default function PantallaResenar() {
   const parametros = useLocalSearchParams<{ id: string }>();
   const id = String(parametros.id);
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useCita(id);
@@ -70,7 +73,7 @@ export default function PantallaResenar() {
       testID="boton-volver"
       onPress={() => {
         haptica.toque();
-        volver();
+        frenar(volver);
       }}
       style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
     >
@@ -117,7 +120,11 @@ export default function PantallaResenar() {
         <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
           {MENSAJES_CITA.NO_ENCONTRADO}
         </Text>
-        <Boton etiqueta={textos.detalleCita.irMisCitas} tipo="secundario" alPresionar={volver} />
+        <Boton
+          etiqueta={textos.detalleCita.irMisCitas}
+          tipo="secundario"
+          alPresionar={() => frenar(volver)}
+        />
       </View>
     );
   }
@@ -163,7 +170,7 @@ export default function PantallaResenar() {
         <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
           {t.noDisponibleTexto}
         </Text>
-        <Boton etiqueta={t.volverCita} tipo="secundario" alPresionar={volver} />
+        <Boton etiqueta={t.volverCita} tipo="secundario" alPresionar={() => frenar(volver)} />
       </View>
     );
   }
@@ -192,6 +199,8 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
   const crear = useCrearResena();
   const editar = useEditarResena();
   const eliminar = useEliminarResena();
+  const avisoBreve = useAvisoBreve();
+  const [errorBorrar, setErrorBorrar] = useState<string | null>(null);
 
   const esEdicion = puedeEditarResena(resena);
   const esSoloLectura = resena !== null && !esEdicion;
@@ -261,6 +270,9 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
     const alExito = () => {
       enviando.current = false;
       haptica.exito();
+      avisoBreve.mostrar(
+        resena ? textos.confirmaciones.resenaGuardada : textos.confirmaciones.resenaPublicada,
+      );
       alVolver();
     };
 
@@ -284,18 +296,20 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
   const confirmarBorrado = () => {
     if (!resena || eliminar.isPending) return;
     setErrorGeneral(null);
+    setErrorBorrar(null);
     eliminar.mutate(
       { citaId: cita.id, resenaId: resena.id },
       {
         onSuccess: () => {
           haptica.exito();
           setHojaBorrarAbierta(false);
+          avisoBreve.mostrar(textos.confirmaciones.resenaBorrada);
           alVolver();
         },
+        // D-140: el error se ve dentro de la hoja, junto al botón, para reintentar.
         onError: (error) => {
           haptica.error();
-          setErrorGeneral(mensajeDeError(error));
-          setHojaBorrarAbierta(false);
+          setErrorBorrar(mensajeDeError(error));
         },
       },
     );
@@ -444,6 +458,7 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
               <Boton
                 etiqueta={resena ? t.guardarCambios : t.publicar}
                 cargando={guardando}
+                etiquetaEnCurso={resena ? textos.enCurso.guardando : textos.enCurso.publicando}
                 alPresionar={alEnviar}
                 testID="boton-guardar-resena"
               />
@@ -453,6 +468,7 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
                 etiqueta={t.borrarResena}
                 tipo="peligro"
                 cargando={eliminar.isPending}
+                etiquetaEnCurso={textos.enCurso.borrando}
                 alPresionar={() => setHojaBorrarAbierta(true)}
                 testID="boton-borrar-resena"
               />
@@ -469,8 +485,13 @@ function ContenidoResena({ cita, resena, alVolver, cabecera }: PropiedadesConten
         etiquetaCancelar={t.hojaBorrar.cancelar}
         destructiva
         cargando={eliminar.isPending}
+        etiquetaEnCurso={textos.enCurso.borrando}
+        error={errorBorrar}
         alConfirmar={confirmarBorrado}
-        alCerrar={() => setHojaBorrarAbierta(false)}
+        alCerrar={() => {
+          setErrorBorrar(null);
+          setHojaBorrarAbierta(false);
+        }}
         testID="hoja-borrar-resena"
         ids={{
           texto: 'advertencia-borrar-resena',

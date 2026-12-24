@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { AppState, Text } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
@@ -28,6 +29,7 @@ export const INTERVALO_AUTO_COMPROBACION_MS = 5_000;
 
 export default function VerificarCorreo() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const { correo } = useLocalSearchParams<{ correo?: string }>();
   const [sinVerificar, setSinVerificar] = useState(false);
@@ -104,6 +106,7 @@ export default function VerificarCorreo() {
       <Boton
         etiqueta={t.yaVerifique}
         cargando={comprobacion.isPending}
+        etiquetaEnCurso={textos.enCurso.comprobando}
         alPresionar={() => {
           ultimaComprobacionRef.current = Date.now();
           esAutomaticaRef.current = false;
@@ -117,6 +120,7 @@ export default function VerificarCorreo() {
         etiqueta={t.reenviar}
         tipo="secundario"
         cargando={reenvio.isPending}
+        etiquetaEnCurso={textos.enCurso.enviando}
         alPresionar={() => {
           setSinVerificar(false);
           comprobacion.reset();
@@ -130,7 +134,7 @@ export default function VerificarCorreo() {
         deshabilitado={ocupado}
         alPresionar={async () => {
           await abandonarVerificacion();
-          router.replace('/iniciar-sesion');
+          frenar(() => router.replace('/iniciar-sesion'));
         }}
         testID="boton-otra-cuenta"
       />

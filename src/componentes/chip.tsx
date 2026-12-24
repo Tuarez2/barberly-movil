@@ -3,7 +3,7 @@ import { StyleSheet, Text } from 'react-native';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { PresionableAnimado, TonoPresion, usePresion } from './presion';
+import { Presionable, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesChip {
   etiqueta: string;
@@ -23,7 +23,7 @@ export function Chip({ etiqueta, seleccionado, alPresionar, testID }: Propiedade
   const colorActivo = colores.colorTinta;
 
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole="button"
       accessibilityLabel={etiqueta}
       accessibilityState={{ selected: seleccionado }}
@@ -34,9 +34,9 @@ export function Chip({ etiqueta, seleccionado, alPresionar, testID }: Propiedade
         haptica.toque();
         alPresionar();
       }}
-      style={[
+      estiloPresion={presion.estilo}
+      estilo={[
         estilos.chip,
-        presion.estilo,
         {
           backgroundColor: colores.colorSuperficie,
           borderColor: seleccionado ? colorActivo : colores.colorBorde,
@@ -53,7 +53,7 @@ export function Chip({ etiqueta, seleccionado, alPresionar, testID }: Propiedade
       >
         {etiqueta}
       </Text>
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 

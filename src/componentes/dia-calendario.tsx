@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
+import { StyleSheet, Text, View } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,6 +9,8 @@ import Animated, {
 import { textos } from '@/textos';
 import { coloresDeSeleccion, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+import { Presionable } from './presion';
 
 export type VarianteDiaCalendario = 'compacto' | 'premium';
 
@@ -120,89 +122,88 @@ export function DiaCalendario({
       : undefined;
 
   return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={etiqueta}
-        accessibilityHint={deshabilitado ? undefined : pista}
-        accessibilityState={{
-          selected: deshabilitado ? false : seleccionado,
-          ...(esPremium ? { disabled: deshabilitado } : {}),
-        }}
-        disabled={esPremium ? deshabilitado : undefined}
-        testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          if (deshabilitado) return;
-          haptica.toque();
-          alPresionar();
-        }}
-        style={[
-          esPremium ? estilos.diaPremium : estilos.dia,
-          esPremium && usaNota && estilos.diaPremiumConNota,
-          seleccionado && !deshabilitado
-            ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
-            : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-          estiloOpacidad,
-        ]}
+    <Presionable
+      estiloPresion={estiloAnimado}
+      accessibilityRole="button"
+      accessibilityLabel={etiqueta}
+      accessibilityHint={deshabilitado ? undefined : pista}
+      accessibilityState={{
+        selected: deshabilitado ? false : seleccionado,
+        ...(esPremium ? { disabled: deshabilitado } : {}),
+      }}
+      disabled={esPremium ? deshabilitado : undefined}
+      testID={testID}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        if (deshabilitado) return;
+        haptica.toque();
+        alPresionar();
+      }}
+      estilo={[
+        esPremium ? estilos.diaPremium : estilos.dia,
+        esPremium && usaNota && estilos.diaPremiumConNota,
+        seleccionado && !deshabilitado
+          ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
+          : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        estiloOpacidad,
+      ]}
+    >
+      <Text
+        numberOfLines={1}
+        style={[esPremium ? tipografia.bloqueFecha : tipografia.ayuda, { color: colorSemana }]}
       >
-        <Text
-          numberOfLines={1}
-          style={[esPremium ? tipografia.bloqueFecha : tipografia.ayuda, { color: colorSemana }]}
-        >
-          {diaSemana}
-        </Text>
-        <Text style={[tipografia.numeroDia, { color: colorNumero }]}>{dia}</Text>
-        {esPremium ? (
-          <View style={estilos.indicador}>
-            {usaNota ? (
-              nota ? (
-                <Text
-                  adjustsFontSizeToFit
-                  maxFontSizeMultiplier={1.1}
-                  minimumFontScale={0.9}
-                  numberOfLines={1}
-                  style={[estilos.notaPremium, { color: colorNota }]}
-                  testID={testID ? `${testID}-nota` : undefined}
-                >
-                  {nota}
-                </Text>
-              ) : null
-            ) : cerrado ? (
+        {diaSemana}
+      </Text>
+      <Text style={[tipografia.numeroDia, { color: colorNumero }]}>{dia}</Text>
+      {esPremium ? (
+        <View style={estilos.indicador}>
+          {usaNota ? (
+            nota ? (
               <Text
+                adjustsFontSizeToFit
+                maxFontSizeMultiplier={1.1}
+                minimumFontScale={0.9}
                 numberOfLines={1}
-                style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+                style={[estilos.notaPremium, { color: colorNota }]}
+                testID={testID ? `${testID}-nota` : undefined}
               >
-                {textos.reserva.fechaHora.cerrado}
+                {nota}
               </Text>
-            ) : esLleno ? (
-              <Text
-                numberOfLines={1}
-                style={[
-                  tipografia.ayuda,
-                  { color: seleccionado ? seleccion.texto : colores.colorTextoSecundario },
-                ]}
-              >
-                {soloCruzaConTusCitas
-                  ? textos.reserva.fechaHora.diaTuCita
-                  : textos.reserva.fechaHora.lleno}
-              </Text>
-            ) : (
-              <View style={estilos.filaPuntos} testID={testID ? `${testID}-puntos` : undefined}>
-                {Array.from({ length: puntos }, (_, indice) => (
-                  <View
-                    key={indice}
-                    style={[estilos.punto, { backgroundColor: colorPunto }]}
-                    testID={testID ? `${testID}-punto-${indice}` : undefined}
-                  />
-                ))}
-              </View>
-            )}
-          </View>
-        ) : null}
-      </Pressable>
-    </Animated.View>
+            ) : null
+          ) : cerrado ? (
+            <Text
+              numberOfLines={1}
+              style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
+            >
+              {textos.reserva.fechaHora.cerrado}
+            </Text>
+          ) : esLleno ? (
+            <Text
+              numberOfLines={1}
+              style={[
+                tipografia.ayuda,
+                { color: seleccionado ? seleccion.texto : colores.colorTextoSecundario },
+              ]}
+            >
+              {soloCruzaConTusCitas
+                ? textos.reserva.fechaHora.diaTuCita
+                : textos.reserva.fechaHora.lleno}
+            </Text>
+          ) : (
+            <View style={estilos.filaPuntos} testID={testID ? `${testID}-puntos` : undefined}>
+              {Array.from({ length: puntos }, (_, indice) => (
+                <View
+                  key={indice}
+                  style={[estilos.punto, { backgroundColor: colorPunto }]}
+                  testID={testID ? `${testID}-punto-${indice}` : undefined}
+                />
+              ))}
+            </View>
+          )}
+        </View>
+      ) : null}
+    </Presionable>
   );
 }
 

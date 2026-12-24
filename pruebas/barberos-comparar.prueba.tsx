@@ -21,7 +21,7 @@ import { colores, espacios as espaciosPrueba, ForzarModo, type ModoTema } from '
 import { haptica } from '@/utilidades/haptica';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
-import { crearClienteConsultas, renderConConsultas } from './utilidades';
+import { capaVisual, crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -241,7 +241,10 @@ function conModo(modo: ModoTema, elemento: React.ReactElement) {
   return renderConConsultas(<ForzarModo modo={modo}>{elemento}</ForzarModo>);
 }
 function plano(id: string) {
-  return StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, unknown>;
+  return StyleSheet.flatten(capaVisual(screen.getByTestId(id)).props.style) as Record<
+    string,
+    unknown
+  >;
 }
 
 const fila = (barbero: BarberoBarberia) => screen.getByTestId(`fila-barbero-${barbero.id}`);
@@ -934,7 +937,7 @@ describe('Toda la tarjeta elige al barbero (D-124)', () => {
     await screen.findByTestId(`fila-barbero-${LUIS.id}`);
     const tarjeta = fila(LUIS);
 
-    // El mismo elemento que tiene el borde es el que responde al toque (borde, relleno y espacio vacío
+    // La zona con el borde a la vista es la que responde al toque (borde, relleno y espacio vacío
     // junto a «Trabajos» incluidos) y contiene el botón propio.
     expect(plano(`fila-barbero-${LUIS.id}`)).toMatchObject({ borderWidth: 1 });
     expect(tarjeta.props.accessibilityState).toEqual({ selected: false });

@@ -2,6 +2,7 @@
 // esas pantallas. Si fallan, o sin red y sin datos, queda el texto de siempre, sin error.
 import { useRouter } from 'expo-router';
 
+import { useFreno } from '@/utilidades/freno';
 import { useBarberias } from '@/api/barberias';
 import { useMiListaEspera } from '@/api/lista-espera';
 import { barberiasUnicas } from '@/explorar/tarjeta';
@@ -31,6 +32,7 @@ function diaCorto(fecha: string): string {
 
 export function AccesosCliente() {
   const router = useRouter();
+  const frenar = useFreno();
   const favoritas = useBarberias(FILTRO_FAVORITAS);
   const espera = useMiListaEspera();
 
@@ -57,7 +59,7 @@ export function AccesosCliente() {
                 : t.favoritasTotal(totalFavoritas),
           portadas,
           cargando: cargando(favoritas),
-          alPresionar: () => router.push('/(cliente)/perfil/favoritas'),
+          alPresionar: () => frenar(() => router.push('/(cliente)/perfil/favoritas')),
           testID: 'boton-abrir-favoritas',
         },
         {
@@ -77,7 +79,7 @@ export function AccesosCliente() {
               )
             : undefined,
           cargando: cargando(espera),
-          alPresionar: () => router.push('/(cliente)/perfil/lista-espera'),
+          alPresionar: () => frenar(() => router.push('/(cliente)/perfil/lista-espera')),
           testID: 'boton-abrir-lista-espera',
         },
       ]}

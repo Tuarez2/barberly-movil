@@ -735,3 +735,183 @@ describe('D-115 con rutas reales: cuenta nueva con la elección de uso pendiente
     expect(testRouter.canGoBack()).toBe(false);
   });
 });
+
+describe('D-140: un enlace con la app cerrada', () => {
+  beforeEach(registrarAtras);
+  afterEach(() => jest.restoreAllMocks());
+
+  const rutaBarbero = `/barberias/${BARBERIA_ID}/barberos/${BARBERO_ID}`;
+
+  async function atras() {
+    let atendido = false;
+    await act(async () => {
+      atendido = atrasDeAndroid();
+    });
+    // Si nadie lo atiende, Android cierra la app.
+    expect(atendido).toBe(true);
+  }
+
+  it.each([
+    ['con sesión', true],
+    ['como invitado', false],
+  ])('%s: atrás desde la barbería lleva a Explorar', async (_, conSesion) => {
+    if (conSesion) mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp(`/barberias/${BARBERIA_ID}`);
+    if (!conSesion) {
+      // Sin sesión, la Bienvenida guarda el destino y «Explorar sin cuenta» lo abre.
+      await fireEvent.press(await screen.findByTestId('boton-explorar-sin-cuenta'));
+    }
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+
+    await atras();
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+  });
+
+  it.each([
+    ['Ver todas', '/barberias', '/explorar'],
+    ['el detalle de una cita', '/citas/00000000-0000-4000-8000-0000000000c1', '/citas'],
+  ])('con sesión: atrás desde %s no cierra la app', async (_, enlace, destino) => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    // La cita del enlace ya no existe: la pantalla queda en su aviso, con la flecha.
+    const previo = fetchSimulado.getMockImplementation();
+    fetchSimulado.mockImplementation(async (url, init) =>
+      new URL(url).pathname.startsWith('/api/v1/citas/0')
+        ? respuesta(404, { error: { codigo: 'NO_ENCONTRADO', mensaje: '' } })
+        : previo!(url, init),
+    );
+    const app = await montarApp(enlace);
+    await waitFor(() => expect(app.getPathname()).toBe(enlace));
+
+    await atras();
+    await waitFor(() => expect(app.getPathname()).toBe(destino));
+  });
+
+  it('con sesión: atrás desde el barbero pasa por su barbería y llega a Explorar', async () => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp(rutaBarbero);
+    await waitFor(() => expect(app.getPathname()).toBe(rutaBarbero));
+
+    await atras();
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    expect(await screen.findByTestId('boton-reservar')).toBeTruthy();
+    await atras();
+    await waitFor(() => expect(app.getPathname()).toBe('/explorar'));
+  });
+});
+
+describe('D-140 con rutas reales: toques repetidos y regreso', () => {
+  beforeEach(registrarAtras);
+  afterEach(() => jest.restoreAllMocks());
+
+  const rutaBarberia = `/barberias/${BARBERIA_ID}`;
+  const rutaBarbero = `${rutaBarberia}/barberos/${BARBERO_ID}`;
+
+  async function abrirHastaTrabajos() {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
+    for (const ruta of [rutaBarberia, rutaBarbero, `${rutaBarbero}/trabajos`]) {
+      await act(async () => {
+        testRouter.push(ruta);
+      });
+      await waitFor(() => expect(app.getPathname()).toBe(ruta));
+    }
+    return app;
+  }
+
+  it('dos toques seguidos en una tarjeta abren una sola barbería', async () => {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    const tarjeta = await screen.findByTestId(`tarjeta-barberia-${BARBERIA_ID}`);
+
+    await fireEvent.press(tarjeta);
+    await fireEvent.press(tarjeta);
+
+    await waitFor(() => expect(app.getPathname()).toBe(rutaBarberia));
+    expect(hijosDelUnicoGrupo(app, '(cliente)')).toEqual(['(pestanas)', 'barberias/[id]/index']);
+  });
+
+  it('dos toques seguidos en la flecha regresan una sola pantalla', async () => {
+    const app = await abrirHastaTrabajos();
+    const flecha = await screen.findByTestId('boton-volver-galeria');
+
+    await fireEvent.press(flecha);
+    await fireEvent.press(flecha);
+
+    await waitFor(() => expect(app.getPathname()).toBe(rutaBarbero));
+  });
+
+  it('el atrás de Android recorre trabajos, barbero, barbería y Explorar', async () => {
+    const app = await abrirHastaTrabajos();
+
+    for (const ruta of [rutaBarbero, rutaBarberia, '/explorar']) {
+      await act(async () => {
+        expect(atrasDeAndroid()).toBe(true);
+      });
+      await waitFor(() => expect(app.getPathname()).toBe(ruta));
+    }
+  });
+});
+
+describe('D-140 con rutas reales: los datos se ponen al día al volver', () => {
+  const pedidas = (ruta: string) =>
+    fetchSimulado.mock.calls.filter(([url]) => new URL(url).pathname === ruta).length;
+  const listados = () => pedidas('/api/v1/barberias');
+  const citas = () => pedidas('/api/v1/citas/mias') + pedidas('/api/v1/citas');
+
+  async function ir(app: AppMontada, ruta: string) {
+    await act(async () => {
+      testRouter.navigate(ruta);
+    });
+    await waitFor(() => expect(app.getPathname()).toBe(ruta));
+  }
+
+  async function abrir() {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    expect(await screen.findByTestId(`tarjeta-barberia-${BARBERIA_ID}`)).toBeTruthy();
+    return app;
+  }
+
+  const pasaUnMinuto = () => jest.setSystemTime(new Date(Date.now() + 61_000));
+
+  it('Explorar y Mis citas piden de nuevo lo que tiene más de un minuto, sin esqueleto', async () => {
+    const app = await abrir();
+    await ir(app, '/citas');
+    const antes = { listados: listados(), citas: citas() };
+
+    // Antes del minuto no se pide nada.
+    await ir(app, '/explorar');
+    await ir(app, '/citas');
+    expect({ listados: listados(), citas: citas() }).toEqual(antes);
+
+    pasaUnMinuto();
+    await ir(app, '/explorar');
+    await waitFor(() => expect(listados()).toBeGreaterThan(antes.listados));
+    expect(screen.getByTestId(`tarjeta-barberia-${BARBERIA_ID}`)).toBeTruthy();
+
+    const citasAntes = citas();
+    pasaUnMinuto();
+    await ir(app, '/citas');
+    await waitFor(() => expect(citas()).toBeGreaterThan(citasAntes));
+  });
+
+  it('Ver todas también al volver desde una barbería', async () => {
+    const app = await abrir();
+    await ir(app, '/barberias');
+    await act(async () => {
+      testRouter.push(`/barberias/${BARBERIA_ID}`);
+    });
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    const antes = listados();
+
+    pasaUnMinuto();
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/barberias'));
+    await waitFor(() => expect(listados()).toBeGreaterThan(antes));
+    expect(screen.queryByTestId('esqueleto-todas')).toBeNull();
+  });
+});

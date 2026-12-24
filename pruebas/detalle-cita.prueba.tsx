@@ -1,7 +1,8 @@
 // T3.9 parte 2: detalle de una cita del cliente y su cancelación (RES-09, RES-10, RN-13, HU-RES-02,
 // PO-08, PO-09) y "Ver mi cita" desde Cita lista. Se simula fetch para usar las consultas y la
 // mutación reales contra GET /citas/:id y PATCH /citas/:id/cancelar.
-import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { AccessibilityInfo } from 'react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import { claveCita } from '@/api/citas';
 import type { Cita, EstadoCita } from '@/api/contrato';
@@ -10,6 +11,8 @@ import { textos } from '@/textos';
 import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
 import DetalleCita from '../app/(cliente)/citas/[id]';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
@@ -89,7 +92,7 @@ function respuesta(status: number, cuerpo: unknown): Response {
 
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 let citaServidor: Cita;
-let respuestaCancelar: () => Response;
+let respuestaCancelar: () => Response | Promise<Response>;
 
 function api() {
   fetchSimulado.mockImplementation(async (url, opciones) => {
@@ -151,6 +154,75 @@ describe('T3.9: detalle de la cita y cancelar', () => {
     expect(screen.getByText('Cancelada')).toBeTruthy();
     expect(screen.queryByTestId('boton-cancelar')).toBeNull();
     expect(screen.getByTestId('boton-reservar-de-nuevo')).toBeTruthy();
+    expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.citaCancelada);
+  });
+
+  it.each([
+    ['la cita ya quedó cancelada', true],
+    ['la cita sigue confirmada', false],
+  ])('D-140: cancelar sin respuesta a tiempo, cuando %s', async (_, aplicada) => {
+    respuestaCancelar = () => {
+      if (aplicada) citaServidor = cita('CANCELADA', { canceladaEn: CANCELADA_EN });
+      return new Promise<Response>(() => undefined);
+    };
+    await abrirDetalle();
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    jest.useFakeTimers();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+    await act(() => jest.advanceTimersByTimeAsync(25_000));
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
+    jest.useRealTimers();
+
+    if (aplicada) {
+      expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.citaCancelada);
+      await waitFor(() => expect(screen.queryByTestId('boton-confirmar-cancelar')).toBeNull());
+    } else {
+      expect(
+        await screen.findByText('No pudimos confirmarlo; puede que sí se haya guardado.'),
+      ).toBeTruthy();
+      expect(screen.getByTestId('boton-confirmar-cancelar')).not.toBeBusy();
+      expect(anunciar).not.toHaveBeenCalledWith(textos.confirmaciones.citaCancelada);
+    }
+  });
+
+  it('D-140: sin red al volver a leer, el botón no se queda en espera', async () => {
+    respuestaCancelar = () => new Promise<Response>(() => undefined);
+    await abrirDetalle();
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    jest.useFakeTimers();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+    fetchSimulado.mockImplementation(async () => {
+      throw new TypeError('Network request failed');
+    });
+    await act(() => jest.advanceTimersByTimeAsync(25_000));
+    await act(() => jest.advanceTimersByTimeAsync(5_000));
+    jest.useRealTimers();
+
+    expect(
+      await screen.findByText('No pudimos confirmarlo; puede que sí se haya guardado.'),
+    ).toBeTruthy();
+    expect(screen.getByTestId('boton-confirmar-cancelar')).not.toBeBusy();
+  });
+
+  it('D-140: mientras se vuelve a leer la cita no se puede cancelar otra vez', async () => {
+    respuestaCancelar = () => new Promise<Response>(() => undefined);
+    await abrirDetalle();
+    await fireEvent.press(screen.getByTestId('boton-cancelar'));
+    jest.useFakeTimers();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+    // La relectura tampoco responde.
+    fetchSimulado.mockImplementation(() => new Promise<Response>(() => undefined));
+    await act(() => jest.advanceTimersByTimeAsync(25_000));
+
+    expect(screen.getByTestId('boton-confirmar-cancelar')).toBeBusy();
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cancelar'));
+    expect(pedidosCancelar()).toHaveLength(1);
+    // Tampoco se puede cerrar la hoja: el resultado se perdería.
+    await fireEvent.press(screen.getByTestId('hoja-cancelar-fondo-velo'));
+    expect(screen.getByTestId('boton-confirmar-cancelar')).toBeTruthy();
+
+    await act(() => jest.advanceTimersByTimeAsync(60_000));
+    jest.useRealTimers();
   });
 
   it('RES-10: cancela con el motivo recortado y lo muestra en la nota', async () => {

@@ -5,7 +5,7 @@ import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono, type NombreIcono } from './icono';
-import { PresionableAnimado, TonoPresion, usePresion } from './presion';
+import { Presionable, TonoPresion, usePresion } from './presion';
 
 interface PropiedadesFilaOpcion {
   icono?: NombreIcono;
@@ -105,7 +105,7 @@ export function FilaOpcion({
   }
 
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole={externo ? 'link' : 'button'}
       accessibilityLabel={etiquetaAccesible ?? (valor ? `${etiqueta}, ${valor}` : etiqueta)}
       onPress={() => {
@@ -114,12 +114,13 @@ export function FilaOpcion({
       }}
       onPressIn={presion.alEntrar}
       onPressOut={presion.alSalir}
-      style={[estilos.fila, bordeSuperior, presion.estilo]}
+      estilo={[estilos.fila, bordeSuperior]}
+      estiloPresion={presion.estilo}
       testID={testID}
     >
       <TonoPresion presion={presion} />
       {contenido}
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 

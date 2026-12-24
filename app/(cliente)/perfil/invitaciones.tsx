@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import type { Invitacion, InvitacionRespondida } from '@/api/contrato';
 import { useMisInvitaciones, useResponderInvitacion } from '@/api/invitaciones';
 import { Aviso } from '@/componentes/aviso';
@@ -30,6 +31,7 @@ const ALFA_LATON_SUAVE = 0.14;
 
 export default function Invitaciones() {
   const router = useRouter();
+  const frenar = useFreno();
   const segmentos = useSegments();
   const rutaCambiarRol =
     segmentos[0] === '(barbero)'
@@ -161,7 +163,7 @@ export default function Invitaciones() {
               <Boton
                 etiqueta={t.irACambiarRol}
                 tipo="secundario"
-                alPresionar={() => router.push(rutaCambiarRol)}
+                alPresionar={() => frenar(() => router.push(rutaCambiarRol))}
                 testID="boton-ir-cambiar-rol"
               />
             ) : null}
@@ -261,6 +263,7 @@ export default function Invitaciones() {
                         etiquetaAccesible={t.rechazarEn(nombre)}
                         tipo="secundario"
                         cargando={cargandoRechazar}
+                        etiquetaEnCurso={textos.enCurso.rechazando}
                         deshabilitado={responder.isPending}
                         alPresionar={() => pedirRechazo(invitacion)}
                         testID={`boton-rechazar-${invitacion.id}`}
@@ -271,6 +274,7 @@ export default function Invitaciones() {
                         etiqueta={t.aceptar}
                         etiquetaAccesible={t.aceptarEn(nombre)}
                         cargando={cargandoAceptar}
+                        etiquetaEnCurso={textos.enCurso.aceptando}
                         deshabilitado={responder.isPending}
                         alPresionar={() => void aceptar(invitacion)}
                         testID={`boton-aceptar-${invitacion.id}`}
@@ -322,6 +326,7 @@ export default function Invitaciones() {
           etiquetaCancelar={t.hojaRechazar.cancelar}
           destructiva
           cargando={responder.isPending}
+          etiquetaEnCurso={textos.enCurso.rechazando}
           error={responder.isError ? mensajeDeError(responder.error, t.mensajes) : null}
           alConfirmar={confirmarRechazo}
           alCerrar={() => setRechazando(null)}

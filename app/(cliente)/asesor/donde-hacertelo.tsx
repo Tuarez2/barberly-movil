@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import {
   type BarberiaPorEstilo,
   LIMITE_BARBERIAS_ESTILO,
@@ -60,6 +61,7 @@ export default function DondeHacertelo() {
   const infoEstilo = codigo ? ESTILOS_CORTE.find((item) => item.codigo === codigo) : undefined;
 
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const abriendoExplorar = useRef(false);
   useFocusEffect(
@@ -71,7 +73,7 @@ export default function DondeHacertelo() {
   const abrirExplorar = () => {
     if (abriendoExplorar.current) return;
     abriendoExplorar.current = true;
-    irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router);
+    frenar(() => irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router));
   };
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -115,36 +117,40 @@ export default function DondeHacertelo() {
 
   const volver = () => {
     haptica.toque();
-    if (router.canGoBack()) router.back();
-    else router.replace('/(cliente)/(pestanas)/asesor');
+    if (router.canGoBack()) frenar(() => router.back());
+    else frenar(() => router.replace('/(cliente)/(pestanas)/asesor'));
   };
 
   const abrirReserva = (opcion: BarberiaPorEstilo) => {
     haptica.toque();
-    router.push(
-      rutaPaso('barbero', {
-        barberiaId: opcion.barberia.id,
-        servicioId: opcion.servicio.id,
-        barberoId: null,
-        consultaEstiloId,
-        estilo: codigo ?? undefined,
-        sinPasoServicio: true,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso('barbero', {
+          barberiaId: opcion.barberia.id,
+          servicioId: opcion.servicio.id,
+          barberoId: null,
+          consultaEstiloId,
+          estilo: codigo ?? undefined,
+          sinPasoServicio: true,
+        }),
+      ),
     );
   };
 
   const abrirBarberia = (opcion: BarberiaPorEstilo) => {
     haptica.toque();
     // D-135: la barbería se abre con el servicio marcado; el corte y la consulta viajan en la ruta.
-    router.push({
-      pathname: '/(cliente)/barberias/[id]',
-      params: {
-        id: opcion.barberia.id,
-        servicioId: opcion.servicio.id,
-        ...(codigo ? { estilo: codigo } : {}),
-        ...(consultaEstiloId ? { consultaEstiloId } : {}),
-      },
-    });
+    frenar(() =>
+      router.push({
+        pathname: '/(cliente)/barberias/[id]',
+        params: {
+          id: opcion.barberia.id,
+          servicioId: opcion.servicio.id,
+          ...(codigo ? { estilo: codigo } : {}),
+          ...(consultaEstiloId ? { consultaEstiloId } : {}),
+        },
+      }),
+    );
   };
 
   const cargarMas = () => {
@@ -312,6 +318,7 @@ export default function DondeHacertelo() {
                   etiqueta={t.verCercanas}
                   tipo="textoTinta"
                   cargando={ubicacion.pidiendo || ordenando || (sinCercania && cercana.isFetching)}
+                  etiquetaEnCurso={textos.enCurso.buscando}
                   iconoIzquierdo={
                     <Icono nombre="ubicacion" color={colores.colorTinta} tamano={16} />
                   }

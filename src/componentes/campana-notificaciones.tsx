@@ -3,20 +3,22 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { type Href, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, {
+import { StyleSheet, View } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
 
+import { useFreno } from '@/utilidades/freno';
 import { CLAVE_PERFIL, useSesion } from '@/sesion/proveedor-sesion';
 import { movimiento, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono } from './icono';
+import { Presionable } from './presion';
 
 interface PropiedadesCampanaNotificaciones {
   destino: Href;
@@ -34,6 +36,7 @@ export function CampanaNotificaciones({
   testID = 'boton-notificaciones',
 }: PropiedadesCampanaNotificaciones) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const { perfil } = useSesion();
   const clienteConsultas = useQueryClient();
@@ -61,45 +64,46 @@ export function CampanaNotificaciones({
   };
 
   return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={textos.notificaciones.campanaEtiqueta(noLeidas)}
-        hitSlop={MARGEN_TACTIL}
-        testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          haptica.toque();
-          router.push(destino);
-        }}
-        style={({ pressed }) => [
-          estilos.boton,
-          {
-            backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
-            borderColor: colores.colorBorde,
-          },
-        ]}
-      >
-        <Icono nombre="campana" color={colores.colorTinta} tamano={TAMANO_ICONO} />
-        {noLeidas > 0 ? (
-          <View
-            style={[
-              estilos.punto,
-              {
-                backgroundColor: colores.colorPrimario,
-                borderColor: colores.colorSuperficie,
-              },
-            ]}
-            testID="punto-notificaciones"
-          />
-        ) : null}
-      </Pressable>
-    </Animated.View>
+    <Presionable
+      estiloZona={estilos.zona}
+      estiloPresion={estiloAnimado}
+      accessibilityRole="button"
+      accessibilityLabel={textos.notificaciones.campanaEtiqueta(noLeidas)}
+      hitSlop={MARGEN_TACTIL}
+      testID={testID}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        haptica.toque();
+        frenar(() => router.push(destino));
+      }}
+      estilo={({ pressed }) => [
+        estilos.boton,
+        {
+          backgroundColor: pressed ? colores.colorFondo : colores.colorSuperficie,
+          borderColor: colores.colorBorde,
+        },
+      ]}
+    >
+      <Icono nombre="campana" color={colores.colorTinta} tamano={TAMANO_ICONO} />
+      {noLeidas > 0 ? (
+        <View
+          style={[
+            estilos.punto,
+            {
+              backgroundColor: colores.colorPrimario,
+              borderColor: colores.colorSuperficie,
+            },
+          ]}
+          testID="punto-notificaciones"
+        />
+      ) : null}
+    </Presionable>
   );
 }
 
 const estilos = StyleSheet.create({
+  zona: { height: TAMANO, width: TAMANO },
   boton: {
     alignItems: 'center',
     borderRadius: TAMANO / 2,

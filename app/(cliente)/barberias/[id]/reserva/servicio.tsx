@@ -5,6 +5,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Redirect, useNavigation, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 
+import { useFreno } from '@/utilidades/freno';
+import { useSigueEnfocada } from '@/utilidades/usar-sigue-enfocada';
 import {
   useBarberia,
   useBarberosBarberia,
@@ -43,6 +45,8 @@ const tDetalle = textos.detalleBarberia;
 
 export default function ReservaServicio() {
   const router = useRouter();
+  const frenar = useFreno();
+  const vigilarFoco = useSigueEnfocada();
   const navegacion = useNavigation();
   const clienteConsultas = useQueryClient();
   const estado = useEstadoReserva();
@@ -126,18 +130,20 @@ export default function ReservaServicio() {
           barberos.data?.find((b) => b.id === estado.barberoId)?.servicios.includes(elegido.id),
         );
       if (!barberoConservadoValido) {
-        router.push(
-          rutaPaso('barbero', {
-            barberiaId: estado.barberiaId,
-            servicioId: elegido.id,
-            barberoId: null,
-            barberoFijo: estado.barberoFijo,
-            fecha: estado.fecha,
-            iniciaEn: estado.iniciaEn,
-            cambiar: 'servicio',
-            consultaEstiloId,
-            estilo: estiloConservado,
-          }),
+        frenar(() =>
+          router.push(
+            rutaPaso('barbero', {
+              barberiaId: estado.barberiaId,
+              servicioId: elegido.id,
+              barberoId: null,
+              barberoFijo: estado.barberoFijo,
+              fecha: estado.fecha,
+              iniciaEn: estado.iniciaEn,
+              cambiar: 'servicio',
+              consultaEstiloId,
+              estilo: estiloConservado,
+            }),
+          ),
         );
         return;
       }
@@ -145,6 +151,7 @@ export default function ReservaServicio() {
       if (estado.fecha && estado.iniciaEn) {
         validandoRef.current = true;
         setValidandoHora(true);
+        const sigueEnfocada = vigilarFoco();
         try {
           const resultado = await validarHoraDisponible(
             clienteConsultas,
@@ -157,6 +164,8 @@ export default function ReservaServicio() {
             },
             estado.iniciaEn,
           );
+          // D-140: quien regresó mientras se comprobaba no es llevado a otra pantalla.
+          if (!sigueEnfocada()) return;
           if (resultado === 'libre') {
             const estadoResumen = {
               barberiaId: estado.barberiaId,
@@ -173,7 +182,7 @@ export default function ReservaServicio() {
               estadoResumen,
               estado.fecha,
             );
-            if (!reseteado) router.push(rutaPaso('resumen', estadoResumen));
+            if (!reseteado) frenar(() => router.push(rutaPaso('resumen', estadoResumen)));
             return;
           }
           if (resultado === 'no-disponible') {
@@ -187,21 +196,25 @@ export default function ReservaServicio() {
               consultaEstiloId,
               estilo: estiloConservado,
             });
-            router.push({ ...destino, params: { ...destino.params, avisoHora: 'servicio' } });
+            frenar(() =>
+              router.push({ ...destino, params: { ...destino.params, avisoHora: 'servicio' } }),
+            );
             return;
           }
           // Error de red o servidor: ir a Fecha y hora con la hora preseleccionada y sin aviso.
-          router.push(
-            rutaPaso('fecha-hora', {
-              barberiaId: estado.barberiaId,
-              servicioId: elegido.id,
-              barberoId: estado.barberoId,
-              barberoFijo: estado.barberoFijo,
-              fecha: estado.fecha,
-              iniciaEn: estado.iniciaEn,
-              consultaEstiloId,
-              estilo: estiloConservado,
-            }),
+          frenar(() =>
+            router.push(
+              rutaPaso('fecha-hora', {
+                barberiaId: estado.barberiaId,
+                servicioId: elegido.id,
+                barberoId: estado.barberoId,
+                barberoFijo: estado.barberoFijo,
+                fecha: estado.fecha,
+                iniciaEn: estado.iniciaEn,
+                consultaEstiloId,
+                estilo: estiloConservado,
+              }),
+            ),
           );
           return;
         } finally {
@@ -210,29 +223,33 @@ export default function ReservaServicio() {
         }
       }
 
-      router.push(
-        rutaPaso('fecha-hora', {
-          barberiaId: estado.barberiaId,
-          servicioId: elegido.id,
-          barberoId: estado.barberoId,
-          barberoFijo: estado.barberoFijo,
-          fecha: estado.fecha,
-          iniciaEn: null,
-          consultaEstiloId,
-          estilo: estiloConservado,
-        }),
+      frenar(() =>
+        router.push(
+          rutaPaso('fecha-hora', {
+            barberiaId: estado.barberiaId,
+            servicioId: elegido.id,
+            barberoId: estado.barberoId,
+            barberoFijo: estado.barberoFijo,
+            fecha: estado.fecha,
+            iniciaEn: null,
+            consultaEstiloId,
+            estilo: estiloConservado,
+          }),
+        ),
       );
       return;
     }
-    router.push(
-      rutaPaso(estado.barberoFijo ? 'fecha-hora' : 'barbero', {
-        barberiaId: estado.barberiaId,
-        servicioId: elegido.id,
-        barberoId: estado.barberoFijo ? estado.barberoId : null,
-        barberoFijo: estado.barberoFijo,
-        // La consulta del asesor (RES-13) sigue solo si se mantiene el servicio recomendado.
-        consultaEstiloId,
-      }),
+    frenar(() =>
+      router.push(
+        rutaPaso(estado.barberoFijo ? 'fecha-hora' : 'barbero', {
+          barberiaId: estado.barberiaId,
+          servicioId: elegido.id,
+          barberoId: estado.barberoFijo ? estado.barberoId : null,
+          barberoFijo: estado.barberoFijo,
+          // La consulta del asesor (RES-13) sigue solo si se mantiene el servicio recomendado.
+          consultaEstiloId,
+        }),
+      ),
     );
   };
 
@@ -259,6 +276,7 @@ export default function ReservaServicio() {
               etiqueta={textos.reserva.continuar}
               deshabilitado={!elegido || !disponible}
               cargando={validandoHora}
+              etiquetaEnCurso={textos.enCurso.comprobando}
               alPresionar={() => void continuar()}
               testID="boton-continuar"
             />

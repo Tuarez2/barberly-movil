@@ -12,6 +12,9 @@ import {
   StyleSheet,
 } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
+import { textos } from '@/textos';
+import { consultarPerfil } from '@/api/autenticacion';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import type { Invitacion, PerfilUsuario, PreferenciasNotificaciones } from '@/api/contrato';
@@ -39,6 +42,8 @@ import EditarPerfil from '../app/(cliente)/perfil/editar';
 import { renderConConsultas } from './utilidades';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { metodos, type MetodosSimulados } from './metodos-falsos';
+
+const anunciar = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
 
 const mockEmpujar = jest.fn();
 const mockVolver = jest.fn();
@@ -104,6 +109,10 @@ jest.mock('@/api/asesor', () => ({
 }));
 jest.mock('@/api/invitaciones', () => ({
   useMisInvitaciones: () => ({ data: mockInvitaciones }),
+}));
+jest.mock('@/api/autenticacion', () => ({
+  ...jest.requireActual<typeof import('@/api/autenticacion')>('@/api/autenticacion'),
+  consultarPerfil: jest.fn(),
 }));
 jest.mock('@/api/usuarios', () => {
   const { useMutation } =
@@ -228,6 +237,7 @@ describe('T8.14 (E4B.E): Perfil 2.0', () => {
     expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('boton-abrir-terminos'));
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('boton-abrir-privacidad'));
     expect(mockEmpujar).toHaveBeenNthCalledWith(1, '/legal/terminos');
     expect(mockEmpujar).toHaveBeenNthCalledWith(2, '/legal/privacidad');
@@ -667,6 +677,9 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     });
 
     await waitFor(() => expect(mockSalir).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(anunciar).toHaveBeenCalledWith(textos.confirmaciones.cuentaEliminada),
+    );
     expect(jest.mocked(eliminarCuenta).mock.calls[0]?.[0]).toEqual({
       confirmacion: 'ELIMINAR',
       idToken: 'token-fresco',
@@ -696,6 +709,44 @@ describe('T8.14 (E4B.E, D-56): Eliminar mi cuenta', () => {
     await waitFor(() => expect(mockSalir).toHaveBeenCalled());
     expect(eliminarEnFirebase).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it.each([
+    ['ya se eliminó', true],
+    ['sigue viva', false],
+  ])('D-140: sin respuesta a tiempo y la cuenta %s', async (_, eliminada) => {
+    const eliminarEnFirebase = jest.fn(async () => undefined);
+    jest.mocked(reautenticarConCorreoParaEliminar).mockResolvedValueOnce({
+      idToken: 'token-fresco',
+      eliminarEnFirebase,
+      cerrarSesionFirebase: jest.fn(async () => undefined),
+    });
+    jest
+      .mocked(eliminarCuenta)
+      .mockRejectedValueOnce(new ErrorApi('SIN_CONFIRMACION', 0, 'Sin respuesta'));
+    if (eliminada) {
+      jest
+        .mocked(consultarPerfil)
+        .mockRejectedValueOnce(new ErrorApi('AUTENTICACION_REQUERIDA', 401, 'Sin sesión'));
+    } else {
+      jest.mocked(consultarPerfil).mockResolvedValueOnce(mockPerfil);
+    }
+
+    await renderConConsultas(<PantallaEliminarCuenta />);
+    await fireEvent.changeText(screen.getByTestId('campo-confirmacion-eliminar'), 'ELIMINAR');
+    await fireEvent.changeText(screen.getByTestId('campo-clave-eliminar'), 'MiClave123');
+    await fireEvent.press(screen.getByTestId('boton-confirmar-eliminar-correo'));
+
+    if (eliminada) {
+      await waitFor(() => expect(mockSalir).toHaveBeenCalled());
+      expect(eliminarEnFirebase).toHaveBeenCalled();
+    } else {
+      expect(
+        await screen.findByText('No pudimos confirmarlo; puede que sí se haya guardado.'),
+      ).toBeTruthy();
+      expect(mockSalir).not.toHaveBeenCalled();
+      expect(eliminarEnFirebase).not.toHaveBeenCalled();
+    }
   });
 
   it('muestra el bloqueo 409 (barbero con citas) sin cerrar sesión y cierra Firebase', async () => {

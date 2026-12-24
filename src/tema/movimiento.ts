@@ -6,6 +6,7 @@ export const movimiento = {
   duracionBase: 250,
   duracionLenta: 400,
   duracionGiroPoste: 800,
+  duracionGiro: 900,
   escalonado: 40,
   desplazamientoEntrada: 8,
   escalaPresionado: 0.97,

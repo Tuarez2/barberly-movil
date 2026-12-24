@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { ErrorApi } from '@/api/cliente';
 import type { PerfilUsuario } from '@/api/contrato';
 import { editarPerfil } from '@/api/usuarios';
@@ -80,6 +81,21 @@ describe('T1.13: enlaces desde el Perfil', () => {
 
     expect(mockEmpujar).toHaveBeenCalledWith('/(cliente)/perfil/editar');
     expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
+  });
+
+  it('D-140: la foto y el nombre abren Editar perfil sin sumar un botón al lector', async () => {
+    mockSegmentos = ['(cliente)', 'perfil'];
+    await renderConConsultas(<Perfil />);
+
+    await fireEvent.press(screen.getByTestId('nombre-perfil'));
+    soltarFrenos();
+    await fireEvent.press(screen.getByTestId('identidad-perfil'));
+
+    expect(mockEmpujar.mock.calls).toEqual([
+      ['/(cliente)/perfil/editar'],
+      ['/(cliente)/perfil/editar'],
+    ]);
+    expect(screen.getByTestId('identidad-perfil').props.accessible).toBe(false);
   });
 
   it('§10.5: el barbero reutiliza las pantallas dentro de (barbero)', async () => {

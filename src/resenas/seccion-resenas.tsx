@@ -4,10 +4,12 @@ import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
 import type { DetalleBarberia, Resena, ServicioBarberia } from '@/api/contrato';
 import { formatearPromedioCorto, useEliminarResena } from '@/api/resenas';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
 import { EstadoError } from '@/componentes/estado-error';
@@ -50,10 +52,12 @@ export function SeccionResenas({
 }: PropiedadesSeccionResenas) {
   const { colores } = useTema();
   const router = useRouter();
+  const frenar = useFreno();
   const t = textos.detalleBarberia;
   const nota = textos.resenasDetalle;
   const ahora = useAhoraVisible();
   const eliminar = useEliminarResena();
+  const avisoBreve = useAvisoBreve();
   // Una sola hoja a la vez: del menú se pasa a la confirmación cuando el menú ya bajó. La reseña elegida
   // y lo que muestran las hojas se conservan mientras bajan, para que su contenido no cambie.
   const [elegida, setElegida] = useState<{ resena: Resena; editable: boolean } | null>(null);
@@ -90,7 +94,7 @@ export function SeccionResenas({
     if (!elegida) return;
     const { citaId } = elegida.resena;
     cerrarHoja(null);
-    router.push(`/citas/${encodeURIComponent(citaId)}/resenar`);
+    frenar(() => router.push(`/citas/${encodeURIComponent(citaId)}/resenar`));
   };
   const pedirConfirmacion = () => {
     // El menú baja primero; la confirmación sube cuando ya no está, así nunca hay dos velos.
@@ -115,7 +119,7 @@ export function SeccionResenas({
       await eliminar.mutateAsync({ citaId: resena.citaId, resenaId: resena.id });
       haptica.exito();
       cerrarHoja();
-      AccessibilityInfo.announceForAccessibility(nota.eliminada);
+      avisoBreve.mostrar(nota.eliminada);
     } catch (fallo) {
       // Ya no existe (la borraron desde otro lado): se cierra y la lista se recarga sola.
       if (fallo instanceof ErrorApi && fallo.codigo === 'NO_ENCONTRADO') {
@@ -226,6 +230,7 @@ export function SeccionResenas({
               etiqueta={t.cargarMasResenas}
               tipo="secundario"
               cargando={consulta.isFetchingNextPage}
+              etiquetaEnCurso={textos.enCurso.cargando}
               alPresionar={() => void consulta.fetchNextPage()}
               testID="boton-cargar-mas-resenas"
             />
@@ -248,6 +253,7 @@ export function SeccionResenas({
         etiquetaCancelar={nota.hojaEliminar.cancelar}
         destructiva
         cargando={borrando}
+        etiquetaEnCurso={textos.enCurso.borrando}
         error={errorEliminar}
         alConfirmar={borrar}
         alCerrar={() => cerrarHoja()}

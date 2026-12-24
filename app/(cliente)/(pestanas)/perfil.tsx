@@ -6,8 +6,9 @@ import { useMutation } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { type Href, useRouter, useSegments } from 'expo-router';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useCambiarConsentimientoIa } from '@/api/asesor';
 import { useUltimaVisita } from '@/api/citas';
@@ -22,7 +23,7 @@ import { Icono, type NombreIcono } from '@/componentes/icono';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { PresionableAnimado, TonoPresion, usePresion } from '@/componentes/presion';
+import { Presionable, TonoPresion, usePresion } from '@/componentes/presion';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -138,7 +139,7 @@ function OpcionApariencia({
   const { colores } = useTema();
   const presion = usePresion();
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole="radio"
       accessibilityLabel={etiqueta}
       accessibilityState={{ checked: elegida }}
@@ -148,11 +149,11 @@ function OpcionApariencia({
       }}
       onPressIn={presion.alEntrar}
       onPressOut={presion.alSalir}
-      style={[
+      estilo={[
         estilos.opcionHoja,
         colorBorde ? { borderTopColor: colorBorde, borderTopWidth: 1 } : null,
-        presion.estilo,
       ]}
+      estiloPresion={presion.estilo}
       testID={`tema-${valor}`}
     >
       <TonoPresion presion={presion} />
@@ -163,7 +164,7 @@ function OpcionApariencia({
       {elegida ? (
         <Icono nombre="check" color={colores.colorTinta} tamano={TAMANO_ICONO_HOJA} />
       ) : null}
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 
@@ -195,6 +196,7 @@ function GrupoPerfil({
 export default function Perfil() {
   const { perfil, salir, activa } = useSesion();
   const router = useRouter();
+  const frenar = useFreno();
   const segmentos: string[] = useSegments();
   const esBarbero = segmentos[0] === '(barbero)';
   const rutas = RUTAS[esBarbero ? '(barbero)' : '(cliente)'];
@@ -316,31 +318,44 @@ export default function Perfil() {
         {/* Cabecera abierta sin tarjeta (D-114, D-138) */}
         <Entrada indice={0}>
           <View style={estilos.cabecera} testID="cabecera-perfil">
-            <AvatarPerfil
-              nombre={perfil.nombre}
-              urlFoto={perfil.urlFoto}
-              tamano={LADO_AVATAR_CABECERA}
-            />
-            <View style={estilos.datosCabecera}>
-              <TituloDestacado
-                tramos={partirNombrePerfil(perfil.nombre)}
-                estilo={estiloNombre}
-                allowFontScaling={false}
-                testID="nombre-perfil"
+            {/* D-140: la foto y el nombre abren lo mismo que el lápiz. Sin ser un elemento propio
+                para el lector de pantalla, que ya tiene el botón. */}
+            <Pressable
+              accessible={false}
+              focusable={false}
+              onPress={() => {
+                haptica.toque();
+                frenar(() => router.push(rutas.editar));
+              }}
+              style={estilos.identidad}
+              testID="identidad-perfil"
+            >
+              <AvatarPerfil
+                nombre={perfil.nombre}
+                urlFoto={perfil.urlFoto}
+                tamano={LADO_AVATAR_CABECERA}
               />
-              {visitas > 0 ? (
-                <Text
-                  style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
-                  testID="visitas-perfil"
-                >
-                  {t.visitas(visitas)}
-                </Text>
-              ) : null}
-            </View>
+              <View style={estilos.datosCabecera}>
+                <TituloDestacado
+                  tramos={partirNombrePerfil(perfil.nombre)}
+                  estilo={estiloNombre}
+                  allowFontScaling={false}
+                  testID="nombre-perfil"
+                />
+                {visitas > 0 ? (
+                  <Text
+                    style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
+                    testID="visitas-perfil"
+                  >
+                    {t.visitas(visitas)}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
             <BotonCircular
               icono="lapiz"
               etiqueta={t.editar}
-              alPresionar={() => router.push(rutas.editar)}
+              alPresionar={() => frenar(() => router.push(rutas.editar))}
               tamano={LADO_BOTON_CABECERA}
               sobreSuperficie
               testID="boton-editar-perfil"
@@ -361,10 +376,13 @@ export default function Perfil() {
               <TarjetaRol
                 esBarbero
                 nombreBarberia={nombreBarberiaActiva}
-                alCambiar={() => router.push(rutas.cambiarRol)}
+                alCambiar={() => frenar(() => router.push(rutas.cambiarRol))}
               />
             ) : (
-              <TarjetaRol esBarbero={false} alCambiar={() => router.push(rutas.cambiarRol)} />
+              <TarjetaRol
+                esBarbero={false}
+                alCambiar={() => frenar(() => router.push(rutas.cambiarRol))}
+              />
             )}
           </Entrada>
         ) : null}
@@ -386,14 +404,14 @@ export default function Perfil() {
               icono="campana"
               etiqueta={t.avisos}
               valor={valorAvisos}
-              alPresionar={() => router.push(rutas.notificaciones)}
+              alPresionar={() => frenar(() => router.push(rutas.notificaciones))}
               testID="boton-abrir-preferencias-notificaciones"
             />
             {conCorreo ? (
               <FilaOpcion
                 icono="llave"
                 etiqueta={t.contrasena}
-                alPresionar={() => router.push(rutas.cambiarClave)}
+                alPresionar={() => frenar(() => router.push(rutas.cambiarClave))}
                 testID="boton-abrir-cambiar-clave"
               />
             ) : null}
@@ -404,7 +422,7 @@ export default function Perfil() {
                 valor={t.invitacionesPendientes(invitacionesPendientes)}
                 colorValor={colores.colorAviso}
                 etiquetaAccesible={t.etiquetaInvitacionesPendientes(invitacionesPendientes)}
-                alPresionar={() => router.push(rutas.invitaciones)}
+                alPresionar={() => frenar(() => router.push(rutas.invitaciones))}
                 testID="boton-abrir-invitaciones"
               />
             ) : null}
@@ -433,19 +451,19 @@ export default function Perfil() {
               primera
               icono="ayuda"
               etiqueta={t.ayuda}
-              alPresionar={() => router.push(rutas.ayuda)}
+              alPresionar={() => frenar(() => router.push(rutas.ayuda))}
               testID="boton-abrir-ayuda"
             />
             <FilaOpcion
               icono="documento"
               etiqueta={t.terminos}
-              alPresionar={() => router.push('/legal/terminos' as Href)}
+              alPresionar={() => frenar(() => router.push('/legal/terminos' as Href))}
               testID="boton-abrir-terminos"
             />
             <FilaOpcion
               icono="escudo"
               etiqueta={t.privacidad}
-              alPresionar={() => router.push('/legal/privacidad' as Href)}
+              alPresionar={() => frenar(() => router.push('/legal/privacidad' as Href))}
               testID="boton-abrir-privacidad"
             />
             {!esBarbero && perfil.consentimientoIaEn ? (
@@ -490,7 +508,7 @@ export default function Perfil() {
                 icono="basura"
                 peligro
                 etiqueta={t.eliminarCuenta}
-                alPresionar={() => router.push(rutas.eliminarCuenta)}
+                alPresionar={() => frenar(() => router.push(rutas.eliminarCuenta))}
                 testID="boton-abrir-eliminar-cuenta"
               />
             </Tarjeta>
@@ -513,6 +531,7 @@ export default function Perfil() {
           etiquetaCancelar={tHoja.mantener}
           destructiva
           cargando={consentimiento.isPending}
+          etiquetaEnCurso={textos.enCurso.retirando}
           error={consentimiento.isError ? mensajeDeError(consentimiento.error) : null}
           alConfirmar={retirar}
           alCerrar={cerrarHoja}
@@ -532,6 +551,7 @@ export default function Perfil() {
           etiquetaConfirmar={tSalir.confirmar}
           etiquetaCancelar={tSalir.cancelar}
           cargando={cierre.isPending}
+          etiquetaEnCurso={textos.enCurso.cerrandoSesion}
           error={cierre.isError ? mensajeDeError(cierre.error) : null}
           alConfirmar={async () => {
             try {
@@ -553,6 +573,7 @@ const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
   cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  identidad: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: espacios.espacio3 },
   datosCabecera: { flex: 1, gap: espacios.espacio1, minWidth: 0 },
   grupo: { gap: espacios.espacio3 },
   tarjetaGrupo: { borderRadius: radios.radioOpcion },

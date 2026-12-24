@@ -1,10 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { textos } from '@/textos';
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { Esqueleto } from './esqueleto';
 import { Icono, type NombreIcono } from './icono';
+import { IndicadorEnCurso, useAnunciarEspera } from './indicador-en-curso';
 
 interface PropiedadesFotoReferencia {
   // "Agrega una foto de referencia".
@@ -36,11 +37,19 @@ export function FotoReferencia({
 }: PropiedadesFotoReferencia) {
   const { colores } = useTema();
   const inactivo = deshabilitado || cargando;
+  // D-140: en espera, indicador y «Subiendo…» en el mismo sitio.
+  const titulo = cargando ? textos.enCurso.subiendo : etiqueta;
+  useAnunciarEspera(cargando, textos.enCurso.subiendo);
+  const dibujo = cargando ? (
+    <IndicadorEnCurso color={colores.colorTinta} />
+  ) : (
+    <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+  );
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={subtitulo ? `${etiqueta}. ${subtitulo}` : etiqueta}
+      accessibilityLabel={cargando ? titulo : subtitulo ? `${etiqueta}. ${subtitulo}` : etiqueta}
       accessibilityState={{ disabled: inactivo, busy: cargando }}
       disabled={inactivo}
       testID={testID}
@@ -65,28 +74,20 @@ export function FotoReferencia({
             { backgroundColor: conAlfa(colores.colorTinta, ALFA_CAJA_ICONO) },
           ]}
         >
-          {cargando ? (
-            <Esqueleto ancho={TAMANO_ICONO} alto={TAMANO_ICONO} radio={radios.radioTotal} />
-          ) : (
-            <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
-          )}
+          {dibujo}
         </View>
-      ) : cargando ? (
-        <Esqueleto ancho={TAMANO_ICONO} alto={TAMANO_ICONO} radio={radios.radioTotal} />
       ) : (
-        <Icono nombre={icono} color={colores.colorTinta} tamano={TAMANO_ICONO} />
+        dibujo
       )}
       {subtitulo ? (
         <View style={estilos.textos}>
-          <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>
-            {etiqueta}
-          </Text>
+          <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{titulo}</Text>
           <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
             {subtitulo}
           </Text>
         </View>
       ) : (
-        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{etiqueta}</Text>
+        <Text style={[tipografia.textoChicoFuerte, { color: colores.colorTinta }]}>{titulo}</Text>
       )}
     </Pressable>
   );

@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useReducedMotion } from 'react-native-reanimated';
+import { StyleSheet, Text, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { urlArchivo } from '@/api/cliente';
@@ -15,7 +15,7 @@ import { EtiquetaEstado } from './etiqueta-estado';
 import { fechaCita, tonoEstadoCita, ZONA_CITAS } from './fila-cita';
 import { PortadaVacia } from './fila-barberia';
 import { Icono } from './icono';
-import { useEscalaResorte } from './presion';
+import { Presionable, useEscalaResorte } from './presion';
 
 const t = textos.misCitas;
 const tReserva = textos.reserva.exito;
@@ -71,89 +71,88 @@ export function TarjetaProximaCita({
 
   // Toda la tarjeta es un solo botón: su etiqueta reúne lo que se ve y la acción.
   return (
-    <Animated.View style={presion.estilo}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, detalle)}. ${faltan}`}
-        accessibilityHint={t.pistaCita}
-        onPressIn={presion.alEntrar}
-        onPressOut={presion.alSalir}
-        onPress={() => {
-          haptica.toque();
-          alVer();
-        }}
-        style={[
-          estilos.tarjeta,
-          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        ]}
-        testID={`cita-destacada-${cita.id}`}
-      >
-        <View style={estilos.portada}>
-          {urlPortada ? (
-            <Image
-              accessible={false}
-              source={{ uri: urlArchivo(urlPortada) }}
-              cachePolicy="disk"
-              contentFit="cover"
-              transition={reducir ? 0 : movimiento.duracionBase}
-              style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
-              testID="portada-cita"
-            />
-          ) : (
-            <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
-          )}
-          <View pointerEvents="none" style={estilos.remate} testID="remate-cita">
-            <Svg
-              width="100%"
-              height="100%"
-              viewBox={`0 0 ${ANCHO_REMATE} ${ALTO_REMATE}`}
-              preserveAspectRatio="none"
-            >
-              <Path
-                d={`M0 ${ALTO_REMATE} L${ANCHO_REMATE} 0 V${ALTO_REMATE} Z`}
-                fill={colores.colorSuperficie}
-              />
-            </Svg>
-          </View>
-          <View
-            style={[
-              estilos.faltan,
-              proxima
-                ? { backgroundColor: colores.colorPrimario, borderColor: colores.colorPrimario }
-                : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-            ]}
-            testID="etiqueta-faltan"
+    <Presionable
+      estiloPresion={presion.estilo}
+      accessibilityRole="button"
+      accessibilityLabel={`${t.etiquetaCita(estado, fecha.cuando, cita.barberia.nombre, detalle)}. ${faltan}`}
+      accessibilityHint={t.pistaCita}
+      onPressIn={presion.alEntrar}
+      onPressOut={presion.alSalir}
+      onPress={() => {
+        haptica.toque();
+        alVer();
+      }}
+      estilo={[
+        estilos.tarjeta,
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+      ]}
+      testID={`cita-destacada-${cita.id}`}
+    >
+      <View style={estilos.portada}>
+        {urlPortada ? (
+          <Image
+            accessible={false}
+            source={{ uri: urlArchivo(urlPortada) }}
+            cachePolicy="disk"
+            contentFit="cover"
+            transition={reducir ? 0 : movimiento.duracionBase}
+            style={[StyleSheet.absoluteFill, { backgroundColor: colores.colorSuperficie }]}
+            testID="portada-cita"
+          />
+        ) : (
+          <PortadaVacia alto={ALTO_PORTADA} nombre={cita.barberia.nombre} />
+        )}
+        <View pointerEvents="none" style={estilos.remate} testID="remate-cita">
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox={`0 0 ${ANCHO_REMATE} ${ALTO_REMATE}`}
+            preserveAspectRatio="none"
           >
-            <Text
-              style={[
-                tipografia.ayudaFuerte,
-                { color: proxima ? colores.colorSobrePrimario : colores.colorTinta },
-              ]}
-            >
-              {faltan}
-            </Text>
-          </View>
-        </View>
-        <View style={estilos.cuerpo} testID="cuerpo-cita">
-          <View style={estilos.textos}>
-            <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
-            <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>
-              {fecha.cuando}
-            </Text>
-            <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-              {detalle}
-            </Text>
-          </View>
-          <View testID={`ver-cita-${cita.id}`}>
-            <Icono
-              nombre="siguiente"
-              color={colores.colorTextoSecundario}
-              tamano={TAMANO_ICONO_ENLACE}
+            <Path
+              d={`M0 ${ALTO_REMATE} L${ANCHO_REMATE} 0 V${ALTO_REMATE} Z`}
+              fill={colores.colorSuperficie}
             />
-          </View>
+          </Svg>
         </View>
-      </Pressable>
-    </Animated.View>
+        <View
+          style={[
+            estilos.faltan,
+            proxima
+              ? { backgroundColor: colores.colorPrimario, borderColor: colores.colorPrimario }
+              : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+          ]}
+          testID="etiqueta-faltan"
+        >
+          <Text
+            style={[
+              tipografia.ayudaFuerte,
+              { color: proxima ? colores.colorSobrePrimario : colores.colorTinta },
+            ]}
+          >
+            {faltan}
+          </Text>
+        </View>
+      </View>
+      <View style={estilos.cuerpo} testID="cuerpo-cita">
+        <View style={estilos.textos}>
+          <EtiquetaEstado texto={estado} tono={tonoEstadoCita(cita.estado)} conPunto={false} />
+          <Text style={[tipografia.tituloTicket, { color: colores.colorTinta }]}>
+            {fecha.cuando}
+          </Text>
+          <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+            {detalle}
+          </Text>
+        </View>
+        <View testID={`ver-cita-${cita.id}`}>
+          <Icono
+            nombre="siguiente"
+            color={colores.colorTextoSecundario}
+            tamano={TAMANO_ICONO_ENLACE}
+          />
+        </View>
+      </View>
+    </Presionable>
   );
 }
 

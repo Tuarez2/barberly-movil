@@ -464,6 +464,7 @@ export function PantallaRecomendaciones({
             etiquetaAccesible={simulacionAbierta.guardada ? t.guardada : t.etiquetaGuardar}
             tipo="textoTinta"
             cargando={guardando}
+            etiquetaEnCurso={textos.enCurso.guardando}
             deshabilitado={simulacionAbierta.guardada}
             iconoIzquierdo={
               <Icono
@@ -598,6 +599,7 @@ export function PantallaRecomendaciones({
         alCancelar={salir}
         alCerrar={() => setPreguntarSalida(false)}
         cargando={guardando}
+        etiquetaEnCurso={textos.enCurso.guardando}
         error={errorSalida}
         testID="hoja-salir-asesor"
       />

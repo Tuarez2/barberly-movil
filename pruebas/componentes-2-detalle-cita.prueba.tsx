@@ -11,6 +11,8 @@ import { Icono } from '@/componentes/icono';
 import { colores, conAlfa, radios } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { capaVisual } from './utilidades';
+
 let mockReducir = false;
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
@@ -26,14 +28,14 @@ jest.mock('@/utilidades/haptica', () => ({
 
 const claro = colores.claro;
 
-function estiloPlano(elemento: { props: { style?: unknown } }) {
+function estiloPlano(elemento: Parameters<typeof capaVisual>[0]) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
     Array.isArray(estilo)
       ? Object.assign({}, ...estilo.map(aplanar))
       : estilo && typeof estilo === 'object'
         ? (estilo as Record<string, unknown>)
         : {};
-  return aplanar(elemento.props.style);
+  return aplanar(capaVisual(elemento).props.style);
 }
 
 beforeEach(() => {
@@ -131,7 +133,7 @@ describe('App 2.0: BotonCircular (72:668, 72:670)', () => {
     );
 
     const boton = screen.getByRole('button', { name: 'Llamar a la barbería' });
-    expect(boton).toHaveStyle({ width: 40, height: 40, borderColor: claro.colorBorde });
+    expect(capaVisual(boton)).toHaveStyle({ width: 40, height: 40, borderColor: claro.colorBorde });
     expect(boton.props.hitSlop).toBe(2);
     expect(screen.getByTestId('icono-telefono', { includeHiddenElements: true })).toBeTruthy();
 
@@ -188,8 +190,11 @@ describe('App 2.0: FotoReferencia (72:838)', () => {
       />,
     );
 
-    const recuadro = screen.getByRole('button', { name: 'Agrega una foto de referencia' });
+    // D-140: en espera lo dice con texto e indicador.
+    const recuadro = screen.getByRole('button', { name: 'Subiendo…' });
     expect(recuadro).toBeBusy();
+    expect(screen.getByText('Subiendo…')).toBeTruthy();
+    expect(screen.getByTestId('indicador-en-curso', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(recuadro);
     expect(alPresionar).not.toHaveBeenCalled();
   });

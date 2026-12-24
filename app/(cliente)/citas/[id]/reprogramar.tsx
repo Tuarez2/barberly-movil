@@ -2,18 +2,20 @@
 // Muestra la fecha/hora y barbero anteriores frente a los nuevos, conserva servicio/duración/precio
 // (y anticipo), advierte si la hora nueva ya cae dentro del plazo de cancelación, y al confirmar
 // hace PATCH /citas/:id/reprogramar con vibración y aviso breve.
+import { useQueryClient } from '@tanstack/react-query';
 import {
   useLocalSearchParams,
   useNavigation,
   useRootNavigationState,
   useRouter,
 } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useBarberia, useBarberosBarberia } from '@/api/barberias';
-import { CODIGOS_RECHAZO, useCita, useReprogramarCita } from '@/api/citas';
+import { CODIGOS_RECHAZO, releerCita, useCita, useReprogramarCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaReprogramarCita } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
@@ -84,6 +86,7 @@ export default function PantallaReprogramarCita() {
   const iniciaEn = unico(parametros.iniciaEn);
 
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -94,7 +97,16 @@ export default function PantallaReprogramarCita() {
   const consultaBarberia = useBarberia(barberiaId);
   const consultaBarberos = useBarberosBarberia(barberiaId);
   const mutacion = useReprogramarCita();
+  const clienteConsultas = useQueryClient();
   const enviando = useRef(false);
+  const [comprobando, setComprobando] = useState(false);
+  const montada = useRef(true);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   const [ahoraMs] = useState(() => Date.now());
   const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
 
@@ -126,14 +138,14 @@ export default function PantallaReprogramarCita() {
   // T10.133: cuando se llega directo desde «Cambiar barbero» sin Fecha y hora en la pila, se
   // oculta el indicador de pasos («Paso 1 de 1») y queda solo el botón de atrás.
   const encabezado = hayFechaHoraEnPila ? (
-    <EncabezadoPaso paso={2} total={2} alVolver={volver} />
+    <EncabezadoPaso paso={2} total={2} alVolver={() => frenar(volver)} />
   ) : (
     <View style={estilos.atrasSolo}>
       <BotonCircular
         icono="atras"
         etiqueta={textos.volver}
         tamano={TAMANO_ATRAS}
-        alPresionar={volver}
+        alPresionar={() => frenar(volver)}
         testID="boton-volver"
       />
     </View>
@@ -257,7 +269,23 @@ export default function PantallaReprogramarCita() {
           avisoBreve.mostrar(t.avisoExito);
           volverAlDetalle();
         },
-        onError: (error) => {
+        onError: async (error) => {
+          // D-140: sin respuesta a tiempo se vuelve a leer la cita; si ya se movió, se dice.
+          // Mientras se lee no se puede volver a enviar.
+          if (error instanceof ErrorApi && error.codigo === 'SIN_CONFIRMACION') {
+            setComprobando(true);
+            const data = await releerCita(clienteConsultas, cita.id);
+            if (!montada.current) return;
+            setComprobando(false);
+            const movida = data && Date.parse(data.iniciaEn) === Date.parse(iniciaEn);
+            if (movida && data.barbero.id === barberoDestinoId) {
+              enviando.current = false;
+              haptica.exito();
+              avisoBreve.mostrar(t.avisoExito);
+              volverAlDetalle();
+              return;
+            }
+          }
           enviando.current = false;
           haptica.error();
           if (!(error instanceof ErrorApi)) return;
@@ -422,7 +450,8 @@ export default function PantallaReprogramarCita() {
         ) : (
           <Boton
             etiqueta={t.confirmar}
-            cargando={mutacion.isPending}
+            cargando={mutacion.isPending || comprobando}
+            etiquetaEnCurso={textos.enCurso.reprogramando}
             alPresionar={confirmar}
             testID="boton-confirmar-reprogramar"
           />

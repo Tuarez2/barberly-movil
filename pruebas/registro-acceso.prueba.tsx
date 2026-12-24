@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react-nativ
 import * as WebBrowser from 'expo-web-browser';
 import { Share } from 'react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { VERSION_TERMINOS_VIGENTE, type PerfilUsuario } from '@/api/contrato';
 import { aceptarTerminos, editarPerfil } from '@/api/usuarios';
 import { registrarConCorreo } from '@/firebase/acceso';
@@ -166,6 +167,7 @@ describe('T8.8: Registro 2.0 (D-53)', () => {
     await renderConConsultas(<Registro />);
 
     await fireEvent.press(screen.getByTestId('enlace-terminos'));
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('enlace-privacidad'));
 
     expect(mockEmpujar).toHaveBeenNthCalledWith(1, '/legal/terminos');

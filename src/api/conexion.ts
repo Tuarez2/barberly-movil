@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 export const INTERVALO_SALUD_MS = 30_000;
+export const LIMITE_SALUD_MS = 10_000;
 
 type GanchoAntesDeReconectar = () => Promise<{ continuar: boolean; refrescar: boolean }>;
 
@@ -28,6 +29,10 @@ export function registrarAntesDeReconectar(gancho: GanchoAntesDeReconectar | und
 
 export function fijarRenovacionPendiente(pendiente: boolean): void {
   renovacionPendiente = pendiente;
+}
+
+export function hayRenovacionPendiente(): boolean {
+  return renovacionPendiente;
 }
 
 export function reportarSinConexion(): void {
@@ -79,11 +84,15 @@ export async function comprobarSaludYReconectar(alReconectar?: () => void): Prom
   comprobacionEnCurso = (async () => {
     const destino = urlSalud();
     if (!destino) return false;
+    const control = new AbortController();
+    const limite = setTimeout(() => control.abort(), LIMITE_SALUD_MS);
     try {
-      const respuesta = await fetch(destino, { method: 'GET' });
+      const respuesta = await fetch(destino, { method: 'GET', signal: control.signal });
       if (!respuesta.ok) return false;
     } catch {
       return false;
+    } finally {
+      clearTimeout(limite);
     }
 
     if (antesDeReconectar) {

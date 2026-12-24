@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import type { NotificacionUsuario } from '@/api/contrato';
 import {
   useMarcarNotificacionLeida,
@@ -55,6 +56,7 @@ const ALTO_MINIMO_ACCION = 44;
 
 export function PantallaNotificaciones() {
   const router = useRouter();
+  const frenar = useFreno();
   const clienteConsultas = useQueryClient();
   const avisoBreve = useAvisoBreve();
   const { colores } = useTema();
@@ -131,7 +133,7 @@ export function PantallaNotificaciones() {
     void abrirDestinoAviso(item.datos, esBarbero, {
       clienteConsultas,
       navegar: (destino) => {
-        if (sigueEnBandeja()) router.navigate(destino);
+        if (sigueEnBandeja()) frenar(() => router.navigate(destino));
       },
       avisar: (mensaje) => {
         if (sigueEnBandeja()) avisoBreve.mostrar(mensaje);
@@ -168,10 +170,12 @@ export function PantallaNotificaciones() {
       accessibilityLabel={t.ajustesAvisos}
       onPress={() => {
         haptica.toque();
-        router.push(
-          esBarbero
-            ? '/(barbero)/agenda/perfil/notificaciones'
-            : '/(cliente)/perfil/notificaciones',
+        frenar(() =>
+          router.push(
+            esBarbero
+              ? '/(barbero)/agenda/perfil/notificaciones'
+              : '/(cliente)/perfil/notificaciones',
+          ),
         );
       }}
       style={[estilos.botonAjustes, { backgroundColor: colores.colorSuperficie }]}
@@ -297,6 +301,7 @@ export function PantallaNotificaciones() {
             etiqueta={t.cargarMas}
             tipo="secundario"
             cargando={consulta.isFetchingNextPage}
+            etiquetaEnCurso={textos.enCurso.cargando}
             alPresionar={cargarMas}
             testID="boton-cargar-mas"
           />

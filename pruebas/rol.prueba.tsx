@@ -27,11 +27,13 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
 // Explorar pide GET /barberias al abrir (T2.12): aquí basta con que quede cargando.
 jest.mock('@/api/barberias', () => ({
   LIMITE_BARBERIAS: 10,
+  CLAVE_BARBERIAS: ['barberias'],
   useBarberias: () => ({ data: undefined, isPending: true }),
   useAlternarFavorita: () => ({ mutate: jest.fn(), isError: false }),
 }));
 jest.mock('@/api/citas', () => ({
   ESTADOS_PROXIMAS: ['PENDIENTE', 'CONFIRMADA'],
+  CLAVE_MIS_CITAS: ['citas', 'mias'],
   useMisCitas: () => ({ data: undefined }),
   useUltimaVisita: () => ({ data: undefined }),
 }));

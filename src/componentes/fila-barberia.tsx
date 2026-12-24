@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
+import { StyleSheet, Text, View } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,19 +9,15 @@ import Animated, {
 
 import { urlArchivo } from '@/api/cliente';
 import type { BarberiaListada } from '@/api/contrato';
-import { resumenCalificacion } from '@/api/resenas';
-import {
-  estadoBarberia,
-  estaDisponibleAhora,
-  etiquetaAccesibleBarberia,
-  lineaBarberiaSinCortes,
-} from '@/explorar/tarjeta';
+import { estadoBarberia, estaDisponibleAhora, etiquetaAccesibleBarberia } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { espacios, fuentes, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
 import { EtiquetaEstado } from './etiqueta-estado';
+import { LineasBarberia, RenglonEsqueleto } from './lineas-barberia';
+import { Presionable } from './presion';
 
 interface PropiedadesFilaBarberia {
   barberia: BarberiaListada;
@@ -29,6 +25,8 @@ interface PropiedadesFilaBarberia {
 }
 
 const ALTO_PORTADA = 136;
+// La misma letra en la tarjeta y en su esqueleto, para que midan lo mismo.
+const ESTILO_LINEA = [tipografia.ayudaFuerte, { fontVariant: ['tabular-nums' as const] }];
 
 function inicialBarberia(nombre?: string): string {
   const primera = nombre?.trim().charAt(0);
@@ -63,13 +61,12 @@ export function PortadaVacia({ alto = ALTO_PORTADA, nombre }: { alto?: number; n
   );
 }
 
-// Tarjeta de una barbería en Explorar (Figma 3:30, BUS-01): portada, nombre, dirección y estado.
+// Tarjeta de una barbería (Figma 3:30, BUS-01): portada, nombre, estado y las dos líneas de D-140.
 export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estado = estadoBarberia(barberia);
-  const calificacion = resumenCalificacion(barberia.calificacionPromedio, barberia.totalResenas);
 
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));
 
@@ -78,65 +75,54 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
   };
 
   return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
-        accessibilityHint={textos.explorar.pistaFila}
-        testID={`fila-barberia-${barberia.id}`}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          haptica.toque();
-          alPresionar();
-        }}
-        style={[
-          estilos.tarjeta,
-          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        ]}
-      >
-        {barberia.urlPortada ? (
-          <Image
-            accessible={false}
-            source={{ uri: urlArchivo(barberia.urlPortada) }}
-            cachePolicy="disk"
-            contentFit="cover"
-            transition={reducir ? 0 : movimiento.duracionBase}
-            style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
-            testID="portada-barberia"
-          />
-        ) : (
-          <PortadaVacia nombre={barberia.nombre} />
-        )}
-        <View style={estilos.datos}>
-          <View style={estilos.cabecera}>
-            <Text
-              numberOfLines={1}
-              style={[tipografia.subtitulo, estilos.nombre, { color: colores.colorTinta }]}
-            >
-              {barberia.nombre}
-            </Text>
-            <EtiquetaEstado
-              texto={estado}
-              tono={estaDisponibleAhora(barberia) ? 'exito' : 'neutro'}
-            />
-          </View>
+    <Presionable
+      accessibilityRole="button"
+      accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
+      accessibilityHint={textos.explorar.pistaFila}
+      testID={`fila-barberia-${barberia.id}`}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      estilo={[
+        estilos.tarjeta,
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+      ]}
+      estiloPresion={estiloAnimado}
+    >
+      {barberia.urlPortada ? (
+        <Image
+          accessible={false}
+          source={{ uri: urlArchivo(barberia.urlPortada) }}
+          cachePolicy="disk"
+          contentFit="cover"
+          transition={reducir ? 0 : movimiento.duracionBase}
+          style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
+          testID="portada-barberia"
+        />
+      ) : (
+        <PortadaVacia nombre={barberia.nombre} />
+      )}
+      <View style={estilos.datos}>
+        <View style={estilos.cabecera}>
           <Text
-            testID="calificacion-barberia"
-            numberOfLines={2}
-            style={[
-              tipografia.ayudaFuerte,
-              estilos.calificacion,
-              {
-                color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
-              },
-            ]}
+            numberOfLines={1}
+            style={[tipografia.subtitulo, estilos.nombre, { color: colores.colorTinta }]}
           >
-            {lineaBarberiaSinCortes(barberia)}
+            {barberia.nombre}
           </Text>
+          <EtiquetaEstado
+            texto={estado}
+            tono={estaDisponibleAhora(barberia) ? 'exito' : 'neutro'}
+          />
         </View>
-      </Pressable>
-    </Animated.View>
+        <View style={estilos.lineas}>
+          <LineasBarberia barberia={barberia} estilo={ESTILO_LINEA} />
+        </View>
+      </View>
+    </Presionable>
   );
 }
 
@@ -152,8 +138,11 @@ export function EsqueletoFilaBarberia() {
     >
       <Esqueleto alto={ALTO_PORTADA} radio={0} />
       <View style={estilos.datos}>
-        <Esqueleto ancho="60%" alto={20} />
-        <Esqueleto ancho="85%" alto={14} />
+        <RenglonEsqueleto estilo={tipografia.subtitulo} ancho="60%" alto={18} />
+        <View style={estilos.lineas}>
+          <RenglonEsqueleto estilo={ESTILO_LINEA} ancho="50%" alto={12} />
+          <RenglonEsqueleto estilo={ESTILO_LINEA} ancho="40%" alto={12} />
+        </View>
       </View>
     </View>
   );
@@ -167,5 +156,5 @@ const estilos = StyleSheet.create({
   datos: { gap: espacios.espacio2, padding: espacios.espacio4 },
   cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
   nombre: { flex: 1 },
-  calificacion: { fontVariant: ['tabular-nums'] },
+  lineas: { gap: espacios.espacio1 },
 });

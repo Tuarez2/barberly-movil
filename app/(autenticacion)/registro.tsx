@@ -9,6 +9,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import type { TextInput } from 'react-native';
 import { z } from 'zod';
 
+import { useFreno } from '@/utilidades/freno';
 import { esquemaClave, esquemaCorreo, esquemaNombre, NOMBRE_MAXIMO } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -40,6 +41,7 @@ const EN_CLAVE = ['auth/weak-password'];
 
 export default function Registro() {
   const router = useRouter();
+  const frenar = useFreno();
   const { control, handleSubmit, setError } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaFormulario),
     defaultValues: { nombre: '', correo: '', clave: '', aceptarTerminos: false },
@@ -174,13 +176,14 @@ export default function Registro() {
       <Boton
         etiqueta={textos.registro.crear}
         cargando={mutacion.isPending}
+        etiquetaEnCurso={textos.enCurso.creandoCuenta}
         alPresionar={enviar}
         testID="boton-registro"
       />
       <EnlaceDosTonos
         pregunta={textos.registro.conCuentaPrefijo}
         accion={textos.registro.conCuentaAccion}
-        alPresionar={() => router.replace('/iniciar-sesion')}
+        alPresionar={() => frenar(() => router.replace('/iniciar-sesion'))}
         testID="enlace-ir-iniciar-sesion"
       />
     </PantallaFormulario>

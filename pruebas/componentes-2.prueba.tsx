@@ -13,6 +13,8 @@ import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { colores, ForzarModo, movimiento } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
+import { capaVisual } from './utilidades';
+
 let mockReducir = false;
 jest.mock('react-native-reanimated', () => ({
   __esModule: true,
@@ -26,14 +28,14 @@ jest.mock('@/utilidades/haptica', () => ({
 
 const claro = colores.claro;
 
-function estiloPlano(elemento: { props: { style?: unknown } }) {
+function estiloPlano(elemento: Parameters<typeof capaVisual>[0]) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
     Array.isArray(estilo)
       ? Object.assign({}, ...estilo.map(aplanar))
       : estilo && typeof estilo === 'object'
         ? (estilo as Record<string, unknown>)
         : {};
-  return aplanar(elemento.props.style);
+  return aplanar(capaVisual(elemento).props.style);
 }
 
 beforeEach(() => {
@@ -281,9 +283,9 @@ describe('App 2.0: TarjetaBarberia (53:38, BUS-01)', () => {
     await render(<TarjetaBarberia barberia={barberia} alPresionar={alPresionar} />);
 
     expect(screen.getByText('Barbería Urdesa')).toBeTruthy();
-    // D-118: la dirección ya no va en la línea (sí en la etiqueta accesible).
+    // D-140 (ajusta D-118): sin distancia, la dirección va en la segunda línea.
     expect(screen.getByText('Nueva · desde $8')).toBeTruthy();
-    expect(screen.queryByText(/Estrada/)).toBeNull();
+    expect(screen.getByTestId('lugar-barberia')).toHaveTextContent(/Estrada/);
     expect(screen.getByText('Abierta')).toBeTruthy();
     expect(screen.getByTestId('portada-vacia')).toBeTruthy();
 

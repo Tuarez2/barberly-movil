@@ -191,6 +191,46 @@ export const textos = {
   horaTuCita: 'Tu cita',
   horaTuCitaAccesible: (hora: string) => `${hora}, ya tienes una cita a esa hora`,
   carga: 'Preparando tu agenda',
+  // D-140: confirmación visible de las acciones que no la tenían.
+  confirmaciones: {
+    avisoVolverActivado: 'Listo, te avisaremos.',
+    avisoVolverRechazado: 'Listo, no te avisaremos.',
+    citaCancelada: 'Cancelamos tu cita.',
+    cuentaEliminada: 'Eliminamos tu cuenta.',
+    reembolsoNoRecibido: 'Anotamos que no recibiste el reembolso.',
+    reembolsoRecibido: 'Anotamos que recibiste el reembolso.',
+    resenaBorrada: 'Borramos tu reseña.',
+    resenaGuardada: 'Guardamos los cambios de tu reseña.',
+    resenaPublicada: 'Publicamos tu reseña.',
+  },
+  // D-140: texto de un botón mientras su acción está en curso.
+  enCurso: {
+    abriendo: 'Abriendo…',
+    abriendoPago: 'Abriendo el pago…',
+    aceptando: 'Aceptando…',
+    apuntandote: 'Apuntándote…',
+    borrando: 'Borrando…',
+    buscando: 'Buscando…',
+    cancelando: 'Cancelando…',
+    cargando: 'Cargando…',
+    cerrandoSesion: 'Cerrando sesión…',
+    comprobando: 'Comprobando…',
+    creandoCuenta: 'Creando cuenta…',
+    eliminando: 'Eliminando…',
+    entrando: 'Entrando…',
+    enviando: 'Enviando…',
+    generando: 'Generando…',
+    guardando: 'Guardando…',
+    publicando: 'Publicando…',
+    quitando: 'Quitando…',
+    rechazando: 'Rechazando…',
+    reintentando: 'Reintentando…',
+    reprogramando: 'Reprogramando…',
+    reservando: 'Reservando…',
+    retirando: 'Retirando…',
+    saliendo: 'Saliendo…',
+    subiendo: 'Subiendo…',
+  },
   sinConexion: {
     titulo: 'Sin conexión',
     mensaje: 'No pudimos conectarnos con Barlis. Revisa tu internet.',
@@ -211,6 +251,7 @@ export const textos = {
     seccionBarberias: 'Barberías',
     buscar: 'Buscar barbería',
     pistaBuscar: 'Busca barbería o servicio',
+    borrarBusqueda: 'Borrar la búsqueda',
     filtros: 'Filtros',
     abiertaAhora: 'Abierta ahora',
     // `servicio` busca por nombre en cada barbería (busqueda.md, Duda 1): sugerencias fijas.
@@ -219,10 +260,10 @@ export const textos = {
     cerrada: 'Cerrada',
     pistaFila: 'Abre el detalle de la barbería',
     cargando: 'Cargando barberías',
-    sinResultadosTitulo: 'No encontramos esa barbería',
+    sinResultadosTitulo: 'No encontramos barbería ni servicio',
     sinResultados: (busqueda: string) =>
       busqueda
-        ? `No encontramos barberías con «${busqueda}». Prueba con otro nombre o quita los filtros.`
+        ? `Ninguna barbería ni servicio coincide con «${busqueda}». Prueba con otras palabras o quita los filtros.`
         : 'No encontramos barberías con esos filtros. Prueba quitando alguno.',
     sinBarberias: 'Aún no hay barberías para reservar. Vuelve pronto.',
     quitarFiltros: 'Quitar filtros',
@@ -264,8 +305,8 @@ export const textos = {
       'Esta versión de la app aún no puede usar tu ubicación. Actualízala para ordenar por cercanía.',
     ubicacionTiempo:
       'Tu ubicación está tardando demasiado. Revisa tu señal o el GPS e inténtalo otra vez.',
-    ubicacionError:
-      'No pudimos obtener tu ubicación. Revisa que el GPS esté encendido e inténtalo otra vez.',
+    ubicacionApagada: 'La ubicación del teléfono está apagada. Actívala para ordenar por cercanía.',
+    ubicacionError: 'No pudimos ubicarte. Revisa tu señal e inténtalo otra vez.',
     buscandoUbicacion: 'Buscando tu ubicación',
     asesor: {
       titulo: '¿No sabes qué pedirte?',

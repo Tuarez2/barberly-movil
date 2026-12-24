@@ -3,7 +3,7 @@
 // Toda la tarjeta es un solo botón (testID="boton-abrir-cambiar-rol"); «Cambiar» es visual.
 import { StyleSheet, Text, View } from 'react-native';
 
-import { PresionableAnimado, TonoPresion, usePresion } from '@/componentes/presion';
+import { Presionable, TonoPresion, usePresion } from '@/componentes/presion';
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
@@ -35,7 +35,7 @@ export function TarjetaRol(props: PropiedadesTarjetaRol) {
     : t.etiquetaCliente;
 
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole="button"
       accessibilityLabel={etiquetaAccesible}
       onPress={() => {
@@ -44,7 +44,8 @@ export function TarjetaRol(props: PropiedadesTarjetaRol) {
       }}
       onPressIn={presion.alEntrar}
       onPressOut={presion.alSalir}
-      style={[
+      estiloPresion={presion.estilo}
+      estilo={[
         estilos.tarjeta,
         {
           backgroundColor: props.esBarbero
@@ -54,7 +55,6 @@ export function TarjetaRol(props: PropiedadesTarjetaRol) {
             ? conAlfa(colores.colorAcento, ALFA_BORDE_LATON)
             : colores.colorBorde,
         },
-        presion.estilo,
       ]}
       testID="boton-abrir-cambiar-rol"
     >
@@ -73,7 +73,7 @@ export function TarjetaRol(props: PropiedadesTarjetaRol) {
       <Text style={[tipografia.enlace, estilos.accion, { color: colores.colorTinta }]}>
         {t.cambiar}
       </Text>
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 

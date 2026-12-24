@@ -2,6 +2,7 @@
 // pierde el corte ni la consulta del asesor.
 import { fireEvent, screen, within } from '@testing-library/react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import type { BarberoBarberia, DetalleBarberia, ServicioBarberia } from '@/api/contrato';
 import { textos } from '@/textos';
 
@@ -151,13 +152,16 @@ describe('D-135, RES-13: la barbería abierta desde «Dónde hacértelo»', () =
     await abrir();
 
     await fireEvent.press(fila(BARBA));
+    soltarFrenos();
     await fireEvent.press(barra());
     expect(mockEmpujar).toHaveBeenLastCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/barbero',
       params: { id: ID, servicioId: BARBA.id, sinPasoServicio: '1' },
     });
 
+    soltarFrenos();
     await fireEvent.press(fila(CORTE));
+    soltarFrenos();
     await fireEvent.press(barra());
     expect(mockEmpujar).toHaveBeenLastCalledWith(conCorte);
   });

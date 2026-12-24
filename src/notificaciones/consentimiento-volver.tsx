@@ -15,10 +15,13 @@ import {
   useActualizarPreferenciasNotificaciones,
   usePreferenciasNotificaciones,
 } from '@/api/notificaciones';
+import { Aviso } from '@/componentes/aviso';
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { Boton } from '@/componentes/boton';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import { textos } from '@/textos';
+import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
@@ -45,6 +48,8 @@ export function ConsentimientoVolver() {
   const preferencias = usePreferenciasNotificaciones();
   const actualizar = useActualizarPreferenciasNotificaciones();
   const [ocultaParaCitaId, setOcultaParaCitaId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const avisoBreve = useAvisoBreve();
 
   const necesitaConsultarCompletadas =
     preferencias.data !== undefined &&
@@ -63,15 +68,23 @@ export function ConsentimientoVolver() {
 
   const responder = (aceptar: boolean) => {
     if (!ultimaCitaId || actualizar.isPending) return;
-    setOcultaParaCitaId(ultimaCitaId);
+    // D-140: la hoja sigue a la vista hasta que la respuesta queda guardada, para que se vea la
+    // espera y, si falla, el error junto a los botones.
+    setError(null);
     actualizar.mutate(
       { volver: aceptar },
       {
         onSuccess: () => {
+          setOcultaParaCitaId(ultimaCitaId);
           if (aceptar) haptica.exito();
+          avisoBreve.mostrar(
+            aceptar
+              ? textos.confirmaciones.avisoVolverActivado
+              : textos.confirmaciones.avisoVolverRechazado,
+          );
         },
-        onError: () => {
-          setOcultaParaCitaId(null);
+        onError: (fallo) => {
+          setError(mensajeDeError(fallo));
           haptica.error();
         },
       },
@@ -103,16 +116,21 @@ export function ConsentimientoVolver() {
         </Text>
       </View>
       <View style={estilos.acciones}>
+        {error ? <Aviso mensaje={error} testID="error-consentimiento-volver" /> : null}
         <Boton
           etiqueta={t.aceptar}
-          cargando={actualizar.isPending}
+          cargando={actualizar.isPending && actualizar.variables?.volver !== false}
+          deshabilitado={actualizar.isPending}
+          etiquetaEnCurso={textos.enCurso.guardando}
           alPresionar={() => responder(true)}
           testID="boton-aceptar-volver"
         />
         <Boton
           etiqueta={t.rechazar}
           tipo="texto"
+          cargando={actualizar.isPending && actualizar.variables?.volver === false}
           deshabilitado={actualizar.isPending}
+          etiquetaEnCurso={textos.enCurso.guardando}
           alPresionar={() => responder(false)}
           testID="boton-rechazar-volver"
         />

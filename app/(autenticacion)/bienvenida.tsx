@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { useFreno } from '@/utilidades/freno';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
@@ -41,6 +42,7 @@ const ALTO_ENLACE = 44;
 
 export default function Bienvenida() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const enfocada = useIsFocused();
   const { entrarComoInvitado, terminarInvitado } = useSesion();
@@ -100,21 +102,23 @@ export default function Bienvenida() {
 
   // D-115: «Explorar sin cuenta» abre Explorar o, si un enlace o QR (D-82, D-109) esperaba, ese destino
   // con Explorar debajo (atrás desde la barbería va a Explorar).
-  const explorarSinCuenta = () => {
-    haptica.toque();
-    saliendoAExplorar.current = true;
-    const pendiente = consumirDestinoPendiente();
-    entrarComoInvitado();
-    if (pendiente === null) {
-      router.replace('/explorar');
-      return;
-    }
-    const armada = rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
-      { name: '(pestanas)' },
-      rutaDeDestino(pendiente),
-    ]);
-    if (!armada) router.replace(pendiente as Href);
-  };
+  // Todo dentro del freno: el destino pendiente no se consume si el salto no va a ocurrir.
+  const explorarSinCuenta = () =>
+    frenar(() => {
+      haptica.toque();
+      saliendoAExplorar.current = true;
+      const pendiente = consumirDestinoPendiente();
+      entrarComoInvitado();
+      if (pendiente === null) {
+        router.replace('/explorar');
+        return;
+      }
+      const armada = rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
+        { name: '(pestanas)' },
+        rutaDeDestino(pendiente),
+      ]);
+      if (!armada) router.replace(pendiente as Href);
+    });
 
   const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
@@ -230,7 +234,7 @@ export default function Bienvenida() {
           >
             <Boton
               etiqueta={textos.bienvenida.iniciarSesion}
-              alPresionar={() => router.push('/iniciar-sesion')}
+              alPresionar={() => frenar(() => router.push('/iniciar-sesion'))}
               testID="boton-ir-iniciar-sesion"
             />
           </Entrada>
@@ -245,6 +249,7 @@ export default function Bienvenida() {
               tipo="secundario"
               iconoIzquierdo={<IconoGoogle />}
               cargando={google.isPending}
+              etiquetaEnCurso={textos.enCurso.entrando}
               alPresionar={() => google.mutate()}
               testID="boton-google"
             />
@@ -259,7 +264,7 @@ export default function Bienvenida() {
               pregunta={textos.bienvenida.crearCuentaPrefijo}
               accion={textos.bienvenida.crearCuentaAccion}
               etiquetaAccesible={textos.bienvenida.crearCuenta}
-              alPresionar={() => router.push('/registro')}
+              alPresionar={() => frenar(() => router.push('/registro'))}
               testID="boton-crear-cuenta"
             />
           </Entrada>

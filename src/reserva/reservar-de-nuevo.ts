@@ -7,6 +7,8 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type Href, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
+import { useFreno } from '@/utilidades/freno';
+import { useSigueEnfocada } from '@/utilidades/usar-sigue-enfocada';
 import {
   claveBarberia,
   claveBarberos,
@@ -31,6 +33,9 @@ export interface CitaParaReservar {
   barbero: { id: string };
 }
 
+// D-140: un botón espera estas respuestas: sin reintento ni pausa por falta de red.
+const SIN_ESPERA = { retry: false, networkMode: 'always' } as const;
+
 // Comprueba barbería, servicio y barbero con la caché de TanStack Query (D-59) y devuelve el paso
 // de reserva correspondiente. Reutilizado por el Historial, Detalle de cita y avisos TOCA_VOLVER.
 export async function resolverRutaReservaDeNuevo(
@@ -42,15 +47,18 @@ export async function resolverRutaReservaDeNuevo(
   await clienteConsultas.ensureQueryData({
     queryKey: claveBarberia(barberiaId),
     queryFn: () => obtenerBarberia(barberiaId),
+    ...SIN_ESPERA,
   });
   const [servicios, barberos] = await Promise.all([
     clienteConsultas.ensureQueryData({
       queryKey: claveServicios(barberiaId),
       queryFn: () => listarServiciosBarberia(barberiaId),
+      ...SIN_ESPERA,
     }),
     clienteConsultas.ensureQueryData({
       queryKey: claveBarberos(barberiaId),
       queryFn: () => listarBarberosBarberia(barberiaId),
+      ...SIN_ESPERA,
     }),
   ]);
   const base = { barberiaId, servicioId: null, barberoId: null };
@@ -67,6 +75,8 @@ export async function resolverRutaReservaDeNuevo(
 
 export function useReservarDeNuevo() {
   const router = useRouter();
+  const frenar = useFreno();
+  const vigilarFoco = useSigueEnfocada();
   const clienteConsultas = useQueryClient();
   // Un ref y no solo el estado: dos toques en el mismo fotograma ven el mismo estado.
   const enCurso = useRef(false);
@@ -78,6 +88,7 @@ export function useReservarDeNuevo() {
     enCurso.current = true;
     setCargandoId(cita.id ?? cita.barberia.id);
     setMensaje(null);
+    const sigueEnfocada = vigilarFoco();
     try {
       const ruta = await reintentarConRed(() =>
         resolverRutaReservaDeNuevo(clienteConsultas, {
@@ -86,7 +97,7 @@ export function useReservarDeNuevo() {
           barberoId: cita.barbero.id,
         }),
       );
-      if (ruta && sigueVigente?.() !== false) router.push(ruta);
+      if (ruta && sigueEnfocada() && sigueVigente?.() !== false) frenar(() => router.push(ruta));
     } catch (error) {
       if (sigueVigente?.() === false) return;
       // La barbería ya no es visible (404): mensaje propio; lo demás, el aviso de siempre.

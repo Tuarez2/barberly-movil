@@ -1,7 +1,7 @@
 // Cliente HTTP unico de la app (skill expo-pantallas): agrega Authorization y, ante un token de acceso
 // vencido, renueva la sesion una sola vez y repite la solicitud (AUT-04, D-02, D-17).
 import { almacenSesion } from './almacen-sesion';
-import { reportarSinConexion } from './conexion';
+import { hayRenovacionPendiente, reportarSinConexion } from './conexion';
 import type { DatosRenovacion, RespuestaError, RespuestaExito } from './contrato';
 
 // Se lee al usar: Expo la inserta al compilar y las pruebas la fijan en configurar-jest.js.
@@ -24,6 +24,15 @@ export function urlArchivo(url: string | null | undefined): string | null {
     return url;
   }
 }
+
+// D-140: límites de espera. El de cada petición cubre todo `pedir` (también renovar y repetir) y la
+// lectura de la respuesta. Con un solo reintento automático, leer no pasa de unos 30 s.
+export const LIMITE_LECTURA_MS = 14_000;
+export const LIMITE_GUARDADO_MS = 25_000;
+export const LIMITE_SUBIDA_MS = 60_000;
+// Quien espera una renovación se rinde antes; la petición sigue para no perder el token rotado.
+export const LIMITE_ESPERA_RENOVACION_MS = 15_000;
+export const LIMITE_RENOVACION_MS = 60_000;
 
 export class ErrorApi extends Error {
   constructor(
@@ -73,6 +82,10 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
   const token = almacenSesion.tokenAcceso();
   if (opciones.autenticado && token) cabeceras.Authorization = `Bearer ${token}`;
 
+  // Vencida o cancelada mientras se esperaba la renovación: no se envía nada.
+  if (opciones.senal?.aborted) throw errorCancelado();
+
+  const sesion = almacenSesion.sesion();
   let respuesta: Response;
   try {
     const pendiente = fetch(`${base}${ruta}`, {
@@ -100,7 +113,8 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
       );
       console.warn(`[api] Error en fetch (${nombre}): ${mensaje}`);
     }
-    reportarSinConexion();
+    // El fallo tardío de una sesión ya cerrada no deja sin conexión a la que venga después (D-140).
+    if (almacenSesion.sesion() === sesion) reportarSinConexion();
     throw new ErrorApi('SIN_CONEXION', 0, 'Sin conexión');
   }
   if (respuesta.status === 204) return { datos: undefined as T };
@@ -121,8 +135,6 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
   }
   return cuerpo as RespuestaExito<T>;
 }
-
-let renovacionEnCurso: Promise<boolean> | null = null;
 
 // Margen preventivo antes de subir fotos multipart (asesor.md, T5.12): evita 401 a mitad de subida.
 const MARGEN_RENOVACION_SEGUNDOS = 60;
@@ -159,42 +171,160 @@ export async function asegurarTokenVigente(
   }
 }
 
-// Una sola renovacion a la vez: si varias solicitudes encuentran el token vencido, esperan la misma.
-export function renovarSesion(): Promise<boolean> {
-  renovacionEnCurso ??= (async () => {
-    try {
-      const tokenRenovacion = await almacenSesion.tokenRenovacion();
-      if (!tokenRenovacion) return false;
-      const { datos } = await enviar<DatosRenovacion>('/autenticacion/renovar', {
-        metodo: 'POST',
-        cuerpo: { tokenRenovacion },
-      });
-      await almacenSesion.guardar(datos);
-      return true;
-    } catch (error) {
-      // Sin conexion no se borra la sesion: se reintenta mas tarde.
-      if (error instanceof ErrorApi && error.codigo === 'SIN_CONEXION') throw error;
-      await almacenSesion.limpiar();
-      alSesionInvalida?.();
-      return false;
-    } finally {
-      renovacionEnCurso = null;
-    }
-  })();
-  return renovacionEnCurso;
+// Ni «sin conexión» ni fallo del servidor: no se sabe qué pasó (D-140).
+function tiempoAgotado(): ErrorApi {
+  return new ErrorApi('TIEMPO_AGOTADO', 0, 'Tiempo agotado');
 }
 
+function errorCancelado(): Error {
+  const error = new Error('Aborted');
+  error.name = 'AbortError';
+  return error;
+}
+
+async function conLimite<T>(
+  promesa: Promise<T>,
+  milisegundos: number,
+  alVencer: () => ErrorApi,
+  cortar?: () => void,
+): Promise<T> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  const vencido = new Promise<never>((_, rechazar) => {
+    temporizador = setTimeout(() => {
+      // Primero se rechaza y después se aborta: gana el error del límite y no el del aborto.
+      rechazar(alVencer());
+      cortar?.();
+    }, milisegundos);
+  });
+  try {
+    return await Promise.race([promesa, vencido]);
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+// Solo un rechazo de la API cierra la sesión (D-140). Agotar el tiempo, un 429, un 500 o un 403 sin
+// código de la API (proxy, portal cautivo) no lo son.
+function esRechazo(error: unknown): boolean {
+  if (!(error instanceof ErrorApi)) return false;
+  return error.codigo === 'AUTENTICACION_REQUERIDA' || error.codigo === 'DATOS_INVALIDOS';
+}
+
+interface Renovacion {
+  marca: number;
+  promesa?: Promise<boolean>;
+}
+
+let renovacionEnCurso: Renovacion | null = null;
+
+// La respuesta solo cuenta si la sesión sigue siendo la que la pidió: si mientras tanto se cerró,
+// se cambió de cuenta o se volvió a entrar, se descarta sin revivir ni borrar nada.
+async function renovar(renovacion: Renovacion): Promise<boolean> {
+  const tokenRenovacion = await almacenSesion.tokenRenovacion();
+  if (!tokenRenovacion) return false;
+  const mismaSesion = () => almacenSesion.marca() === renovacion.marca;
+  if (!mismaSesion()) return false;
+  const control = new AbortController();
+  try {
+    const respuesta = await conLimite(
+      enviar<DatosRenovacion>('/autenticacion/renovar', {
+        metodo: 'POST',
+        cuerpo: { tokenRenovacion },
+        senal: control.signal,
+      }),
+      LIMITE_RENOVACION_MS,
+      tiempoAgotado,
+      () => control.abort(),
+    );
+    if (!mismaSesion()) return false;
+    // Un 200 sin tokens (portal cautivo, proxy) es un fallo pasajero, no un rechazo.
+    if (!respuesta?.datos?.tokenRenovacion) throw new ErrorApi('INTERNO', 502, '');
+    const guardado = almacenSesion.guardar(respuesta.datos);
+    renovacion.marca = almacenSesion.marca();
+    await guardado;
+    return true;
+  } catch (error) {
+    if (!mismaSesion()) return false;
+    if (!esRechazo(error)) throw error;
+    const limpieza = almacenSesion.limpiar();
+    renovacion.marca = almacenSesion.marca();
+    await limpieza;
+    alSesionInvalida?.();
+    return false;
+  }
+}
+
+// Una sola renovacion a la vez: si varias solicitudes encuentran el token vencido, esperan la misma.
+// Devuelve false si la sesión terminó y lanza si no se pudo saber (red, tiempo, 429 o 500).
+export function renovarSesion(): Promise<boolean> {
+  let actual = renovacionEnCurso;
+  if (!actual || actual.marca !== almacenSesion.marca()) {
+    const nueva: Renovacion = { marca: almacenSesion.marca() };
+    nueva.promesa = renovar(nueva).finally(() => {
+      if (renovacionEnCurso === nueva) renovacionEnCurso = null;
+    });
+    renovacionEnCurso = actual = nueva;
+  }
+  return conLimite(actual.promesa!, LIMITE_ESPERA_RENOVACION_MS, tiempoAgotado);
+}
+
+// `sesion` es la que lanzó la petición: si ya se salió o entró otra cuenta, no se renueva ni se
+// repite con el token de la nueva.
 async function enviarRenovando<T>(
   ruta: string,
   opciones: OpcionesPedido,
+  sesion: number,
 ): Promise<RespuestaExito<T>> {
+  // Se entró con el perfil guardado y falta renovar: primero se renueva, así no sale ninguna
+  // petición autenticada sin token (D-140).
+  if (
+    opciones.autenticado &&
+    hayRenovacionPendiente() &&
+    !almacenSesion.tokenAcceso() &&
+    !(await renovarSesion())
+  ) {
+    throw new ErrorApi('TOKEN_VENCIDO', 401, 'Sesión terminada');
+  }
   try {
     return await enviar<T>(ruta, opciones);
   } catch (error) {
     const vencido = error instanceof ErrorApi && error.codigo === 'TOKEN_VENCIDO';
-    if (!opciones.autenticado || !vencido) throw error;
-    if (!(await renovarSesion())) throw error;
+    const otraSesion = () => almacenSesion.sesion() !== sesion;
+    if (!opciones.autenticado || !vencido || otraSesion()) throw error;
+    if (!(await renovarSesion()) || otraSesion()) throw error;
     return enviar<T>(ruta, opciones);
+  }
+}
+
+// Pone el límite de la petición y lo une con la señal de quien la pide.
+async function enviarConLimite<T>(
+  ruta: string,
+  opciones: OpcionesPedido,
+  sesion: number,
+): Promise<RespuestaExito<T>> {
+  const lectura = (opciones.metodo ?? 'GET') === 'GET';
+  const limite =
+    opciones.cuerpo instanceof FormData
+      ? LIMITE_SUBIDA_MS
+      : lectura
+        ? LIMITE_LECTURA_MS
+        : LIMITE_GUARDADO_MS;
+  // Al guardar no se puede afirmar que falló: puede haber llegado. Entrar, analizar con el asesor y
+  // abrir la página de pago no guardan nada que la persona pueda perder.
+  const incierto = !lectura && !/^\/autenticacion\/|\/asesor-estilo|\/anticipo$/.test(ruta);
+  const control = new AbortController();
+  const cancelar = () => control.abort();
+  if (opciones.senal?.aborted) cancelar();
+  else opciones.senal?.addEventListener('abort', cancelar);
+  try {
+    return await conLimite(
+      enviarRenovando<T>(ruta, { ...opciones, senal: control.signal }, sesion),
+      limite,
+      () => (incierto ? new ErrorApi('SIN_CONFIRMACION', 0, 'Sin confirmación') : tiempoAgotado()),
+      cancelar,
+    );
+  } finally {
+    opciones.senal?.removeEventListener('abort', cancelar);
   }
 }
 
@@ -202,13 +332,15 @@ export async function pedir<T>(
   ruta: string,
   opciones: OpcionesPedido = {},
 ): Promise<RespuestaExito<T>> {
+  const sesion = almacenSesion.sesion();
   try {
-    return await enviarRenovando<T>(ruta, opciones);
+    return await enviarConLimite<T>(ruta, opciones, sesion);
   } catch (error) {
     // D-05: solo AUTENTICACION_REQUERIDA en una solicitud autenticada borra la sesión local
     // (p. ej., usuario desactivado), también tras el reintento; la red o un 500 no la borran.
     const rechazada = error instanceof ErrorApi && error.codigo === 'AUTENTICACION_REQUERIDA';
-    if (opciones.autenticado && rechazada) {
+    // Un rechazo que llega tarde de otra sesión no borra la actual.
+    if (opciones.autenticado && rechazada && almacenSesion.sesion() === sesion) {
       await almacenSesion.limpiar();
       alSesionInvalida?.();
     }

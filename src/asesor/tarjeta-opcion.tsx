@@ -283,6 +283,7 @@ function AccionSimulacion({
             etiqueta={fallo && !generando ? t.reintentarSimulacion : t.verComoQuedaria}
             tipo="secundario"
             cargando={generando}
+            etiquetaEnCurso={textos.enCurso.generando}
             deshabilitado={!simulacion.botonActivo}
             alPresionar={alGenerar}
             testID={`boton-ver-como-${elemento.clave}`}

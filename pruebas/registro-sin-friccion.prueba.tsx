@@ -3,6 +3,7 @@
 // una fila con enlaces aparte, y la regla única de «Completa tu perfil».
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import type { PerfilUsuario } from '@/api/contrato';
 import { entrarConGoogle } from '@/firebase/acceso';
 import {
@@ -141,11 +142,14 @@ describe('D-116: casilla de términos en una sola frase', () => {
 
     await fireEvent.press(screen.getByTestId('casilla-terminos-fila'));
     expect(casilla()).toBe(true);
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('casilla-terminos-fila'));
     expect(casilla()).toBe(false);
 
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('enlace-terminos'));
     expect(mockEmpujar).toHaveBeenLastCalledWith('/legal/terminos');
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId('enlace-privacidad'));
     expect(mockEmpujar).toHaveBeenLastCalledWith('/legal/privacidad');
     expect(casilla()).toBe(false);
