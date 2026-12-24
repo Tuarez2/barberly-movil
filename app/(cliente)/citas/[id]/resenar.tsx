@@ -10,6 +10,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import {
@@ -52,6 +53,7 @@ export default function PantallaResenar() {
   const parametros = useLocalSearchParams<{ id: string }>();
   const id = String(parametros.id);
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const consulta = useCita(id);
@@ -71,7 +73,7 @@ export default function PantallaResenar() {
       testID="boton-volver"
       onPress={() => {
         haptica.toque();
-        volver();
+        frenar(volver);
       }}
       style={[estilos.atras, { backgroundColor: colores.colorSuperficie }]}
     >
@@ -118,7 +120,11 @@ export default function PantallaResenar() {
         <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
           {MENSAJES_CITA.NO_ENCONTRADO}
         </Text>
-        <Boton etiqueta={textos.detalleCita.irMisCitas} tipo="secundario" alPresionar={volver} />
+        <Boton
+          etiqueta={textos.detalleCita.irMisCitas}
+          tipo="secundario"
+          alPresionar={() => frenar(volver)}
+        />
       </View>
     );
   }
@@ -164,7 +170,7 @@ export default function PantallaResenar() {
         <Text style={[tipografia.cuerpo, { color: colores.colorTextoSecundario }]}>
           {t.noDisponibleTexto}
         </Text>
-        <Boton etiqueta={t.volverCita} tipo="secundario" alPresionar={volver} />
+        <Boton etiqueta={t.volverCita} tipo="secundario" alPresionar={() => frenar(volver)} />
       </View>
     );
   }

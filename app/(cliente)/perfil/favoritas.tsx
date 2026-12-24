@@ -5,6 +5,7 @@ import { useCallback, useRef } from 'react';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useFreno } from '@/utilidades/freno';
 import { useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { reintentarConRed } from '@/api/conexion';
 import type { BarberiaListada } from '@/api/contrato';
@@ -28,6 +29,7 @@ const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 
 export default function BarberiasFavoritas() {
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -58,7 +60,7 @@ export default function BarberiasFavoritas() {
   const abrirExplorar = () => {
     if (navegandoExplorarRef.current) return;
     navegandoExplorarRef.current = true;
-    irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router);
+    frenar(() => irAExplorarSinDuplicar(navegacion as unknown as NavegadorConReset, router));
   };
 
   const hayBarberias = barberias.length > 0;
@@ -173,7 +175,9 @@ export default function BarberiasFavoritas() {
             portadaRecta
             alAlternarFavorita={quitar}
             alPresionar={() =>
-              router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } })
+              frenar(() =>
+                router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),
+              )
             }
           />
         )}

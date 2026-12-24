@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import { textos } from '@/textos';
 import { colores, ForzarModo } from '@/tema';
 
@@ -146,6 +147,7 @@ describe('Fase 0: Bienvenida', () => {
     await renderConConsultas(<Bienvenida />);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    soltarFrenos();
     await fireEvent.press(screen.getByRole('button', { name: '¿No tienes cuenta? Crear cuenta' }));
 
     expect(mockEmpujar.mock.calls).toEqual([['/iniciar-sesion'], ['/registro']]);

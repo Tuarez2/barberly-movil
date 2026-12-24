@@ -20,6 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { useFreno } from '@/utilidades/freno';
 import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
 import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -93,6 +94,7 @@ export default function Explorar() {
   const { perfil, invitado } = useSesion();
   const pedirCuenta = usePedirCuenta();
   const router = useRouter();
+  const frenar = useFreno();
   const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
@@ -513,7 +515,7 @@ export default function Explorar() {
             <View style={estilos.margen}>
               <TicketProximaCita
                 cita={proxima}
-                alAbrir={() => router.push(`/citas/${proxima.id}`)}
+                alAbrir={() => frenar(() => router.push(`/citas/${proxima.id}`))}
               />
             </View>
           </Entrada>
@@ -599,7 +601,7 @@ export default function Explorar() {
             <TarjetaAsesor
               alAbrir={() => {
                 if (pedirCuenta('asesor')) return;
-                router.push('/(cliente)/(pestanas)/asesor');
+                frenar(() => router.push('/(cliente)/(pestanas)/asesor'));
               }}
             />
           </Entrada>
@@ -631,7 +633,7 @@ export default function Explorar() {
                     style={estilos.enlaceSeccion}
                     onPress={() => {
                       haptica.toque();
-                      router.push('/(cliente)/barberias');
+                      frenar(() => router.push('/(cliente)/barberias'));
                     }}
                     testID="ver-todas"
                   >
@@ -656,10 +658,12 @@ export default function Explorar() {
                       portadaRecta
                       alAlternarFavorita={alternarFavorita}
                       alPresionar={() =>
-                        router.push({
-                          pathname: '/(cliente)/barberias/[id]',
-                          params: { id: item.id },
-                        })
+                        frenar(() =>
+                          router.push({
+                            pathname: '/(cliente)/barberias/[id]',
+                            params: { id: item.id },
+                          }),
+                        )
                       }
                     />
                   </Entrada>

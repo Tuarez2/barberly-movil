@@ -21,17 +21,26 @@ export function TransicionDetalleBarberia({ children }: { children: ReactNode })
   const reducir = useReducedMotion();
   const progreso = useSharedValue(reducir ? 1 : 0);
   const repetirSalida = useRef<(() => void) | null>(null);
+  const respaldo = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [salidaTerminada, setSalidaTerminada] = useState(false);
 
   usePreventRemove(!reducir && !salidaTerminada, ({ repeat }) => {
-    if (repetirSalida.current) return;
+    // D-140: un segundo «atrás» no espera a la animación: nadie queda atrapado si se interrumpe.
+    if (repetirSalida.current) {
+      setSalidaTerminada(true);
+      return;
+    }
     repetirSalida.current = repeat;
+    // Se sale también si la animación se corta antes de terminar.
     progreso.set(
-      withTiming(0, { duration: DURACION, easing: movimiento.curvaSalida }, (termino) => {
-        if (termino) scheduleOnRN(setSalidaTerminada, true);
+      withTiming(0, { duration: DURACION, easing: movimiento.curvaSalida }, () => {
+        scheduleOnRN(setSalidaTerminada, true);
       }),
     );
+    respaldo.current = setTimeout(() => setSalidaTerminada(true), DURACION * 2);
   });
+
+  useEffect(() => () => clearTimeout(respaldo.current), []);
 
   useLayoutEffect(() => {
     if (!salidaTerminada && !reducir) return;

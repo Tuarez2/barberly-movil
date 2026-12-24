@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { ESTADOS_HISTORIAL, ESTADOS_PROXIMAS, LIMITE_MIS_CITAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
@@ -124,6 +125,7 @@ function elementosHistorial(citas: CitaResumida[]): Elemento[] {
 
 export default function MisCitas() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const margenNav = useMargenNavFlotante();
   const enLinea = useEnLinea();
@@ -141,8 +143,9 @@ export default function MisCitas() {
   const citas = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const elementos = enProximas ? elementosProximas(citas) : elementosHistorial(citas);
 
-  const abrir = (cita: CitaResumida) => router.push(rutaDetalle(cita.id));
-  const abrirResenar = (cita: CitaResumida) => router.push(`/citas/${cita.id}/resenar`);
+  const abrir = (cita: CitaResumida) => frenar(() => router.push(rutaDetalle(cita.id)));
+  const abrirResenar = (cita: CitaResumida) =>
+    frenar(() => router.push(`/citas/${cita.id}/resenar`));
   const reserva = useReservarDeNuevo();
 
   const cargarMas = () => {
@@ -195,7 +198,7 @@ export default function MisCitas() {
             titulo={t.vacioTitulo}
             mensaje={t.vacioTexto}
             etiquetaAccion={t.explorar}
-            alAccionar={() => router.replace('/explorar')}
+            alAccionar={() => frenar(() => router.replace('/explorar'))}
             tipoAccion="primario"
             testID="sin-citas"
             testIDAccion="boton-explorar"
@@ -245,7 +248,7 @@ export default function MisCitas() {
           <Boton
             etiqueta={t.reservarOtraCita}
             tipo="secundario"
-            alPresionar={() => router.replace('/explorar')}
+            alPresionar={() => frenar(() => router.replace('/explorar'))}
             testID="boton-reservar-otra-cita"
           />
         </View>

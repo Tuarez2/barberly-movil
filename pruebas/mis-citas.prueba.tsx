@@ -2,6 +2,7 @@
 // HU-RES-03). Se simula fetch para comprobar la consulta real que llega a GET /citas/mias.
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { soltarFrenos } from '@/utilidades/freno';
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 
 import MisCitas from '../app/(cliente)/(pestanas)/citas';
@@ -137,6 +138,7 @@ describe('T3.9: Mis citas', () => {
 
     await fireEvent.press(screen.getByTestId(`ver-cita-${PROXIMA.id}`));
     expect(mockEmpujar).toHaveBeenLastCalledWith(`/citas/${PROXIMA.id}`);
+    soltarFrenos();
     await fireEvent.press(screen.getByTestId(`cita-${LUEGO.id}`));
     expect(mockEmpujar).toHaveBeenLastCalledWith(`/citas/${LUEGO.id}`);
   });

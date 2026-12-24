@@ -22,6 +22,7 @@ import {
 } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
+import { useFreno } from '@/utilidades/freno';
 import { useBarberia } from '@/api/barberias';
 import { useCita } from '@/api/citas';
 import { ErrorApi, urlArchivo } from '@/api/cliente';
@@ -138,6 +139,7 @@ function calcularColumnasHoras(anchoVentana: number, escalaFuente: number): numb
 
 export default function ReservaFechaHora() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const { estado, servicios, barberos, servicio, ofrecen, barbero, problema } =
     useSeleccionReserva();
@@ -298,23 +300,28 @@ export default function ReservaFechaHora() {
               alPresionar={() => {
                 if (!horaEfectiva) return;
                 if (esReprogramar && estado.reprogramarCitaId) {
-                  router.push({
-                    pathname: '/(cliente)/citas/[id]/reprogramar',
-                    params: {
-                      id: estado.reprogramarCitaId,
-                      barberoId: barberoActivo?.id ?? estado.barberoId ?? '',
-                      iniciaEn: horaEfectiva.iniciaEn,
-                    },
-                  });
+                  const id = estado.reprogramarCitaId;
+                  frenar(() =>
+                    router.push({
+                      pathname: '/(cliente)/citas/[id]/reprogramar',
+                      params: {
+                        id,
+                        barberoId: barberoActivo?.id ?? estado.barberoId ?? '',
+                        iniciaEn: horaEfectiva.iniciaEn,
+                      },
+                    }),
+                  );
                   return;
                 }
-                router.push(
-                  rutaPaso('resumen', {
-                    ...estado,
-                    fecha: null,
-                    cambiar: null,
-                    iniciaEn: horaEfectiva.iniciaEn,
-                  }),
+                frenar(() =>
+                  router.push(
+                    rutaPaso('resumen', {
+                      ...estado,
+                      fecha: null,
+                      cambiar: null,
+                      iniciaEn: horaEfectiva.iniciaEn,
+                    }),
+                  ),
                 );
               }}
               testID="boton-continuar"

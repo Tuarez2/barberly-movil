@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed } from '@/api/conexion';
 import type { DetalleBarberia, Resena, ServicioBarberia } from '@/api/contrato';
@@ -51,6 +52,7 @@ export function SeccionResenas({
 }: PropiedadesSeccionResenas) {
   const { colores } = useTema();
   const router = useRouter();
+  const frenar = useFreno();
   const t = textos.detalleBarberia;
   const nota = textos.resenasDetalle;
   const ahora = useAhoraVisible();
@@ -92,7 +94,7 @@ export function SeccionResenas({
     if (!elegida) return;
     const { citaId } = elegida.resena;
     cerrarHoja(null);
-    router.push(`/citas/${encodeURIComponent(citaId)}/resenar`);
+    frenar(() => router.push(`/citas/${encodeURIComponent(citaId)}/resenar`));
   };
   const pedirConfirmacion = () => {
     // El menú baja primero; la confirmación sube cuando ya no está, así nunca hay dos velos.

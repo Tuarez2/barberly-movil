@@ -12,6 +12,7 @@ import {
   useState,
 } from 'react';
 
+import { useFreno } from '@/utilidades/freno';
 import { type AccionInvitado, HojaPedirCuenta } from '@/componentes/hoja-pedir-cuenta';
 import { CODIGOS_ACCESO, entrarConGoogle } from '@/firebase/acceso';
 import { useAcceso } from '@/firebase/usar-acceso';
@@ -42,6 +43,7 @@ export function ProveedorPedirCuenta({
   children: ReactNode;
 }) {
   const router = useRouter();
+  const frenar = useFreno();
   const navegacion = useNavigation() as unknown as NavegadorConReset | undefined;
   const rutaActual = usePathname();
   const [visible, setVisible] = useState(false);
@@ -85,14 +87,14 @@ export function ProveedorPedirCuenta({
       // D-116: una sola acción atómica deja (autenticacion) con [bienvenida, pantalla] y quita
       // (cliente) de debajo: atrás, con la flecha o con el botón de Android, lleva a la Bienvenida.
       if (!rearmarPilaDeAcceso(navegacion, ruta === '/registro' ? 'registro' : 'iniciar-sesion')) {
-        router.push(ruta);
+        frenar(() => router.push(ruta));
       }
       // El freno se libera tras un momento por si la pantalla sigue montada (el reset falló).
       setTimeout(() => {
         navegando.current = false;
       }, 600);
     },
-    [google.isPending, guardarDestino, navegacion, router],
+    [frenar, google.isPending, guardarDestino, navegacion, router],
   );
 
   const iniciarGoogle = useCallback(() => {

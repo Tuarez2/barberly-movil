@@ -7,6 +7,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Controller, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 
+import { useFreno } from '@/utilidades/freno';
 import { esquemaRecuperarClave } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -22,6 +23,7 @@ type Salida = z.output<typeof esquemaRecuperarClave>;
 
 export default function RecuperarClave() {
   const router = useRouter();
+  const frenar = useFreno();
   const parametros = useLocalSearchParams<{ correo?: string }>();
   const { control, handleSubmit, getValues } = useForm<Entrada, unknown, Salida>({
     resolver: zodResolver(esquemaRecuperarClave),
@@ -90,7 +92,12 @@ export default function RecuperarClave() {
         etiqueta={textos.recuperarClave.volverInicio}
         tipo="texto"
         alPresionar={() =>
-          router.replace({ pathname: '/iniciar-sesion', params: { correo: getValues('correo') } })
+          frenar(() =>
+            router.replace({
+              pathname: '/iniciar-sesion',
+              params: { correo: getValues('correo') },
+            }),
+          )
         }
         testID="boton-volver-inicio"
       />

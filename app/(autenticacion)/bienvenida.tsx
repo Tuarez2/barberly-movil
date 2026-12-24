@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { useFreno } from '@/utilidades/freno';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { EnlaceDosTonos } from '@/componentes/enlace-dos-tonos';
@@ -41,6 +42,7 @@ const ALTO_ENLACE = 44;
 
 export default function Bienvenida() {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const enfocada = useIsFocused();
   const { entrarComoInvitado, terminarInvitado } = useSesion();
@@ -106,7 +108,7 @@ export default function Bienvenida() {
     const pendiente = consumirDestinoPendiente();
     entrarComoInvitado();
     if (pendiente === null) {
-      router.replace('/explorar');
+      frenar(() => router.replace('/explorar'));
       return;
     }
     const armada = rearmarPilaRaiz(navegacionRaiz, '(cliente)', [
@@ -230,7 +232,7 @@ export default function Bienvenida() {
           >
             <Boton
               etiqueta={textos.bienvenida.iniciarSesion}
-              alPresionar={() => router.push('/iniciar-sesion')}
+              alPresionar={() => frenar(() => router.push('/iniciar-sesion'))}
               testID="boton-ir-iniciar-sesion"
             />
           </Entrada>
@@ -260,7 +262,7 @@ export default function Bienvenida() {
               pregunta={textos.bienvenida.crearCuentaPrefijo}
               accion={textos.bienvenida.crearCuentaAccion}
               etiquetaAccesible={textos.bienvenida.crearCuenta}
-              alPresionar={() => router.push('/registro')}
+              alPresionar={() => frenar(() => router.push('/registro'))}
               testID="boton-crear-cuenta"
             />
           </Entrada>

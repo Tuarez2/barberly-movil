@@ -4,6 +4,7 @@
 import { type Href, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
@@ -52,6 +53,7 @@ export function CasillaTerminos({
   testID = 'casilla-terminos',
 }: PropiedadesCasillaTerminos) {
   const router = useRouter();
+  const frenar = useFreno();
   const { colores } = useTema();
   const t = textos.terminos;
 
@@ -65,7 +67,7 @@ export function CasillaTerminos({
   // debajo, así que al volver se conserva lo escrito.
   const abrirLegal = (documento: 'terminos' | 'privacidad') => {
     haptica.toque();
-    router.push(`/legal/${documento}` as Href);
+    frenar(() => router.push(`/legal/${documento}` as Href));
   };
 
   const estiloTexto = [tipografia.textoChico, { color: colores.colorTextoSecundario }];

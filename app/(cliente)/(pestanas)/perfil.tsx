@@ -8,6 +8,7 @@ import { type Href, useRouter, useSegments } from 'expo-router';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
+import { useFreno } from '@/utilidades/freno';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useCambiarConsentimientoIa } from '@/api/asesor';
 import { useUltimaVisita } from '@/api/citas';
@@ -195,6 +196,7 @@ function GrupoPerfil({
 export default function Perfil() {
   const { perfil, salir, activa } = useSesion();
   const router = useRouter();
+  const frenar = useFreno();
   const segmentos: string[] = useSegments();
   const esBarbero = segmentos[0] === '(barbero)';
   const rutas = RUTAS[esBarbero ? '(barbero)' : '(cliente)'];
@@ -323,7 +325,7 @@ export default function Perfil() {
               focusable={false}
               onPress={() => {
                 haptica.toque();
-                router.push(rutas.editar);
+                frenar(() => router.push(rutas.editar));
               }}
               style={estilos.identidad}
               testID="identidad-perfil"
@@ -353,7 +355,7 @@ export default function Perfil() {
             <BotonCircular
               icono="lapiz"
               etiqueta={t.editar}
-              alPresionar={() => router.push(rutas.editar)}
+              alPresionar={() => frenar(() => router.push(rutas.editar))}
               tamano={LADO_BOTON_CABECERA}
               sobreSuperficie
               testID="boton-editar-perfil"
@@ -374,10 +376,13 @@ export default function Perfil() {
               <TarjetaRol
                 esBarbero
                 nombreBarberia={nombreBarberiaActiva}
-                alCambiar={() => router.push(rutas.cambiarRol)}
+                alCambiar={() => frenar(() => router.push(rutas.cambiarRol))}
               />
             ) : (
-              <TarjetaRol esBarbero={false} alCambiar={() => router.push(rutas.cambiarRol)} />
+              <TarjetaRol
+                esBarbero={false}
+                alCambiar={() => frenar(() => router.push(rutas.cambiarRol))}
+              />
             )}
           </Entrada>
         ) : null}
@@ -399,14 +404,14 @@ export default function Perfil() {
               icono="campana"
               etiqueta={t.avisos}
               valor={valorAvisos}
-              alPresionar={() => router.push(rutas.notificaciones)}
+              alPresionar={() => frenar(() => router.push(rutas.notificaciones))}
               testID="boton-abrir-preferencias-notificaciones"
             />
             {conCorreo ? (
               <FilaOpcion
                 icono="llave"
                 etiqueta={t.contrasena}
-                alPresionar={() => router.push(rutas.cambiarClave)}
+                alPresionar={() => frenar(() => router.push(rutas.cambiarClave))}
                 testID="boton-abrir-cambiar-clave"
               />
             ) : null}
@@ -417,7 +422,7 @@ export default function Perfil() {
                 valor={t.invitacionesPendientes(invitacionesPendientes)}
                 colorValor={colores.colorAviso}
                 etiquetaAccesible={t.etiquetaInvitacionesPendientes(invitacionesPendientes)}
-                alPresionar={() => router.push(rutas.invitaciones)}
+                alPresionar={() => frenar(() => router.push(rutas.invitaciones))}
                 testID="boton-abrir-invitaciones"
               />
             ) : null}
@@ -446,19 +451,19 @@ export default function Perfil() {
               primera
               icono="ayuda"
               etiqueta={t.ayuda}
-              alPresionar={() => router.push(rutas.ayuda)}
+              alPresionar={() => frenar(() => router.push(rutas.ayuda))}
               testID="boton-abrir-ayuda"
             />
             <FilaOpcion
               icono="documento"
               etiqueta={t.terminos}
-              alPresionar={() => router.push('/legal/terminos' as Href)}
+              alPresionar={() => frenar(() => router.push('/legal/terminos' as Href))}
               testID="boton-abrir-terminos"
             />
             <FilaOpcion
               icono="escudo"
               etiqueta={t.privacidad}
-              alPresionar={() => router.push('/legal/privacidad' as Href)}
+              alPresionar={() => frenar(() => router.push('/legal/privacidad' as Href))}
               testID="boton-abrir-privacidad"
             />
             {!esBarbero && perfil.consentimientoIaEn ? (
@@ -503,7 +508,7 @@ export default function Perfil() {
                 icono="basura"
                 peligro
                 etiqueta={t.eliminarCuenta}
-                alPresionar={() => router.push(rutas.eliminarCuenta)}
+                alPresionar={() => frenar(() => router.push(rutas.eliminarCuenta))}
                 testID="boton-abrir-eliminar-cuenta"
               />
             </Tarjeta>

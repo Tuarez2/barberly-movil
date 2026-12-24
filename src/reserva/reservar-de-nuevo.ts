@@ -7,6 +7,7 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { type Href, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 
+import { useFreno } from '@/utilidades/freno';
 import {
   claveBarberia,
   claveBarberos,
@@ -67,6 +68,7 @@ export async function resolverRutaReservaDeNuevo(
 
 export function useReservarDeNuevo() {
   const router = useRouter();
+  const frenar = useFreno();
   const clienteConsultas = useQueryClient();
   // Un ref y no solo el estado: dos toques en el mismo fotograma ven el mismo estado.
   const enCurso = useRef(false);
@@ -86,7 +88,7 @@ export function useReservarDeNuevo() {
           barberoId: cita.barbero.id,
         }),
       );
-      if (ruta && sigueVigente?.() !== false) router.push(ruta);
+      if (ruta && sigueVigente?.() !== false) frenar(() => router.push(ruta));
     } catch (error) {
       if (sigueVigente?.() === false) return;
       // La barbería ya no es visible (404): mensaje propio; lo demás, el aviso de siempre.
