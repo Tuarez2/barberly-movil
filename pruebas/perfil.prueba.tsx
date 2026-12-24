@@ -36,8 +36,9 @@ const PERFIL: PerfilUsuario = {
   membresias: [],
 };
 
+let mockFormas: { correo?: boolean; google?: boolean } | 'sin-respuesta' = { google: true };
 jest.mock('@/api/metodos-acceso', () => ({
-  useMetodosAcceso: () => jest.requireActual('./metodos-falsos').metodos({ google: true }),
+  useMetodosAcceso: () => jest.requireActual('./metodos-falsos').metodos(mockFormas),
 }));
 
 jest.mock('expo-router', () => ({
@@ -130,6 +131,22 @@ describe('T1.13: enlaces desde el Perfil', () => {
 
 describe('T1.13: Editar perfil', () => {
   beforeEach(() => jest.clearAllMocks());
+
+  it.each([
+    ['de correo', { correo: true }, true],
+    ['de Google', { google: true }, false],
+    ['con ambas', { correo: true, google: true }, false],
+    ['sin respuesta', 'sin-respuesta', true],
+  ] as const)('D-139: cuenta %s, «Cambiar» el correo', async (_nombre, formas, puede) => {
+    mockFormas = formas;
+    await renderConConsultas(<EditarPerfil />);
+
+    expect(screen.queryByTestId('boton-cambiar-correo') !== null).toBe(puede);
+    expect(screen.queryByText('Este correo viene de tu cuenta de Google.') !== null).toBe(
+      formas !== 'sin-respuesta' && 'google' in formas,
+    );
+    mockFormas = { google: true };
+  });
 
   it('AUT-05: muestra los datos actuales y el correo no se puede editar', async () => {
     await renderConConsultas(<EditarPerfil />);

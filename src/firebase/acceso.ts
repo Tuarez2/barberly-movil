@@ -365,6 +365,27 @@ export async function reautenticarConCorreoParaEliminar(entrada: {
   correo: string;
   clave: string;
 }): Promise<ReautenticacionEliminar> {
+  const { usuario, idToken } = await reautenticarConCorreo(entrada);
+  return prepararEliminacion(usuario, idToken);
+}
+
+// D-139: ID token recien emitido para pedir el cambio de correo; la sesion de Firebase no se queda.
+export async function reautenticarParaCambiarCorreo(entrada: {
+  correo: string;
+  clave: string;
+}): Promise<string> {
+  try {
+    const { idToken } = await reautenticarConCorreo(entrada);
+    return idToken;
+  } finally {
+    await cerrarFirebase();
+  }
+}
+
+async function reautenticarConCorreo(entrada: {
+  correo: string;
+  clave: string;
+}): Promise<{ usuario: User; idToken: string }> {
   const instancia = obtenerAuth();
   let usuario: User;
   if (instancia.currentUser) {
@@ -376,7 +397,7 @@ export async function reautenticarConCorreoParaEliminar(entrada: {
     usuario = resultado.user;
   }
   const idToken = await usuario.getIdToken(true);
-  return prepararEliminacion(usuario, idToken);
+  return { usuario, idToken };
 }
 
 // E4B.E (D-56): reautentica con Google para obtener un ID token reciente (<= 5 min) antes de

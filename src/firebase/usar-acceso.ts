@@ -3,7 +3,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 
+import { useAvisoBreve } from '@/componentes/aviso-breve';
 import { useSesion } from '@/sesion/proveedor-sesion';
+import { textos } from '@/textos';
 import { esCodigo } from '@/textos/errores';
 import { haptica } from '@/utilidades/haptica';
 
@@ -23,6 +25,7 @@ export function useAcceso<Variables = void>(
 ) {
   const router = useRouter();
   const { entrar } = useSesion();
+  const avisoBreve = useAvisoBreve();
   return useMutation({
     mutationFn: accion,
     onSuccess: async (resultado) => {
@@ -36,6 +39,8 @@ export function useAcceso<Variables = void>(
       }
       haptica.exito();
       await entrar(resultado.datos);
+      // D-139: el correo nuevo ya era de otra cuenta; se entra con el anterior.
+      if (resultado.datos.correoOcupado) avisoBreve.mostrar(textos.cambiarCorreo.ocupado);
       if (opciones.irAlInicio !== false) router.replace('/');
     },
     onError: (error) => {
