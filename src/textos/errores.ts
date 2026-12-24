@@ -4,6 +4,8 @@ import { ErrorApi } from '@/api/cliente';
 
 const MENSAJES: Record<string, string> = {
   SIN_CONEXION: 'No hay conexión. Revisa tu internet e intenta de nuevo.',
+  TIEMPO_AGOTADO: 'El servidor tardó demasiado en responder. Intenta de nuevo.',
+  SIN_CONFIRMACION: 'No pudimos confirmarlo; puede que sí se haya guardado.',
   DATOS_INVALIDOS: 'Revisa los datos marcados.',
   AUTENTICACION_REQUERIDA: 'Tu sesión terminó. Inicia sesión de nuevo.',
   TOKEN_VENCIDO: 'Tu sesión terminó. Inicia sesión de nuevo.',

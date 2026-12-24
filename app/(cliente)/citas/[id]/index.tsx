@@ -229,6 +229,15 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   const longitud = propia.longitud ?? barberia.data?.longitud ?? null;
   const reserva = useReservarDeNuevo();
   const mutacion = useCancelarCita();
+  const { refetch: recargar } = useCita(cita.id);
+  const [comprobando, setComprobando] = useState(false);
+  const montada = useRef(true);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
   const [hojaAbierta, setHojaAbierta] = useState(false);
@@ -399,7 +408,22 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
           setHojaAbierta(false);
           avisoBreve.mostrar(textos.confirmaciones.citaCancelada);
         },
-        onError: (error) => {
+        onError: async (error) => {
+          // D-140: sin respuesta a tiempo se vuelve a leer la cita; si ya quedó cancelada, se dice.
+          // Mientras se lee no se puede volver a enviar.
+          if (error instanceof ErrorApi && error.codigo === 'SIN_CONFIRMACION') {
+            setComprobando(true);
+            const { data } = await recargar();
+            if (!montada.current) return;
+            setComprobando(false);
+            if (data?.estado.startsWith('CANCELADA')) {
+              enviando.current = false;
+              haptica.exito();
+              setHojaAbierta(false);
+              avisoBreve.mostrar(textos.confirmaciones.citaCancelada);
+              return;
+            }
+          }
           enviando.current = false;
           haptica.error();
           const mensajeMotivo = erroresPorCampo(error).motivo;
@@ -545,7 +569,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
               etiqueta={t.hoja.motivo}
               placeholder={t.hoja.pistaMotivo}
               maxLength={MAXIMO_MOTIVO_CANCELACION}
-              editable={!mutacion.isPending}
+              editable={!mutacion.isPending && !comprobando}
               returnKeyType="done"
               value={field.value ?? ''}
               onChangeText={field.onChange}
@@ -561,7 +585,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         <Boton
           etiqueta={t.hoja.confirmar}
           tipo="peligro"
-          cargando={mutacion.isPending}
+          cargando={mutacion.isPending || comprobando}
           etiquetaEnCurso={textos.enCurso.cancelando}
           alPresionar={() => void formulario.handleSubmit(confirmar)()}
           testID="boton-confirmar-cancelar"
@@ -569,7 +593,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         <Boton
           etiqueta={t.hoja.mantener}
           tipo="secundario"
-          deshabilitado={mutacion.isPending}
+          deshabilitado={mutacion.isPending || comprobando}
           alPresionar={cerrarHoja}
           testID="boton-mantener"
         />

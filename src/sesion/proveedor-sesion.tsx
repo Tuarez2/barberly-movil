@@ -88,9 +88,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   // D-73: verdadero si se arrancó sin red con el perfil guardado y falta renovar el token.
   const renovacionPendienteRef = useRef(false);
 
-  // HU-AUT-02, D-73: con una sesion vigente, al reabrir la app sigue dentro. Si renovarSesion
-  // falla con SIN_CONEXION pero hay token y perfil guardado de ese usuario, entra en modo sin
-  // conexión con ese perfil y su membresía guardada, sin pantalla de error.
+  // HU-AUT-02, D-73: con una sesion vigente, al reabrir la app sigue dentro. Si renovarSesion no
+  // pudo saberlo (red, tiempo agotado, 429 o 500; D-140) pero hay token y perfil guardado de ese
+  // usuario, entra en modo sin conexión con ese perfil y su membresía guardada; sin perfil, ofrece
+  // reintentar. La sesión solo termina si la API la rechaza.
   useEffect(() => {
     if (estaRestaurando) return;
     let activo = true;
@@ -115,8 +116,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         if (!activo) return;
-        const sinConexion = error instanceof ErrorApi && error.codigo === 'SIN_CONEXION';
-        if (sinConexion) {
+        if (error instanceof ErrorApi) {
           reportarSinConexion();
           const usuarioGuardado = await almacenSesion.usuarioId().catch(() => null);
           const perfilGuardado = clienteConsultas.getQueryData<PerfilUsuario>(CLAVE_PERFIL);
@@ -161,13 +161,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
         renovacionPendienteRef.current = false;
         fijarRenovacionPendiente(false);
         return { continuar: true, refrescar: false };
-      } catch (error) {
-        if (error instanceof ErrorApi && error.codigo === 'SIN_CONEXION') {
-          return { continuar: false, refrescar: false };
-        }
-        renovacionPendienteRef.current = false;
-        fijarRenovacionPendiente(false);
-        return { continuar: true, refrescar: false };
+      } catch {
+        // No se pudo renovar: sigue sin conexión y lo intenta en la siguiente comprobación.
+        return { continuar: false, refrescar: false };
       }
     });
     return () => {

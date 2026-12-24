@@ -10,21 +10,42 @@ const PREFIJO_BIENVENIDA_USO = 'barberly.bienvenidaUso.';
 const PREFIJO_GUIA_FOTOS = 'barberly.guiaFotosVista.';
 
 let tokenAcceso: string | null = null;
+// Sube en cuanto se guarda o se borra la sesión (antes de esperar al almacén): una renovación que
+// responde tarde la compara para saber si la sesión sigue siendo la que la pidió (D-140).
+let marca = 0;
+// Identifica la sesión: cambia al entrar y al salir, pero no al renovar.
+let sesion = 0;
+// Las escrituras de la sesión y la lectura del token de renovación van en fila: quien lee nunca ve
+// el token de antes mientras se está borrando o cambiando.
+let fila: Promise<unknown> = Promise.resolve();
+
+function enFila<T>(accion: () => Promise<T>): Promise<T> {
+  const resultado = fila.then(accion);
+  fila = resultado.catch(() => undefined);
+  return resultado;
+}
 
 export const almacenSesion = {
   tokenAcceso: () => tokenAcceso,
+  marca: () => marca,
+  sesion: () => sesion,
   async guardar(tokens: {
     tokenAcceso: string;
     tokenRenovacion: string;
     usuario?: { id: string };
   }): Promise<void> {
+    marca += 1;
+    // Con usuario es una entrada; una renovación no lo trae.
+    if (tokens.usuario) sesion += 1;
     tokenAcceso = tokens.tokenAcceso;
-    await SecureStore.setItemAsync(CLAVE_RENOVACION, tokens.tokenRenovacion);
-    if (tokens.usuario?.id) {
-      await SecureStore.setItemAsync(CLAVE_USUARIO_ID, tokens.usuario.id);
-    }
+    await enFila(async () => {
+      await SecureStore.setItemAsync(CLAVE_RENOVACION, tokens.tokenRenovacion);
+      if (tokens.usuario?.id) {
+        await SecureStore.setItemAsync(CLAVE_USUARIO_ID, tokens.usuario.id);
+      }
+    });
   },
-  tokenRenovacion: () => SecureStore.getItemAsync(CLAVE_RENOVACION),
+  tokenRenovacion: () => enFila(() => SecureStore.getItemAsync(CLAVE_RENOVACION)),
   usuarioId: () => SecureStore.getItemAsync(CLAVE_USUARIO_ID),
   guardarUsuarioId: (id: string) => SecureStore.setItemAsync(CLAVE_USUARIO_ID, id),
   membresiaActiva: () => SecureStore.getItemAsync(CLAVE_MEMBRESIA_ACTIVA),
@@ -52,11 +73,15 @@ export const almacenSesion = {
   },
   // Cada borrado se intenta aunque el otro falle.
   async limpiar(): Promise<void> {
+    marca += 1;
+    sesion += 1;
     tokenAcceso = null;
-    await Promise.allSettled([
-      SecureStore.deleteItemAsync(CLAVE_RENOVACION),
-      SecureStore.deleteItemAsync(CLAVE_MEMBRESIA_ACTIVA),
-      SecureStore.deleteItemAsync(CLAVE_USUARIO_ID),
-    ]);
+    await enFila(() =>
+      Promise.allSettled([
+        SecureStore.deleteItemAsync(CLAVE_RENOVACION),
+        SecureStore.deleteItemAsync(CLAVE_MEMBRESIA_ACTIVA),
+        SecureStore.deleteItemAsync(CLAVE_USUARIO_ID),
+      ]),
+    );
   },
 };

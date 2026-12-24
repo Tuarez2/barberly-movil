@@ -43,7 +43,8 @@ const MS_POR_MINUTO = 60_000;
 
 // Sin respuesta (corte de red o tiempo agotado) o un fallo del servidor: la cita pudo crearse.
 function esDudoso(error: unknown): boolean {
-  return !(error instanceof ErrorApi) || error.codigo === 'SIN_CONEXION' || error.http >= 500;
+  // http 0: sin conexión o sin respuesta a tiempo (D-140).
+  return !(error instanceof ErrorApi) || error.http === 0 || error.http >= 500;
 }
 
 export default function RegistrarCitaResumen() {

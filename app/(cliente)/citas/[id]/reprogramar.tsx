@@ -8,7 +8,7 @@ import {
   useRootNavigationState,
   useRouter,
 } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -95,6 +95,14 @@ export default function PantallaReprogramarCita() {
   const consultaBarberos = useBarberosBarberia(barberiaId);
   const mutacion = useReprogramarCita();
   const enviando = useRef(false);
+  const [comprobando, setComprobando] = useState(false);
+  const montada = useRef(true);
+  useEffect(() => {
+    montada.current = true;
+    return () => {
+      montada.current = false;
+    };
+  }, []);
   const [ahoraMs] = useState(() => Date.now());
   const [telefonoTardio, setTelefonoTardio] = useState<string | null>(null);
 
@@ -257,7 +265,23 @@ export default function PantallaReprogramarCita() {
           avisoBreve.mostrar(t.avisoExito);
           volverAlDetalle();
         },
-        onError: (error) => {
+        onError: async (error) => {
+          // D-140: sin respuesta a tiempo se vuelve a leer la cita; si ya se movió, se dice.
+          // Mientras se lee no se puede volver a enviar.
+          if (error instanceof ErrorApi && error.codigo === 'SIN_CONFIRMACION') {
+            setComprobando(true);
+            const { data } = await consultaCita.refetch();
+            if (!montada.current) return;
+            setComprobando(false);
+            const movida = data && Date.parse(data.iniciaEn) === Date.parse(iniciaEn);
+            if (movida && data.barbero.id === barberoDestinoId) {
+              enviando.current = false;
+              haptica.exito();
+              avisoBreve.mostrar(t.avisoExito);
+              volverAlDetalle();
+              return;
+            }
+          }
           enviando.current = false;
           haptica.error();
           if (!(error instanceof ErrorApi)) return;
@@ -422,7 +446,7 @@ export default function PantallaReprogramarCita() {
         ) : (
           <Boton
             etiqueta={t.confirmar}
-            cargando={mutacion.isPending}
+            cargando={mutacion.isPending || comprobando}
             etiquetaEnCurso={textos.enCurso.reprogramando}
             alPresionar={confirmar}
             testID="boton-confirmar-reprogramar"
