@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
 import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
 import { CLAVE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
@@ -58,6 +59,8 @@ export default function VerTodasBarberias() {
   const mostrarErrorRefresco =
     barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
+  const volver = () => frenar(() => volverORespaldo(router, '/explorar'));
+  useAtrasSinHistorial(volver);
 
   const alternarFavorita = (barberia: BarberiaListada) => {
     if (pedirCuenta('favoritas')) return;
@@ -143,7 +146,7 @@ export default function VerTodasBarberias() {
             <BotonCircular
               icono="atras"
               etiqueta={textos.verTodas.atras}
-              alPresionar={() => frenar(() => volverORespaldo(router, '/explorar'))}
+              alPresionar={volver}
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />

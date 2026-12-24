@@ -261,8 +261,11 @@ export default function Explorar() {
     onMomentumScrollEnd: dejarDeDeslizar,
   };
 
-  const alternarValoradas = () =>
+  const alternarValoradas = () => {
+    // D-140: elegir otro orden descarta la búsqueda de ubicación que siguiera en camino.
+    cancelarBusquedaUbicacion();
     cambiarFiltros({ orden: filtros.orden === 'valoracion' ? 'nombre' : 'valoracion' });
+  };
 
   const cargarMas = () => {
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
