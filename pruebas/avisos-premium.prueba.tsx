@@ -77,9 +77,13 @@ jest.mock('@/api/notificaciones', () => {
         queryKey: ['notificaciones', 'preferencias'],
         queryFn: consultarPreferenciasNotificaciones,
       }),
+    usePreferenciasPendientes:
+      jest.requireActual<typeof import('@/api/notificaciones')>('@/api/notificaciones')
+        .usePreferenciasPendientes,
     useActualizarPreferenciasNotificaciones: () => {
       const cliente = useQueryClient();
       return useMutation({
+        mutationKey: ['guardar-preferencias-notificaciones'],
         mutationFn: actualizarPreferenciasNotificaciones,
         onSuccess: (datos: PreferenciasNotificaciones) => {
           cliente.setQueryData(['notificaciones', 'preferencias'], datos);
@@ -549,37 +553,38 @@ describe('T10.147: interruptores optimistas, modo por grupo, carga, error y dise
 
     await renderConConsultas(<PantallaPreferenciasNotificaciones />);
     const swRecordatorios = await screen.findByTestId('switch-recordatorios');
-    expect(swRecordatorios.props.value).toBe(true);
-    expect(screen.getByTestId('switch-volver').props.value).toBe(false);
+    expect(swRecordatorios.props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('switch-volver').props.accessibilityState.checked).toBe(false);
 
     // 1. Mientras guarda: muestra el valor elegido (false) inmediatamente.
-    await fireEvent(swRecordatorios, 'valueChange', false);
-    await waitFor(() => expect(screen.getByTestId('switch-recordatorios').props.value).toBe(false));
-    expect(screen.getByTestId('switch-recordatorios').props.accessibilityState).toEqual({
-      checked: false,
-      disabled: true,
-    });
+    await fireEvent.press(swRecordatorios);
+    await waitFor(() =>
+      expect(screen.getByTestId('switch-recordatorios').props.accessibilityState.checked).toBe(
+        false,
+      ),
+    );
+    // D-141: mientras guarda uno, ninguno se apaga.
+    for (const fila of screen.getAllByRole('switch')) {
+      expect(fila.props.accessibilityState.disabled).toBeFalsy();
+    }
 
     await act(async () => {
       mutacionOk.resolver({ ...PREFERENCIAS_BASE, recordatorios: false });
     });
-    await waitFor(() =>
-      expect(screen.getByTestId('switch-recordatorios').props.accessibilityState.disabled).toBe(
-        false,
-      ),
-    );
-    expect(screen.getByTestId('switch-recordatorios').props.value).toBe(false);
+    expect(screen.getByTestId('switch-recordatorios').props.accessibilityState.checked).toBe(false);
 
     // 2. Si falla al encender volver: primero muestra true mientras guarda y al fallar regresa a false.
-    await fireEvent(screen.getByTestId('switch-volver'), 'valueChange', true);
-    await waitFor(() => expect(screen.getByTestId('switch-volver').props.value).toBe(true));
+    await fireEvent.press(screen.getByTestId('switch-volver'));
+    await waitFor(() =>
+      expect(screen.getByTestId('switch-volver').props.accessibilityState.checked).toBe(true),
+    );
 
     await act(async () => {
       mutacionFallo.rechazar(new ErrorApi('RED', 0, 'Sin conexión'));
     });
 
     expect(await screen.findByTestId('aviso-error-guardar-preferencias')).toBeTruthy();
-    expect(screen.getByTestId('switch-volver').props.value).toBe(false);
+    expect(screen.getByTestId('switch-volver').props.accessibilityState.checked).toBe(false);
   });
 
   it('en modo cliente muestra «Tú decides» antes de «Siempre te llegan» con sus 2 elementos', async () => {
@@ -659,19 +664,18 @@ describe('T10.147: interruptores optimistas, modo por grupo, carga, error y dise
         </ForzarModo>,
       );
       const tarjetaClaro = await screen.findByTestId('tarjeta-permiso-avisos');
-      const swClaro = await screen.findByTestId('switch-recordatorios');
+      await screen.findByTestId('switch-recordatorios');
 
       expect(aplanarEstilos(tarjetaClaro.props.style)).toMatchObject({
         backgroundColor: conAlfa(colores.claro.colorAcento, 0.14),
         borderColor: conAlfa(colores.claro.colorAcento, 0.45),
       });
-      expect(swClaro.props.onTintColor ?? swClaro.props.trackColor?.true).toBe(
-        colores.claro.colorTinta,
-      );
-      expect(swClaro.props.onTintColor ?? swClaro.props.trackColor?.true).not.toBe(
-        colores.claro.colorPrimario,
-      );
-      expect(aplanarEstilos(swClaro.props.style)).toMatchObject({ flexShrink: 0 });
+      expect(
+        aplanarEstilos(
+          screen.getByTestId('switch-recordatorios-pista', { includeHiddenElements: true }).props
+            .style,
+        ),
+      ).toMatchObject({ backgroundColor: colores.claro.colorTinta });
       expect(screen.getByText(t.recordatoriosTitulo).props.numberOfLines).toBeUndefined();
       expect(screen.getByText(t.recordatoriosTexto).props.numberOfLines).toBeUndefined();
 
@@ -683,18 +687,18 @@ describe('T10.147: interruptores optimistas, modo por grupo, carga, error y dise
         </ForzarModo>,
       );
       const tarjetaOscuro = await screen.findByTestId('tarjeta-permiso-avisos');
-      const swOscuro = await screen.findByTestId('switch-recordatorios');
+      await screen.findByTestId('switch-recordatorios');
 
       expect(aplanarEstilos(tarjetaOscuro.props.style)).toMatchObject({
         backgroundColor: conAlfa(colores.oscuro.colorAcento, 0.14),
         borderColor: conAlfa(colores.oscuro.colorAcento, 0.45),
       });
-      expect(swOscuro.props.onTintColor ?? swOscuro.props.trackColor?.true).toBe(
-        colores.oscuro.colorTinta,
-      );
-      expect(swOscuro.props.onTintColor ?? swOscuro.props.trackColor?.true).not.toBe(
-        colores.oscuro.colorPrimario,
-      );
+      expect(
+        aplanarEstilos(
+          screen.getByTestId('switch-recordatorios-pista', { includeHiddenElements: true }).props
+            .style,
+        ),
+      ).toMatchObject({ backgroundColor: colores.oscuro.colorTinta });
     } finally {
       spyDimensiones.mockRestore();
     }

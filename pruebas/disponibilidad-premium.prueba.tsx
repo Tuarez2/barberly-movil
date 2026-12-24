@@ -622,7 +622,7 @@ describe('Editar mi día Premium (pantalla, T10.139)', () => {
     expect(screen.getByTestId('boton-guardar-horario').props.accessibilityState).toMatchObject({
       disabled: true,
     });
-    await fireEvent(screen.getByTestId('interruptor-trabaja'), 'valueChange', false);
+    await fireEvent.press(screen.getByTestId('interruptor-trabaja'));
     expect(screen.queryByTestId('aviso-barberia-cerrada-apagar')).toBeNull();
     expect(screen.getByTestId('boton-guardar-horario').props.accessibilityState).toMatchObject({
       disabled: false,

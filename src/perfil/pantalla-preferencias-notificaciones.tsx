@@ -2,17 +2,21 @@
 // Comparte implementación entre (cliente)/perfil/notificaciones y
 // (barbero)/agenda/perfil/notificaciones. El modo sale del grupo (useSegments).
 import { useSegments } from 'expo-router';
-import { Pressable, StyleSheet, Switch, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import {
   useActualizarPreferenciasNotificaciones,
   usePreferenciasNotificaciones,
+  usePreferenciasPendientes,
 } from '@/api/notificaciones';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono, type NombreIcono } from '@/componentes/icono';
+import { PistaInterruptor } from '@/componentes/interruptor';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
+import { Presionable, TonoPresion, usePresion } from '@/componentes/presion';
 import { usePermisoAvisos } from '@/notificaciones/usar-permiso-avisos';
 import { conAlfa, espacios, radios, tipografia, useTema } from '@/tema';
 import { textos } from '@/textos';
@@ -69,6 +73,55 @@ const OPCIONES: OpcionAviso[] = [
   },
 ];
 
+// D-141: toda la fila es el interruptor y se anuncia como uno solo.
+function FilaAviso({
+  opcion,
+  activo,
+  primera,
+  alCambiar,
+}: {
+  opcion: OpcionAviso;
+  activo: boolean;
+  primera: boolean;
+  alCambiar: (valor: boolean) => void;
+}) {
+  const { colores } = useTema();
+  const presion = usePresion();
+  return (
+    <Presionable
+      accessibilityRole="switch"
+      accessibilityLabel={`${opcion.titulo}. ${opcion.descripcion}`}
+      accessibilityState={{ checked: activo }}
+      onPress={() => alCambiar(!activo)}
+      onPressIn={presion.alEntrar}
+      onPressOut={presion.alSalir}
+      estilo={[estilos.fila, !primera && { borderTopColor: colores.colorBorde, borderTopWidth: 1 }]}
+      estiloPresion={presion.estilo}
+      testID={opcion.testID}
+    >
+      <TonoPresion presion={presion} />
+      <View style={estilos.iconoFijo}>
+        <Icono
+          nombre={opcion.icono}
+          color={colores.colorTextoSecundario}
+          tamano={TAMANO_ICONO_OPCION}
+        />
+      </View>
+      <View style={estilos.textos}>
+        <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
+          {opcion.titulo}
+        </Text>
+        <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
+          {opcion.descripcion}
+        </Text>
+      </View>
+      <View style={estilos.interruptor}>
+        <PistaInterruptor encendido={activo} testID={`${opcion.testID}-pista`} />
+      </View>
+    </Presionable>
+  );
+}
+
 export default function PantallaPreferenciasNotificaciones() {
   const { colores } = useTema();
   const segmentos: string[] = useSegments();
@@ -78,15 +131,17 @@ export default function PantallaPreferenciasNotificaciones() {
   const permiso = usePermisoAvisos();
   const consulta = usePreferenciasNotificaciones();
   const actualizacion = useActualizarPreferenciasNotificaciones();
+  const pendientes = usePreferenciasPendientes();
+  // Aparte del estado de la mutación: con dos cambios seguidos, el fallo del primero también se dice.
+  const [errorGuardar, setErrorGuardar] = useState<string | null>(null);
 
   const cambiar = (clave: ClavePreferencia, valor: boolean) => {
     haptica.toque();
-    actualizacion.mutate(
-      { [clave]: valor },
-      {
-        onError: () => haptica.error(),
-      },
-    );
+    setErrorGuardar(null);
+    actualizacion.mutateAsync({ [clave]: valor }).catch((error: unknown) => {
+      haptica.error();
+      setErrorGuardar(mensajeDeError(error));
+    });
   };
 
   const mostrarTarjetaPermiso =
@@ -191,11 +246,8 @@ export default function PantallaPreferenciasNotificaciones() {
           {consulta.isRefetchError ? (
             <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco-avisos" />
           ) : null}
-          {actualizacion.isError ? (
-            <Aviso
-              mensaje={mensajeDeError(actualizacion.error)}
-              testID="aviso-error-guardar-preferencias"
-            />
+          {errorGuardar ? (
+            <Aviso mensaje={errorGuardar} testID="aviso-error-guardar-preferencias" />
           ) : null}
           <View
             style={[
@@ -204,52 +256,17 @@ export default function PantallaPreferenciasNotificaciones() {
             ]}
           >
             {OPCIONES.map((opcion, indice) => {
-              const valorPendiente =
-                actualizacion.isPending && actualizacion.variables
-                  ? actualizacion.variables[opcion.clave]
-                  : undefined;
+              const pendiente = pendientes[opcion.clave];
               const activo =
-                typeof valorPendiente === 'boolean'
-                  ? valorPendiente
-                  : consulta.data[opcion.clave] === true;
-
+                typeof pendiente === 'boolean' ? pendiente : consulta.data[opcion.clave] === true;
               return (
-                <View
+                <FilaAviso
                   key={opcion.clave}
-                  style={[
-                    estilos.fila,
-                    indice > 0 && { borderTopColor: colores.colorBorde, borderTopWidth: 1 },
-                  ]}
-                >
-                  <View style={estilos.iconoFijo}>
-                    <Icono
-                      nombre={opcion.icono}
-                      color={colores.colorTextoSecundario}
-                      tamano={TAMANO_ICONO_OPCION}
-                    />
-                  </View>
-                  <View style={estilos.textos}>
-                    <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-                      {opcion.titulo}
-                    </Text>
-                    <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-                      {opcion.descripcion}
-                    </Text>
-                  </View>
-                  <Switch
-                    accessibilityLabel={opcion.titulo}
-                    accessibilityHint={opcion.descripcion}
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: activo, disabled: actualizacion.isPending }}
-                    disabled={actualizacion.isPending}
-                    onValueChange={(valor) => cambiar(opcion.clave, valor)}
-                    style={estilos.interruptor}
-                    thumbColor={colores.colorFondo}
-                    trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
-                    value={activo}
-                    testID={opcion.testID}
-                  />
-                </View>
+                  opcion={opcion}
+                  activo={activo}
+                  primera={indice === 0}
+                  alCambiar={(valor) => cambiar(opcion.clave, valor)}
+                />
               );
             })}
           </View>
