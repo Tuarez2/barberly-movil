@@ -1,7 +1,7 @@
 // T10.283: instrucciones de las fotos (D-136, RN-27): solas la primera vez y desde el «?» de la
 // cámara. La marca de vista es la real, sobre un expo-secure-store simulado.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
-import { BackHandler, processColor } from 'react-native';
+import { AppState, type AppStateStatus, BackHandler, processColor } from 'react-native';
 
 import type { PerfilUsuario } from '@/api/contrato';
 import { ajustarUmbral, restaurarUmbrales } from '@/asesor/escaneo/logica';
@@ -56,11 +56,18 @@ jest.mock('@/asesor/recortar-foto', () => ({
   recortarACabeza: (uri: string) => Promise.resolve({ uri, estado: null }),
 }));
 jest.mock('expo-image-manipulator', () => ({ ImageManipulator: {}, SaveFormat: { JPEG: 'jpeg' } }));
+const mockBorrados: string[] = [];
 jest.mock('expo-file-system', () => ({
   Paths: { cache: { uri: 'file:///cache/' } },
   File: class {
-    exists = false;
-    delete() {}
+    uri: string;
+    exists = true;
+    constructor(uri: string) {
+      this.uri = uri;
+    }
+    delete() {
+      mockBorrados.push(this.uri);
+    }
   },
 }));
 
@@ -126,6 +133,7 @@ beforeEach(() => {
   restaurarUmbrales();
   limpiarLecturas();
   mockGuardado.clear();
+  mockBorrados.length = 0;
   mockReducir = false;
   cuenta += 1;
   mockPerfil = { ...PERFIL, id: `u${cuenta}` };
@@ -265,6 +273,23 @@ describe('D-136: el «?» de la cámara', () => {
     await pausa(400);
     expect(camara.tomarFoto).not.toHaveBeenCalled();
     await waitFor(() => expect(camara.tomarFoto).toHaveBeenCalledTimes(1), { timeout: 4000 });
+  });
+
+  it('RN-27: abierta en el paso de lado, pasar a segundo plano borra la foto de frente', async () => {
+    const escuchas: ((estado: AppStateStatus) => void)[] = [];
+    jest.spyOn(AppState, 'addEventListener').mockImplementation((_tipo, escucha) => {
+      escuchas.push(escucha);
+      return { remove: () => undefined } as ReturnType<typeof AppState.addEventListener>;
+    });
+    await abrirCamara();
+    await fireEvent.press(screen.getByTestId('boton-capturar'));
+    await screen.findByTestId('guia-perfil', OCULTOS);
+    await fireEvent.press(ayuda());
+    expect(mockBorrados).toEqual([]);
+
+    await act(async () => escuchas.forEach((escucha) => escucha('background')));
+
+    expect(mockBorrados).toEqual(['file:///cache/Camera/foto.jpg']);
   });
 
   it('usa el tema de la app, no el oscuro de la cámara', async () => {
