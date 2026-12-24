@@ -733,7 +733,7 @@ describe('Elegir barbero en el detalle (D-123)', () => {
     await fireEvent.press(screen.getByRole('button', { name: /^Corte/ }));
 
     expect(barra().getByText('Corte con Luis')).toBeTruthy();
-    expect(barra().getByText('$25.00')).toBeTruthy();
+    expect(barra().getByText('$25')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-reservar'));
     expect(mockEmpujar).toHaveBeenCalledTimes(1);
@@ -758,7 +758,7 @@ describe('Elegir barbero en el detalle (D-123)', () => {
     await abrir();
     await fireEvent.press(screen.getByTestId('boton-reservar'));
 
-    expect(barra().getByText('$5.00')).toBeTruthy();
+    expect(barra().getByText('$5')).toBeTruthy();
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/servicio',
       params: { id: ID },
@@ -819,7 +819,7 @@ describe('Elegir barbero en el detalle (D-123)', () => {
 
     expect(anunciar).toHaveBeenCalledTimes(1);
     expect(anunciar).toHaveBeenCalledWith(
-      'Luis no ofrece Cejas. Quitamos tu elección de barbero. Cejas, $5.00. Reservar.',
+      'Luis no ofrece Cejas. Quitamos tu elección de barbero. Cejas, $5. Reservar.',
     );
     expect(barra().getByText('Cejas')).toBeTruthy();
     expect(barra().queryByText('Cejas con Luis')).toBeNull();

@@ -204,7 +204,7 @@ function ordenDeTestIDs(): string[] {
   return ids;
 }
 
-const ETIQUETA_CORTE = 'Corte, Corte a tijera y máquina, $25.00, 30 min';
+const ETIQUETA_CORTE = 'Corte, Corte a tijera y máquina, $25, 30 min';
 const barra = () => within(screen.getByTestId('barra-reserva-barberia'));
 
 describe('Fila de servicio única (D-122)', () => {
@@ -271,7 +271,7 @@ describe('Fila de servicio única (D-122)', () => {
     expect(
       screen.getByRole('button', { name: 'Barba, $10.50, 20 min', selected: false }),
     ).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Cejas, $5.00, 10 min', checked: true })).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'Cejas, $5, 10 min', checked: true })).toBeTruthy();
     expect(screen.getByTestId(`opcion-servicio-${CEJAS.id}`)).toBeTruthy();
   });
 
@@ -279,7 +279,7 @@ describe('Fila de servicio única (D-122)', () => {
     conEscala(1);
     await conModo('claro', <FilaServicio servicio={CORTE} alPresionar={jest.fn()} />);
 
-    expect(screen.getByTestId(`precio-servicio-${CORTE.id}`)).toHaveTextContent('$25.00');
+    expect(screen.getByTestId(`precio-servicio-${CORTE.id}`)).toHaveTextContent('$25');
     expect(plano(`precio-servicio-${CORTE.id}`)).toMatchObject({ flexShrink: 0 });
     expect(screen.queryByTestId(`precio-duracion-${CORTE.id}`)).toBeNull();
   });
@@ -289,7 +289,7 @@ describe('Fila de servicio única (D-122)', () => {
     await conModo('claro', <FilaServicio servicio={CORTE} alPresionar={jest.fn()} />);
 
     const junto = within(screen.getByTestId(`precio-duracion-${CORTE.id}`));
-    expect(junto.getByText('$25.00')).toBeTruthy();
+    expect(junto.getByText('$25')).toBeTruthy();
     expect(junto.getByText('30 min')).toBeTruthy();
     expect(screen.queryByTestId(`precio-servicio-${CORTE.id}`)).toBeNull();
     expect(screen.getByTestId(`nombre-servicio-${CORTE.id}`).props.numberOfLines).toBe(2);
@@ -396,7 +396,7 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
 
     expect(screen.queryAllByRole('button', { selected: true, name: /min$/ })).toHaveLength(0);
     expect(barra().getByText('Desde')).toBeTruthy();
-    expect(barra().getByText('$5.00')).toBeTruthy();
+    expect(barra().getByText('$5')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-reservar'));
     expect(mockEmpujar).toHaveBeenCalledWith({
       pathname: '/(cliente)/barberias/[id]/reserva/servicio',
@@ -410,7 +410,7 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
     await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_CORTE }));
     expect(screen.getByRole('button', { name: ETIQUETA_CORTE, selected: true })).toBeTruthy();
     expect(barra().getByText('Corte').props.numberOfLines).toBe(2);
-    expect(barra().getByText('$25.00')).toBeTruthy();
+    expect(barra().getByText('$25')).toBeTruthy();
     expect(barra().getByRole('button', { name: 'Reservar' })).toBeTruthy();
     expect(barra().queryByText('Desde')).toBeNull();
 
@@ -421,7 +421,7 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: 'Barba, $10.50, 20 min' }));
     expect(barra().getByText('Desde')).toBeTruthy();
-    expect(barra().getByText('$5.00')).toBeTruthy();
+    expect(barra().getByText('$5')).toBeTruthy();
     expect(mockEmpujar).not.toHaveBeenCalled();
   });
 
@@ -493,7 +493,7 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
 
     await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_CORTE }));
     expect(anunciar).toHaveBeenCalledTimes(1);
-    expect(anunciar).toHaveBeenLastCalledWith('Corte, $25.00. Reservar.');
+    expect(anunciar).toHaveBeenLastCalledWith('Corte, $25. Reservar.');
 
     await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
     expect(anunciar).toHaveBeenCalledTimes(1);
@@ -501,7 +501,7 @@ describe('Elegir servicio en el detalle (D-122, BUS-10)', () => {
     await fireEvent.press(screen.getByRole('tab', { name: 'Servicios' }));
     await fireEvent.press(screen.getByRole('button', { name: ETIQUETA_CORTE }));
     expect(anunciar).toHaveBeenCalledTimes(2);
-    expect(anunciar).toHaveBeenLastCalledWith('Desde $5.00. Reservar.');
+    expect(anunciar).toHaveBeenLastCalledWith('Desde $5. Reservar.');
   });
 
   it('si el servicio deja de existir tras una recarga, la barra vuelve a «Desde $X»', async () => {

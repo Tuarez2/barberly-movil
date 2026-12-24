@@ -365,7 +365,7 @@ describe('T5.12: flujo completo del asesor de la app (D-48 a D-50)', () => {
 
     expect(await screen.findByText('Barbería Centro')).toBeTruthy();
     expect(screen.getByText('Degradado fade')).toBeTruthy();
-    expect(screen.getByText('Desde $10.00 · 30 min')).toBeTruthy();
+    expect(screen.getByText('Desde $10 · 30 min')).toBeTruthy();
     expect(fetchSimulado.mock.calls[0]?.[0]).toBe(
       'http://api.prueba/api/v1/asesor-estilo/barberias?estilo=fade-bajo&pagina=1&limite=10',
     );
