@@ -85,6 +85,7 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
   // Vencida o cancelada mientras se esperaba la renovación: no se envía nada.
   if (opciones.senal?.aborted) throw errorCancelado();
 
+  const sesion = almacenSesion.sesion();
   let respuesta: Response;
   try {
     const pendiente = fetch(`${base}${ruta}`, {
@@ -112,7 +113,8 @@ async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<Respue
       );
       console.warn(`[api] Error en fetch (${nombre}): ${mensaje}`);
     }
-    reportarSinConexion();
+    // El fallo tardío de una sesión ya cerrada no deja sin conexión a la que venga después (D-140).
+    if (almacenSesion.sesion() === sesion) reportarSinConexion();
     throw new ErrorApi('SIN_CONEXION', 0, 'Sin conexión');
   }
   if (respuesta.status === 204) return { datos: undefined as T };

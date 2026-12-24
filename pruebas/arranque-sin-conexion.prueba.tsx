@@ -493,3 +493,126 @@ describe('T10.15: Arranque sin conexión y recuperación de sesión', () => {
     expect(screen.queryByText('Andrés Barbero')).toBeNull();
   });
 });
+
+describe('D-140, AUT-03: cerrar sesión no espera al servidor más de 5 s', () => {
+  const DATOS_A: DatosSesion = {
+    usuario: PERFIL_A,
+    tokenAcceso: 'jwt-a',
+    tokenRenovacion: 'ref-a',
+  };
+  const DATOS_B: DatosSesion = {
+    usuario: PERFIL_B,
+    tokenAcceso: 'jwt-b',
+    tokenRenovacion: 'ref-b',
+  };
+  let perfilActual: PerfilUsuario;
+  let cierre: { responder: (respuesta: Response) => void; fallar: (error: Error) => void };
+  let cierreColgado: boolean;
+
+  beforeEach(() => {
+    perfilActual = PERFIL_A;
+    cierreColgado = true;
+    fetchSimulado.mockImplementation((url) => {
+      const ruta = new URL(url).pathname;
+      if (ruta.endsWith('/usuarios/yo')) {
+        return Promise.resolve(respuestaJson(200, { datos: perfilActual }));
+      }
+      if (ruta.endsWith('/autenticacion/cerrar-sesion')) {
+        if (!cierreColgado) return Promise.resolve(respuestaJson(204));
+        return new Promise<Response>((responder, fallar) => {
+          cierre = { responder, fallar };
+        });
+      }
+      return Promise.resolve(respuestaJson(404));
+    });
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  async function entrarComoA() {
+    renderConPersistencia(
+      new QueryClient({
+        defaultOptions: { queries: { retry: false, networkMode: 'online', gcTime: Infinity } },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('estado-sesion')).toHaveTextContent('sin-sesion'),
+    );
+    await act(async () => {
+      await controlSesion?.entrar(DATOS_A);
+    });
+  }
+
+  const cierresPedidos = () =>
+    fetchSimulado.mock.calls.filter(([url]) => url.endsWith('/autenticacion/cerrar-sesion'));
+
+  it('con el servidor normal avisa con su token y cierra al momento', async () => {
+    cierreColgado = false;
+    await entrarComoA();
+
+    await act(async () => {
+      await controlSesion?.salir();
+    });
+
+    expect(screen.getByTestId('estado-sesion')).toHaveTextContent('sin-sesion');
+    expect(cierresPedidos()).toHaveLength(1);
+    expect(cierresPedidos()[0]?.[1]?.body).toBe(JSON.stringify({ tokenRenovacion: 'ref-a' }));
+    expect(mockAlmacenSeguro.has('barberly.tokenRenovacion')).toBe(false);
+  });
+
+  it('con el servidor colgado cierra en el teléfono a los 5 s, con la petición ya enviada', async () => {
+    await entrarComoA();
+    jest.useFakeTimers();
+    let salida: Promise<void> | undefined;
+    await act(async () => {
+      salida = controlSesion?.salir();
+      await jest.advanceTimersByTimeAsync(4_900);
+    });
+    expect(cierresPedidos()).toHaveLength(1);
+    expect(screen.getByTestId('estado-sesion')).toHaveTextContent('con-sesion');
+    expect(mockAlmacenSeguro.get('barberly.tokenRenovacion')).toBe('ref-a');
+
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(100);
+      await salida;
+    });
+
+    expect(screen.getByTestId('estado-sesion')).toHaveTextContent('sin-sesion');
+    expect(mockAlmacenSeguro.has('barberly.tokenRenovacion')).toBe(false);
+  });
+
+  it.each([
+    [
+      'un rechazo',
+      () =>
+        cierre.responder(
+          respuestaJson(401, { error: { codigo: 'AUTENTICACION_REQUERIDA', mensaje: '' } }),
+        ),
+    ],
+    ['un fallo de red', () => cierre.fallar(new TypeError('Network request failed'))],
+  ])('entrar con B antes de que llegue %s tardío no toca su sesión', async (_, llegar) => {
+    const aviso = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await entrarComoA();
+    jest.useFakeTimers();
+    await act(async () => {
+      const salida = controlSesion?.salir();
+      await jest.advanceTimersByTimeAsync(5_000);
+      await salida;
+    });
+    jest.useRealTimers();
+    perfilActual = PERFIL_B;
+    await act(async () => {
+      await controlSesion?.entrar(DATOS_B);
+    });
+
+    await act(async () => {
+      llegar();
+    });
+
+    expect(screen.getByTestId('estado-sesion')).toHaveTextContent('con-sesion');
+    expect(mockAlmacenSeguro.get('barberly.tokenRenovacion')).toBe('ref-b');
+    expect(almacenSesion.tokenAcceso()).toBe('jwt-b');
+    expect(onlineManager.isOnline()).toBe(true);
+    aviso.mockRestore();
+  });
+});

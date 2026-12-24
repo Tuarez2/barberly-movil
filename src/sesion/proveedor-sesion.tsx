@@ -76,6 +76,23 @@ export const nombreDispositivo = (Device.modelName ?? 'Teléfono').slice(0, 100)
 
 const ContextoSesion = createContext<Sesion | null>(null);
 
+// D-140: lo que se espera al servidor al cerrar sesión.
+export const ESPERA_MAXIMA_CERRAR_MS = 5_000;
+
+// La petición ya enviada puede terminar por detrás: al ser de la sesión que se está cerrando, su
+// respuesta tardía no borra ni cambia nada.
+async function avisarCierre(tokenRenovacion: string): Promise<void> {
+  let temporizador: ReturnType<typeof setTimeout> | undefined;
+  const limite = new Promise<void>((resolver) => {
+    temporizador = setTimeout(resolver, ESPERA_MAXIMA_CERRAR_MS);
+  });
+  try {
+    await Promise.race([cerrarSesion(tokenRenovacion).catch(() => undefined), limite]);
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
 export function ProveedorSesion({ children }: { children: ReactNode }) {
   const clienteConsultas = useQueryClient();
   const estaRestaurando = useIsRestoring();
@@ -338,11 +355,12 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   // AUT-03: revoca esta sesion en el servidor; si no hay conexion, igual se borra en el telefono.
   // NOT-03: antes borra el token push (espera un registro en curso, maximo 3 s); si falla, igual.
+  // D-140: al aviso de cierre tampoco se le espera más de ESPERA_MAXIMA_CERRAR_MS.
   const salir = useCallback(async () => {
     const idActual = obtenerUsuarioCache() ?? (await almacenSesion.usuarioId().catch(() => null));
     await olvidarDispositivo();
     const tokenRenovacion = await almacenSesion.tokenRenovacion();
-    if (tokenRenovacion) await cerrarSesion(tokenRenovacion).catch(() => undefined);
+    if (tokenRenovacion) await avisarCierre(tokenRenovacion);
     fijarUsuarioCache(null);
     limpiarDestinoPendiente();
     renovacionPendienteRef.current = false;
