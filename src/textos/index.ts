@@ -2241,7 +2241,7 @@ export const textos = {
       `Si ${correo} se puede usar, te llegará un enlace. Ábrelo y vuelve aquí.`,
     mientras: (correo: string) => `Mientras no lo abras, sigues entrando con ${correo}.`,
     noLlega:
-      'Si no te llega en unos minutos, revisa el correo no deseado o prueba con otro correo.',
+      'Si no te llega en unos minutos, revisa el correo no deseado. Si ese correo ya tiene una cuenta en Barlis, no te llegará: usa otro.',
     yaConfirme: 'Ya lo confirmé',
     otraVez: 'Enviar otra vez',
     otroCorreo: 'Usar otro correo',
