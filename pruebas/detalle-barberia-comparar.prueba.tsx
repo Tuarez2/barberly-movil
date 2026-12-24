@@ -13,7 +13,12 @@ import { haptica } from '@/utilidades/haptica';
 
 import Detalle from '../app/(cliente)/barberias/[id]/index';
 import { OpcionServicioReserva } from '../src/reserva/opcion-servicio-reserva';
-import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
+import {
+  capaVisual,
+  crearClienteConsultas,
+  pausarRespuestas,
+  renderConConsultas,
+} from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -187,7 +192,10 @@ function conModo(modo: ModoTema, elemento: React.ReactElement) {
 }
 
 function plano(id: string) {
-  return StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, unknown>;
+  return StyleSheet.flatten(capaVisual(screen.getByTestId(id)).props.style) as Record<
+    string,
+    unknown
+  >;
 }
 
 // testID de todos los nodos en el orden del árbol.

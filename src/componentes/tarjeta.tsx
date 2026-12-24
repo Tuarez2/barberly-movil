@@ -4,7 +4,7 @@ import { type StyleProp, StyleSheet, View, type ViewStyle } from 'react-native';
 import { espacios, radios, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-import { PresionableAnimado, TonoPresion, usePresion } from './presion';
+import { Presionable, TonoPresion, usePresion } from './presion';
 
 type RellenoTarjeta = 'normal' | 'compacto' | 'ninguno';
 
@@ -44,7 +44,7 @@ export function Tarjeta({
 
   if (alPresionar) {
     return (
-      <PresionableAnimado
+      <Presionable
         accessibilityRole="button"
         accessibilityLabel={etiquetaAccesible}
         accessibilityHint={pistaAccesible}
@@ -54,12 +54,13 @@ export function Tarjeta({
         }}
         onPressIn={presion.alEntrar}
         onPressOut={presion.alSalir}
-        style={[estilos.tarjeta, base, estilo, presion.estilo]}
+        estilo={[estilos.tarjeta, base, estilo]}
+        estiloPresion={presion.estilo}
         testID={testID}
       >
         {children}
         <TonoPresion presion={presion} radio={radios.radioTarjeta} />
-      </PresionableAnimado>
+      </Presionable>
     );
   }
 

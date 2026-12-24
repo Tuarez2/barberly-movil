@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { Pressable, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, {
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,6 +9,8 @@ import Animated, {
 
 import { movimiento } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+import { Presionable } from './presion';
 
 interface PropiedadesFilaPresionable {
   etiqueta: string;
@@ -62,33 +64,32 @@ export function FilaPresionable({
   };
 
   return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
-        accessibilityRole={rol}
-        accessibilityLabel={etiqueta}
-        accessibilityHint={pista}
-        accessibilityState={
-          seleccionada === undefined
-            ? undefined
-            : rol === 'radio'
-              ? { checked: seleccionada, selected: seleccionada }
-              : { selected: seleccionada }
-        }
-        accessibilityActions={accionesLector}
-        onAccessibilityAction={
-          acciones ? (evento) => alAccion?.(evento.nativeEvent.actionName) : undefined
-        }
-        testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          haptica.toque();
-          alPresionar();
-        }}
-        style={estilo}
-      >
-        {children}
-      </Pressable>
-    </Animated.View>
+    <Presionable
+      accessibilityRole={rol}
+      accessibilityLabel={etiqueta}
+      accessibilityHint={pista}
+      accessibilityState={
+        seleccionada === undefined
+          ? undefined
+          : rol === 'radio'
+            ? { checked: seleccionada, selected: seleccionada }
+            : { selected: seleccionada }
+      }
+      accessibilityActions={accionesLector}
+      onAccessibilityAction={
+        acciones ? (evento) => alAccion?.(evento.nativeEvent.actionName) : undefined
+      }
+      testID={testID}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      estilo={estilo}
+      estiloPresion={estiloAnimado}
+    >
+      {children}
+    </Presionable>
   );
 }

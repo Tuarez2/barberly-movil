@@ -13,7 +13,12 @@ import { colores, ForzarModo, tipografia } from '@/tema';
 
 import ReservaBarbero from '../app/(cliente)/barberias/[id]/reserva/barbero';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
-import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
+import {
+  capaVisual,
+  crearClienteConsultas,
+  pausarRespuestas,
+  renderConConsultas,
+} from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const mockEmpujar = jest.fn();
@@ -422,12 +427,12 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
           expect(miniatura.width).toBeCloseTo((anchoTarjeta - 26 - 12) / 3);
         }
         await fireEvent.press(tarjeta);
-        expect(tarjeta).toHaveStyle({ borderColor: colores[modo].colorPrimario });
+        expect(capaVisual(tarjeta)).toHaveStyle({ borderColor: colores[modo].colorPrimario });
         expect(
           within(tarjeta).getByTestId('marca-seleccion', { includeHiddenElements: true }),
         ).toBeTruthy();
         const cualquiera = screen.getByTestId('fila-cualquiera');
-        expect(cualquiera).toHaveStyle({ minHeight: 76 });
+        expect(capaVisual(cualquiera)).toHaveStyle({ minHeight: 76 });
         expect(within(cualquiera).getByText('Cualquiera disponible')).toHaveStyle(
           tipografia.cuerpoFuerte,
         );

@@ -13,7 +13,7 @@ import { textos } from '@/textos';
 import VerTodasBarberias from '../app/(cliente)/barberias/index';
 import BarberiasFavoritas from '../app/(cliente)/perfil/favoritas';
 import MiListaEspera from '../app/(cliente)/perfil/lista-espera';
-import { renderConConsultas } from './utilidades';
+import { capaVisual, renderConConsultas } from './utilidades';
 
 const BARBERIA_1 = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
 const BARBERIA_2 = '8c1d2f0f-3d5e-4f9b-8a2c-4b6e7d8f9a01';
@@ -241,7 +241,7 @@ describe('T10.149: Favoritas Premium', () => {
     );
     await fireEvent.press(screen.getByTestId('boton-reintentar'));
     const tarjeta = await screen.findByTestId(`tarjeta-barberia-${BARBERIA_1}`);
-    expect(aplanarEstilos(tarjeta.props.style).borderRadius).toBe(radios.radioTicket);
+    expect(aplanarEstilos(capaVisual(tarjeta).props.style).borderRadius).toBe(radios.radioTicket);
     expect(screen.queryByTestId('error-favoritas')).toBeNull();
 
     // 4. Error de refresco con datos visibles: solo error-refresco y conserva la tarjeta.
@@ -338,7 +338,7 @@ describe('T10.149: Ver todas (barberias/index.tsx) solo aplica portadaRecta', ()
       );
     });
     const tarjeta = await screen.findByTestId(`tarjeta-barberia-${BARBERIA_1}`);
-    expect(aplanarEstilos(tarjeta.props.style).borderRadius).toBe(radios.radioTicket);
+    expect(aplanarEstilos(capaVisual(tarjeta).props.style).borderRadius).toBe(radios.radioTicket);
 
     const cargaMas = crearPromesaControlada<Response>();
     fetchSimulado.mockReturnValueOnce(cargaMas.promesa);

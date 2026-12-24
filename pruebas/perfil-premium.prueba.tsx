@@ -14,7 +14,7 @@ import { textos } from '@/textos';
 import { abrirEnlacePanel } from '@/utilidades/panel-web';
 
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
-import { renderConConsultas } from './utilidades';
+import { capaVisual, renderConConsultas } from './utilidades';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { metodos, type MetodosSimulados } from './metodos-falsos';
 
@@ -371,7 +371,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     ]);
 
     const ultimo = screen.getByTestId('boton-abrir-mis-redes');
-    expect(StyleSheet.flatten(ultimo.props.style)).toMatchObject({
+    expect(StyleSheet.flatten(capaVisual(ultimo).props.style)).toMatchObject({
       flexDirection: 'row',
       minHeight: 64,
     });
@@ -394,7 +394,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
       'boton-abrir-mis-redes',
     ]) {
       const acceso = screen.getByTestId(id);
-      expect(StyleSheet.flatten(acceso.props.style)).toMatchObject({
+      expect(StyleSheet.flatten(capaVisual(acceso).props.style)).toMatchObject({
         flexDirection: 'row',
         minHeight: 64,
       });
@@ -411,7 +411,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     await renderConConsultas(<Perfil />);
     for (const id of ['boton-abrir-favoritas', 'boton-abrir-lista-espera']) {
       const acceso = screen.getByTestId(id);
-      expect(StyleSheet.flatten(acceso.props.style)).toMatchObject({
+      expect(StyleSheet.flatten(capaVisual(acceso).props.style)).toMatchObject({
         flexDirection: 'row',
         minHeight: 64,
       });
@@ -515,7 +515,7 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
       );
 
       const boton = screen.getByTestId('boton-abrir-cambiar-rol');
-      expect(StyleSheet.flatten(boton.props.style)).toMatchObject({
+      expect(StyleSheet.flatten(capaVisual(boton).props.style)).toMatchObject({
         backgroundColor: conAlfa(colores[modo].colorAcento, 0.14),
         borderColor: conAlfa(colores[modo].colorAcento, 0.45),
       });

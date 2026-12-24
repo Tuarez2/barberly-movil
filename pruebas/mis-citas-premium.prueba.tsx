@@ -15,7 +15,12 @@ import { TicketConfirmado } from '@/reserva/ticket-confirmado';
 import { colores, ForzarModo, type ModoTema } from '@/tema';
 
 import MisCitas from '../app/(cliente)/(pestanas)/citas';
-import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
+import {
+  capaVisual,
+  crearClienteConsultas,
+  pausarRespuestas,
+  renderConConsultas,
+} from './utilidades';
 
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
@@ -83,7 +88,10 @@ function conModo(modo: ModoTema, elemento: React.ReactElement) {
 }
 
 function plano(id: string) {
-  return StyleSheet.flatten(screen.getByTestId(id).props.style) as Record<string, unknown>;
+  return StyleSheet.flatten(capaVisual(screen.getByTestId(id)).props.style) as Record<
+    string,
+    unknown
+  >;
 }
 
 describe('Un solo sistema de estados (D-120)', () => {

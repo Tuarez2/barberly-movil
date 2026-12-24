@@ -6,7 +6,7 @@ import { useMutation } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { type Href, useRouter, useSegments } from 'expo-router';
 import { type ComponentRef, type ReactNode, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { useCambiarConsentimientoIa } from '@/api/asesor';
@@ -22,7 +22,7 @@ import { Icono, type NombreIcono } from '@/componentes/icono';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { useMargenNavFlotante } from '@/componentes/marco-nav-flotante';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
-import { PresionableAnimado, TonoPresion, usePresion } from '@/componentes/presion';
+import { Presionable, TonoPresion, usePresion } from '@/componentes/presion';
 import { SubirAlInicio } from '@/componentes/subir-al-inicio';
 import { Tarjeta } from '@/componentes/tarjeta';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -138,7 +138,7 @@ function OpcionApariencia({
   const { colores } = useTema();
   const presion = usePresion();
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole="radio"
       accessibilityLabel={etiqueta}
       accessibilityState={{ checked: elegida }}
@@ -148,11 +148,11 @@ function OpcionApariencia({
       }}
       onPressIn={presion.alEntrar}
       onPressOut={presion.alSalir}
-      style={[
+      estilo={[
         estilos.opcionHoja,
         colorBorde ? { borderTopColor: colorBorde, borderTopWidth: 1 } : null,
-        presion.estilo,
       ]}
+      estiloPresion={presion.estilo}
       testID={`tema-${valor}`}
     >
       <TonoPresion presion={presion} />
@@ -163,7 +163,7 @@ function OpcionApariencia({
       {elegida ? (
         <Icono nombre="check" color={colores.colorTinta} tamano={TAMANO_ICONO_HOJA} />
       ) : null}
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 
@@ -316,27 +316,40 @@ export default function Perfil() {
         {/* Cabecera abierta sin tarjeta (D-114, D-138) */}
         <Entrada indice={0}>
           <View style={estilos.cabecera} testID="cabecera-perfil">
-            <AvatarPerfil
-              nombre={perfil.nombre}
-              urlFoto={perfil.urlFoto}
-              tamano={LADO_AVATAR_CABECERA}
-            />
-            <View style={estilos.datosCabecera}>
-              <TituloDestacado
-                tramos={partirNombrePerfil(perfil.nombre)}
-                estilo={estiloNombre}
-                allowFontScaling={false}
-                testID="nombre-perfil"
+            {/* D-140: la foto y el nombre abren lo mismo que el lápiz. Sin ser un elemento propio
+                para el lector de pantalla, que ya tiene el botón. */}
+            <Pressable
+              accessible={false}
+              focusable={false}
+              onPress={() => {
+                haptica.toque();
+                router.push(rutas.editar);
+              }}
+              style={estilos.identidad}
+              testID="identidad-perfil"
+            >
+              <AvatarPerfil
+                nombre={perfil.nombre}
+                urlFoto={perfil.urlFoto}
+                tamano={LADO_AVATAR_CABECERA}
               />
-              {visitas > 0 ? (
-                <Text
-                  style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
-                  testID="visitas-perfil"
-                >
-                  {t.visitas(visitas)}
-                </Text>
-              ) : null}
-            </View>
+              <View style={estilos.datosCabecera}>
+                <TituloDestacado
+                  tramos={partirNombrePerfil(perfil.nombre)}
+                  estilo={estiloNombre}
+                  allowFontScaling={false}
+                  testID="nombre-perfil"
+                />
+                {visitas > 0 ? (
+                  <Text
+                    style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}
+                    testID="visitas-perfil"
+                  >
+                    {t.visitas(visitas)}
+                  </Text>
+                ) : null}
+              </View>
+            </Pressable>
             <BotonCircular
               icono="lapiz"
               etiqueta={t.editar}
@@ -553,6 +566,7 @@ const estilos = StyleSheet.create({
   pantalla: { flex: 1 },
   contenido: { gap: espacios.espacio5, paddingHorizontal: espacios.espacio5 },
   cabecera: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacio3 },
+  identidad: { alignItems: 'center', flex: 1, flexDirection: 'row', gap: espacios.espacio3 },
   datosCabecera: { flex: 1, gap: espacios.espacio1, minWidth: 0 },
   grupo: { gap: espacios.espacio3 },
   tarjetaGrupo: { borderRadius: radios.radioOpcion },

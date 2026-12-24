@@ -18,6 +18,8 @@ import { colores, conAlfa, ForzarModo, useTema } from '@/tema';
 import { fuentes } from '@/tema/tipografia';
 import { haptica } from '@/utilidades/haptica';
 
+import { capaVisual } from './utilidades';
+
 jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
@@ -27,14 +29,14 @@ jest.mock('react-native-safe-area-context', () => ({
 
 const claro = colores.claro;
 
-function estiloPlano(elemento: { props: { style?: unknown } }) {
+function estiloPlano(elemento: Parameters<typeof capaVisual>[0]) {
   const aplanar = (estilo: unknown): Record<string, unknown> =>
     Array.isArray(estilo)
       ? Object.assign({}, ...estilo.map(aplanar))
       : estilo && typeof estilo === 'object'
         ? (estilo as Record<string, unknown>)
         : {};
-  return aplanar(elemento.props.style);
+  return aplanar(capaVisual(elemento).props.style);
 }
 
 beforeEach(() => jest.clearAllMocks());

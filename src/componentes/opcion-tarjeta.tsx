@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -11,6 +11,7 @@ import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 import { Icono } from './icono';
+import { Presionable } from './presion';
 
 interface PropiedadesOpcionTarjeta {
   titulo: string;
@@ -91,137 +92,132 @@ export function OpcionTarjeta({
   const etiqueta = [titulo, meta, detalle, valor, subvalor].filter(Boolean).join(', ');
 
   return (
-    <Animated.View style={estiloTarjeta}>
-      <Pressable
-        accessibilityRole="radio"
-        accessibilityLabel={etiqueta}
-        accessibilityState={{
-          checked: seleccionada,
-          selected: seleccionada,
-          ...(deshabilitada ? { disabled: true } : {}),
-        }}
-        disabled={deshabilitada}
-        testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          if (deshabilitada) return;
-          haptica.toque();
-          alPresionar();
-        }}
-        style={[
-          estilos.tarjeta,
-          esCualquiera && estilos.tarjetaCualquiera,
-          {
-            backgroundColor: colores.colorSuperficie,
-            borderColor: seleccionada ? colorSeleccion : colores.colorBorde,
-            borderWidth: seleccionada ? 2 : 1,
-            // El borde de 2 no debe mover el contenido.
-            padding: seleccionada ? relleno - 1 : relleno,
-          },
-        ]}
-      >
-        {cabecera}
-        <View style={[estilos.filaPrincipal, opcionProfesional && estilos.filaProfesional]}>
-          {avatar ? (
-            <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
-          ) : inicial ? (
-            <View
-              style={[
-                estilos.avatar,
-                { backgroundColor: seleccionada ? colores.colorPrimario : colores.colorFondo },
-              ]}
-            >
-              <Text
-                style={[
-                  tipografia.inicial,
-                  { color: seleccionada ? colores.colorSobrePrimario : colores.colorTinta },
-                ]}
-              >
-                {inicial}
-              </Text>
-            </View>
-          ) : null}
-          <View style={estilos.textos}>
-            <Text style={[TIPOGRAFIA_TITULO[estiloVisual], { color: colores.colorTinta }]}>
-              {titulo}
-            </Text>
-            {meta ? (
-              <Text
-                testID={metaTestID}
-                style={[
-                  tipografia.ayudaFuerte,
-                  estilos.valor,
-                  {
-                    color: metaAtenuada ? colores.colorTextoSecundario : colorMeta,
-                  },
-                ]}
-              >
-                {meta}
-              </Text>
-            ) : null}
-            {detalle ? (
-              <Text
-                numberOfLines={lineasDetalle}
-                style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
-              >
-                {detalle}
-              </Text>
-            ) : null}
-          </View>
-          {valor || subvalor ? (
-            <View style={estilos.columnaValor}>
-              {valor ? (
-                <Text
-                  style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}
-                >
-                  {valor}
-                </Text>
-              ) : null}
-              {subvalor ? (
-                <Text
-                  style={[tipografia.ayuda, estilos.valor, { color: colores.colorTextoSecundario }]}
-                >
-                  {subvalor}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
+    <Presionable
+      accessibilityRole="radio"
+      accessibilityLabel={etiqueta}
+      accessibilityState={{
+        checked: seleccionada,
+        selected: seleccionada,
+        ...(deshabilitada ? { disabled: true } : {}),
+      }}
+      disabled={deshabilitada}
+      testID={testID}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        if (deshabilitada) return;
+        haptica.toque();
+        alPresionar();
+      }}
+      estiloPresion={estiloTarjeta}
+      estilo={[
+        estilos.tarjeta,
+        esCualquiera && estilos.tarjetaCualquiera,
+        {
+          backgroundColor: colores.colorSuperficie,
+          borderColor: seleccionada ? colorSeleccion : colores.colorBorde,
+          borderWidth: seleccionada ? 2 : 1,
+          // El borde de 2 no debe mover el contenido.
+          padding: seleccionada ? relleno - 1 : relleno,
+        },
+      ]}
+    >
+      {cabecera}
+      <View style={[estilos.filaPrincipal, opcionProfesional && estilos.filaProfesional]}>
+        {avatar ? (
+          <View style={[estilos.avatar, estilos.recorte]}>{avatar}</View>
+        ) : inicial ? (
           <View
             style={[
-              estilos.radio,
-              {
-                backgroundColor: seleccionada ? colores.colorPrimario : colores.colorSuperficie,
-                borderColor: seleccionada ? colores.colorPrimario : colores.colorBorde,
-              },
+              estilos.avatar,
+              { backgroundColor: seleccionada ? colores.colorPrimario : colores.colorFondo },
             ]}
-            testID={seleccionada ? 'radio-seleccionado' : 'radio'}
           >
-            {opcionProfesional ? (
-              seleccionada && (
-                <Animated.View style={estiloPunto}>
-                  <Icono
-                    nombre="check"
-                    color={colores.colorSobrePrimario}
-                    tamano={14}
-                    testID="marca-seleccion"
-                  />
-                </Animated.View>
-              )
-            ) : (
-              <Animated.View
-                style={[
-                  estilos.punto,
-                  { backgroundColor: colores.colorSobrePrimario },
-                  estiloPunto,
-                ]}
-              />
-            )}
+            <Text
+              style={[
+                tipografia.inicial,
+                { color: seleccionada ? colores.colorSobrePrimario : colores.colorTinta },
+              ]}
+            >
+              {inicial}
+            </Text>
           </View>
+        ) : null}
+        <View style={estilos.textos}>
+          <Text style={[TIPOGRAFIA_TITULO[estiloVisual], { color: colores.colorTinta }]}>
+            {titulo}
+          </Text>
+          {meta ? (
+            <Text
+              testID={metaTestID}
+              style={[
+                tipografia.ayudaFuerte,
+                estilos.valor,
+                {
+                  color: metaAtenuada ? colores.colorTextoSecundario : colorMeta,
+                },
+              ]}
+            >
+              {meta}
+            </Text>
+          ) : null}
+          {detalle ? (
+            <Text
+              numberOfLines={lineasDetalle}
+              style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}
+            >
+              {detalle}
+            </Text>
+          ) : null}
         </View>
-        {pie ? <View style={estilos.pie}>{pie}</View> : null}
-      </Pressable>
-    </Animated.View>
+        {valor || subvalor ? (
+          <View style={estilos.columnaValor}>
+            {valor ? (
+              <Text
+                style={[tipografia.tituloTarjeta, estilos.valor, { color: colores.colorTinta }]}
+              >
+                {valor}
+              </Text>
+            ) : null}
+            {subvalor ? (
+              <Text
+                style={[tipografia.ayuda, estilos.valor, { color: colores.colorTextoSecundario }]}
+              >
+                {subvalor}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+        <View
+          style={[
+            estilos.radio,
+            {
+              backgroundColor: seleccionada ? colores.colorPrimario : colores.colorSuperficie,
+              borderColor: seleccionada ? colores.colorPrimario : colores.colorBorde,
+            },
+          ]}
+          testID={seleccionada ? 'radio-seleccionado' : 'radio'}
+        >
+          {opcionProfesional ? (
+            seleccionada && (
+              <Animated.View style={estiloPunto}>
+                <Icono
+                  nombre="check"
+                  color={colores.colorSobrePrimario}
+                  tamano={14}
+                  testID="marca-seleccion"
+                />
+              </Animated.View>
+            )
+          ) : (
+            <Animated.View
+              style={[estilos.punto, { backgroundColor: colores.colorSobrePrimario }, estiloPunto]}
+            />
+          )}
+        </View>
+      </View>
+      {pie ? <View style={estilos.pie}>{pie}</View> : null}
+    </Presionable>
   );
 }
 

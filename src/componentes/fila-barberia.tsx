@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, {
+import { StyleSheet, Text, View } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -22,6 +22,7 @@ import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
 import { EtiquetaEstado } from './etiqueta-estado';
+import { Presionable } from './presion';
 
 interface PropiedadesFilaBarberia {
   barberia: BarberiaListada;
@@ -78,65 +79,64 @@ export function FilaBarberia({ barberia, alPresionar }: PropiedadesFilaBarberia)
   };
 
   return (
-    <Animated.View style={estiloAnimado}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
-        accessibilityHint={textos.explorar.pistaFila}
-        testID={`fila-barberia-${barberia.id}`}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          haptica.toque();
-          alPresionar();
-        }}
-        style={[
-          estilos.tarjeta,
-          { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        ]}
-      >
-        {barberia.urlPortada ? (
-          <Image
-            accessible={false}
-            source={{ uri: urlArchivo(barberia.urlPortada) }}
-            cachePolicy="disk"
-            contentFit="cover"
-            transition={reducir ? 0 : movimiento.duracionBase}
-            style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
-            testID="portada-barberia"
-          />
-        ) : (
-          <PortadaVacia nombre={barberia.nombre} />
-        )}
-        <View style={estilos.datos}>
-          <View style={estilos.cabecera}>
-            <Text
-              numberOfLines={1}
-              style={[tipografia.subtitulo, estilos.nombre, { color: colores.colorTinta }]}
-            >
-              {barberia.nombre}
-            </Text>
-            <EtiquetaEstado
-              texto={estado}
-              tono={estaDisponibleAhora(barberia) ? 'exito' : 'neutro'}
-            />
-          </View>
+    <Presionable
+      accessibilityRole="button"
+      accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
+      accessibilityHint={textos.explorar.pistaFila}
+      testID={`fila-barberia-${barberia.id}`}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        haptica.toque();
+        alPresionar();
+      }}
+      estilo={[
+        estilos.tarjeta,
+        { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+      ]}
+      estiloPresion={estiloAnimado}
+    >
+      {barberia.urlPortada ? (
+        <Image
+          accessible={false}
+          source={{ uri: urlArchivo(barberia.urlPortada) }}
+          cachePolicy="disk"
+          contentFit="cover"
+          transition={reducir ? 0 : movimiento.duracionBase}
+          style={[estilos.portada, { backgroundColor: colores.colorFondo }]}
+          testID="portada-barberia"
+        />
+      ) : (
+        <PortadaVacia nombre={barberia.nombre} />
+      )}
+      <View style={estilos.datos}>
+        <View style={estilos.cabecera}>
           <Text
-            testID="calificacion-barberia"
-            numberOfLines={2}
-            style={[
-              tipografia.ayudaFuerte,
-              estilos.calificacion,
-              {
-                color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
-              },
-            ]}
+            numberOfLines={1}
+            style={[tipografia.subtitulo, estilos.nombre, { color: colores.colorTinta }]}
           >
-            {lineaBarberiaSinCortes(barberia)}
+            {barberia.nombre}
           </Text>
+          <EtiquetaEstado
+            texto={estado}
+            tono={estaDisponibleAhora(barberia) ? 'exito' : 'neutro'}
+          />
         </View>
-      </Pressable>
-    </Animated.View>
+        <Text
+          testID="calificacion-barberia"
+          numberOfLines={2}
+          style={[
+            tipografia.ayudaFuerte,
+            estilos.calificacion,
+            {
+              color: calificacion.esNueva ? colores.colorTextoSecundario : colores.colorTinta,
+            },
+          ]}
+        >
+          {lineaBarberiaSinCortes(barberia)}
+        </Text>
+      </View>
+    </Presionable>
   );
 }
 

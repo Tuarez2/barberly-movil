@@ -11,7 +11,7 @@ import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { urlArchivo } from '@/api/cliente';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono, type NombreIcono } from '@/componentes/icono';
-import { PresionableAnimado, TonoPresion, usePresion } from '@/componentes/presion';
+import { Presionable, TonoPresion, usePresion } from '@/componentes/presion';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
@@ -121,7 +121,7 @@ function TarjetaAccesoVertical({ acceso }: { acceso: AccesoPerfil }) {
   const presion = usePresion();
 
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole="button"
       accessibilityLabel={etiquetaDeAcceso(acceso)}
       onPress={() => {
@@ -130,11 +130,12 @@ function TarjetaAccesoVertical({ acceso }: { acceso: AccesoPerfil }) {
       }}
       onPressIn={presion.alEntrar}
       onPressOut={presion.alSalir}
-      style={[
+      estiloZona={estilos.zonaVertical}
+      estilo={[
         estilos.tarjetaVertical,
         { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-        presion.estilo,
       ]}
+      estiloPresion={presion.estilo}
       testID={acceso.testID}
     >
       <TonoPresion presion={presion} radio={radios.radioOpcion} />
@@ -147,7 +148,7 @@ function TarjetaAccesoVertical({ acceso }: { acceso: AccesoPerfil }) {
       <View style={estilos.textosVertical}>
         <TextosAcceso acceso={acceso} />
       </View>
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 
@@ -164,7 +165,7 @@ function FilaAccesoCompacta({
   const presion = usePresion();
 
   return (
-    <PresionableAnimado
+    <Presionable
       accessibilityRole="button"
       accessibilityLabel={etiquetaDeAcceso(acceso)}
       onPress={() => {
@@ -174,12 +175,12 @@ function FilaAccesoCompacta({
       onPressIn={presion.alEntrar}
       onPressOut={presion.alSalir}
       onLayout={alMedir ? (evento) => alMedir(evento.nativeEvent.layout.height) : undefined}
-      style={[
+      estilo={[
         estilos.filaCompacta,
         { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
         alto ? { minHeight: alto } : null,
-        presion.estilo,
       ]}
+      estiloPresion={presion.estilo}
       testID={acceso.testID}
     >
       <TonoPresion presion={presion} radio={radios.radioOpcion} />
@@ -189,7 +190,7 @@ function FilaAccesoCompacta({
       </View>
       {acceso.portadas?.length ? <Portadas urls={acceso.portadas} testID={acceso.testID} /> : null}
       <Icono nombre="siguiente" color={colores.colorTextoSecundario} tamano={TAMANO_FLECHA} />
-    </PresionableAnimado>
+    </Presionable>
   );
 }
 
@@ -244,10 +245,10 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     gap: SEPARACION_COLUMNAS,
   },
+  zonaVertical: { flex: 1 },
   tarjetaVertical: {
     borderRadius: radios.radioOpcion,
     borderWidth: 1,
-    flex: 1,
     gap: espacios.espacio3,
     minHeight: 112,
     overflow: 'hidden',

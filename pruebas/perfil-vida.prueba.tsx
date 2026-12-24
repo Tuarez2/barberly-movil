@@ -11,7 +11,12 @@ import { colores, conAlfa, ProveedorTema } from '@/tema';
 
 import Perfil from '../app/(cliente)/(pestanas)/perfil';
 import { usosDeLaton } from './usos-de-laton';
-import { crearClienteConsultas, pausarRespuestas, renderConConsultas } from './utilidades';
+import {
+  capaVisual,
+  crearClienteConsultas,
+  pausarRespuestas,
+  renderConConsultas,
+} from './utilidades';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { metodos, type MetodosSimulados } from './metodos-falsos';
 
@@ -223,7 +228,7 @@ beforeEach(() => {
 });
 
 const estilo = (testID: string) =>
-  StyleSheet.flatten(screen.getByTestId(testID).props.style) as Record<string, unknown>;
+  StyleSheet.flatten(capaVisual(screen.getByTestId(testID)).props.style) as Record<string, unknown>;
 
 async function cargar() {
   await renderConConsultas(<Perfil />);

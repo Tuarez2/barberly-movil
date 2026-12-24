@@ -4,7 +4,7 @@ import { textos } from '@/textos';
 import { colores, ForzarModo } from '@/tema';
 
 import Bienvenida from '../app/(autenticacion)/bienvenida';
-import { renderConConsultas } from './utilidades';
+import { capaVisual, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
 
@@ -80,13 +80,13 @@ describe('Fase 0: Bienvenida', () => {
   it('solo «Iniciar sesión» es rojo; la pregunta del enlace va en gris y «Crear cuenta» en rojo y negrita', async () => {
     await renderConConsultas(<Bienvenida />);
 
-    expect(screen.getByTestId('boton-ir-iniciar-sesion')).toHaveStyle({
+    expect(capaVisual(screen.getByTestId('boton-ir-iniciar-sesion'))).toHaveStyle({
       backgroundColor: colores.claro.colorPrimario,
     });
-    expect(screen.getByTestId('boton-google')).not.toHaveStyle({
+    expect(capaVisual(screen.getByTestId('boton-google'))).not.toHaveStyle({
       backgroundColor: colores.claro.colorPrimario,
     });
-    const enlace = screen.getByTestId('boton-crear-cuenta');
+    const enlace = capaVisual(screen.getByTestId('boton-crear-cuenta'));
     expect(enlace).toHaveStyle({ minHeight: 44 });
     expect(screen.getByText(/¿No tienes cuenta\?/)).toHaveStyle({
       color: colores.claro.colorTextoSecundario,
@@ -106,7 +106,7 @@ describe('Fase 0: Bienvenida', () => {
         </ForzarModo>,
       );
 
-      expect(screen.getByTestId('boton-google')).toHaveStyle({
+      expect(capaVisual(screen.getByTestId('boton-google'))).toHaveStyle({
         borderColor: colores[modo].colorBordeSecundario,
         borderWidth: 1,
       });

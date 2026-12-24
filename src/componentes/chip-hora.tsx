@@ -1,5 +1,5 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
-import Animated, {
+import { StyleSheet, Text } from 'react-native';
+import {
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -9,6 +9,8 @@ import Animated, {
 import { textos } from '@/textos';
 import { coloresDeSeleccion, espacios, movimiento, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+
+import { Presionable } from './presion';
 
 export type EstadoChipHora = 'libre' | 'seleccionada' | 'ocupada' | 'actual' | 'tu-cita';
 
@@ -52,57 +54,54 @@ export function ChipHora({ hora, estado, alPresionar, testID }: PropiedadesChipH
         : hora;
 
   return (
-    <Animated.View style={[estilos.envoltorio, estiloAnimado]}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={etiquetaAccesible}
-        accessibilityState={{ selected: seleccionada, disabled: deshabilitada }}
-        disabled={deshabilitada}
-        testID={testID}
-        onPressIn={() => animarA(movimiento.escalaPresionado)}
-        onPressOut={() => animarA(1)}
-        onPress={() => {
-          if (deshabilitada) return;
-          haptica.toque();
-          alPresionar();
-        }}
+    <Presionable
+      estiloZona={estilos.envoltorio}
+      estiloPresion={estiloAnimado}
+      accessibilityRole="button"
+      accessibilityLabel={etiquetaAccesible}
+      accessibilityState={{ selected: seleccionada, disabled: deshabilitada }}
+      disabled={deshabilitada}
+      testID={testID}
+      onPressIn={() => animarA(movimiento.escalaPresionado)}
+      onPressOut={() => animarA(1)}
+      onPress={() => {
+        if (deshabilitada) return;
+        haptica.toque();
+        alPresionar();
+      }}
+      estilo={[
+        estilos.chip,
+        seleccionada
+          ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
+          : conMarca
+            ? { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde }
+            : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
+        ocupada && estilos.ocupada,
+        conMarca && estilos.actual,
+      ]}
+    >
+      <Text
+        numberOfLines={1}
         style={[
-          estilos.chip,
-          seleccionada
-            ? { backgroundColor: seleccion.fondo, borderColor: seleccion.borde }
-            : conMarca
-              ? { backgroundColor: colores.colorFondo, borderColor: colores.colorBorde }
-              : { backgroundColor: colores.colorSuperficie, borderColor: colores.colorBorde },
-          ocupada && estilos.ocupada,
-          conMarca && estilos.actual,
+          tipografia.hora,
+          {
+            color: seleccionada
+              ? seleccion.texto
+              : deshabilitada
+                ? colores.colorTextoSecundario
+                : colores.colorTinta,
+          },
+          ocupada && estilos.tachada,
         ]}
       >
-        <Text
-          numberOfLines={1}
-          style={[
-            tipografia.hora,
-            {
-              color: seleccionada
-                ? seleccion.texto
-                : deshabilitada
-                  ? colores.colorTextoSecundario
-                  : colores.colorTinta,
-            },
-            ocupada && estilos.tachada,
-          ]}
-        >
-          {hora}
+        {hora}
+      </Text>
+      {conMarca ? (
+        <Text numberOfLines={1} style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+          {actual ? textos.horaActual : textos.horaTuCita}
         </Text>
-        {conMarca ? (
-          <Text
-            numberOfLines={1}
-            style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
-          >
-            {actual ? textos.horaActual : textos.horaTuCita}
-          </Text>
-        ) : null}
-      </Pressable>
-    </Animated.View>
+      ) : null}
+    </Presionable>
   );
 }
 
