@@ -1,7 +1,7 @@
 // Selector mensual de rango de fechas sin librerías (D-113, T10.138):
 // lunes a domingo, celdas ≥ 44×44 px, sin semanas pasadas, días pasados de la semana actual
 // deshabilitados, vecinos del mes siguiente tocables, punto latón en días con citas, extremos con
-// `coloresDeSeleccion` y banda intermedia suave (0,14 tinta en oscuro; 0,08 primario en claro).
+// `coloresDeSeleccion` y banda intermedia en tinta suave (0,14 en oscuro; 0,08 en claro).
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { rangoMesCalendario, semanasCalendarioMes } from '@/agenda/bloqueos';
@@ -49,7 +49,7 @@ export function CalendarioRango({
   testID = 'calendario-rango',
 }: PropiedadesCalendarioRango) {
   const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const seleccion = coloresDeSeleccion(colores);
   const tv = textos.bloqueos.variosDias;
   const { desde: primerDia } = rangoMesCalendario(anio, mes);
   const tituloMes = partesFecha(primerDia).mesAnio;
@@ -58,8 +58,7 @@ export function CalendarioRango({
   const tieneRangoMulti = Boolean(inicio && finEfectivo && finEfectivo > inicio);
 
   // D-113 (ajuste 6): banda suave desde tokens del tema, legible en ambos modos.
-  const colorBandaIntermedia =
-    modo === 'oscuro' ? conAlfa(colores.colorTinta, 0.14) : conAlfa(colores.colorPrimario, 0.08);
+  const colorBandaIntermedia = conAlfa(colores.colorTinta, modo === 'oscuro' ? 0.14 : 0.08);
   const colorPuntoNormal = modo === 'oscuro' ? colores.colorAcento : colores.colorAcentoTexto;
 
   return (

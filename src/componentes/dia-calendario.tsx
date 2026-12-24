@@ -71,8 +71,8 @@ export function DiaCalendario({
   alPresionar,
   testID,
 }: PropiedadesDiaCalendario) {
-  const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const { colores } = useTema();
+  const seleccion = coloresDeSeleccion(colores);
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const estiloAnimado = useAnimatedStyle(() => ({ transform: [{ scale: escala.get() }] }));

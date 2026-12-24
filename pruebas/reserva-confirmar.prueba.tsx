@@ -35,6 +35,7 @@ import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 import { withSpring, withTiming } from 'react-native-reanimated';
 
+import { usosDeLaton } from './usos-de-laton';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 jest.mock('@/utilidades/haptica', () => ({
@@ -1217,5 +1218,18 @@ describe('D-128, T10.215: «Dile a tu barbero» en las notas del Resumen', () =>
 
     expect(texto.length).toBeLessThanOrEqual(200);
     expect(texto).toMatch(/^Fade bajo: .*(muy|corto|a|los|lados)…$/);
+  });
+});
+
+describe('D-137: el latón del resumen', () => {
+  it('solo la fecha va en latón', async () => {
+    api();
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByTestId('ticket-resumen');
+
+    const usos = usosDeLaton(screen.toJSON(), colores.claro);
+
+    expect(usos).toHaveLength(1);
+    expect(usos[0]).toMatch(/^Text:color:.*2 de diciembre/i);
   });
 });

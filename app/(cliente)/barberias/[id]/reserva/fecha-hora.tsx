@@ -532,7 +532,7 @@ function textoDiaPronto(fecha: string, hoy: string): { visible: string; accesibl
 
 function TarjetaLoMasPronto({ dia, hoy, zona, elegida, alElegir }: PropiedadesLoMasPronto) {
   const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const seleccion = coloresDeSeleccion(colores);
   const horaPronto = horaLocal(dia.primerInicio, zona);
   const diaTexto = textoDiaPronto(dia.fecha, hoy);
   const colorBorde = conAlfa(

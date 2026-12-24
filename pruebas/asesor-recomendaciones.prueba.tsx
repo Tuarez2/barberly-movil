@@ -13,7 +13,7 @@ import 'react-native-gesture-handler/jestSetup';
 
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as MediaLibrary from 'expo-media-library';
-import { AccessibilityInfo, BackHandler, ScrollView } from 'react-native';
+import { AccessibilityInfo, BackHandler, ScrollView, StyleSheet } from 'react-native';
 
 import {
   claveResultadoAsesor,
@@ -31,6 +31,7 @@ import { CLAVE_PERFIL } from '@/sesion/proveedor-sesion';
 import { colores } from '@/tema';
 
 import Recomendaciones from '../app/(cliente)/barberias/[id]/asesor/recomendaciones';
+import { usosDeLaton } from './usos-de-laton';
 import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const mockEmpujar = jest.fn();
@@ -1133,5 +1134,54 @@ describe('D-128, T10.213: salir con simulaciones sin guardar', () => {
     await act(async () => descartarFlujoAsesor());
 
     expect(await pulsarAtras()).toBe(false);
+  });
+});
+
+describe('D-137: el latón de «Tu corte ideal»', () => {
+  const conCuidados = (servicio: string, nombre: string) => ({
+    ...recomendacion(servicio, nombre, []),
+    indicacionBarbero: 'Degradado bajo y arriba con textura.',
+    semanasMantenimiento: 2,
+    minutosPeinado: 3,
+  });
+  const borde = (testID: string) =>
+    StyleSheet.flatten(screen.getByTestId(testID).props.style).borderColor;
+  const tarjetas = () => screen.getAllByTestId(/^recomendacion-/).map((nodo) => nodo.props.testID);
+
+  it('el borde va en latón solo en «Mejor opción», abierta y compacta', async () => {
+    await renderConResultado({
+      ...RESULTADO,
+      recomendaciones: [conCuidados('s1', 'Fade bajo'), conCuidados('s2', 'Buzz cut')],
+    });
+    await screen.findByText('Tu corte ideal');
+    const [mejor, otra] = tarjetas() as [string, string];
+
+    expect(borde(mejor)).toBe(colores.claro.colorAcentoTexto);
+    expect(borde(otra)).toBe(colores.claro.colorBorde);
+
+    await fireEvent.press(screen.getByTestId('abrir-s2'));
+    expect(screen.getByTestId('abrir-s1')).toBeTruthy();
+    expect(borde(mejor)).toBe(colores.claro.colorAcentoTexto);
+    expect(borde(otra)).toBe(colores.claro.colorBordeSecundario);
+  });
+
+  it('los íconos de cuidados van en latón en «Mejor opción» y en gris en las demás', async () => {
+    await renderConResultado({
+      ...RESULTADO,
+      recomendaciones: [conCuidados('s1', 'Fade bajo'), conCuidados('s2', 'Buzz cut')],
+    });
+    await screen.findByText('Tu corte ideal');
+    const iconos = ['mantenimiento', 'peinado', 'indicacion'];
+    for (const nombre of iconos) {
+      const icono = screen.getByTestId(`icono-${nombre}-s1`, { includeHiddenElements: true });
+      expect(usosDeLaton(icono, colores.claro)).not.toEqual([]);
+      expect(screen.queryByTestId(`icono-${nombre}-s1`)).toBeNull();
+    }
+
+    await fireEvent.press(screen.getByTestId('abrir-s2'));
+    for (const nombre of iconos) {
+      const icono = screen.getByTestId(`icono-${nombre}-s2`, { includeHiddenElements: true });
+      expect(usosDeLaton(icono, colores.claro)).toEqual([]);
+    }
   });
 });

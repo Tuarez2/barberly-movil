@@ -15,7 +15,7 @@ import { BarraCita } from '@/componentes/barra-cita';
 import { FotoReferenciaCita } from '@/componentes/foto-referencia-cita';
 import { filasPago } from '@/reserva/pago-ticket';
 import { TicketConfirmado } from '@/reserva/ticket-confirmado';
-import { colores, ForzarModo, type ModoTema } from '@/tema';
+import { colores, conAlfa, ForzarModo, type ModoTema } from '@/tema';
 
 import DetalleCita from '../app/(cliente)/citas/[id]';
 import { renderConConsultas } from './utilidades';
@@ -676,4 +676,32 @@ describe('Foto de referencia y visor (D-119, RN-31)', () => {
     expect(estilo('foto-referencia-miniatura')).toMatchObject({ height: 56, width: 56 });
     expect(screen.queryByLabelText('Ver foto completa')).toBeNull();
   });
+});
+
+describe('D-137: latón de «Cita lista» y de la cuenta regresiva', () => {
+  const zona = 'America/Guayaquil';
+
+  it.each(['claro', 'oscuro'] as const)(
+    '«Cita lista» lleva el borde en latón y el detalle no (%s)',
+    async (modo) => {
+      await conModo(
+        modo,
+        <TicketConfirmado cita={cita('CONFIRMADA') as CitaEnCache} zona={zona} variante="exito" />,
+      );
+      expect(estilo('ticket-cita').borderColor).toBe(conAlfa(colores[modo].colorAcentoTexto, 0.6));
+      await screen.unmount();
+
+      await conModo(
+        modo,
+        <TicketConfirmado
+          cita={cita('CONFIRMADA') as CitaEnCache}
+          zona={zona}
+          variante="detalle"
+          falta="En 2 h"
+        />,
+      );
+      expect(estilo('ticket-cita').borderColor).toBe(colores[modo].colorBorde);
+      expect(estilo('falta-ticket').color).toBe(colores[modo].colorAcentoTexto);
+    },
+  );
 });

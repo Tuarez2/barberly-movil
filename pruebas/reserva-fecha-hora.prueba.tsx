@@ -3,6 +3,7 @@
 import { fireEvent, screen, within } from '@testing-library/react-native';
 import { Dimensions } from 'react-native';
 
+import { colores } from '@/tema';
 import type {
   BarberoBarberia,
   DetalleBarberia,
@@ -12,6 +13,7 @@ import type {
 
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
+import { usosDeLaton } from './usos-de-laton';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
@@ -824,5 +826,45 @@ describe('T3.8: resumen provisional', () => {
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
       params: { id: ID, servicioId: CORTE.id, barberoId: LUIS.id },
     });
+  });
+});
+
+describe('D-137: el latón de Fecha y hora', () => {
+  it('solo «Lo más pronto» va en latón', async () => {
+    jest.clearAllMocks();
+    jest.useFakeTimers({
+      now: AHORA,
+      doNotFake: [
+        'hrtime',
+        'nextTick',
+        'performance',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+      ],
+    });
+    try {
+      fetchSimulado.mockReset();
+      globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+      mockParametros = { id: ID, servicioId: CORTE.id };
+      api();
+      await renderConConsultas(<ReservaFechaHora />);
+      await screen.findByTestId('lo-mas-pronto');
+      await screen.findByTestId(`dia-${HOY}`);
+      await screen.findAllByTestId(/^bloque-/);
+
+      expect(usosDeLaton(screen.toJSON(), colores.claro, ['lo-mas-pronto'])).toEqual([]);
+      expect(usosDeLaton(screen.getByTestId('lo-mas-pronto'), colores.claro)).not.toEqual([]);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

@@ -16,7 +16,7 @@ import {
 } from '@/componentes/marco-nav-flotante';
 import { Pestanas } from '@/componentes/pestanas';
 import { PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
-import { colores, conAlfa, ForzarModo, sombras } from '@/tema';
+import { colores, ForzarModo, sombras } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
 const mockEmpujar = jest.fn();
@@ -85,10 +85,10 @@ describe('App 2.0: Pestanas (56:155)', () => {
       selected: true,
     });
     expect(screen.getByRole('tab', { name: 'Servicios' })).toHaveStyle({
-      backgroundColor: conAlfa(claro.colorPrimario, 0.08),
-      borderColor: claro.colorPrimario,
+      backgroundColor: claro.colorTinta,
+      borderColor: claro.colorTinta,
     });
-    expect(screen.getByText('Servicios')).toHaveStyle({ color: claro.colorTextoPrimario });
+    expect(screen.getByText('Servicios')).toHaveStyle({ color: claro.colorFondo });
     await fireEvent.press(screen.getByRole('tab', { name: 'Barberos' }));
     expect(alElegir).toHaveBeenCalledWith('barberos');
     expect(haptica.toque).toHaveBeenCalledTimes(1);

@@ -27,8 +27,8 @@ const OPACIDAD_ACTUAL = 0.65;
 // el mismo barbero; D-112 agrega «Tu cita» cuando se cruza con otra cita activa del cliente).
 // D-26: baja a 0,97 con resorte firme y da un toque háptico.
 export function ChipHora({ hora, estado, alPresionar, testID }: PropiedadesChipHora) {
-  const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const { colores } = useTema();
+  const seleccion = coloresDeSeleccion(colores);
   const reducir = useReducedMotion();
   const escala = useSharedValue(1);
   const ocupada = estado === 'ocupada';

@@ -42,7 +42,7 @@ export function Segmentado<Clave extends string>({
   testID,
 }: PropiedadesSegmentado<Clave>) {
   const { modo, colores } = useTema();
-  const seleccion = coloresDeSeleccion(modo, colores);
+  const seleccion = coloresDeSeleccion(colores);
   const rolOpcion = rolGrupo === 'radiogroup' ? 'radio' : 'tab';
 
   return (

@@ -202,7 +202,7 @@ function FormularioBloquear({
 }) {
   const router = useRouter();
   const { modo: modoTema, colores } = useTema();
-  const seleccionTema = coloresDeSeleccion(modoTema, colores);
+  const seleccionTema = coloresDeSeleccion(colores);
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();

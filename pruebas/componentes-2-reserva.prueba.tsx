@@ -144,12 +144,11 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     );
 
     expect(estiloPlano(screen.getByRole('button'))).toMatchObject({
-      backgroundColor:
-        modo === 'claro' ? conAlfa(claro.colorPrimario, 0.08) : colores.oscuro.colorTinta,
-      borderColor: modo === 'claro' ? claro.colorPrimario : colores.oscuro.colorTinta,
+      backgroundColor: colores[modo].colorTinta,
+      borderColor: colores[modo].colorTinta,
     });
     expect(screen.getByText('1')).toHaveStyle({
-      color: modo === 'claro' ? claro.colorTextoPrimario : colores.oscuro.colorFondo,
+      color: colores[modo].colorFondo,
     });
   });
 
