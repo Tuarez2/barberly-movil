@@ -198,7 +198,7 @@ describe('T2.12: Explorar', () => {
       width: 56,
       height: 56,
     });
-    expect(screen.getByText(/No encontramos barberías con «zzz»/)).toBeTruthy();
+    expect(screen.getByText(/Ninguna barbería ni servicio coincide con «zzz»/)).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-quitar-filtros'));
 
