@@ -4,6 +4,7 @@
 import { notifyManager } from '@tanstack/react-query';
 import * as SecureStore from 'expo-secure-store';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { renderRouter, testRouter } from 'expo-router/testing-library';
 
 import type {
@@ -530,7 +531,6 @@ describe('E4B.E (T8.14): rutas reales de Perfil 2.0', () => {
 
 describe('T10.145 (D-114): rutas reales de cada acceso desde Perfil (cliente y barbero)', () => {
   it.each([
-    ['Campana (Bandeja)', 'boton-notificaciones', 'pantalla-notificaciones', 'boton-volver'],
     ['Editar perfil', 'boton-editar-perfil', 'seccion-foto-perfil', 'boton-volver'],
     ['Cambiar rol', 'boton-abrir-cambiar-rol', 'opcion-rol-cliente', 'boton-volver'],
     ['Favoritas', 'boton-abrir-favoritas', 'favoritas-vacio', 'boton-volver'],
@@ -564,7 +564,6 @@ describe('T10.145 (D-114): rutas reales de cada acceso desde Perfil (cliente y b
   );
 
   it.each([
-    ['Campana (Bandeja)', 'boton-notificaciones', 'pantalla-notificaciones', 'boton-volver'],
     ['Editar perfil', 'boton-editar-perfil', 'seccion-foto-perfil', 'boton-volver'],
     ['Cambiar rol', 'boton-abrir-cambiar-rol', 'opcion-rol-cliente', 'boton-volver'],
     [
@@ -610,12 +609,47 @@ describe('T10.145 (D-114): rutas reales de cada acceso desde Perfil (cliente y b
   );
 });
 
-describe('T10.146 (D-114): rutas reales de Bandeja Premium (ajustes → Avisos y sin historial)', () => {
-  it('cliente: Perfil → campana → ajustes → Avisos → atrás → Bandeja → atrás → Perfil', async () => {
-    mockPerfil = crearPerfil([]);
-    await montarApp('/(cliente)/(pestanas)/perfil');
+describe('D-138: Perfil se pone al día al volver a él', () => {
+  it.each([
+    ['cliente', '/(cliente)/(pestanas)/perfil', '/(cliente)/(pestanas)/explorar', 'explorar'],
+    [
+      'barbero',
+      '/(barbero)/agenda/(pestanas)/perfil',
+      '/(barbero)/agenda/(pestanas)/hoy',
+      'titulo-agenda',
+    ],
+  ] as const)(
+    '%s: el nombre y el rol cambiados se ven al volver',
+    async (rol, rutaPerfil, otraRuta, marca) => {
+      const conRol = rol === 'barbero';
+      mockPerfil = crearPerfil(conRol ? [MEMBRESIA_BARBERO] : []);
+      if (conRol) mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
+      await montarApp(rutaPerfil);
+      expect(await screen.findByLabelText('Ana Pérez')).toBeTruthy();
 
-    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+      await act(async () => router.navigate(otraRuta));
+      expect(await screen.findByTestId(marca)).toBeTruthy();
+      // Cambia en otro lado: el nombre y, en cada rol, su membresía.
+      const cambiada = {
+        ...MEMBRESIA_BARBERO,
+        barberia: { ...MEMBRESIA_BARBERO.barberia, nombre: 'Barbería Sur' },
+      };
+      mockPerfil = { ...crearPerfil([cambiada]), nombre: 'Ana Zambrano' };
+      await act(async () => router.navigate(rutaPerfil));
+
+      expect(await screen.findByLabelText('Ana Zambrano')).toBeTruthy();
+      expect(await screen.findByTestId('boton-abrir-cambiar-rol')).toBeTruthy();
+      if (conRol) expect(screen.getByText('Barbería Sur')).toBeTruthy();
+    },
+  );
+});
+
+describe('T10.146 (D-114): rutas reales de Bandeja Premium (ajustes → Avisos y sin historial)', () => {
+  it('cliente: Explorar → campana → ajustes → Avisos → atrás → Bandeja → atrás → Explorar', async () => {
+    mockPerfil = crearPerfil([]);
+    await montarApp('/(cliente)/(pestanas)/explorar');
+
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-notificaciones'));
     expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
 
@@ -626,15 +660,15 @@ describe('T10.146 (D-114): rutas reales de Bandeja Premium (ajustes → Avisos y
     expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-volver'));
-    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(await screen.findByTestId('explorar')).toBeTruthy();
   });
 
-  it('barbero: Perfil → campana → ajustes → Avisos → atrás → Bandeja → atrás → Perfil', async () => {
+  it('barbero: Hoy → campana → ajustes → Avisos → atrás → Bandeja → atrás → Hoy', async () => {
     mockPerfil = crearPerfil([MEMBRESIA_BARBERO]);
     mockAlmacen.set('barberly.membresiaActiva', MEMBRESIA_BARBERO.id);
-    await montarApp('/(barbero)/agenda/(pestanas)/perfil');
+    await montarApp('/(barbero)/agenda/(pestanas)/hoy');
 
-    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(await screen.findByTestId('titulo-agenda')).toBeTruthy();
     await fireEvent.press(screen.getByTestId('boton-notificaciones'));
     expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
 
@@ -645,7 +679,7 @@ describe('T10.146 (D-114): rutas reales de Bandeja Premium (ajustes → Avisos y
     expect(await screen.findByTestId('pantalla-notificaciones')).toBeTruthy();
 
     await fireEvent.press(screen.getByTestId('boton-volver'));
-    expect(await screen.findByTestId('pantalla-perfil')).toBeTruthy();
+    expect(await screen.findByTestId('titulo-agenda')).toBeTruthy();
   });
 
   it('cliente: bandeja abierta sin historial vuelve a Explorar', async () => {
