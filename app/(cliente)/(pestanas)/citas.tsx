@@ -7,8 +7,15 @@ import { useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
-import { ESTADOS_HISTORIAL, ESTADOS_PROXIMAS, LIMITE_MIS_CITAS, useMisCitas } from '@/api/citas';
+import {
+  CLAVE_MIS_CITAS,
+  ESTADOS_HISTORIAL,
+  ESTADOS_PROXIMAS,
+  LIMITE_MIS_CITAS,
+  useMisCitas,
+} from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
@@ -123,6 +130,8 @@ function elementosHistorial(citas: CitaResumida[]): Elemento[] {
   return elementos;
 }
 
+const CONSULTAS_AL_VOLVER = [{ queryKey: CLAVE_MIS_CITAS }] as const;
+
 export default function MisCitas() {
   const router = useRouter();
   const frenar = useFreno();
@@ -140,6 +149,8 @@ export default function MisCitas() {
   );
 
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
+  // D-140: al volver, en silencio.
+  useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
   const citas = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const elementos = enProximas ? elementosProximas(citas) : elementosHistorial(citas);
 

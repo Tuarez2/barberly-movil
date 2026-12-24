@@ -20,9 +20,15 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
+import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
-import { LIMITE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
-import { ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
+import {
+  CLAVE_BARBERIAS,
+  LIMITE_BARBERIAS,
+  useAlternarFavorita,
+  useBarberias,
+} from '@/api/barberias';
+import { CLAVE_MIS_CITAS, ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
@@ -90,6 +96,12 @@ const TAMANO_CIRCULO_VACIO = 56;
 const TAMANO_ICONO_VACIO = 24;
 const t = textos.explorar;
 
+// D-140: lo que se pone al día al volver a Explorar.
+const CONSULTAS_AL_VOLVER = [
+  { queryKey: [...CLAVE_BARBERIAS, 'lista'] },
+  { queryKey: CLAVE_MIS_CITAS },
+] as const;
+
 export default function Explorar() {
   const { perfil, invitado } = useSesion();
   const pedirCuenta = usePedirCuenta();
@@ -149,6 +161,7 @@ export default function Explorar() {
     habilitada: !invitado,
   });
   const favorita = useAlternarFavorita();
+  useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
 
   // D-118, RN-BUS-A: si el permiso ya estaba concedido, la distancia llega sola y en segundo plano;
   // nunca se pide aquí (solo «Cerca de ti»). No cambia el orden ni marca ningún chip, y si «Cerca de

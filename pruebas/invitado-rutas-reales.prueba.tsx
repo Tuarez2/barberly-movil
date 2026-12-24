@@ -834,3 +834,65 @@ describe('D-140 con rutas reales: toques repetidos y regreso', () => {
     }
   });
 });
+
+describe('D-140 con rutas reales: los datos se ponen al día al volver', () => {
+  const pedidas = (ruta: string) =>
+    fetchSimulado.mock.calls.filter(([url]) => new URL(url).pathname === ruta).length;
+  const listados = () => pedidas('/api/v1/barberias');
+  const citas = () => pedidas('/api/v1/citas/mias') + pedidas('/api/v1/citas');
+
+  async function ir(app: AppMontada, ruta: string) {
+    await act(async () => {
+      testRouter.navigate(ruta);
+    });
+    await waitFor(() => expect(app.getPathname()).toBe(ruta));
+  }
+
+  async function abrir() {
+    mockAlmacen.set('barberly.tokenRenovacion', 'tok-renovacion');
+    const app = await montarApp('/');
+    expect(await screen.findByTestId(`tarjeta-barberia-${BARBERIA_ID}`)).toBeTruthy();
+    return app;
+  }
+
+  const pasaUnMinuto = () => jest.setSystemTime(new Date(Date.now() + 61_000));
+
+  it('Explorar y Mis citas piden de nuevo lo que tiene más de un minuto, sin esqueleto', async () => {
+    const app = await abrir();
+    await ir(app, '/citas');
+    const antes = { listados: listados(), citas: citas() };
+
+    // Antes del minuto no se pide nada.
+    await ir(app, '/explorar');
+    await ir(app, '/citas');
+    expect({ listados: listados(), citas: citas() }).toEqual(antes);
+
+    pasaUnMinuto();
+    await ir(app, '/explorar');
+    await waitFor(() => expect(listados()).toBeGreaterThan(antes.listados));
+    expect(screen.getByTestId(`tarjeta-barberia-${BARBERIA_ID}`)).toBeTruthy();
+
+    const citasAntes = citas();
+    pasaUnMinuto();
+    await ir(app, '/citas');
+    await waitFor(() => expect(citas()).toBeGreaterThan(citasAntes));
+  });
+
+  it('Ver todas también al volver desde una barbería', async () => {
+    const app = await abrir();
+    await ir(app, '/barberias');
+    await act(async () => {
+      testRouter.push(`/barberias/${BARBERIA_ID}`);
+    });
+    await waitFor(() => expect(app.getPathname()).toBe(`/barberias/${BARBERIA_ID}`));
+    const antes = listados();
+
+    pasaUnMinuto();
+    await act(async () => {
+      testRouter.back();
+    });
+    await waitFor(() => expect(app.getPathname()).toBe('/barberias'));
+    await waitFor(() => expect(listados()).toBeGreaterThan(antes));
+    expect(screen.queryByTestId('esqueleto-todas')).toBeNull();
+  });
+});
