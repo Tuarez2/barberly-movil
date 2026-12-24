@@ -34,6 +34,7 @@ Los tres se clonan en la carpeta de trabajo `Barberly/` como `api/` (`barberly-a
 ### Verificación y entrega
 
 - Durante el trabajo, corre `npm run lint`, `npm run typecheck` y solo las pruebas relacionadas con los archivos tocados. Usa `npm test -- --findRelatedTests src/ruta/archivo.tsx` o el archivo de prueba concreto con `npm test -- pruebas/archivo.prueba.tsx`.
+- Nunca dos suites a la vez (tampoco en dos repositorios o dos sesiones), ni lint o typecheck en paralelo con las pruebas: la memoria no alcanza.
 - Para cambios solo en `docs/**` o `*.md`, basta `npx prettier --check --ignore-unknown -- <archivos cambiados>`. Revisa solo los archivos existentes, respeta las exclusiones del proyecto y omite la suite de pruebas.
 - Para los demás cambios, ejecuta `bash .claude/skills/verificar/scripts/verificar.sh` una sola vez al final, antes del push. Repite la suite completa solo si algo falla.
 - Publica, abre o actualiza el PR, informa y termina. El usuario revisa el CI exigido por la protección de `main` antes de fusionarlo.

@@ -1,4 +1,4 @@
-/* global beforeEach, jest */
+/* global afterAll, beforeEach, jest */
 // Configuracion comun de jest-expo (D-26): Reanimated corre sin motor nativo con su resolutor de Jest.
 require('react-native-reanimated').setUpTests();
 require('react-native-gesture-handler/jestSetup');
@@ -32,9 +32,33 @@ jest.mock('react-native-vision-camera-face-detector', () => ({
 }));
 
 // D-73: onlineManager es un singleton global de TanStack Query; cada prueba arranca en línea.
-const { onlineManager } = require('@tanstack/react-query');
+const { onlineManager, timeoutManager } = require('@tanstack/react-query');
 beforeEach(() => {
   onlineManager.setOnline(true);
+});
+
+// Los temporizadores de TanStack Query (gcTime de 5 minutos) dejaban a Jest esperando a que vencieran.
+// Cada uno se anota con la función que lo borra tomada al crearlo (hay pruebas con relojes falsos) y
+// los que queden se borran al terminar el archivo.
+const temporizadores = new Map();
+const anotar = (id, borrar) => {
+  id?.unref?.();
+  temporizadores.set(id, borrar);
+  return id;
+};
+const cancelar = (id, borrarAhora) => {
+  (temporizadores.get(id) ?? borrarAhora)(id);
+  temporizadores.delete(id);
+};
+timeoutManager.setTimeoutProvider({
+  setTimeout: (llamada, ms) => anotar(setTimeout(llamada, ms), clearTimeout),
+  clearTimeout: (id) => cancelar(id, clearTimeout),
+  setInterval: (llamada, ms) => anotar(setInterval(llamada, ms), clearInterval),
+  clearInterval: (id) => cancelar(id, clearInterval),
+});
+afterAll(() => {
+  for (const [id, borrar] of temporizadores) borrar(id);
+  temporizadores.clear();
 });
 
 // D-136: en las pruebas, las instrucciones de las fotos ya se vieron; instrucciones-fotos.prueba.tsx
