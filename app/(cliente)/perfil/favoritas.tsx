@@ -6,7 +6,7 @@ import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFreno } from '@/utilidades/freno';
-import { useAlternarFavorita, useBarberias } from '@/api/barberias';
+import { useAlternarFavorita, useAnticiparBarberia, useBarberias } from '@/api/barberias';
 import { reintentarConRed } from '@/api/conexion';
 import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
@@ -31,6 +31,7 @@ const RESPALDO_PERFIL = '/(cliente)/(pestanas)/perfil' as const;
 export default function BarberiasFavoritas() {
   const router = useRouter();
   const frenar = useFreno();
+  const anticipar = useAnticiparBarberia();
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
@@ -177,6 +178,7 @@ export default function BarberiasFavoritas() {
             ancho="100%"
             portadaRecta
             alAlternarFavorita={quitar}
+            alApoyar={() => anticipar(item.id)}
             alPresionar={() =>
               frenar(() =>
                 router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),

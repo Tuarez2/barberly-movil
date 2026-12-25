@@ -4,25 +4,20 @@
 // La tarjeta destacada usa la portada real y las fechas, la zona horaria de la barbería (D-59).
 // "Reservar de nuevo" revisa lo que sigue disponible antes de abrir Fecha y hora.
 import { useRouter } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
-import {
-  CLAVE_MIS_CITAS,
-  ESTADOS_HISTORIAL,
-  ESTADOS_PROXIMAS,
-  LIMITE_MIS_CITAS,
-  useMisCitas,
-} from '@/api/citas';
+import { CLAVE_MIS_CITAS, ESTADOS_HISTORIAL, ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
 import type { CitaResumida, EstadoCita } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { Chip } from '@/componentes/chip';
-import { Entrada } from '@/componentes/entrada';
+import { Atenuado } from '@/componentes/atenuado';
+import { Entrada, useCascadaInicial } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
@@ -151,7 +146,15 @@ export default function MisCitas() {
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   // D-140: al volver, en silencio.
   useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
-  const citas = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
+  // D-142: sin red la lista de otro filtro no se queda como si fuera el resultado.
+  const citas =
+    consulta.desactualizada && consulta.fetchStatus === 'paused'
+      ? []
+      : (consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? []);
+  const cascada = useCascadaInicial(Boolean(consulta.data));
+  useEffect(() => {
+    listaRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [consulta.clavePintada]);
   const elementos = enProximas ? elementosProximas(citas) : elementosHistorial(citas);
 
   const abrir = (cita: CitaResumida) => frenar(() => router.push(rutaDetalle(cita.id)));
@@ -160,6 +163,7 @@ export default function MisCitas() {
   const reserva = useReservarDeNuevo();
 
   const cargarMas = () => {
+    if (consulta.isPlaceholderData) return;
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
       void consulta.fetchNextPage();
     }
@@ -179,7 +183,9 @@ export default function MisCitas() {
   );
 
   const vacio = () => {
-    if (consulta.isPending && consulta.fetchStatus !== 'paused') return esqueletos('esqueleto');
+    if ((consulta.isPending || consulta.desactualizada) && consulta.fetchStatus !== 'paused') {
+      return esqueletos('esqueleto');
+    }
     if (consulta.isError && enLinea) {
       return (
         <EstadoError
@@ -309,61 +315,58 @@ export default function MisCitas() {
     </View>
   );
 
-  const renderizar = ({ item, index }: { item: Elemento; index: number }) => {
-    const indice = (index % LIMITE_MIS_CITAS) + 1;
+  const renderizar = ({ item, index }: { item: Elemento; index: number }) => (
+    <Atenuado activo={consulta.desactualizada}>
+      <Entrada indice={index + 1} animar={cascada}>
+        {fila(item)}
+      </Entrada>
+    </Atenuado>
+  );
+
+  const fila = (item: Elemento) => {
     switch (item.tipo) {
       case 'destacada':
-        return (
-          <Entrada indice={indice}>
-            <TarjetaProximaCita cita={item.cita} alVer={() => abrir(item.cita)} />
-          </Entrada>
-        );
+        return <TarjetaProximaCita cita={item.cita} alVer={() => abrir(item.cita)} />;
       case 'seccion':
         return (
-          <Entrada indice={indice}>
-            <Text
-              accessibilityRole="header"
-              style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
-            >
-              {item.texto}
-            </Text>
-          </Entrada>
+          <Text
+            accessibilityRole="header"
+            style={[tipografia.tituloSeccion, { color: colores.colorTinta }]}
+          >
+            {item.texto}
+          </Text>
         );
       case 'mes':
         return (
-          <Entrada indice={indice}>
-            <View style={estilos.mes}>
-              <Text
-                accessibilityRole="header"
-                style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}
-              >
-                {item.texto}
-              </Text>
-              <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
-            </View>
-          </Entrada>
+          <View style={estilos.mes}>
+            <Text
+              accessibilityRole="header"
+              style={[tipografia.bloque, { color: colores.colorTextoSecundario }]}
+            >
+              {item.texto}
+            </Text>
+            <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
+          </View>
         );
       case 'cita':
         return (
-          <Entrada indice={indice}>
-            <FilaCita
-              cita={item.cita}
-              conHora={item.conHora}
-              alPresionar={() => abrir(item.cita)}
-              alReservarDeNuevo={
-                enLinea && (item.cita.estado === 'COMPLETADA' || item.cita.estado === 'CANCELADA')
-                  ? () => void reserva.reservar(item.cita)
-                  : undefined
-              }
-              ocultarEstado={!enProximas && filtro !== 'todas'}
-              reservando={reserva.cargandoId === item.cita.id}
-              alResenar={
-                item.cita.puedeResenar || item.cita.tieneResena
-                  ? () => abrirResenar(item.cita)
-                  : undefined
-              }
-            />
-          </Entrada>
+          <FilaCita
+            cita={item.cita}
+            conHora={item.conHora}
+            alPresionar={() => abrir(item.cita)}
+            alReservarDeNuevo={
+              enLinea && (item.cita.estado === 'COMPLETADA' || item.cita.estado === 'CANCELADA')
+                ? () => void reserva.reservar(item.cita)
+                : undefined
+            }
+            ocultarEstado={!enProximas && filtro !== 'todas' && !consulta.desactualizada}
+            reservando={reserva.cargandoId === item.cita.id}
+            alResenar={
+              item.cita.puedeResenar || item.cita.tieneResena
+                ? () => abrirResenar(item.cita)
+                : undefined
+            }
+          />
         );
     }
   };

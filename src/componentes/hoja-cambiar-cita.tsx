@@ -41,12 +41,14 @@ interface PropiedadesHojaCambiarCita {
 
 export function HojaCambiarCita({ visible, ...propiedades }: PropiedadesHojaCambiarCita) {
   const [validandoBarbero, setValidandoBarbero] = useState(false);
+  const [guardandoServicio, setGuardandoServicio] = useState(false);
 
   return (
     <HojaInferior
       visible={visible}
       alCerrar={() => {
-        if (!validandoBarbero) propiedades.alCerrar();
+        // D-142: tampoco mientras se guarda el servicio.
+        if (!validandoBarbero && !guardandoServicio) propiedades.alCerrar();
       }}
       etiquetaCerrar={t.cambiarCita.cerrar}
       desplazable
@@ -57,6 +59,7 @@ export function HojaCambiarCita({ visible, ...propiedades }: PropiedadesHojaCamb
           {...propiedades}
           validandoBarbero={validandoBarbero}
           alCambiarValidandoBarbero={setValidandoBarbero}
+          alCambiarGuardando={setGuardandoServicio}
         />
       ) : null}
     </HojaInferior>
@@ -73,10 +76,12 @@ function Contenido({
   barberoActual,
   iniciaEn,
   zona,
+  alCambiarGuardando,
   ...servicio
 }: Omit<PropiedadesHojaCambiarCita, 'visible'> & {
   validandoBarbero: boolean;
   alCambiarValidandoBarbero: (valor: boolean) => void;
+  alCambiarGuardando: (guardando: boolean) => void;
 }) {
   const enLinea = useEnLinea();
   const [vista, setVista] = useState<VistaHojaCambio>('menu');
@@ -100,6 +105,7 @@ function Contenido({
   if (vista === 'servicio') {
     return (
       <ContenidoCambiarServicio
+        alCambiarGuardando={alCambiarGuardando}
         {...servicio}
         visible
         puedeReprogramar

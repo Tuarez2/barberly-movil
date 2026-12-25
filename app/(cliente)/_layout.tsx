@@ -11,6 +11,7 @@ import {
 import { rutaPermitidaParaInvitado } from '@/sesion/modo-invitado';
 import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
 import { ProveedorPedirCuenta } from '@/sesion/pedir-cuenta';
+import { movimiento } from '@/tema';
 import { useSesion } from '@/sesion/proveedor-sesion';
 
 // Rutas protegidas (AUT-08): sin sesión, a la Bienvenida; si falta algo del perfil, a Completa tu perfil (D-40, D-116).
@@ -48,7 +49,12 @@ export default function LayoutCliente() {
           gestureEnabled: false,
           contentStyle: { backgroundColor: 'transparent' },
         }
-      : { headerShown: false, animation: reducir ? ('none' as const) : ('default' as const) };
+      : {
+          headerShown: false,
+          // D-142: el mismo movimiento de la reserva en todas, no el que trae cada teléfono.
+          animation: reducir ? ('none' as const) : ('slide_from_right' as const),
+          animationDuration: movimiento.duracionBase,
+        };
   // D-115: sin cuenta solo se entra a Explorar, Ver todas, Detalle, Perfil del barbero y sus
   // trabajos; todo lo demás (incluida la reserva por enlace directo) vuelve a la Bienvenida.
   // usePathname() es global: con la hoja abierta sobre Registro o Inicio de sesión este layout sigue

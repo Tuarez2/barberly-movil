@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -11,6 +11,21 @@ import Animated, {
 
 import { movimiento } from '@/tema';
 
+// D-142: la cascada es de la primera carga. Pasado el tiempo que tarda, lo que se monte después
+// (al deslizar o al cambiar un filtro) aparece sin retraso.
+export function useCascadaInicial(hayContenido: boolean): boolean {
+  const [activa, setActiva] = useState(true);
+  useEffect(() => {
+    if (!hayContenido || !activa) return;
+    const fin = setTimeout(
+      () => setActiva(false),
+      movimiento.duracionBase + (movimiento.pasosCascada - 1) * movimiento.escalonado,
+    );
+    return () => clearTimeout(fin);
+  }, [activa, hayContenido]);
+  return activa;
+}
+
 interface PropiedadesEntrada {
   indice?: number;
   // Retraso en ms entre elementos consecutivos; por defecto movimiento.escalonado (40 ms).
@@ -21,6 +36,8 @@ interface PropiedadesEntrada {
   activo?: boolean;
   // Para que la entrada ocupe su lugar en una fila (por ejemplo, una celda de la grilla de horas).
   estilo?: StyleProp<ViewStyle>;
+  // Se lee solo al montar: con false aparece ya (lo que llega al deslizar una lista, D-142).
+  animar?: boolean;
   children: ReactNode;
 }
 
@@ -33,9 +50,12 @@ export function Entrada({
   duracion = movimiento.duracionBase,
   activo = true,
   estilo,
+  animar = true,
   children,
 }: PropiedadesEntrada) {
-  const reducir = useReducedMotion();
+  const [sinAnimar] = useState(!animar);
+  const reducirMovimiento = useReducedMotion();
+  const reducir = reducirMovimiento || sinAnimar;
   const progreso = useSharedValue(reducir ? 1 : 0);
 
   useEffect(() => {
@@ -49,7 +69,7 @@ export function Entrada({
       progreso.set(0);
       return;
     }
-    const retraso = Math.max(0, indice) * paso;
+    const retraso = Math.min(Math.max(0, indice), movimiento.pasosCascada - 1) * paso;
     const animacion = withTiming(1, { duration: duracion });
     progreso.set(retraso > 0 ? withDelay(retraso, animacion) : animacion);
     return () => cancelAnimation(progreso);

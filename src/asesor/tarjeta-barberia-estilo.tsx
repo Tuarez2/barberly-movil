@@ -17,6 +17,7 @@ import {
 } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
+import { useAlApoyar } from '@/utilidades/al-apoyar';
 
 const t = textos.asesor;
 const tDetalle = textos.detalleBarberia;
@@ -28,12 +29,15 @@ export function TarjetaBarberiaEstilo({
   opcion,
   alAbrir,
   alReservar,
+  alApoyar,
 }: {
   opcion: BarberiaPorEstilo;
   alAbrir: () => void;
+  alApoyar?: () => void;
   alReservar: () => void;
 }) {
   const { colores } = useTema();
+  const apoyo = useAlApoyar(alApoyar);
   const [fallidas, setFallidas] = useState<Record<string, string>>({});
   const fotos = (opcion.fotosPortafolio ?? [])
     .filter((foto) => foto.url && fallidas[foto.id] !== foto.url)
@@ -60,7 +64,12 @@ export function TarjetaBarberiaEstilo({
           precioDuracion,
         ].join(', ')}
         accessibilityHint={t.dondeHacerteloPista}
-        onPress={alAbrir}
+        onPressIn={apoyo.apoyar}
+        onPressOut={apoyo.soltar}
+        onPress={() => {
+          apoyo.pulsar();
+          alAbrir();
+        }}
         testID={`barberia-estilo-${barberia.id}`}
       >
         <View style={estilos.foto}>

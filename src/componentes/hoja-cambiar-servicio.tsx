@@ -1,6 +1,6 @@
 // Hoja inferior para cambiar el servicio de una cita CONFIRMADA (O6, E4D.H, D-83, RN-CS-A, RN-CS-B).
 // Reutilizada por el detalle de la cita del cliente (ofrece reprogramar si no cabe) y del barbero.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useCambiarServicioCita } from '@/api/citas';
@@ -40,14 +40,20 @@ export interface PropiedadesHojaCambiarServicio {
 }
 
 export function HojaCambiarServicio(propiedades: PropiedadesHojaCambiarServicio) {
+  // D-142: mientras guarda, ni el velo ni el gesto la cierran.
+  const [guardando, setGuardando] = useState(false);
   return (
     <HojaInferior
       visible={propiedades.visible}
-      alCerrar={propiedades.alCerrar}
+      alCerrar={() => {
+        if (!guardando) propiedades.alCerrar();
+      }}
       etiquetaCerrar={t.cancelar}
       testID="hoja-cambiar-servicio"
     >
-      {propiedades.visible ? <ContenidoCambiarServicio {...propiedades} /> : null}
+      {propiedades.visible ? (
+        <ContenidoCambiarServicio {...propiedades} alCambiarGuardando={setGuardando} />
+      ) : null}
     </HojaInferior>
   );
 }
@@ -62,7 +68,8 @@ export function ContenidoCambiarServicio({
   alReprogramar,
   alCambiar,
   alCerrar,
-}: PropiedadesHojaCambiarServicio) {
+  alCambiarGuardando,
+}: PropiedadesHojaCambiarServicio & { alCambiarGuardando?: (guardando: boolean) => void }) {
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const opciones = useOpcionesServicio(barberiaId, barberoId);
@@ -102,6 +109,11 @@ export function ContenidoCambiarServicio({
       },
     );
   };
+
+  useEffect(() => {
+    alCambiarGuardando?.(mutacion.isPending);
+    return () => alCambiarGuardando?.(false);
+  }, [alCambiarGuardando, mutacion.isPending]);
 
   const cerrar = () => {
     if (!mutacion.isPending) alCerrar();

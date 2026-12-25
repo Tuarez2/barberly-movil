@@ -95,7 +95,7 @@ export default function EditarMiDia() {
   const { dia: slug } = useLocalSearchParams<{ dia?: string }>();
   const dia = diaPorSlug(typeof slug === 'string' ? slug : undefined);
 
-  if (!activa || !activa.barberoId) return <PantallaCarga />;
+  if (!activa || !activa.barberoId) return <PantallaCarga mensaje={textos.cargaAgenda} />;
   return (
     <ContenidoEditarDia
       barberiaId={activa.barberia.id}

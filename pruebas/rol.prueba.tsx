@@ -30,6 +30,7 @@ jest.mock('@/api/barberias', () => ({
   CLAVE_BARBERIAS: ['barberias'],
   useBarberias: () => ({ data: undefined, isPending: true }),
   useAlternarFavorita: () => ({ mutate: jest.fn(), isError: false }),
+  useAnticiparBarberia: () => jest.fn(),
 }));
 jest.mock('@/api/citas', () => ({
   ESTADOS_PROXIMAS: ['PENDIENTE', 'CONFIRMADA'],

@@ -95,6 +95,11 @@ export function HojaPausaRapida({
     if (crear.error) reiniciarMutacion();
   };
 
+  // D-142: mientras guarda no la cierran el velo, el gesto ni «Cerrar».
+  const cerrar = () => {
+    if (!crear.isPending) alCerrar();
+  };
+
   const confirmar = () => {
     if (pausa.fueraDeJornada || cruzaBloqueo || enviando.current || crear.isPending) return;
     enviando.current = true;
@@ -127,7 +132,7 @@ export function HojaPausaRapida({
   return (
     <HojaInferior
       visible={visible}
-      alCerrar={alCerrar}
+      alCerrar={cerrar}
       etiquetaCerrar={t.cerrar}
       testID="hoja-pausa-rapida"
     >
@@ -221,7 +226,8 @@ export function HojaPausaRapida({
         <Boton
           etiqueta={t.cerrar}
           tipo="texto"
-          alPresionar={alCerrar}
+          deshabilitado={crear.isPending}
+          alPresionar={cerrar}
           testID="boton-cancelar-pausa"
         />
       </View>

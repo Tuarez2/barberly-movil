@@ -32,6 +32,7 @@ import { useFreno } from '@/utilidades/freno';
 import {
   useAlternarFavorita,
   useBarberia,
+  useBarberiaListada,
   useBarberosBarberia,
   useServiciosBarberia,
 } from '@/api/barberias';
@@ -80,6 +81,26 @@ import { haptica } from '@/utilidades/haptica';
 import { agruparHorarioSemanal, pausaVisible } from '@/utilidades/horario-barberia';
 import { urlComoLlegar } from '@/utilidades/mapas';
 import { useAhoraVisible } from '@/utilidades/usar-ahora-visible';
+
+// Lo que pinta la cabecera: lo trae la tarjeta de un listado y también el detalle (D-142).
+type Cabecera = Pick<
+  Detalle,
+  | 'id'
+  | 'nombre'
+  | 'direccion'
+  | 'urlPortada'
+  | 'abierta'
+  | 'calificacionPromedio'
+  | 'totalResenas'
+  | 'esFavorita'
+  | 'zonaHoraria'
+  | 'visibleParaClientes'
+  | 'fechaRegresoEn'
+  | 'precioDesde'
+>;
+const SIN_SERVICIOS: ServicioBarberia[] = [];
+const SIN_BARBEROS: BarberoBarberia[] = [];
+const ANCHO_ESTADO_PENDIENTE = 140;
 
 const ALTO_FILA_CABECERA_FIJA = 56;
 const TAMANO_ATRAS = 44;
@@ -130,6 +151,7 @@ function EstadoDetalle() {
   const detalle = useBarberia(id);
   const servicios = useServiciosBarberia(id);
   const barberos = useBarberosBarberia(id);
+  const listada = useBarberiaListada(id);
   const consultas = [detalle, servicios, barberos];
   const noEncontrada = consultas.some(
     (c) => c.error instanceof ErrorApi && c.error.codigo === 'NO_ENCONTRADO',
@@ -292,29 +314,36 @@ function EstadoDetalle() {
     );
   }
 
-  if (!detalle.data || !servicios.data || !barberos.data) {
+  // D-142: con lo que ya trae el listado se pinta la cabecera; lo demás va con su esqueleto. Es la
+  // misma pantalla antes y después, así la portada no se vuelve a montar.
+  const cabecera: Cabecera | null = detalle.data ?? listada;
+  if (!cabecera) {
     return <EsqueletoDetalle altoPortada={altoPortada} alVolver={volver} />;
   }
+  const cargando = !detalle.data || !servicios.data || !barberos.data;
+  const serviciosListos = (!cargando && servicios.data) || SIN_SERVICIOS;
 
   // Sin servicios activos la API manda "0.00": no es un precio, se usa el mínimo cargado o nada.
-  const precioApi = Number(detalle.data.precioDesde) > 0 ? detalle.data.precioDesde : null;
-  const desde = precioApi ?? precioMinimo(servicios.data);
+  const precioApi = Number(cabecera.precioDesde) > 0 ? cabecera.precioDesde : null;
+  const desde = precioApi ?? precioMinimo(serviciosListos);
 
   return (
     <PantallaDetalle
-      barberia={detalle.data}
+      barberia={cabecera}
+      detalle={detalle.data ?? null}
+      cargando={cargando}
       altoPortada={altoPortada}
-      servicios={servicios.data}
+      servicios={serviciosListos}
       servicioInicial={typeof parametros.servicioId === 'string' ? parametros.servicioId : null}
-      barberos={barberos.data}
+      barberos={(!cargando && barberos.data) || SIN_BARBEROS}
       desde={desde}
       enLinea={enLinea}
       recargarConsultas={recargarConsultas}
       aviso={
         <>
-          <BandaSinConexion actualizadoEn={detalle.dataUpdatedAt} zona={detalle.data.zonaHoraria} />
+          <BandaSinConexion actualizadoEn={detalle.dataUpdatedAt} zona={cabecera.zonaHoraria} />
           {parametros.aviso === 'barbero-no-disponible' &&
-          detalle.data.visibleParaClientes &&
+          detalle.data?.visibleParaClientes &&
           detalle.data.publicada !== false &&
           detalle.data.activo !== false ? (
             <Aviso
@@ -349,7 +378,10 @@ function EstadoDetalle() {
 }
 
 interface PropiedadesPantallaDetalle {
-  barberia: Detalle;
+  barberia: Cabecera;
+  detalle: Detalle | null;
+  // Mientras falte el detalle, los servicios o los barberos: nada se puede reservar todavía.
+  cargando: boolean;
   altoPortada: number;
   servicios: ServicioBarberia[];
   // Servicio que llega marcado por la ruta (D-135); si ya no está en la lista, no se marca nada.
@@ -378,6 +410,8 @@ interface PropiedadesPantallaDetalle {
 
 function PantallaDetalle({
   barberia,
+  detalle,
+  cargando,
   altoPortada,
   servicios,
   servicioInicial,
@@ -409,7 +443,7 @@ function PantallaDetalle({
   const [barberoElegidoId, setBarberoElegidoId] = useState<string | null>(null);
   // D-125: las reseñas ya no se eligen; su estado (y el filtro por barbero) vive aquí para conservarse
   // al cambiar de pestaña.
-  const resenas = useResenasDetalle(barberia.id, pestana === 'resenas');
+  const resenas = useResenasDetalle(barberia.id, pestana === 'resenas' && !cargando);
   // Prioridad de la barra: servicio y barbero, solo servicio, solo barbero y «Desde $X».
   const servicioMarcado = barberia.visibleParaClientes
     ? servicios.find((servicio) => servicio.id === servicioElegidoId)
@@ -428,7 +462,10 @@ function PantallaDetalle({
     barberiaId: barberia.id,
     servicioId: servicioMarcado?.id ?? null,
     // La pestaña Horario usa la misma consulta (D-124).
-    habilitado: (pestana === 'barberos' || pestana === 'horario') && barberia.visibleParaClientes,
+    habilitado:
+      !cargando &&
+      (pestana === 'barberos' || pestana === 'horario') &&
+      barberia.visibleParaClientes,
     enfocada,
     zona: barberia.zonaHoraria,
   });
@@ -486,10 +523,10 @@ function PantallaDetalle({
 
   // Si el servicio elegido deja de existir tras una recarga, la selección se descarta.
   const existeServicioElegido = servicios.some((servicio) => servicio.id === servicioElegidoId);
-  if (servicioElegidoId && !existeServicioElegido) setServicioElegidoId(null);
+  if (!cargando && servicioElegidoId && !existeServicioElegido) setServicioElegidoId(null);
   // Lo mismo con el barbero, y si tras una recarga ya no ofrece el servicio marcado.
   const existeBarberoElegido = barberos.some((barbero) => barbero.id === barberoElegidoId);
-  if (barberoElegidoId && !existeBarberoElegido) setBarberoElegidoId(null);
+  if (!cargando && barberoElegidoId && !existeBarberoElegido) setBarberoElegidoId(null);
   if (barberoMarcado && servicioMarcado && !barberoMarcado.servicios.includes(servicioMarcado.id)) {
     setBarberoElegidoId(null);
   }
@@ -576,6 +613,8 @@ function PantallaDetalle({
       >
         <Contenido
           barberia={barberia}
+          detalle={detalle}
+          cargando={cargando}
           servicios={servicios}
           barberos={barberos}
           pestana={pestana}
@@ -630,6 +669,7 @@ function PantallaDetalle({
             <BotonFavorita
               esFavorita={barberia.esFavorita}
               alAlternar={alternarFavorita}
+              deshabilitada={cargando}
               testID="boton-favorita-fijo"
             />
           </View>
@@ -671,7 +711,7 @@ function PantallaDetalle({
         >
           <Boton
             etiqueta={barraTurno ? t.reservarEseTurno : t.reservar}
-            deshabilitado={!enLinea}
+            deshabilitado={!enLinea || cargando}
             alPresionar={
               barraTurno
                 ? () =>
@@ -740,7 +780,9 @@ function BotonAtras({
 }
 
 interface PropiedadesContenido {
-  barberia: Detalle;
+  barberia: Cabecera;
+  detalle: Detalle | null;
+  cargando: boolean;
   servicios: ServicioBarberia[];
   barberos: BarberoBarberia[];
   pestana: Pestana;
@@ -769,6 +811,8 @@ interface PropiedadesContenido {
 
 function Contenido({
   barberia,
+  detalle,
+  cargando,
   servicios,
   barberos,
   pestana,
@@ -801,7 +845,12 @@ function Contenido({
   const tipoTitulo = fontScale > 1.3 ? tipografia.tituloDetalle : tipografia.nombrePortada;
   const serviciosConFoto = algunServicioConFoto(servicios);
   const pausada = !barberia.visibleParaClientes;
-  const estado = estadoAperturaBarberia(barberia);
+  // La hora de cierre y los horarios solo vienen en el detalle; «cerrada temporalmente», no.
+  const datosEstado =
+    detalle ?? (pausada ? { ...barberia, cierraA: null, horarios: [], cierres: [] } : null);
+  const estado = datosEstado ? estadoAperturaBarberia(datosEstado) : null;
+  // Si la cabecera salió del listado, ya estaba a la vista: no entra en cascada.
+  const [sinEntrada] = useState(cargando);
   const avisoPausada = pausada
     ? barberia.fechaRegresoEn
       ? t.cerradaTemporalmenteRegreso(diaMesLocal(barberia.fechaRegresoEn, barberia.zonaHoraria))
@@ -819,8 +868,10 @@ function Contenido({
     }
   };
   // "Cómo llegar": Google Maps con las coordenadas, o con la dirección si no hay (D-58).
-  const comoLlegar = () => void abrirUrl(urlComoLlegar(barberia), t.sinApp);
-  const whatsapp = urlWhatsappContacto(barberia.telefono);
+  const comoLlegar = () => {
+    if (detalle) void abrirUrl(urlComoLlegar(detalle), t.sinApp);
+  };
+  const whatsapp = detalle ? urlWhatsappContacto(detalle.telefono) : null;
   const trabajosRecientes = (() => {
     const vistos = new Set<string>();
     const lista: { id: string; url: string; barbero: BarberoBarberia }[] = [];
@@ -925,6 +976,7 @@ function Contenido({
           flotante
           esFavorita={barberia.esFavorita}
           alAlternar={alAlternarFavorita}
+          deshabilitada={cargando}
           testID="boton-favorita"
         />
       </View>
@@ -950,25 +1002,31 @@ function Contenido({
             testID="aviso-favorita"
           />
         ) : null}
-        <Entrada indice={0}>
+        <Entrada indice={0} duracion={sinEntrada ? 0 : movimiento.duracionBase}>
           <View style={estilos.datos}>
             <View style={estilos.filaEstado}>
-              <View style={estilos.estadoBarberia}>
-                <View
-                  style={[
-                    estilos.punto,
-                    {
-                      backgroundColor:
-                        !pausada && barberia.abierta
-                          ? colores.colorExito
-                          : colores.colorTextoSecundario,
-                    },
-                  ]}
-                />
-                <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
-                  {estado}
-                </Text>
-              </View>
+              {estado === null ? (
+                <View style={estilos.estadoBarberia} testID="estado-barberia-pendiente">
+                  <Esqueleto ancho={ANCHO_ESTADO_PENDIENTE} alto={tipografia.ayuda.fontSize} />
+                </View>
+              ) : (
+                <View style={estilos.estadoBarberia}>
+                  <View
+                    style={[
+                      estilos.punto,
+                      {
+                        backgroundColor:
+                          !pausada && barberia.abierta
+                            ? colores.colorExito
+                            : colores.colorTextoSecundario,
+                      },
+                    ]}
+                  />
+                  <Text style={[tipografia.ayudaFuerte, { color: colores.colorTextoSecundario }]}>
+                    {estado}
+                  </Text>
+                </View>
+              )}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
@@ -1023,25 +1081,35 @@ function Contenido({
                 {barberia.direccion}
               </Text>
             </View>
-            <View style={estilos.accionesRapidas}>
-              <AccionChica
-                etiqueta={t.comoLlegar}
-                alPresionar={comoLlegar}
-                testID="boton-como-llegar"
-              />
-              {whatsapp ? (
-                <BotonWhatsapp
-                  etiqueta={t.whatsapp}
-                  alPresionar={() => void abrirUrl(whatsapp, t.sinWhatsapp)}
-                  testID="boton-whatsapp-detalle"
-                />
-              ) : null}
-            </View>
-            {errorEnlace ? (
-              <Aviso tipo="informacion" mensaje={errorEnlace} testID="aviso-sin-app" />
-            ) : null}
-            <EnlacesRedesSociales redes={[barberia.redesSociales]} variante="detalle-barberia" />
-            {barberia.descripcion ? <DescripcionBarberia texto={barberia.descripcion} /> : null}
+            {detalle ? (
+              <>
+                <View style={estilos.accionesRapidas}>
+                  <AccionChica
+                    etiqueta={t.comoLlegar}
+                    alPresionar={comoLlegar}
+                    testID="boton-como-llegar"
+                  />
+                  {whatsapp ? (
+                    <BotonWhatsapp
+                      etiqueta={t.whatsapp}
+                      alPresionar={() => void abrirUrl(whatsapp, t.sinWhatsapp)}
+                      testID="boton-whatsapp-detalle"
+                    />
+                  ) : null}
+                </View>
+                {errorEnlace ? (
+                  <Aviso tipo="informacion" mensaje={errorEnlace} testID="aviso-sin-app" />
+                ) : null}
+                <EnlacesRedesSociales redes={[detalle.redesSociales]} variante="detalle-barberia" />
+                {detalle.descripcion ? <DescripcionBarberia texto={detalle.descripcion} /> : null}
+              </>
+            ) : (
+              <View style={estilos.accionesRapidas} testID="acciones-barberia-pendientes">
+                <View style={estilos.accionPendiente}>
+                  <Esqueleto alto={TAMANO_ATRAS} radio={radios.radioTotal} />
+                </View>
+              </View>
+            )}
           </View>
         </Entrada>
 
@@ -1091,72 +1159,87 @@ function Contenido({
           </Entrada>
         ) : null}
 
-        <View onLayout={alMedirPestanas}>
-          <Entrada indice={1}>
-            <Segmentado
-              opciones={PESTANAS}
-              activa={pestana}
-              alElegir={alElegirPestana}
-              testID="pestanas"
-            />
-          </Entrada>
-        </View>
+        {cargando || !detalle ? (
+          <View
+            accessible
+            accessibilityLabel={t.cargando}
+            accessibilityRole="progressbar"
+            style={estilos.pendiente}
+            testID="esqueleto-detalle"
+          >
+            <Esqueleto alto={ALTO_SEGMENTADO} radio={radios.radioTotal} />
+            <FilasEsqueleto />
+          </View>
+        ) : (
+          <>
+            <View onLayout={alMedirPestanas}>
+              <Entrada indice={1}>
+                <Segmentado
+                  opciones={PESTANAS}
+                  activa={pestana}
+                  alElegir={alElegirPestana}
+                  testID="pestanas"
+                />
+              </Entrada>
+            </View>
 
-        {/* La clave hace que el contenido de cada pestaña entre de nuevo (D-26). */}
-        <Entrada key={pestana} indice={2}>
-          {pestana === 'servicios' ? (
-            <View style={{ gap: espacios.espacio3 }} testID="seccion-servicios">
-              {servicios.length === 0 ? (
-                <Vacio texto={t.sinServicios} />
+            {/* La clave hace que el contenido de cada pestaña entre de nuevo (D-26). */}
+            <Entrada key={pestana} indice={2}>
+              {pestana === 'servicios' ? (
+                <View style={{ gap: espacios.espacio3 }} testID="seccion-servicios">
+                  {servicios.length === 0 ? (
+                    <Vacio texto={t.sinServicios} />
+                  ) : (
+                    servicios.map((servicio) => (
+                      <FilaServicio
+                        key={servicio.id}
+                        servicio={servicio}
+                        conFoto={serviciosConFoto}
+                        pista={pausada ? undefined : t.pistaServicio}
+                        seleccionada={pausada ? undefined : idServicioElegido === servicio.id}
+                        alPresionar={pausada ? undefined : () => alElegirServicio(servicio.id)}
+                      />
+                    ))
+                  )}
+                  {!pausada ? <TarjetaAsesor origen="barberia" alAbrir={alAbrirAsesor} /> : null}
+                </View>
+              ) : pestana === 'barberos' ? (
+                <View style={{ gap: espacios.espacio3 }} testID="seccion-barberos">
+                  {barberos.length === 0 ? (
+                    <Vacio texto={t.sinBarberos} />
+                  ) : (
+                    barberos.map((barbero) => (
+                      <FilaBarbero
+                        key={barbero.id}
+                        barbero={barbero}
+                        turno={pausada ? undefined : estadoTurno(barbero.id)}
+                        elegido={idBarberoElegido === barbero.id}
+                        noOfrece={
+                          servicioMarcado && !barbero.servicios.includes(servicioMarcado.id)
+                            ? servicioMarcado.nombre
+                            : null
+                        }
+                        pista={pausada ? undefined : t.pistaBarbero}
+                        alElegir={pausada ? undefined : () => alElegirBarbero(barbero.id)}
+                        alVerTrabajos={() => alVerTrabajos(barbero)}
+                      />
+                    ))
+                  )}
+                </View>
+              ) : pestana === 'resenas' ? (
+                <SeccionResenas
+                  barberia={detalle}
+                  servicios={servicios}
+                  estado={resenas}
+                  enLinea={enLinea}
+                  alReservarResena={alReservarResena}
+                />
               ) : (
-                servicios.map((servicio) => (
-                  <FilaServicio
-                    key={servicio.id}
-                    servicio={servicio}
-                    conFoto={serviciosConFoto}
-                    pista={pausada ? undefined : t.pistaServicio}
-                    seleccionada={pausada ? undefined : idServicioElegido === servicio.id}
-                    alPresionar={pausada ? undefined : () => alElegirServicio(servicio.id)}
-                  />
-                ))
+                <HorarioBarberia barberia={detalle} primerTurno={primerTurno} />
               )}
-              {!pausada ? <TarjetaAsesor origen="barberia" alAbrir={alAbrirAsesor} /> : null}
-            </View>
-          ) : pestana === 'barberos' ? (
-            <View style={{ gap: espacios.espacio3 }} testID="seccion-barberos">
-              {barberos.length === 0 ? (
-                <Vacio texto={t.sinBarberos} />
-              ) : (
-                barberos.map((barbero) => (
-                  <FilaBarbero
-                    key={barbero.id}
-                    barbero={barbero}
-                    turno={pausada ? undefined : estadoTurno(barbero.id)}
-                    elegido={idBarberoElegido === barbero.id}
-                    noOfrece={
-                      servicioMarcado && !barbero.servicios.includes(servicioMarcado.id)
-                        ? servicioMarcado.nombre
-                        : null
-                    }
-                    pista={pausada ? undefined : t.pistaBarbero}
-                    alElegir={pausada ? undefined : () => alElegirBarbero(barbero.id)}
-                    alVerTrabajos={() => alVerTrabajos(barbero)}
-                  />
-                ))
-              )}
-            </View>
-          ) : pestana === 'resenas' ? (
-            <SeccionResenas
-              barberia={barberia}
-              servicios={servicios}
-              estado={resenas}
-              enLinea={enLinea}
-              alReservarResena={alReservarResena}
-            />
-          ) : (
-            <HorarioBarberia barberia={barberia} primerTurno={primerTurno} />
-          )}
-        </Entrada>
+            </Entrada>
+          </>
+        )}
       </View>
     </>
   );
@@ -1587,6 +1670,24 @@ function HorarioBarberia({
 }
 
 // Misma forma que el detalle mientras cargan las tres consultas (D-26).
+function FilasEsqueleto() {
+  return (
+    <>
+      {[0, 1, 2].map((fila) => (
+        <View key={fila} style={estilos.filaEsqueleto}>
+          <Esqueleto ancho={72} alto={72} radio={radios.radioBoton} />
+          <View style={estilos.datosEsqueleto}>
+            <Esqueleto ancho="60%" alto={tipografia.titulo.lineHeight} />
+            <Esqueleto ancho="90%" alto={tipografia.textoChico.lineHeight} />
+            <Esqueleto ancho="35%" alto={tipografia.textoChico.lineHeight} />
+          </View>
+          <Esqueleto ancho={48} alto={tipografia.cuerpoFuerte.lineHeight} />
+        </View>
+      ))}
+    </>
+  );
+}
+
 function EsqueletoDetalle({
   altoPortada,
   alVolver,
@@ -1609,17 +1710,7 @@ function EsqueletoDetalle({
         <Esqueleto ancho="75%" alto={tipografia.tituloPantalla.lineHeight} />
         <Esqueleto ancho="55%" alto={tipografia.detalle.lineHeight} />
         <Esqueleto alto={ALTO_SEGMENTADO} radio={radios.radioTotal} />
-        {[0, 1, 2].map((fila) => (
-          <View key={fila} style={estilos.filaEsqueleto}>
-            <Esqueleto ancho={72} alto={72} radio={radios.radioBoton} />
-            <View style={estilos.datosEsqueleto}>
-              <Esqueleto ancho="60%" alto={tipografia.titulo.lineHeight} />
-              <Esqueleto ancho="90%" alto={tipografia.textoChico.lineHeight} />
-              <Esqueleto ancho="35%" alto={tipografia.textoChico.lineHeight} />
-            </View>
-            <Esqueleto ancho={48} alto={tipografia.cuerpoFuerte.lineHeight} />
-          </View>
-        ))}
+        <FilasEsqueleto />
       </View>
     </View>
   );
@@ -1665,6 +1756,8 @@ const estilos = StyleSheet.create({
     paddingHorizontal: espacios.espacio5,
   },
   cuerpoEsqueleto: { marginTop: espacios.espacio4 },
+  pendiente: { gap: espacios.espacio4 },
+  accionPendiente: { flex: 1 },
   datos: { gap: espacios.espacioCompacto },
   filaEstado: {
     alignItems: 'center',

@@ -16,6 +16,7 @@ import { useMisInvitaciones } from '@/api/invitaciones';
 import { Aviso } from '@/componentes/aviso';
 import { BotonCircular } from '@/componentes/boton-circular';
 import { Entrada } from '@/componentes/entrada';
+import { Esqueleto } from '@/componentes/esqueleto';
 import { FilaOpcion } from '@/componentes/fila-opcion';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
@@ -52,6 +53,8 @@ import { haptica } from '@/utilidades/haptica';
 import { abrirEnlacePanel, urlPanel } from '@/utilidades/panel-web';
 
 const t = textos.perfil;
+const ANCHO_VALOR_PENDIENTE = 56;
+const ALTO_VALOR_PENDIENTE = 12;
 const tHoja = textos.perfil.hojaRetirar;
 const tSalir = textos.perfil.hojaSalir;
 
@@ -219,7 +222,10 @@ export default function Perfil() {
   if (!perfil) return <PantallaCarga />;
 
   // D-139: si la consulta falla, «Contraseña» no se esconde: la pantalla ofrece «Reintentar».
+  // D-142: la fila ocupa su sitio desde el inicio para que nada se mueva al saberlo.
   const conCorreo = metodos.data ? metodos.data.correo : metodos.isError;
+  const sabiendoMetodos = !metodos.data && !metodos.isError;
+  const soloGoogle = Boolean(metodos.data && !metodos.data.correo && metodos.data.google);
   const hayPanel = Boolean(urlPanel());
   const invitacionesPendientes = invitaciones.data?.length ?? 0;
   const versionApp = Constants.expoConfig?.version ?? '1.0.0';
@@ -407,12 +413,25 @@ export default function Perfil() {
               alPresionar={() => frenar(() => router.push(rutas.notificaciones))}
               testID="boton-abrir-preferencias-notificaciones"
             />
-            {conCorreo ? (
+            {sabiendoMetodos ? (
+              <FilaOpcion
+                icono="llave"
+                etiqueta={t.contrasena}
+                derecha={<Esqueleto ancho={ANCHO_VALOR_PENDIENTE} alto={ALTO_VALOR_PENDIENTE} />}
+                testID="fila-contrasena-pendiente"
+              />
+            ) : conCorreo ? (
               <FilaOpcion
                 icono="llave"
                 etiqueta={t.contrasena}
                 alPresionar={() => frenar(() => router.push(rutas.cambiarClave))}
                 testID="boton-abrir-cambiar-clave"
+              />
+            ) : soloGoogle ? (
+              <FilaOpcion
+                icono="llave"
+                etiqueta={t.entrasConGoogle}
+                testID="fila-entra-con-google"
               />
             ) : null}
             {invitacionesPendientes > 0 ? (

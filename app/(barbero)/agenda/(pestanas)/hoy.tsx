@@ -76,7 +76,7 @@ const ALTOS_ESQUELETO = [42, 66, 66, 42];
 export default function Hoy() {
   const { perfil, activa } = useSesion();
   // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!perfil || !activa) return <PantallaCarga />;
+  if (!perfil || !activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
   return (
     <ConZona barberiaId={activa.barberia.id}>
       {(zona) => (

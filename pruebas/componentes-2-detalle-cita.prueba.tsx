@@ -120,7 +120,8 @@ describe('App 2.0: HojaInferior (72:681, RES-10)', () => {
     await render(hoja(true));
 
     const estilo = estiloPlano(screen.getByTestId('hoja-inferior-contenido'));
-    expect(estilo.transform).toBeUndefined();
+    // D-142: el único desplazamiento es el del dedo en el asa; en reposo es 0.
+    expect(estilo.transform).toEqual([{ translateY: 0 }]);
     expect(estilo).toHaveProperty('opacity');
   });
 });

@@ -1,6 +1,7 @@
 // Listado y detalle publicos de barberias (BUS-01 a BUS-08, D-07, D-32). Exigen sesion (Pub, §10.2).
 import {
   keepPreviousData,
+  notifyManager,
   type QueryClient,
   skipToken,
   useInfiniteQuery,
@@ -8,11 +9,15 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
+import { useCallback, useSyncExternalStore } from 'react';
+
+import { useListaAnterior } from './lista-anterior';
 
 import { almacenSesion } from './almacen-sesion';
 import { pedir } from './cliente';
 import type {
   BarberiaListada,
+  BarberiaPorEstilo,
   BarberoBarberia,
   CodigoEstiloCorte,
   DetalleBarberia,
@@ -93,7 +98,7 @@ function sinUbicacion(filtros: FiltrosBarberias): string {
 }
 
 export function useBarberias(filtros: FiltrosBarberias) {
-  return useInfiniteQuery({
+  const consulta = useInfiniteQuery({
     // Las coordenadas viven solo en la caché en memoria; nada se persiste (RN-BUS-A).
     queryKey: [...CLAVE_BARBERIAS, 'lista', filtros],
     // D-140: la señal corta las búsquedas de letras anteriores.
@@ -101,13 +106,11 @@ export function useBarberias(filtros: FiltrosBarberias) {
       listarBarberias(filtros, pageParam, LIMITE_BARBERIAS, signal),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
-    // D-118: al llegar la ubicación sin que cambie nada más, se conservan los datos anteriores y la
-    // lista no vuelve al esqueleto ni salta; cualquier otro cambio de filtros carga como siempre.
-    placeholderData: (anterior, consultaAnterior) => {
-      const previos = consultaAnterior?.queryKey[2] as FiltrosBarberias | undefined;
-      return previos && sinUbicacion(previos) === sinUbicacion(filtros) ? anterior : undefined;
-    },
+    // D-142: la lista anterior se sigue viendo hasta que llega la nueva.
+    placeholderData: keepPreviousData,
   });
+  // D-118: la ubicación que llega sin que cambie nada más no cuenta como otra lista.
+  return { ...consulta, ...useListaAnterior(consulta, sinUbicacion(filtros)) };
 }
 
 // Detalle, servicios y barberos se piden aparte y en paralelo (busqueda.md, Duda 4; T2.13).
@@ -258,6 +261,63 @@ export function useProximosTurnosBarberia(
     retry: false,
     placeholderData: keepPreviousData,
   });
+}
+
+// D-142: los datos de una barbería se piden al apoyar el dedo en su tarjeta, con las mismas claves
+// que su pantalla: lo que esté fresco o en camino no se pide de nuevo.
+export function useAnticiparBarberia() {
+  const cliente = useQueryClient();
+  return useCallback(
+    (id: string) => {
+      void cliente.prefetchQuery({
+        queryKey: claveBarberia(id),
+        queryFn: () => obtenerBarberia(id),
+      });
+      void cliente.prefetchQuery({
+        queryKey: claveServicios(id),
+        queryFn: () => listarServiciosBarberia(id),
+      });
+      void cliente.prefetchQuery({
+        queryKey: claveBarberos(id),
+        queryFn: () => listarBarberosBarberia(id),
+      });
+    },
+    [cliente],
+  );
+}
+
+// La barbería tal como la trae alguno de los listados ya leídos (Explorar, Ver todas, Favoritas o
+// «Dónde hacértelo»); si está en varios, el más reciente.
+export function buscarBarberiaListada(cliente: QueryClient, id: string): BarberiaListada | null {
+  type Fila = BarberiaListada | BarberiaPorEstilo;
+  let hallada: BarberiaListada | null = null;
+  let desde = -1;
+  const listados = cliente.getQueryCache().findAll({
+    predicate: ({ queryKey }) =>
+      (queryKey[0] === CLAVE_BARBERIAS[0] && queryKey[1] === 'lista') ||
+      (queryKey[0] === 'asesor' && queryKey[1] === 'barberias'),
+  });
+  for (const listado of listados) {
+    if (listado.state.dataUpdatedAt <= desde) continue;
+    const datos = listado.state.data as { pages?: { datos: Fila[] }[] } | undefined;
+    for (const fila of datos?.pages?.flatMap((pagina) => pagina.datos) ?? []) {
+      const barberia = 'barberia' in fila ? fila.barberia : fila;
+      if (barberia.id !== id) continue;
+      hallada = barberia;
+      desde = listado.state.dataUpdatedAt;
+    }
+  }
+  return hallada;
+}
+
+// Para pintar la cabecera mientras llega el detalle; sigue a los cambios de la caché (el corazón).
+export function useBarberiaListada(id: string): BarberiaListada | null {
+  const cliente = useQueryClient();
+  const suscribir = useCallback(
+    (avisar: () => void) => cliente.getQueryCache().subscribe(notifyManager.batchCalls(avisar)),
+    [cliente],
+  );
+  return useSyncExternalStore(suscribir, () => buscarBarberiaListada(cliente, id));
 }
 
 // Favoritas (BUS-09, D-58): PUT/DELETE /barberias/:id/favorito, idempotentes, responden 204.
