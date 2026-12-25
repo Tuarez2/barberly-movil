@@ -1,5 +1,6 @@
 // Ver todas (T8.20, BUS-01, BUS-03, BUS-04, BUS-09, D-58): la lista completa de barberías, vertical y
 // con scroll infinito, con los mismos filtros que Explorar.
+import { useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
 import { FlatList, RefreshControl, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +17,7 @@ import {
 import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { Atenuado } from '@/componentes/atenuado';
 import { BotonCircular } from '@/componentes/boton-circular';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
@@ -61,7 +63,15 @@ export default function VerTodasBarberias() {
   const favorita = useAlternarFavorita();
   // D-140: al volver, en silencio.
   useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
-  const barberias = barberiasUnicas(consulta.data?.pages);
+  const barberias =
+    consulta.desactualizada && consulta.fetchStatus === 'paused'
+      ? []
+      : barberiasUnicas(consulta.data?.pages);
+  const lista = useRef<FlatList<BarberiaListada>>(null);
+  // D-142: los resultados nuevos se ven desde el principio.
+  useEffect(() => {
+    lista.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [consulta.clavePintada]);
   const mostrarErrorRefresco =
     barberias.length > 0 && consulta.isRefetchError && !consulta.isFetchNextPageError;
   const [linea1, resto] = textos.verTodas.titulo;
@@ -77,13 +87,14 @@ export default function VerTodasBarberias() {
   };
 
   const cargarMas = () => {
+    if (consulta.isPlaceholderData) return;
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
       void consulta.fetchNextPage();
     }
   };
 
   const vacio = () => {
-    if (consulta.isPending) {
+    if (consulta.isPending || consulta.desactualizada) {
       return (
         <View
           accessibilityLabel={t.cargando}
@@ -135,6 +146,7 @@ export default function VerTodasBarberias() {
     <View style={[estilos.pantalla, { backgroundColor: colores.colorFondo }]}>
       <FondoBarraEstado />
       <FlatList
+        ref={lista}
         testID="todas-barberias"
         data={barberias}
         keyExtractor={(barberia) => barberia.id}
@@ -168,18 +180,20 @@ export default function VerTodasBarberias() {
           </View>
         }
         renderItem={({ item }) => (
-          <TarjetaBarberia
-            barberia={item}
-            ancho="100%"
-            portadaRecta
-            alAlternarFavorita={alternarFavorita}
-            alApoyar={() => anticipar(item.id)}
-            alPresionar={() =>
-              frenar(() =>
-                router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),
-              )
-            }
-          />
+          <Atenuado activo={consulta.desactualizada}>
+            <TarjetaBarberia
+              barberia={item}
+              ancho="100%"
+              portadaRecta
+              alAlternarFavorita={alternarFavorita}
+              alApoyar={() => anticipar(item.id)}
+              alPresionar={() =>
+                frenar(() =>
+                  router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),
+                )
+              }
+            />
+          </Atenuado>
         )}
         ListEmptyComponent={vacio()}
         ListFooterComponent={

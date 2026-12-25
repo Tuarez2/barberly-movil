@@ -8,6 +8,9 @@ export const movimiento = {
   duracionGiroPoste: 800,
   duracionGiro: 900,
   escalonado: 40,
+  // D-142: la cascada tiene como máximo 4 pasos; los demás entran con el cuarto.
+  pasosCascada: 4,
+  opacidadAtenuada: 0.45,
   desplazamientoEntrada: 8,
   escalaPresionado: 0.97,
   opacidadPresionado: 0.1,

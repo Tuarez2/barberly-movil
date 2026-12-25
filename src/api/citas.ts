@@ -17,6 +17,7 @@ import { useAgenda } from '@/agenda/agenda';
 import { sumarDias } from '@/utilidades/fechas';
 
 import { claveBarberia, paginaSiguiente } from './barberias';
+import { useListaAnterior } from './lista-anterior';
 import { ErrorApi, pedir, urlApi } from './cliente';
 import { invalidarDisponibilidadTodasBarberias } from './disponibilidad';
 import { crearFormularioImagen } from './subida-archivo';
@@ -171,9 +172,14 @@ export function useMisCitas({
   // D-115: quien explora sin cuenta no lanza esta consulta privada.
   habilitada?: boolean;
 }) {
-  return useInfiniteQuery({
+  const consulta = useInfiniteQuery({
     enabled: habilitada,
     queryKey: [...CLAVE_MIS_CITAS, { estados, desdeAhora }],
+    // D-142: al cambiar el filtro se sigue viendo la lista anterior; entre Próximas e Historial no.
+    placeholderData: <T>(anterior: T, consultaAnterior?: { queryKey: readonly unknown[] }) => {
+      const previa = consultaAnterior?.queryKey[2] as { desdeAhora: boolean } | undefined;
+      return previa?.desdeAhora === desdeAhora ? anterior : undefined;
+    },
     queryFn: async ({ pageParam }) => {
       const desde = desdeAhora ? (pageParam.desde ?? new Date().toISOString()) : undefined;
       const respuesta = await listarMisCitas({ estados, desde }, pageParam.pagina);
@@ -185,6 +191,7 @@ export function useMisCitas({
       return siguiente ? { pagina: siguiente, desde: ultima.desde } : undefined;
     },
   });
+  return { ...consulta, ...useListaAnterior(consulta, `${desdeAhora}:${estados.join(',')}`) };
 }
 
 // Perfil (D-138): una sola consulta da la última cita completada y cuántas van. La API ordena el

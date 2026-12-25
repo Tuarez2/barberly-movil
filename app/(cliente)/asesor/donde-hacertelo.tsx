@@ -16,11 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFreno } from '@/utilidades/freno';
-import {
-  type BarberiaPorEstilo,
-  LIMITE_BARBERIAS_ESTILO,
-  useBarberiasPorEstilo,
-} from '@/api/asesor';
+import { type BarberiaPorEstilo, useBarberiasPorEstilo } from '@/api/asesor';
 import { useAnticiparBarberia } from '@/api/barberias';
 import { esCodigoEstiloCorte, ESTILOS_CORTE } from '@/api/contrato';
 import { avisoCercania, seccionCercania } from '@/asesor/cercania';
@@ -30,7 +26,7 @@ import { TarjetaBarberiaEstilo } from '@/asesor/tarjeta-barberia-estilo';
 import { useUbicacionCercanas } from '@/asesor/usar-ubicacion-cercanas';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
-import { Entrada } from '@/componentes/entrada';
+import { Entrada, useCascadaInicial } from '@/componentes/entrada';
 import { Icono } from '@/componentes/icono';
 import { EsqueletoTarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
@@ -92,6 +88,7 @@ export default function DondeHacertelo() {
   const consulta = sinCercania ? porPrecio : cercana;
   const opciones = consulta.data?.pages.flatMap((pagina) => pagina.datos) ?? [];
   const total = consulta.data?.pages[0]?.meta.total ?? 0;
+  const cascada = useCascadaInicial(opciones.length > 0);
   // Mientras llega la lista ordenada se ve la anterior, que no trae distancias.
   const ordenando = consulta.isPlaceholderData && consulta.isFetching;
   const conUbicacion =
@@ -340,7 +337,7 @@ export default function DondeHacertelo() {
         renderItem={({ item, index }) => {
           const seccion = seccionCercania(opciones, index, conUbicacion);
           return (
-            <Entrada indice={(index % LIMITE_BARBERIAS_ESTILO) + 1}>
+            <Entrada indice={index + 1} animar={cascada}>
               <View style={estilos.fila}>
                 {seccion ? (
                   <Text

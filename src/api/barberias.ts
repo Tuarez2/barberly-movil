@@ -11,6 +11,8 @@ import {
 } from '@tanstack/react-query';
 import { useCallback, useSyncExternalStore } from 'react';
 
+import { useListaAnterior } from './lista-anterior';
+
 import { almacenSesion } from './almacen-sesion';
 import { pedir } from './cliente';
 import type {
@@ -96,7 +98,7 @@ function sinUbicacion(filtros: FiltrosBarberias): string {
 }
 
 export function useBarberias(filtros: FiltrosBarberias) {
-  return useInfiniteQuery({
+  const consulta = useInfiniteQuery({
     // Las coordenadas viven solo en la caché en memoria; nada se persiste (RN-BUS-A).
     queryKey: [...CLAVE_BARBERIAS, 'lista', filtros],
     // D-140: la señal corta las búsquedas de letras anteriores.
@@ -104,13 +106,11 @@ export function useBarberias(filtros: FiltrosBarberias) {
       listarBarberias(filtros, pageParam, LIMITE_BARBERIAS, signal),
     initialPageParam: 1,
     getNextPageParam: (ultima) => paginaSiguiente(ultima.meta),
-    // D-118: al llegar la ubicación sin que cambie nada más, se conservan los datos anteriores y la
-    // lista no vuelve al esqueleto ni salta; cualquier otro cambio de filtros carga como siempre.
-    placeholderData: (anterior, consultaAnterior) => {
-      const previos = consultaAnterior?.queryKey[2] as FiltrosBarberias | undefined;
-      return previos && sinUbicacion(previos) === sinUbicacion(filtros) ? anterior : undefined;
-    },
+    // D-142: la lista anterior se sigue viendo hasta que llega la nueva.
+    placeholderData: keepPreviousData,
   });
+  // D-118: la ubicación que llega sin que cambie nada más no cuenta como otra lista.
+  return { ...consulta, ...useListaAnterior(consulta, sinUbicacion(filtros)) };
 }
 
 // Detalle, servicios y barberos se piden aparte y en paralelo (busqueda.md, Duda 4; T2.13).

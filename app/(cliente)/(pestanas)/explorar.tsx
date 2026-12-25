@@ -24,7 +24,6 @@ import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
 import {
   CLAVE_BARBERIAS,
-  LIMITE_BARBERIAS,
   useAlternarFavorita,
   useAnticiparBarberia,
   useBarberias,
@@ -36,7 +35,8 @@ import { BandaSinConexion } from '@/componentes/banda-sin-conexion';
 import { Boton } from '@/componentes/boton';
 import { CampanaNotificaciones } from '@/componentes/campana-notificaciones';
 import { Chip } from '@/componentes/chip';
-import { Entrada } from '@/componentes/entrada';
+import { Atenuado } from '@/componentes/atenuado';
+import { Entrada, useCascadaInicial } from '@/componentes/entrada';
 import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { FilaHorizontalDesvanecida } from '@/componentes/fila-horizontal-desvanecida';
@@ -164,6 +164,12 @@ export default function Explorar() {
   });
   const favorita = useAlternarFavorita();
   useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
+  const cascada = useCascadaInicial(Boolean(consulta.data));
+  const carrusel = useRef<FlatList<BarberiaListada>>(null);
+  // D-142: los resultados nuevos se ven desde el principio.
+  useEffect(() => {
+    carrusel.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [consulta.clavePintada]);
 
   // D-118, RN-BUS-A: si el permiso ya estaba concedido, la distancia llega sola y en segundo plano;
   // nunca se pide aquí (solo «Cerca de ti»). No cambia el orden ni marca ningún chip, y si «Cerca de
@@ -190,7 +196,11 @@ export default function Explorar() {
   // D-115: el invitado no tiene perfil y Explorar le sirve igual.
   if (!perfil && !invitado) return <PantallaCarga />;
 
-  const barberias = barberiasUnicas(consulta.data?.pages);
+  // D-142: sin red la lista anterior no se queda como si fuera el resultado.
+  const barberias =
+    consulta.desactualizada && consulta.fetchStatus === 'paused'
+      ? []
+      : barberiasUnicas(consulta.data?.pages);
   const hayFiltros = hayFiltrosActivos(filtros, busqueda);
   const buscandoTexto = filtros.texto.trim() !== '';
   const proxima = proximas.data?.pages[0]?.datos[0];
@@ -270,6 +280,7 @@ export default function Explorar() {
   };
 
   const cargarMas = () => {
+    if (consulta.isPlaceholderData) return;
     if (consulta.hasNextPage && !consulta.isFetchingNextPage && !consulta.isFetchNextPageError) {
       void consulta.fetchNextPage();
     }
@@ -298,7 +309,8 @@ export default function Explorar() {
         />
       );
     }
-    if (consulta.isPending) return esqueletos('esqueleto');
+    // Si antes no había nada que conservar, se carga como la primera vez.
+    if (consulta.isPending || consulta.desactualizada) return esqueletos('esqueleto');
     if (consulta.isError) {
       return (
         <EstadoError
@@ -661,40 +673,43 @@ export default function Explorar() {
                   </Pressable>
                 </View>
               </Entrada>
-              <FlatList
-                horizontal
-                keyboardShouldPersistTaps="handled"
-                testID="lista-barberias"
-                {...alDeslizar}
-                data={barberias}
-                keyExtractor={(barberia) => barberia.id}
-                renderItem={({ item, index }) => (
-                  <Entrada indice={index % LIMITE_BARBERIAS}>
-                    <TarjetaBarberia
-                      barberia={item}
-                      ancho={anchoTarjeta}
-                      portadaRecta
-                      alAlternarFavorita={alternarFavorita}
-                      alApoyar={() => anticipar(item.id)}
-                      alPresionar={() =>
-                        frenar(() =>
-                          router.push({
-                            pathname: '/(cliente)/barberias/[id]',
-                            params: { id: item.id },
-                          }),
-                        )
-                      }
-                    />
-                  </Entrada>
-                )}
-                ListFooterComponent={
-                  consulta.isFetchingNextPage ? esqueletos('esqueleto-mas') : undefined
-                }
-                onEndReached={cargarMas}
-                onEndReachedThreshold={0.5}
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={estilos.carrusel}
-              />
+              <Atenuado activo={consulta.desactualizada}>
+                <FlatList
+                  ref={carrusel}
+                  horizontal
+                  keyboardShouldPersistTaps="handled"
+                  testID="lista-barberias"
+                  {...alDeslizar}
+                  data={barberias}
+                  keyExtractor={(barberia) => barberia.id}
+                  renderItem={({ item, index }) => (
+                    <Entrada indice={index} animar={cascada}>
+                      <TarjetaBarberia
+                        barberia={item}
+                        ancho={anchoTarjeta}
+                        portadaRecta
+                        alAlternarFavorita={alternarFavorita}
+                        alApoyar={() => anticipar(item.id)}
+                        alPresionar={() =>
+                          frenar(() =>
+                            router.push({
+                              pathname: '/(cliente)/barberias/[id]',
+                              params: { id: item.id },
+                            }),
+                          )
+                        }
+                      />
+                    </Entrada>
+                  )}
+                  ListFooterComponent={
+                    consulta.isFetchingNextPage ? esqueletos('esqueleto-mas') : undefined
+                  }
+                  onEndReached={cargarMas}
+                  onEndReachedThreshold={0.5}
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={estilos.carrusel}
+                />
+              </Atenuado>
             </>
           ) : (
             vacio()
