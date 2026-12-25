@@ -304,6 +304,31 @@ describe('T10.4: Pausa rápida en Hoy', () => {
     expect(haptica.error).toHaveBeenCalledTimes(1);
   });
 
+  it('D-142: mientras guarda, la hoja no se cierra con «Cerrar», el velo ni el asa', async () => {
+    fijarReloj('2026-11-30T15:07:00.000Z');
+    mockParametros = { pausa: '1' };
+    configurarApi(diaBase());
+    const responder = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation((url, init) =>
+      init.method === 'POST' ? new Promise<Response>(() => {}) : responder(url, init),
+    );
+
+    await renderConConsultas(<Hoy />);
+    await screen.findByTestId('rango-pausa-rapida');
+    await fireEvent.press(screen.getByTestId('boton-confirmar-pausa'));
+    await waitFor(() => expect(screen.getByTestId('boton-cancelar-pausa')).toBeDisabled());
+
+    await fireEvent.press(screen.getByTestId('boton-cancelar-pausa'));
+    await fireEvent.press(screen.getByTestId('hoja-pausa-rapida-velo'));
+    const asa = screen.getByTestId('hoja-pausa-rapida-zona-asa', { includeHiddenElements: true });
+    await fireEvent(asa, 'responderGrant', { nativeEvent: { pageY: 400, timestamp: 0 } });
+    await fireEvent(asa, 'responderMove', { nativeEvent: { pageY: 600, timestamp: 600 } });
+    await fireEvent(asa, 'responderRelease', { nativeEvent: { pageY: 600, timestamp: 600 } });
+
+    // El velo se apaga solo cuando la hoja se está cerrando.
+    expect(screen.getByTestId('hoja-pausa-rapida-velo')).toBeEnabled();
+  });
+
   it('no muestra el botón Pausa cuando se abre otro día desde Semana', async () => {
     fijarReloj('2026-11-30T15:07:00.000Z');
     mockParametros = { fecha: '2026-12-01', pausa: '1' };

@@ -669,6 +669,7 @@ function PantallaDetalle({
             <BotonFavorita
               esFavorita={barberia.esFavorita}
               alAlternar={alternarFavorita}
+              deshabilitada={cargando}
               testID="boton-favorita-fijo"
             />
           </View>
@@ -975,6 +976,7 @@ function Contenido({
           flotante
           esFavorita={barberia.esFavorita}
           alAlternar={alAlternarFavorita}
+          deshabilitada={cargando}
           testID="boton-favorita"
         />
       </View>

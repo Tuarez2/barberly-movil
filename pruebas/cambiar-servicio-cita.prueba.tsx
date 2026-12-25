@@ -288,6 +288,41 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     });
   });
 
+  it.each([
+    ['Cliente', 'hoja-cambiar-cita'],
+    ['Barbero', 'hoja-cambiar-servicio'],
+  ])('D-142 (%s): mientras guarda el servicio, el velo no cierra %s', async (rol, hoja) => {
+    const cita = rol === 'Cliente' ? citaCliente('CONFIRMADA') : citaBarbero('CONFIRMADA');
+    fetchSimulado.mockImplementation((url, opciones) => {
+      const ruta = new URL(url).pathname;
+      if (opciones?.method === 'PATCH') return new Promise<Response>(() => {});
+      if (ruta.endsWith('/ficha-estilo')) return Promise.resolve(respuesta(200, { datos: FICHA }));
+      if (ruta.endsWith('/servicios')) {
+        return Promise.resolve(
+          respuesta(200, { datos: SERVICIOS, meta: { total: SERVICIOS.length } }),
+        );
+      }
+      if (ruta.endsWith('/barberos')) {
+        return Promise.resolve(
+          respuesta(200, { datos: BARBEROS, meta: { total: BARBEROS.length } }),
+        );
+      }
+      return Promise.resolve(respuesta(200, { datos: cita }));
+    });
+
+    await renderConConsultas(rol === 'Cliente' ? <DetalleCitaCliente /> : <DetalleCitaBarbero />);
+    if (rol === 'Cliente') await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-servicio'));
+    await fireEvent.press(await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`));
+    await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
+    await waitFor(() =>
+      expect(screen.getByTestId('boton-confirmar-cambio-servicio')).toBeDisabled(),
+    );
+    await fireEvent.press(screen.getByTestId(`${hoja}-velo`));
+
+    expect(screen.getByTestId(`${hoja}-velo`)).toBeEnabled();
+  });
+
   it('D-83 (Ajuste A, Cliente): en una cita PENDIENTE, "Cambiar cita" va directo a cambiar la hora', async () => {
     fetchSimulado.mockResolvedValue(respuesta(200, { datos: citaCliente('PENDIENTE') }));
     await renderConConsultas(<DetalleCitaCliente />);

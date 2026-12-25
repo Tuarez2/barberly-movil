@@ -128,6 +128,8 @@ describe('D-142: barbería al instante', () => {
     expect(screen.getByTestId('esqueleto-detalle')).toBeTruthy();
     expect(screen.queryByText(textos.detalleBarberia.sinServicios)).toBeNull();
     expect(screen.getByTestId('boton-reservar')).toBeDisabled();
+    // Ni marcarla favorita: cancelaría la carga del detalle.
+    expect(screen.getByTestId('boton-favorita')).toBeDisabled();
 
     await liberar();
 
@@ -135,6 +137,7 @@ describe('D-142: barbería al instante', () => {
     expect(screen.queryByTestId('esqueleto-detalle')).toBeNull();
     expect(screen.getByTestId('boton-como-llegar')).toBeTruthy();
     expect(screen.getByTestId('boton-reservar')).toBeEnabled();
+    expect(screen.getByTestId('boton-favorita')).toBeEnabled();
     // La portada es la misma de antes: no se volvió a montar.
     expect(mockMontajesPortada).toHaveBeenCalledTimes(1);
   });

@@ -99,7 +99,8 @@ export function HojaInferior({
     const distancia = y - inicio;
     const conImpulso = velocidad >= VELOCIDAD_CIERRE && distancia >= DISTANCIA_CON_IMPULSO;
     setSoltadas((veces) => veces + 1);
-    if (distancia >= DISTANCIA_CIERRE || conImpulso) alCerrar();
+    // Pudo cerrarse sola a mitad del arrastre.
+    if (visible && (distancia >= DISTANCIA_CIERRE || conImpulso)) alCerrar();
   };
   // Si tras soltar sigue abierta (no llegó o está guardando), y al abrirse, vuelve a su sitio.
   useEffect(() => {
@@ -141,10 +142,10 @@ export function HojaInferior({
   // El resorte pasa un poco de 1: se recorta para que la hoja no se despegue del borde.
   const estiloHoja = useAnimatedStyle(() =>
     reducir
-      ? { opacity: 1, transform: [{ translateY: arrastre.get() }] }
+      ? { opacity: 1, transform: [{ translateY: Math.max(0, arrastre.get()) }] }
       : {
           transform: [
-            { translateY: Math.max(0, (1 - progreso.get()) * alto.get()) + arrastre.get() },
+            { translateY: Math.max(0, (1 - progreso.get()) * alto.get() + arrastre.get()) },
           ],
         },
   );

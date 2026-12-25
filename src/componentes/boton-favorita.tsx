@@ -12,6 +12,7 @@ interface PropiedadesBotonFavorita {
   alAlternar: () => void;
   // Posición absoluta sobre una portada respetando la zona segura superior; sin ella, en línea.
   flotante?: boolean;
+  deshabilitada?: boolean;
   testID?: string;
 }
 
@@ -23,6 +24,7 @@ export function BotonFavorita({
   esFavorita,
   alAlternar,
   flotante = false,
+  deshabilitada = false,
   testID,
 }: PropiedadesBotonFavorita) {
   const { colores } = useTema();
@@ -33,7 +35,8 @@ export function BotonFavorita({
       accessibilityLabel={
         esFavorita ? textos.explorar.quitarFavorita : textos.explorar.agregarFavorita
       }
-      accessibilityState={{ selected: esFavorita }}
+      accessibilityState={{ selected: esFavorita, disabled: deshabilitada }}
+      disabled={deshabilitada}
       hitSlop={espacios.espacio1}
       onPress={() => {
         haptica.toque();
