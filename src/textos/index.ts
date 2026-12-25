@@ -1018,6 +1018,10 @@ export const textos = {
       otraHora: 'Elegir otra hora',
       sinHora: 'Falta elegir la fecha y la hora.',
       // Plazo de cancelación (RN-13, T9.13, T8.59): fecha relativa sin mencionar "gratis".
+      // D-145: con menos de una hora de plazo, y cuando ya venció.
+      soloPuedesCancelarHasta: (hora: string) => `Solo puedes cancelar hasta las ${hora}`,
+      yaNoPodrasCancelar: 'Con esta hora ya no podrás cancelar ni cambiarla desde la app',
+      barberiaLejos: (km: number) => `Esta barbería está a ${km} km de ti.`,
       puedesCancelarHoy: (hora: string) => `Puedes cancelar hasta hoy ${hora}.`,
       puedesCancelarManana: (hora: string) => `Puedes cancelar hasta mañana ${hora}.`,
       puedesCancelarHora: (hora: string) => `Puedes cancelar hasta las ${hora}.`,

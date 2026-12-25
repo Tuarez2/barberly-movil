@@ -46,6 +46,12 @@ export function olvidarUbicacion(): void {
   generacion += 1;
 }
 
+// La posición que ya está en memoria, de hasta un día: no enciende el GPS ni consulta el permiso
+// (RN-BUS-A, D-145).
+export function ubicacionConocida(): Coordenadas | null {
+  return ultima && Date.now() - ultima.en <= EDAD_MAXIMA_RESPALDO ? ultima.coordenadas : null;
+}
+
 // Metros entre dos puntos (haversine).
 export function metrosEntre(a: Coordenadas, b: Coordenadas): number {
   const radianes = (grados: number) => (grados * Math.PI) / 180;

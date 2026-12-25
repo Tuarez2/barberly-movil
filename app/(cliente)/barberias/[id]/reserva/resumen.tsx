@@ -37,6 +37,7 @@ import {
 } from '@/api/contrato';
 import { resumenCalificacionBarbero } from '@/api/resenas';
 import { editarPerfil } from '@/api/usuarios';
+import { LEJOS_KM } from '@/asesor/cercania';
 import {
   descartarFotoPruebateloReserva,
   fotoPruebateloReserva,
@@ -87,6 +88,8 @@ import {
   partesFecha,
   sumarDias,
 } from '@/utilidades/fechas';
+import { metrosEntre, ubicacionConocida } from '@/utilidades/ubicacion';
+import { useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 import { esquemaTelefonoEcuador } from '@/utilidades/campos-acceso';
 import { haptica } from '@/utilidades/haptica';
 
@@ -101,6 +104,9 @@ const TAMANO_ICONO_AVISO = 16;
 const TAMANO_ESTRELLA = 13;
 const HIT_SLOP_CAMBIAR = { top: 10, bottom: 10, left: 10, right: 10 };
 const MS_POR_MINUTO = 60_000;
+const MS_POR_HORA = 60 * MS_POR_MINUTO;
+// D-145: cada cuánto se revisa el plazo de cancelación con la pantalla abierta.
+const INTERVALO_PLAZO_MS = 15_000;
 
 const esquemaNotas = esquemaCrearCita.pick({ notas: true });
 type EntradaNotas = z.input<typeof esquemaNotas>;
@@ -227,6 +233,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   const reducir = useReducedMotion();
   const enLinea = useEnLinea();
   const estado = useEstadoReserva();
+  const ahora = useAhoraVisible(INTERVALO_PLAZO_MS);
 
   // Freno síncrono contra el doble toque: isPending llega un render tarde.
   const enviando = useRef(false);
@@ -537,14 +544,26 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
 
   const mensajesReglas = mensajesReglasBarberia(barberia);
   const limite = limiteCancelacion(iniciaEn, barberia.reglas.minutosMinCancelacion, zona);
-  const hoyLocal = fechaLocal(new Date(), zona);
+  const hoyLocal = fechaLocal(ahora, zona);
   const mananaLocal = sumarDias(hoyLocal, 1);
+  // RN-13: justo en el límite todavía se puede.
+  const faltaParaElPlazo =
+    Date.parse(iniciaEn) - barberia.reglas.minutosMinCancelacion * MS_POR_MINUTO - ahora.getTime();
+  const plazoVencido = faltaParaElPlazo < 0;
   const textoCancelacion =
-    limite.fecha === hoyLocal
-      ? t.puedesCancelarHoy(limite.hora)
-      : limite.fecha === mananaLocal
-        ? t.puedesCancelarManana(limite.hora)
-        : t.puedesCancelarDiaHora(limite.dia, limite.hora);
+    faltaParaElPlazo < MS_POR_HORA
+      ? t.soloPuedesCancelarHasta(limite.hora)
+      : limite.fecha === hoyLocal
+        ? t.puedesCancelarHoy(limite.hora)
+        : limite.fecha === mananaLocal
+          ? t.puedesCancelarManana(limite.hora)
+          : t.puedesCancelarDiaHora(limite.dia, limite.hora);
+  // D-145: solo con la posición que ya se conoce (RN-BUS-A).
+  const posicion = ubicacionConocida();
+  const kmHastaBarberia =
+    posicion && barberia.latitud !== null && barberia.longitud !== null
+      ? metrosEntre(posicion, { lat: barberia.latitud, lng: barberia.longitud }) / 1000
+      : null;
 
   const textoPago = barberia.anticipoPosible ? t.pagoPorConfirmar : t.pagoEnBarberia;
 
@@ -553,7 +572,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   ).toISOString();
   const horaInicioTexto = horaLocal(iniciaEn, zona);
   const horaFinTexto = horaLocal(termina, zona);
-  const fechaLarga = partesFecha(fechaActual).completa.replace(/,/g, '');
+  const partesCita = partesFecha(fechaActual);
+  const fechaLarga = partesCita.completa.replace(/,/g, '');
+  const diaDeLaBarra =
+    fechaActual === hoyLocal
+      ? tFechaHora.hoy
+      : fechaActual === mananaLocal
+        ? tFechaHora.manana
+        : `${partesCita.diaSemana} ${partesCita.dia} ${partesCita.mesCorto}`;
   // D-135: si la barbería puede pedir anticipo, el total es parte de una suma de pago.
   const precioTexto = barberia.anticipoPosible
     ? tDetalle.precioExacto(servicio.precio)
@@ -589,10 +615,10 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       ocupado={ocupado}
       pie={
         <BarraInferior
-          etiqueta={t.total}
+          etiqueta={tFechaHora.tuCita}
           estiloEtiqueta="bloque"
-          valor={precioTexto}
-          varianteValor="total"
+          valor={tFechaHora.cuandoRapido(diaDeLaBarra, horaInicioTexto)}
+          varianteValor="marca"
           accionExpandida
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
@@ -607,6 +633,13 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         </BarraInferior>
       }
     >
+      {kmHastaBarberia !== null && kmHastaBarberia > LEJOS_KM ? (
+        <Aviso
+          tipo="informacion"
+          mensaje={t.barberiaLejos(Math.round(kmHastaBarberia))}
+          testID="aviso-barberia-lejos"
+        />
+      ) : null}
       <View
         style={[
           estilos.ticket,
@@ -797,22 +830,26 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       </View>
 
       <View style={estilos.avisos}>
-        <View style={estilos.filaAviso} testID="nota-cancelacion">
-          <Icono
-            nombre="calendario"
-            color={colores.colorTextoSecundario}
-            tamano={TAMANO_ICONO_AVISO}
-          />
-          <Text
-            style={[
-              tipografia.detalle,
-              estilos.textoAviso,
-              { color: colores.colorTextoSecundario },
-            ]}
-          >
-            {textoCancelacion}
-          </Text>
-        </View>
+        {plazoVencido ? (
+          <Aviso tipo="espera" mensaje={t.yaNoPodrasCancelar} testID="aviso-plazo-vencido" />
+        ) : (
+          <View style={estilos.filaAviso} testID="nota-cancelacion">
+            <Icono
+              nombre="calendario"
+              color={colores.colorTextoSecundario}
+              tamano={TAMANO_ICONO_AVISO}
+            />
+            <Text
+              style={[
+                tipografia.detalle,
+                estilos.textoAviso,
+                { color: colores.colorTextoSecundario },
+              ]}
+            >
+              {textoCancelacion}
+            </Text>
+          </View>
+        )}
         <View style={estilos.filaAviso} testID="linea-pago-reserva">
           <Icono
             nombre="tarjeta"
