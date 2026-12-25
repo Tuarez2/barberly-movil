@@ -37,6 +37,15 @@ export async function cerrarSesion(tokenRenovacion: string): Promise<void> {
   });
 }
 
+// D-149 (T10.334): tras cambiar la contraseña, revoca todas las demas sesiones y borra los push.
+export async function cerrarOtrasSesiones(idToken: string): Promise<void> {
+  await pedir<void>('/usuarios/yo/sesiones/cerrar-otras', {
+    metodo: 'POST',
+    cuerpo: { idToken },
+    autenticado: true,
+  });
+}
+
 export async function consultarPerfil(): Promise<PerfilUsuario> {
   const { datos } = await pedir<PerfilUsuario>('/usuarios/yo', { autenticado: true });
   return datos;

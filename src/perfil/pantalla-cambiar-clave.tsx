@@ -1,11 +1,15 @@
-// Cambiar contraseña Premium (E4B.E, E4D.AF, D-56, D-114): solo para sesiones con proveedor
-// de correo en Firebase. Comparte implementación entre (cliente)/perfil/cambiar-clave y
-// (barbero)/agenda/perfil/cambiar-clave. Nunca registra contraseñas en logs ni las retiene en caché.
+// Cambiar contraseña Premium (E4B.E, E4D.AF, E4D.BP, D-56, D-114, D-149): solo para sesiones con
+// proveedor de correo en Firebase. Comparte implementación entre (cliente)/perfil/cambiar-clave y
+// (barbero)/agenda/perfil/cambiar-clave. Tras cambiar la contraseña obtiene un idToken reciente,
+// llama a POST /usuarios/yo/sesiones/cerrar-otras y vuelve a registrar este dispositivo push.
+// Nunca registra contraseñas en logs ni las retiene en caché.
 import { useMutation } from '@tanstack/react-query';
 import { useRouter, useSegments } from 'expo-router';
 import { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { cerrarOtrasSesiones } from '@/api/autenticacion';
+import { ErrorApi } from '@/api/cliente';
 import { useMetodosAcceso } from '@/api/metodos-acceso';
 import { Aviso } from '@/componentes/aviso';
 import { useAvisoBreve } from '@/componentes/aviso-breve';
@@ -16,6 +20,7 @@ import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { PantallaFormulario } from '@/componentes/pantalla-formulario';
 import { RequisitosClave } from '@/componentes/requisitos-clave';
 import { cambiarClaveConCorreo, recuperarClave } from '@/firebase/acceso';
+import { registrarDispositivo } from '@/notificaciones/push';
 import { EsperaMetodos } from '@/perfil/espera-metodos';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { espacios } from '@/tema';
@@ -34,6 +39,18 @@ interface ErroresCampoClave {
   confirmar?: string;
 }
 
+type EstadoCierrePendiente = {
+  idToken: string | null;
+  tokenVencido: boolean;
+} | null;
+
+type ResultadoCambio =
+  { cerradas: true } | { cerradas: false; idToken: string | null; tokenVencido: boolean };
+
+function esReautenticacionVencida(error: unknown): boolean {
+  return error instanceof ErrorApi && error.codigo === 'REAUTENTICACION_REQUERIDA';
+}
+
 export default function PantallaCambiarClave() {
   const router = useRouter();
   const segmentos = useSegments();
@@ -47,19 +64,58 @@ export default function PantallaCambiarClave() {
   const [confirmacion, setConfirmacion] = useState('');
   const [erroresCampo, setErroresCampo] = useState<ErroresCampoClave>({});
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const [cierrePendiente, setCierrePendiente] = useState<EstadoCierrePendiente>(null);
   const [enlaceEnviado, setEnlaceEnviado] = useState(false);
   // Al vaciar los campos tras guardar no se anuncian los requisitos.
   const [silenciarRequisitos, setSilenciarRequisitos] = useState(false);
 
   const enviandoRef = useRef(false);
+  const enviandoCierreRef = useRef(false);
   const enviandoRecuperacionRef = useRef(false);
 
-  const mutacion = useMutation({
-    mutationFn: cambiarClaveConCorreo,
+  const mutacionCierre = useMutation({
+    mutationFn: (idToken: string) => cerrarOtrasSesiones(idToken),
     gcTime: 0,
     onSuccess: () => {
+      void registrarDispositivo();
       haptica.exito();
       avisoBreve.mostrar(t.actualizada);
+    },
+    onError: () => {
+      haptica.error();
+    },
+    onSettled: () => {
+      enviandoCierreRef.current = false;
+    },
+  });
+
+  const mutacion = useMutation({
+    mutationFn: async (entrada: {
+      correo: string;
+      claveActual: string;
+      claveNueva: string;
+    }): Promise<ResultadoCambio> => {
+      const { idToken } = await cambiarClaveConCorreo(entrada);
+      if (!idToken) {
+        return { cerradas: false, idToken: null, tokenVencido: false };
+      }
+      try {
+        await cerrarOtrasSesiones(idToken);
+        return { cerradas: true };
+      } catch (error) {
+        const tokenVencido = esReautenticacionVencida(error);
+        return { cerradas: false, idToken: tokenVencido ? null : idToken, tokenVencido };
+      }
+    },
+    gcTime: 0,
+    onSuccess: (resultado) => {
+      if (resultado.cerradas) {
+        void registrarDispositivo();
+        haptica.exito();
+        avisoBreve.mostrar(t.actualizada);
+      } else {
+        haptica.error();
+      }
     },
     onError: () => {
       haptica.error();
@@ -91,6 +147,8 @@ export default function PantallaCambiarClave() {
 
   const revision = revisarClaveNueva(claveNueva, confirmacion);
   const guardando = mutacion.isPending;
+  const cerrandoOtras = mutacionCierre.isPending;
+  const ocupado = guardando || cerrandoOtras;
   const etiquetaOlvide = recuperacion.isPending ? t.enviandoEnlace : t.olvide;
 
   const cambiarClaveNueva = (valor: string) => {
@@ -106,10 +164,12 @@ export default function PantallaCambiarClave() {
   };
 
   const enviar = () => {
-    if (enviandoRef.current || guardando) return;
+    if (enviandoRef.current || ocupado) return;
     enviandoRef.current = true;
     setErrorGeneral(null);
+    setCierrePendiente(null);
     mutacion.reset();
+    mutacionCierre.reset();
 
     const errores: ErroresCampoClave = {};
     if (!claveActual) errores.actual = t.errores.actualVacia;
@@ -126,16 +186,25 @@ export default function PantallaCambiarClave() {
     mutacion.mutate(
       { correo: perfil.correo, claveActual, claveNueva },
       {
-        onSuccess: () => {
+        onSuccess: (resultado) => {
           setSilenciarRequisitos(true);
           setClaveActual('');
           setClaveNueva('');
           setConfirmacion('');
           setErroresCampo({});
           mutacion.reset();
-          volverORespaldo(router, respaldoVolver);
+          if (resultado.cerradas) {
+            setCierrePendiente(null);
+            volverORespaldo(router, respaldoVolver);
+          } else {
+            setCierrePendiente({
+              idToken: resultado.idToken,
+              tokenVencido: resultado.tokenVencido,
+            });
+          }
         },
         onError: (error) => {
+          mutacion.reset();
           if (esCodigo(error, 'auth/wrong-password', 'auth/invalid-credential')) {
             setErroresCampo((prev) => ({ ...prev, actual: t.errores.actualIncorrecta }));
             setErrorGeneral(null);
@@ -152,8 +221,28 @@ export default function PantallaCambiarClave() {
     );
   };
 
+  const reintentarCierreSesiones = () => {
+    const token = cierrePendiente?.idToken;
+    if (!token || enviandoCierreRef.current || cerrandoOtras) return;
+    enviandoCierreRef.current = true;
+    mutacionCierre.mutate(token, {
+      onSuccess: () => {
+        setCierrePendiente(null);
+        mutacionCierre.reset();
+        volverORespaldo(router, respaldoVolver);
+      },
+      onError: (error) => {
+        const tokenVencido = esReautenticacionVencida(error);
+        setCierrePendiente({
+          idToken: tokenVencido ? null : token,
+          tokenVencido,
+        });
+      },
+    });
+  };
+
   const solicitarEnlace = () => {
-    if (enviandoRecuperacionRef.current || recuperacion.isPending || guardando) return;
+    if (enviandoRecuperacionRef.current || recuperacion.isPending || ocupado) return;
     enviandoRecuperacionRef.current = true;
     haptica.toque();
     setEnlaceEnviado(false);
@@ -182,6 +271,24 @@ export default function PantallaCambiarClave() {
       ) : (
         <View style={estilos.bloque} testID="pantalla-cambiar-clave">
           {errorGeneral ? <Aviso mensaje={errorGeneral} testID="aviso-error-clave" /> : null}
+          {cierrePendiente ? (
+            <View style={estilos.bloqueCierre} testID="aviso-cierre-pendiente">
+              <Aviso
+                mensaje={cierrePendiente.tokenVencido ? t.cierreTokenVencido : t.cierreFallido}
+                testID="aviso-error-cierre-sesiones"
+              />
+              {cierrePendiente.idToken ? (
+                <Boton
+                  etiqueta={t.reintentarCierre}
+                  tipo="secundario"
+                  cargando={cerrandoOtras}
+                  etiquetaEnCurso={t.reintentandoCierre}
+                  alPresionar={reintentarCierreSesiones}
+                  testID="boton-reintentar-cierre"
+                />
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={estilos.grupoActual}>
             <CampoTexto
@@ -190,7 +297,7 @@ export default function PantallaCambiarClave() {
               icono="candado"
               autoComplete="current-password"
               textContentType="password"
-              editable={!guardando}
+              editable={!ocupado}
               value={claveActual}
               onChangeText={(valor) => {
                 setClaveActual(valor);
@@ -201,7 +308,7 @@ export default function PantallaCambiarClave() {
             />
             <EnlaceFormulario
               etiqueta={etiquetaOlvide}
-              deshabilitado={recuperacion.isPending || guardando}
+              deshabilitado={recuperacion.isPending || ocupado}
               ocupado={recuperacion.isPending}
               alPresionar={solicitarEnlace}
               testID="boton-olvide-clave"
@@ -220,7 +327,7 @@ export default function PantallaCambiarClave() {
             icono="candado"
             autoComplete="new-password"
             textContentType="newPassword"
-            editable={!guardando}
+            editable={!ocupado}
             value={claveNueva}
             onChangeText={cambiarClaveNueva}
             error={erroresCampo.nueva}
@@ -233,7 +340,7 @@ export default function PantallaCambiarClave() {
             icono="candado"
             autoComplete="new-password"
             textContentType="newPassword"
-            editable={!guardando}
+            editable={!ocupado}
             value={confirmacion}
             onChangeText={cambiarConfirmacion}
             onSubmitEditing={enviar}
@@ -250,6 +357,7 @@ export default function PantallaCambiarClave() {
             etiqueta={t.guardar}
             cargando={guardando}
             etiquetaEnCurso={textos.enCurso.guardando}
+            deshabilitado={cerrandoOtras}
             alPresionar={enviar}
             testID="boton-guardar-clave"
           />
@@ -261,5 +369,6 @@ export default function PantallaCambiarClave() {
 
 const estilos = StyleSheet.create({
   bloque: { gap: espacios.espacio4 },
+  bloqueCierre: { gap: espacios.espacio3 },
   grupoActual: { gap: espacios.espacio2 },
 });

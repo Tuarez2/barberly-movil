@@ -2427,7 +2427,13 @@ export const textos = {
     olvide: '¿Olvidaste tu contraseña?',
     enviandoEnlace: 'Enviando enlace…',
     enlaceEnviado: 'Si esa cuenta usa correo y contraseña, te enviamos un enlace a tu correo.',
-    actualizada: 'Listo. Tu contraseña se actualizó.',
+    actualizada: 'Contraseña actualizada. Cerramos tu sesión en los demás dispositivos.',
+    cierreFallido:
+      'Tu contraseña se actualizó, pero no pudimos cerrar tu sesión en los demás dispositivos.',
+    cierreTokenVencido:
+      'Tu contraseña se actualizó, pero tu confirmación venció antes de cerrar las demás sesiones. Si quieres cerrarlas, vuelve a iniciar sesión o cambia tu contraseña.',
+    reintentarCierre: 'Reintentar',
+    reintentandoCierre: 'Cerrando sesiones…',
     soloCorreo:
       'Tu sesión actual no usa contraseña de correo. Si entraste con Google, administra tu clave desde tu cuenta de Google.',
     requisitos: {

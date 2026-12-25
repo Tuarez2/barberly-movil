@@ -424,22 +424,27 @@ describe('T1.28, D-81: recuperar la contraseña vía API propia (AUT-07)', () =>
 });
 
 describe('T8.14 (E4B.E, D-56): proveedor correo, cambio de contraseña y reautenticación', () => {
-  it('cambiarClaveConCorreo reautentica y actualiza la contraseña en Firebase', async () => {
+  it('cambiarClaveConCorreo reautentica, actualiza la contraseña y devuelve idToken forzado antes de cerrar Firebase (D-149)', async () => {
     const usuario = usuarioFalso('ana@barberly.test', [{ providerId: 'password' }]);
-    mockAuth.currentUser = usuario;
-    auth.reauthenticateWithCredential.mockResolvedValueOnce({ user: usuario });
+    mockAuth.currentUser = null;
+    auth.signInWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
 
-    await cambiarClaveConCorreo({
+    const resultado = await cambiarClaveConCorreo({
       correo: 'ana@barberly.test',
       claveActual: 'ClaveVieja1',
       claveNueva: 'ClaveNueva2',
     });
 
-    expect(auth.reauthenticateWithCredential).toHaveBeenCalledWith(usuario, {
-      correo: 'ana@barberly.test',
-      clave: 'ClaveVieja1',
-    });
+    expect(resultado).toEqual({ idToken: 'id-token' });
     expect(auth.updatePassword).toHaveBeenCalledWith(usuario, 'ClaveNueva2');
+    expect(usuario.getIdToken).toHaveBeenCalledWith(true);
+    expect(auth.updatePassword.mock.invocationCallOrder[0]).toBeLessThan(
+      usuario.getIdToken.mock.invocationCallOrder[0]!,
+    );
+    expect(usuario.getIdToken.mock.invocationCallOrder[0]).toBeLessThan(
+      auth.signOut.mock.invocationCallOrder[0]!,
+    );
+    expect(auth.signOut).toHaveBeenCalled();
   });
 
   it('reautenticarConCorreoParaEliminar devuelve idToken forzado y elimina usuario en Firebase', async () => {

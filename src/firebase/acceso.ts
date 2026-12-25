@@ -311,12 +311,18 @@ export async function recuperarClave(correo: string): Promise<void> {
   }
 }
 
-// E4B.E (D-56): cambia la contraseña de una cuenta de correo en Firebase tras reautenticar.
+export interface ResultadoCambioClave {
+  idToken: string | null;
+  errorToken?: unknown;
+}
+
+// E4B.E (D-56), E4D.BP (D-149, ajuste 6): cambia la contraseña en Firebase tras reautenticar, pide
+// un idToken renovado (forzado) despues de updatePassword y antes de cerrar Firebase.
 export async function cambiarClaveConCorreo(entrada: {
   correo: string;
   claveActual: string;
   claveNueva: string;
-}): Promise<void> {
+}): Promise<ResultadoCambioClave> {
   const instancia = obtenerAuth();
   const teniaUsuario = instancia.currentUser !== null;
   try {
@@ -334,6 +340,12 @@ export async function cambiarClaveConCorreo(entrada: {
       usuario = resultado.user;
     }
     await updatePassword(usuario, entrada.claveNueva);
+    try {
+      const idToken = await usuario.getIdToken(true);
+      return { idToken };
+    } catch (errorToken) {
+      return { idToken: null, errorToken };
+    }
   } finally {
     if (!teniaUsuario) await cerrarFirebase();
   }
