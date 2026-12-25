@@ -4,10 +4,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { AccessibilityInfo, Dimensions, StyleSheet } from 'react-native';
 
 import { comprimirFoto } from '@/api/asesor';
+import { cerrarOtrasSesiones } from '@/api/autenticacion';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaClave, type PerfilUsuario } from '@/api/contrato';
 import { editarPerfil, subirFotoPerfil } from '@/api/usuarios';
 import { cambiarClaveConCorreo, ErrorAcceso, recuperarClave } from '@/firebase/acceso';
+import { registrarDispositivo } from '@/notificaciones/push';
 import { revisarClaveNueva } from '@/perfil/clave-nueva';
 import PantallaCambiarClave from '@/perfil/pantalla-cambiar-clave';
 import { colores, ForzarModo, tipografia } from '@/tema';
@@ -55,6 +57,14 @@ jest.mock('@/api/usuarios', () => ({
   editarPerfil: jest.fn(),
   subirFotoPerfil: jest.fn(),
   quitarFotoPerfil: jest.fn(),
+}));
+
+jest.mock('@/api/autenticacion', () => ({
+  cerrarOtrasSesiones: jest.fn(async () => undefined),
+}));
+
+jest.mock('@/notificaciones/push', () => ({
+  registrarDispositivo: jest.fn(async () => undefined),
 }));
 
 jest.mock('@/firebase/acceso', () => {
@@ -217,7 +227,7 @@ describe('T10.148: Contraseña Premium', () => {
   });
 
   it('actualiza requisitos en vivo con etiquetas accesibles y anuncia solo al cambiar de estado (no por cada tecla ni al vaciar)', async () => {
-    jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce(undefined);
+    jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce({ idToken: 'id-token-ok' });
     await renderConConsultas(<PantallaCambiarClave />);
 
     expect(screen.getByTestId('requisito-clave-minimo').props.accessibilityLabel).toBe(
@@ -335,8 +345,8 @@ describe('T10.148: Contraseña Premium', () => {
   });
 
   it('bloquea campos mientras guarda, evita doble envío desde el teclado, limpia la caché de mutaciones y permite reintentar tras error', async () => {
-    const primero = crearPromesaControlada<void>();
-    const segundo = crearPromesaControlada<void>();
+    const primero = crearPromesaControlada<{ idToken: string | null }>();
+    const segundo = crearPromesaControlada<{ idToken: string | null }>();
     jest
       .mocked(cambiarClaveConCorreo)
       .mockReturnValueOnce(primero.promesa)
@@ -370,7 +380,7 @@ describe('T10.148: Contraseña Premium', () => {
     await fireEvent(screen.getByTestId('campo-clave-confirmar'), 'submitEditing');
     expect(cambiarClaveConCorreo).toHaveBeenCalledTimes(2);
     await act(async () => {
-      segundo.resolver(undefined);
+      segundo.resolver({ idToken: 'id-token-2' });
     });
 
     await waitFor(() =>
@@ -385,7 +395,7 @@ describe('T10.148: Contraseña Premium', () => {
   });
 
   it('guardar, desmontar y luego resolver: muestra aviso breve y NO llama back ni replace', async () => {
-    const pendiente = crearPromesaControlada<void>();
+    const pendiente = crearPromesaControlada<{ idToken: string | null }>();
     jest.mocked(cambiarClaveConCorreo).mockReturnValueOnce(pendiente.promesa);
 
     const vista = await renderConConsultas(<PantallaCambiarClave />);
@@ -400,12 +410,64 @@ describe('T10.148: Contraseña Premium', () => {
     await vista.unmount();
 
     await act(async () => {
-      pendiente.resolver(undefined);
+      pendiente.resolver({ idToken: 'id-token-desmontado' });
     });
 
     await waitFor(() => expect(spyAnunciar).toHaveBeenCalledWith(textos.cambiarClave.actualizada));
+    expect(cerrarOtrasSesiones).toHaveBeenCalledWith('id-token-desmontado');
+    expect(registrarDispositivo).toHaveBeenCalled();
     expect(mockVolver).not.toHaveBeenCalled();
     expect(mockReemplazar).not.toHaveBeenCalled();
+  });
+
+  it('D-149 (T10.334, ajuste 6): si falla cerrarOtrasSesiones no miente, ofrece Reintentar solo para el cierre y al acertar vuelve a registrar push', async () => {
+    jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce({ idToken: 'id-token-reintento' });
+    jest
+      .mocked(cerrarOtrasSesiones)
+      .mockRejectedValueOnce(new ErrorApi('SIN_CONEXION', 0, 'Sin conexión'))
+      .mockResolvedValueOnce(undefined);
+
+    await renderConConsultas(<PantallaCambiarClave />);
+    await fireEvent.changeText(screen.getByTestId('campo-clave-actual'), 'ClaveVieja1');
+    await fireEvent.changeText(screen.getByTestId('campo-clave-nueva'), 'ClaveNueva2');
+    await fireEvent.changeText(screen.getByTestId('campo-clave-confirmar'), 'ClaveNueva2');
+    spyAnunciar.mockClear();
+
+    await fireEvent.press(screen.getByTestId('boton-guardar-clave'));
+
+    expect(await screen.findByText(textos.cambiarClave.cierreFallido)).toBeTruthy();
+    expect(screen.getByTestId('boton-reintentar-cierre')).toBeTruthy();
+    expect(mockVolver).not.toHaveBeenCalled();
+    expect(spyAnunciar).not.toHaveBeenCalledWith(textos.cambiarClave.actualizada);
+    expect(cambiarClaveConCorreo).toHaveBeenCalledTimes(1);
+
+    await fireEvent.press(screen.getByTestId('boton-reintentar-cierre'));
+
+    await waitFor(() => expect(mockVolver).toHaveBeenCalledTimes(1));
+    expect(cambiarClaveConCorreo).toHaveBeenCalledTimes(1);
+    expect(cerrarOtrasSesiones).toHaveBeenCalledTimes(2);
+    expect(cerrarOtrasSesiones).toHaveBeenLastCalledWith('id-token-reintento');
+    expect(registrarDispositivo).toHaveBeenCalledTimes(1);
+    expect(spyAnunciar).toHaveBeenCalledWith(textos.cambiarClave.actualizada);
+  });
+
+  it('D-149 (ajuste 6): si al reintentar el idToken ya no es reciente muestra un texto claro y oculta Reintentar', async () => {
+    jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce({ idToken: 'id-token-exp' });
+    jest
+      .mocked(cerrarOtrasSesiones)
+      .mockRejectedValueOnce(new ErrorApi('SIN_CONEXION', 0, 'Sin conexión'))
+      .mockRejectedValueOnce(new ErrorApi('REAUTENTICACION_REQUERIDA', 401, 'Vencido'));
+
+    await renderConConsultas(<PantallaCambiarClave />);
+    await fireEvent.changeText(screen.getByTestId('campo-clave-actual'), 'ClaveVieja1');
+    await fireEvent.changeText(screen.getByTestId('campo-clave-nueva'), 'ClaveNueva2');
+    await fireEvent.changeText(screen.getByTestId('campo-clave-confirmar'), 'ClaveNueva2');
+    await fireEvent.press(screen.getByTestId('boton-guardar-clave'));
+
+    await fireEvent.press(await screen.findByTestId('boton-reintentar-cierre'));
+
+    expect(await screen.findByText(textos.cambiarClave.cierreTokenVencido)).toBeTruthy();
+    expect(screen.queryByTestId('boton-reintentar-cierre')).toBeNull();
   });
 
   it('«¿Olvidaste tu contraseña?»: éxito, error y freno de doble toque', async () => {

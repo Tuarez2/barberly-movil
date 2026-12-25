@@ -14,7 +14,7 @@ import {
 
 import { soltarFrenos } from '@/utilidades/freno';
 import { textos } from '@/textos';
-import { consultarPerfil } from '@/api/autenticacion';
+import { cerrarOtrasSesiones, consultarPerfil } from '@/api/autenticacion';
 import { borrarTemporales, comprimirFoto } from '@/api/asesor';
 import { ErrorApi } from '@/api/cliente';
 import type { Invitacion, PerfilUsuario, PreferenciasNotificaciones } from '@/api/contrato';
@@ -113,6 +113,10 @@ jest.mock('@/api/invitaciones', () => ({
 jest.mock('@/api/autenticacion', () => ({
   ...jest.requireActual<typeof import('@/api/autenticacion')>('@/api/autenticacion'),
   consultarPerfil: jest.fn(),
+  cerrarOtrasSesiones: jest.fn(async () => undefined),
+}));
+jest.mock('@/notificaciones/push', () => ({
+  registrarDispositivo: jest.fn(async () => undefined),
 }));
 jest.mock('@/api/usuarios', () => {
   const { useMutation } =
@@ -320,7 +324,8 @@ describe('T8.14 (E4B.E): Cambiar contraseña', () => {
     const spyAnunciar = jest
       .spyOn(AccessibilityInfo, 'announceForAccessibility')
       .mockImplementation(() => undefined);
-    jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce(undefined);
+    jest.mocked(cambiarClaveConCorreo).mockResolvedValueOnce({ idToken: 'id-token-clave' });
+    jest.mocked(cerrarOtrasSesiones).mockResolvedValueOnce(undefined);
     jest.mocked(recuperarClave).mockResolvedValueOnce(undefined);
 
     try {
@@ -343,7 +348,10 @@ describe('T8.14 (E4B.E): Cambiar contraseña', () => {
         claveNueva: 'ClaveNueva2',
       });
       await waitFor(() => expect(mockVolver).toHaveBeenCalledTimes(1));
-      expect(spyAnunciar).toHaveBeenCalledWith('Listo. Tu contraseña se actualizó.');
+      expect(cerrarOtrasSesiones).toHaveBeenCalledWith('id-token-clave');
+      expect(spyAnunciar).toHaveBeenCalledWith(
+        'Contraseña actualizada. Cerramos tu sesión en los demás dispositivos.',
+      );
     } finally {
       spyAnunciar.mockRestore();
     }
