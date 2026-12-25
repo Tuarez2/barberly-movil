@@ -268,6 +268,8 @@ export const textos = {
     // D-144: se nombra la combinación que no dio nada.
     sinCoincidencias: (busqueda: string) =>
       `Ninguna barbería ni servicio coincide con «${busqueda}».`,
+    sinCoincidenciasFiltradas: (busqueda: string) =>
+      `Nada coincide con «${busqueda}» con estos filtros.`,
     sinFavoritas: 'Aún no tienes barberías favoritas.',
     sinFavoritasFiltradas: 'Ninguna de tus favoritas cumple estos filtros.',
     conCalificacion: ' con 4+',

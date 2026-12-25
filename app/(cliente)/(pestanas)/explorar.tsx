@@ -122,8 +122,7 @@ export default function Explorar() {
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   // D-115: sin cuenta no hay favoritas. D-144: la búsqueda y los toques seguidos se agrupan.
-  const { filtros, aplicados, pendiente, desactualizada, consulta } =
-    useConsultaExplorar(invitado);
+  const { filtros, aplicados, pendiente, desactualizada, consulta } = useConsultaExplorar(invitado);
   const ahora = useAhoraVisible();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const activos = contarFiltros(filtros);
@@ -258,7 +257,9 @@ export default function Explorar() {
       void conUbicacion({ radioKm });
       return;
     }
-    cancelarBusquedaUbicacion();
+    // Si se buscaba la ubicación también para «Más cercanas», esa búsqueda sigue.
+    delete pendientes.current.radioKm;
+    if (!pendientes.current.orden) cancelarBusquedaUbicacion();
     setAvisoUbicacion(undefined);
     cambiarFiltros({ radioKm: undefined });
   };
@@ -786,6 +787,7 @@ export default function Explorar() {
             : consulta.data?.pages[0]?.meta.total
         }
         aviso={avisoUbicacion}
+        buscando={buscandoUbicacion}
         alCambiar={cambiarFiltros}
         alElegirRadio={elegirRadio}
         alElegirOrden={elegirOrden}

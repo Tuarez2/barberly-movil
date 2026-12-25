@@ -19,6 +19,7 @@ interface PropiedadesHojaFiltros {
   total?: number;
   // Lo que pasó al pedir la ubicación desde la hoja.
   aviso?: string;
+  buscando: boolean;
   alCambiar: (cambios: Partial<EstadoFiltros>) => void;
   alElegirRadio: (radioKm: number | undefined) => void;
   alElegirOrden: (orden: OrdenBarberias) => void;
@@ -58,6 +59,7 @@ export function HojaFiltrosExplorar({
   filtros,
   total,
   aviso,
+  buscando,
   alCambiar,
   alElegirRadio,
   alElegirOrden,
@@ -88,6 +90,9 @@ export function HojaFiltrosExplorar({
             testID="boton-limpiar-filtros"
           />
         </View>
+        {buscando ? (
+          <Aviso tipo="informacion" mensaje={t.buscandoUbicacion} testID="buscando-en-hoja" />
+        ) : null}
         {aviso ? <Aviso mensaje={aviso} testID="aviso-ubicacion-hoja" /> : null}
         <Grupo titulo={t.distanciaFiltro}>
           {RADIOS_KM.map((km) => (

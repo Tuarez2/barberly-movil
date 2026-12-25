@@ -242,6 +242,12 @@ describe('D-144: sin resultados', () => {
       ['cualquier-distancia', 'quitar-filtros'],
     ],
     ['texto', { q: 'zzz' }, 'Ninguna barbería ni servicio coincide con «zzz».', ['quitar-filtros']],
+    [
+      'texto y filtros',
+      { q: 'norte', libreHoy: true },
+      'Nada coincide con «norte» con estos filtros.',
+      ['ver-manana', 'quitar-filtros'],
+    ],
     ['nada puesto', {}, t.sinBarberias, []],
   ])('%s', (_, filtros, mensaje, salidas) => {
     expect(sinResultados(filtros)).toEqual({ mensaje, salidas });

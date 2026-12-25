@@ -156,11 +156,12 @@ export function esTodo(filtros: EstadoFiltros): boolean {
   return contarFiltros(filtros) === 0 && filtros.orden === 'recomendado';
 }
 
-// «Todo» y «Limpiar»: quitan los filtros y el orden, y conservan el texto y la ubicación. Devuelve
-// false si ya estaba así (no hace nada).
+// «Todo» y «Limpiar»: quitan los filtros y el orden, y conservan el texto y la ubicación. Cancelan la
+// ubicación que se esté buscando, cuyo filtro aún no está puesto. Devuelve false si no había nada
+// que quitar.
 export function mostrarTodo(): boolean {
-  if (esTodo(estado)) return false;
   cancelarBusquedaUbicacion();
+  if (esTodo(estado)) return false;
   cambiarFiltros(SIN_FILTROS);
   return true;
 }

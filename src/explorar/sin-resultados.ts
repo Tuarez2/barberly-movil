@@ -27,8 +27,12 @@ function filtrosQueQuitan(filtros: FiltrosBarberias): number {
 }
 
 function mensaje(filtros: FiltrosBarberias): string {
-  if (filtros.q) return t.sinCoincidencias(filtros.q);
   const cantidad = filtrosQueQuitan(filtros);
+  if (filtros.q) {
+    return cantidad || filtros.favoritas
+      ? t.sinCoincidenciasFiltradas(filtros.q)
+      : t.sinCoincidencias(filtros.q);
+  }
   if (filtros.favoritas) return cantidad ? t.sinFavoritasFiltradas : t.sinFavoritas;
   if (!cantidad) return t.sinBarberias;
   const cuando = cuandoDe(filtros);

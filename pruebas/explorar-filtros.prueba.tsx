@@ -293,3 +293,61 @@ describe('D-144: la hoja', () => {
     await waitFor(() => expect(ultima()).toEqual({ ...AQUI, orden: 'recomendado' }));
   });
 });
+
+describe('D-144: mientras se busca la ubicación', () => {
+  // La posición no llega hasta que la prueba la entrega.
+  function posicionPendiente() {
+    let entregar: (valor: unknown) => void = () => undefined;
+    mockPosicion.mockImplementation(
+      () =>
+        new Promise((resolver) => {
+          entregar = resolver;
+        }),
+    );
+    return () =>
+      act(async () => entregar({ coords: { latitude: -2.170998, longitude: -79.922359 } }));
+  }
+
+  it('la hoja lo dice', async () => {
+    const llega = posicionPendiente();
+    await abrir();
+    await tocar('boton-filtros');
+
+    await tocar('filtro-radio-5');
+
+    expect(screen.getByTestId('buscando-en-hoja')).toBeTruthy();
+    await llega();
+    expect(screen.queryByTestId('buscando-en-hoja')).toBeNull();
+    expect(filtrosActuales().radioKm).toBe(5);
+  });
+
+  it.each(['chip-todo', 'boton-limpiar-filtros'])(
+    '%s la cancela aunque aún no haya filtros puestos',
+    async (boton) => {
+      const llega = posicionPendiente();
+      await abrir();
+      if (boton !== 'chip-todo') await tocar('boton-filtros');
+      await tocar(boton === 'chip-todo' ? 'chip-cerca' : 'filtro-radio-5');
+
+      await tocar(boton);
+      await llega();
+
+      expect(filtrosActuales().radioKm).toBeUndefined();
+      expect(filtrosActuales().ubicacion).toBeUndefined();
+    },
+  );
+
+  it('«Cualquiera» quita la distancia y conserva «Más cercanas»', async () => {
+    const llega = posicionPendiente();
+    await abrir();
+    await tocar('boton-filtros');
+    await tocar('filtro-radio-5');
+    await tocar('filtro-orden-cercania');
+
+    await tocar('filtro-radio-cualquiera');
+    await llega();
+
+    expect(filtrosActuales().radioKm).toBeUndefined();
+    expect(filtrosActuales().orden).toBe('cercania');
+  });
+});
