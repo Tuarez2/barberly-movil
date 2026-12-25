@@ -6,7 +6,9 @@ import {
   EDAD_MAXIMA_RESPALDO,
   metrosEntre,
   obtenerUbicacion,
+  olvidarUbicacion,
   TIEMPO_LIMITE_UBICACION,
+  ubicacionConocida,
 } from '@/utilidades/ubicacion';
 
 const mockUltima = jest.fn();
@@ -154,4 +156,19 @@ describe.each([
 
 it('mide la distancia en metros', () => {
   expect(metrosEntre({ lat: 0, lng: 0 }, { lat: 0, lng: 0.01 })).toBeCloseTo(1112, -1);
+});
+
+it('D-145, RN-BUS-A: la posición conocida sale de la memoria, sin consultar al teléfono', async () => {
+  olvidarUbicacion();
+  expect(ubicacionConocida()).toBeNull();
+
+  mockUltima.mockResolvedValue(posicion(-1.05444, -80.45444));
+  mockActual.mockImplementation(nunca);
+  await obtenerUbicacion();
+  mockUltima.mockClear();
+
+  expect(ubicacionConocida()).toEqual({ lat: -1.054, lng: -80.454 });
+  expect(mockUltima).not.toHaveBeenCalled();
+  olvidarUbicacion();
+  expect(ubicacionConocida()).toBeNull();
 });

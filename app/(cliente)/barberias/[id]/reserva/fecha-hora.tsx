@@ -1,7 +1,7 @@
 // Reserva 3 Fecha y hora Premium (App 2.0, nodos 57:109 y 69:432; E4D.AB, D-110, D-26, D-52).
 // Calendario de los próximos días con GET /disponibilidad/dias (libres, cerrado, primerInicio),
-// tarjeta «tu reserva», sugerencia «Lo más pronto», tira horizontal con puntos de disponibilidad,
-// «Lleno» seleccionable para lista de espera (NOT-04) y «Cerrado» deshabilitado. Al elegir un día
+// tarjeta «tu reserva», sugerencia «Lo más pronto», tira horizontal con «N libres» si quedan pocas,
+// «Lleno» seleccionable para lista de espera (NOT-04) y «Cerrado» o «No está» (D-145) deshabilitado. Al elegir un día
 // se cargan sus horarios libres con GET /disponibilidad (RES-04) en la zona horaria de la barbería,
 // agrupados en Mañana, Tarde y Noche en rejilla de 4 columnas (3 si «09:30» no cabe con la fuente
 // del sistema). Conserva el encabezado y barra de progreso actuales, la preselección por `fecha`
@@ -62,6 +62,7 @@ import {
   VolverAElegir,
 } from '@/reserva/pantalla-paso';
 import {
+  barberiaAtiende,
   mensajesReglasBarberia,
   rangoTramoCalendario,
   tramoDeFecha,
@@ -80,6 +81,7 @@ import {
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import {
+  difiereDelTelefono,
   esFechaLocalValida,
   fechaLocal,
   horaLocal,
@@ -104,7 +106,6 @@ const CODIGOS_SELECCION = new Set([
 const MAXIMO_ESCALONADO = 7;
 const DIAS_ESQUELETO = 5;
 const TAMANO_AVATAR = 44;
-const TAMANO_PUNTO_LEYENDA = 6;
 const TAMANO_BOTON_TRAMO = 48;
 const ALTO_BOTON_PRONTO = 38;
 const HIT_SLOP_PRONTO = { top: 6, bottom: 6, left: 6, right: 6 };
@@ -415,6 +416,7 @@ export default function ReservaFechaHora() {
                 <ElegirFechaHora
                   barberia={barberia.data}
                   servicioId={servicio.id}
+                  duracionMinutos={servicio.duracionMinutos}
                   barberoId={barberoActivo?.id ?? null}
                   barberoNombre={barberoActivo?.nombreVisible ?? null}
                   reprogramarCitaId={estado.reprogramarCitaId ?? null}
@@ -430,6 +432,18 @@ export default function ReservaFechaHora() {
                   alResolverTurno={resolverTurno}
                   alCambiarBarbero={
                     esReprogramar && ofrecen.length > 1 ? () => setHojaBarbero(true) : undefined
+                  }
+                  alElegirOtroBarbero={
+                    estado.barberoFijo || ofrecen.length < 2
+                      ? undefined
+                      : esReprogramar
+                        ? () => setHojaBarbero(true)
+                        : () =>
+                            frenar(() =>
+                              router.dismissTo(
+                                rutaPaso('barbero', { ...estado, iniciaEn: null, fecha: null }),
+                              ),
+                            )
                   }
                 />
               )}
@@ -514,12 +528,15 @@ function TarjetaTuReserva({ barberia, servicio, barbero }: PropiedadesTarjetaTuR
       )}
       <View style={estilos.reservaDatos}>
         <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-          {t.servicioDuracion(servicio.nombre, duracion)}
+          {servicio.nombre}
         </Text>
         <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
           {barbero
-            ? t.conBarberoEn(barbero.nombreVisible, barberia.nombre)
-            : t.conQuienDisponibleEn(barberia.nombre)}
+            ? t.duracionConBarbero(duracion, barbero.nombreVisible)
+            : t.duracionConQuienDisponible(duracion)}
+        </Text>
+        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+          {barberia.nombre}
         </Text>
       </View>
       <Text style={[tipografia.precioTarjeta, { color: colores.colorTinta }]}>{precio}</Text>
@@ -605,6 +622,7 @@ function TarjetaLoMasPronto({ dia, hoy, zona, elegida, alElegir }: PropiedadesLo
 interface PropiedadesElegir {
   barberia: DetalleBarberia;
   servicioId: string;
+  duracionMinutos: number;
   // null = Cualquiera disponible: la consulta va sin barberoId.
   barberoId: string | null;
   barberoNombre: string | null;
@@ -617,9 +635,13 @@ interface PropiedadesElegir {
   turno: { iniciaEn: string; clave: string } | null;
   alResolverTurno: (clave: string, resultado: ResultadoTurno) => void;
   alCambiarBarbero?: () => void;
+  // Enlace bajo el calendario cuando el barbero elegido falta algún día (D-145).
+  alElegirOtroBarbero?: () => void;
 }
 
-function etiquetaDeDia(dia: DiaDisponible, fechaConMes: string): string {
+// `ausente`: el barbero que no atiende un día en que la barbería sí; null en los demás casos.
+function etiquetaDeDia(dia: DiaDisponible, fechaConMes: string, ausente: string | null): string {
+  if (ausente) return t.etiquetaDiaBarberoAusente(fechaConMes, ausente);
   if (dia.cerrado) return t.etiquetaDiaCerrado(fechaConMes);
   if (dia.libres === 0) {
     return dia.soloCruzaConTusCitas
@@ -632,6 +654,7 @@ function etiquetaDeDia(dia: DiaDisponible, fechaConMes: string): string {
 function ElegirFechaHora({
   barberia,
   servicioId,
+  duracionMinutos,
   barberoId,
   barberoNombre,
   reprogramarCitaId,
@@ -642,6 +665,7 @@ function ElegirFechaHora({
   turno,
   alResolverTurno,
   alCambiarBarbero,
+  alElegirOtroBarbero,
 }: PropiedadesElegir) {
   const { colores } = useTema();
   const { width, fontScale } = useWindowDimensions();
@@ -893,8 +917,22 @@ function ElegirFechaHora({
 
   const partes = partesFecha(fecha);
   const mesCabecera = mesDesplazado ?? partes.mes;
-  // D-137: «quedan pocos» es un aviso, no algo especial.
-  const colorPuntoPocos = colores.colorAviso;
+  // D-145: con un barbero elegido, un día cerrado para él en que la barbería sí atiende. «Ahora» es
+  // el de la respuesta que dijo qué días están cerrados.
+  const primerInicioPosible = new Date(
+    dias.dataUpdatedAt + barberia.reglas.minutosMinAnticipacion * 60_000,
+  );
+  const diasSinBarbero = new Set(
+    barberoNombre
+      ? dias.data
+          .filter(
+            (dia) =>
+              dia.cerrado &&
+              barberiaAtiende(barberia, dia.fecha, duracionMinutos, primerInicioPosible),
+          )
+          .map((dia) => dia.fecha)
+      : [],
+  );
 
   return (
     <View style={estilos.seccion}>
@@ -920,12 +958,14 @@ function ElegirFechaHora({
             {mesCabecera}
           </Text>
           <View style={estilos.cabeceraDerecha}>
-            <View style={estilos.notaZona}>
-              <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={14} />
-              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                {t.horasBarberia}
-              </Text>
-            </View>
+            {difiereDelTelefono(fecha, zona) ? (
+              <View style={estilos.notaZona}>
+                <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={14} />
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.horasBarberia}
+                </Text>
+              </View>
+            ) : null}
             {tramo.totalTramos > 1 ? (
               <View style={estilos.navegacionTramo}>
                 <Pressable
@@ -983,6 +1023,7 @@ function ElegirFechaHora({
             const partesDia = partesFecha(dia.fecha);
             const diaCorto = dia.fecha === hoy ? t.diaHoyCorto : partesDia.diaSemana;
             const fechaConMes = partesDia.completa.replace(/,/g, '');
+            const ausente = diasSinBarbero.has(dia.fecha) ? barberoNombre : null;
             return (
               <Entrada key={dia.fecha} indice={Math.min(indice, MAXIMO_ESCALONADO)}>
                 <DiaCalendario
@@ -991,8 +1032,9 @@ function ElegirFechaHora({
                   dia={partesDia.dia}
                   libres={dia.libres}
                   cerrado={dia.cerrado}
+                  textoCerrado={ausente ? t.noEsta : t.cerrado}
                   soloCruzaConTusCitas={dia.soloCruzaConTusCitas}
-                  etiqueta={etiquetaDeDia(dia, fechaConMes)}
+                  etiqueta={etiquetaDeDia(dia, fechaConMes, ausente)}
                   pista={
                     dia.cerrado
                       ? undefined
@@ -1018,20 +1060,31 @@ function ElegirFechaHora({
           })}
         </ScrollView>
 
-        <View style={estilos.leyenda} testID="leyenda-dias">
-          <View style={estilos.itemLeyenda}>
-            <View style={[estilos.puntoLeyenda, { backgroundColor: colores.colorTinta }]} />
-            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-              {t.leyendaPremium.muchos}
+        {barberoNombre && diasSinBarbero.size > 0 ? (
+          <View testID="nota-barbero-ausente">
+            <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+              {t.barberoNoAtiendeDias(barberoNombre.trim().split(/\s+/)[0] ?? barberoNombre)}
             </Text>
+            {alElegirOtroBarbero ? (
+              <Pressable
+                accessibilityRole="link"
+                onPress={alElegirOtroBarbero}
+                style={estilos.enlaceBarbero}
+                testID="enlace-elegir-otro-barbero"
+              >
+                <Text
+                  style={[
+                    tipografia.textoChicoFuerte,
+                    estilos.textoEnlace,
+                    { color: colores.colorTinta },
+                  ]}
+                >
+                  {t.elegirOtroBarbero}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
-          <View style={estilos.itemLeyenda}>
-            <View style={[estilos.puntoLeyenda, { backgroundColor: colorPuntoPocos }]} />
-            <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-              {t.leyendaPremium.pocos}
-            </Text>
-          </View>
-        </View>
+        ) : null}
       </View>
 
       {/* La clave por fecha hace que los horarios de otro día entren de nuevo (D-26). */}
@@ -1524,22 +1577,8 @@ const estilos = StyleSheet.create({
     width: TAMANO_BOTON_TRAMO,
   },
   calendario: { flexDirection: 'row', gap: espacios.espacio2 },
-  leyenda: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: espacios.espacio4,
-  },
-  itemLeyenda: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacioIcono,
-  },
-  puntoLeyenda: {
-    borderRadius: radios.radioTotal,
-    height: TAMANO_PUNTO_LEYENDA,
-    width: TAMANO_PUNTO_LEYENDA,
-  },
+  enlaceBarbero: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 48 },
+  textoEnlace: { textDecorationLine: 'underline' },
   bloque: { gap: espacios.espacioCompacto },
   cabeceraBloque: {
     alignItems: 'center',

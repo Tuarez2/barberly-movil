@@ -876,8 +876,11 @@ export const textos = {
       subtitulo: (servicio: string, barbero: string, duracion: string) =>
         `${servicio} · con ${barbero} · ${duracion}`,
       servicioDuracion: (servicio: string, duracion: string) => `${servicio} · ${duracion}`,
-      conBarberoEn: (barbero: string, barberia: string) => `con ${barbero} · ${barberia}`,
-      conQuienDisponibleEn: (barberia: string) => `con quien esté disponible · ${barberia}`,
+      // D-145: la duración va con espacios que no parten y la barbería en su propia línea.
+      duracionConBarbero: (duracion: string, barbero: string) =>
+        `${duracion.replace(/ /g, '\u00a0')}\u00a0· con ${barbero}`,
+      duracionConQuienDisponible: (duracion: string) =>
+        `${duracion.replace(/ /g, '\u00a0')}\u00a0· con quien esté disponible`,
       loMasPronto: 'Lo más pronto',
       hoy: 'Hoy',
       manana: 'Mañana',
@@ -894,6 +897,10 @@ export const textos = {
       diaHoyCorto: 'HOY',
       lleno: 'Lleno',
       cerrado: 'Cerrado',
+      // D-145: la barbería atiende ese día, el barbero elegido no.
+      noEsta: 'No está',
+      barberoNoAtiendeDias: (barbero: string) => `${barbero} no atiende algunos días.`,
+      elegirOtroBarbero: 'Puedes elegir otro barbero',
       diaTuCita: 'Tu cita',
       etiquetaDia: (fecha: string, disponible: boolean) =>
         disponible ? fecha : `${fecha}, sin horarios libres`,
@@ -902,6 +909,8 @@ export const textos = {
       etiquetaDiaLleno: (fecha: string) => `${fecha}, sin horas libres`,
       etiquetaDiaTuCita: (fecha: string) => `${fecha}, ya tienes una cita`,
       etiquetaDiaCerrado: (fecha: string) => `${fecha}, cerrado`,
+      etiquetaDiaBarberoAusente: (fecha: string, barbero: string) =>
+        `${fecha}, ${barbero} no atiende`,
       pistaDia: 'Muestra los horarios libres de este día',
       pistaDiaSinHorarios: 'Sin horarios. Toca para unirte a la lista de espera',
       pistaDiaTuCita: 'Muestra los horarios que se cruzan con tus citas',
@@ -916,9 +925,8 @@ export const textos = {
       continuarCon: (cuando: string) => `Continuar · ${cuando}`,
       diaHora: (diaSemana: string, dia: string, hora: string) => `${diaSemana} ${dia}, ${hora}`,
       leyenda: { libre: 'Libre', eleccion: 'Tu elección' },
-      leyendaPremium: { muchos: 'Muchos libres', pocos: 'Quedan pocos' },
       // Bloques por la hora local de la barbería: antes de las 12, de 12 a 18 y desde las 18.
-      bloques: { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' },
+      bloques: { manana: 'Por la mañana', tarde: 'Por la tarde', noche: 'Por la noche' },
       libresBloque: (cantidad: number) =>
         cantidad === 0 ? 'Ninguna libre' : cantidad === 1 ? '1 libre' : `${cantidad} libres`,
       zona: 'Horas de la barbería.',
@@ -1010,6 +1018,10 @@ export const textos = {
       otraHora: 'Elegir otra hora',
       sinHora: 'Falta elegir la fecha y la hora.',
       // Plazo de cancelación (RN-13, T9.13, T8.59): fecha relativa sin mencionar "gratis".
+      // D-145: con menos de una hora de plazo, y cuando ya venció.
+      soloPuedesCancelarHasta: (hora: string) => `Solo puedes cancelar hasta las ${hora}`,
+      yaNoPodrasCancelar: 'Con esta hora ya no podrás cancelar ni cambiarla desde la app',
+      barberiaLejos: (km: number) => `Esta barbería está a ${km} km de ti.`,
       puedesCancelarHoy: (hora: string) => `Puedes cancelar hasta hoy ${hora}.`,
       puedesCancelarManana: (hora: string) => `Puedes cancelar hasta mañana ${hora}.`,
       puedesCancelarHora: (hora: string) => `Puedes cancelar hasta las ${hora}.`,

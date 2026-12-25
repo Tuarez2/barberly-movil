@@ -13,6 +13,7 @@ import type {
 
 import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
+import * as ubicacion from '@/utilidades/ubicacion';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
 import { clavePerfilBarberoReserva } from '@/api/barberias';
@@ -754,6 +755,115 @@ describe('T3.8 y T3.10: resumen y confirmación', () => {
       params: { id: ID, servicioId: CORTE.id, barberoId: LUIS.id },
     });
     expect(envios()).toHaveLength(0);
+  });
+});
+
+describe('T10.321: resumen sin sorpresas (D-145)', () => {
+  // La cita es el miércoles 2 a las 13:00 en Guayaquil; con 120 minutos, el plazo vence a las 11:00.
+  const relojEn = (iso: string) => jest.useFakeTimers({ now: new Date(iso), advanceTimers: true });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useFakeTimers({
+      now: new Date('2026-12-01T15:00:00.000Z'),
+      doNotFake: [
+        'setImmediate',
+        'clearImmediate',
+        'setInterval',
+        'clearInterval',
+        'setTimeout',
+        'clearTimeout',
+        'nextTick',
+        'queueMicrotask',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+        'requestIdleCallback',
+        'cancelIdleCallback',
+        'performance',
+        'hrtime',
+      ],
+    });
+  });
+
+  it('con un día de margen dice el plazo como siempre', async () => {
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByText('Puedes cancelar hasta mañana 11:00.')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-plazo-vencido')).toBeNull();
+  });
+
+  it('a 11 minutos del plazo dice «Solo puedes cancelar hasta las 11:00»', async () => {
+    relojEn('2026-12-02T15:49:00.000Z');
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByText('Solo puedes cancelar hasta las 11:00')).toBeTruthy();
+  });
+
+  it('con el plazo pasado avisa que ya no podrá cancelarla ni cambiarla', async () => {
+    relojEn('2026-12-02T16:30:00.000Z');
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(
+      await screen.findByText('Con esta hora ya no podrás cancelar ni cambiarla desde la app'),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('nota-cancelacion')).toBeNull();
+  });
+
+  it('el aviso cambia si el plazo vence con la pantalla abierta', async () => {
+    relojEn('2026-12-02T15:59:30.000Z');
+    api();
+    await renderConConsultas(<ReservaResumen />);
+    expect(await screen.findByText('Solo puedes cancelar hasta las 11:00')).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(60_000);
+    });
+
+    expect(screen.getByTestId('aviso-plazo-vencido')).toBeTruthy();
+  });
+
+  it.each([
+    ['2026-12-02T13:00:00.000Z', 'Hoy, 13:00'],
+    ['2026-12-01T15:00:00.000Z', 'Mañana, 13:00'],
+    ['2026-11-28T15:00:00.000Z', 'Mié 2 dic, 13:00'],
+  ])('la barra muestra «Tu cita» con el día (%s → %s) y no el total', async (ahora, valor) => {
+    relojEn(ahora);
+    api();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByLabelText(`Tu cita, ${valor}`)).toBeTruthy();
+    expect(screen.getByLabelText('Total: 25 dólares')).toBeTruthy();
+    expect(screen.getAllByText('$25')).toHaveLength(1);
+  });
+
+  const QUITO = { latitud: -0.18, longitud: -78.47 };
+
+  it.each([
+    ['lejos', { lat: -2.17, lng: -79.9 }, true],
+    ['cerca', { lat: -0.21, lng: -78.5 }, false],
+    ['sin ubicación', null, false],
+  ])('barbería %s: avisa la distancia solo a más de 50 km', async (_, posicion, avisa) => {
+    jest.spyOn(ubicacion, 'ubicacionConocida').mockReturnValue(posicion);
+    const pidePermiso = jest.spyOn(ubicacion, 'obtenerUbicacion');
+    api();
+    const original = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation(async (url, opciones) =>
+      new URL(url).pathname === `/api/v1/barberias/${ID}`
+        ? respuesta(200, { datos: { ...DETALLE, ...QUITO } })
+        : original(url, opciones),
+    );
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByTestId('ticket-resumen');
+
+    if (avisa) {
+      expect(screen.getByText(/^Esta barbería está a 2\d\d km de ti\.$/)).toBeTruthy();
+    } else {
+      expect(screen.queryByTestId('aviso-barberia-lejos')).toBeNull();
+    }
+    expect(pidePermiso).not.toHaveBeenCalled();
   });
 });
 

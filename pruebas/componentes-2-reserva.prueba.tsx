@@ -4,11 +4,7 @@ import { Text, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
-import {
-  DiaCalendario,
-  OPACIDAD_BLOQUEADO,
-  puntosDeDisponibilidad,
-} from '@/componentes/dia-calendario';
+import { DiaCalendario, OPACIDAD_BLOQUEADO } from '@/componentes/dia-calendario';
 import { FilaDato } from '@/componentes/fila-dato';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';
@@ -154,80 +150,52 @@ describe('App 2.0: DiaCalendario (57:148, RES-03)', () => {
     });
   });
 
-  it('D-110: puntosDeDisponibilidad cumple los umbrales 0, 1–2, 3–7 y ≥8', () => {
-    expect(puntosDeDisponibilidad(0)).toBe(0);
-    expect(puntosDeDisponibilidad(1)).toBe(1);
-    expect(puntosDeDisponibilidad(2)).toBe(1);
-    expect(puntosDeDisponibilidad(3)).toBe(2);
-    expect(puntosDeDisponibilidad(7)).toBe(2);
-    expect(puntosDeDisponibilidad(8)).toBe(3);
-    expect(puntosDeDisponibilidad(14)).toBe(3);
+  it.each([
+    { libres: 1, texto: '1 libre' },
+    { libres: 4, texto: '4 libres' },
+    { libres: 5, texto: null },
+  ])('D-145: con $libres horas libres el día dice $texto', async ({ libres, texto }) => {
+    await render(
+      <DiaCalendario
+        variante="premium"
+        diaSemana="MAR"
+        dia="22"
+        etiqueta={`martes 22 de diciembre, ${libres} horas libres`}
+        seleccionado={false}
+        disponible
+        libres={libres}
+        alPresionar={jest.fn()}
+        testID="dia-p"
+      />,
+    );
+
+    if (texto) {
+      expect(screen.getByText(texto)).toHaveStyle({ color: claro.colorAviso });
+    } else {
+      expect(screen.queryByTestId('dia-p-libres')).toBeNull();
+    }
+    expect(screen.getByLabelText(`martes 22 de diciembre, ${libres} horas libres`)).toBeTruthy();
   });
 
-  it.each([
-    { libres: 8, esperados: 3, colorClaro: claro.colorTinta },
-    { libres: 5, esperados: 2, colorClaro: claro.colorTinta },
-    { libres: 2, esperados: 1, colorClaro: claro.colorAcentoTexto },
-    { libres: 1, esperados: 1, colorClaro: claro.colorAcentoTexto },
-  ])(
-    'D-110: variante premium con $libres libres muestra $esperados punto(s)',
-    async ({ libres, esperados, colorClaro }) => {
-      await render(
-        <DiaCalendario
-          variante="premium"
-          diaSemana="MAR"
-          dia="22"
-          etiqueta={`martes 22 de diciembre, ${libres} horas libres`}
-          seleccionado={false}
-          disponible
-          libres={libres}
-          alPresionar={jest.fn()}
-          testID="dia-p"
-        />,
-      );
-
-      for (let i = 0; i < esperados; i++) {
-        expect(estiloPlano(screen.getByTestId(`dia-p-punto-${i}`))).toMatchObject({
-          backgroundColor: colorClaro,
-        });
-      }
-      expect(screen.queryByTestId(`dia-p-punto-${esperados}`)).toBeNull();
-    },
-  );
-
-  it('D-110: variante premium con 1 punto usa colorAcento en oscuro y el color de contenido al seleccionarlo', async () => {
+  it('D-145: en el día elegido «N libres» usa el color de su texto', async () => {
     await render(
       <ForzarModo modo="oscuro">
         <DiaCalendario
           variante="premium"
           diaSemana="JUE"
           dia="24"
-          etiqueta="jueves 24 de diciembre, 1 hora libre"
-          seleccionado={false}
-          disponible
-          libres={1}
-          alPresionar={jest.fn()}
-          testID="dia-oscuro"
-        />
-        <DiaCalendario
-          variante="premium"
-          diaSemana="JUE"
-          dia="24"
-          etiqueta="jueves 24 de diciembre, 1 hora libre seleccionado"
+          etiqueta="jueves 24 de diciembre, 3 horas libres"
           seleccionado
           disponible
-          libres={1}
+          libres={3}
           alPresionar={jest.fn()}
-          testID="dia-oscuro-sel"
+          testID="dia-oscuro"
         />
       </ForzarModo>,
     );
 
-    expect(estiloPlano(screen.getByTestId('dia-oscuro-punto-0'))).toMatchObject({
-      backgroundColor: colores.oscuro.colorAcento,
-    });
-    expect(estiloPlano(screen.getByTestId('dia-oscuro-sel-punto-0'))).toMatchObject({
-      backgroundColor: colores.oscuro.colorFondo,
+    expect(screen.getByTestId('dia-oscuro-libres')).toHaveStyle({
+      color: colores.oscuro.colorFondo,
     });
   });
 

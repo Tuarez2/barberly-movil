@@ -1,5 +1,5 @@
-// D-137: dónde aparece el latón en el árbol dibujado. El punto de «quedan pocos» usa `colorAviso`, que
-// comparte tono: un fondo opaco de ese color no cuenta.
+// D-137: dónde aparece el latón en el árbol dibujado. `colorAviso` comparte tono: no cuentan un fondo
+// opaco de ese color ni el «N libres» de un día (D-145).
 import { StyleSheet } from 'react-native';
 
 import type { ColoresTema } from '@/tema/colores';
@@ -42,7 +42,8 @@ export function usosDeLaton(
     for (const [propiedad, valor] of valores) {
       const hex = comoHex(valor);
       if (!hex || !latones.some((laton) => hex.startsWith(laton))) continue;
-      if (propiedad === 'backgroundColor' && hex === paleta.colorAviso.toUpperCase()) continue;
+      const esAviso = hex === paleta.colorAviso.toUpperCase();
+      if (esAviso && (propiedad === 'backgroundColor' || testID?.endsWith('-libres'))) continue;
       const texto = (nodo.children ?? []).filter((hijo) => typeof hijo === 'string').join('');
       usos.push(`${testID ?? nodo.type}:${propiedad}${texto ? `:${texto}` : ''}`);
     }

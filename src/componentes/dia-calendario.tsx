@@ -22,12 +22,14 @@ interface PropiedadesDiaCalendario {
   seleccionado: boolean;
   // Un día sin horario libre se muestra apagado pero se puede tocar para la lista de espera (NOT-04).
   disponible: boolean;
-  // Variante premium (D-110): 64×88 con puntos según `libres`, «Lleno», «Tu cita» (D-112) o «Cerrado».
-  // Si se pasa `nota` (Bloquear horario, D-113), reemplaza los puntos por ese texto («N citas»,
+  // Variante premium (D-110, D-145): 64×88 con «N libres» si quedan de 1 a 4 horas, «Lleno», «Tu cita»
+  // (D-112) o «Cerrado» (`textoCerrado` lo cambia por «No está» cuando falta solo el barbero).
+  // Si se pasa `nota` (Bloquear horario, D-113), se muestra ese texto en su lugar («N citas»,
   // «1 cita», «Libre», «Cerrado», «Bloqueado», o cadena vacía mientras carga para reservar espacio).
   variante?: VarianteDiaCalendario;
   libres?: number;
   cerrado?: boolean;
+  textoCerrado?: string;
   soloCruzaConTusCitas?: boolean;
   nota?: string | null;
   alPresionar: () => void;
@@ -43,17 +45,8 @@ export const ALTO_DIA_PREMIUM = 88;
 export const OPACIDAD_BLOQUEADO = 0.55;
 const OPACIDAD_LLENO = 0.6;
 const OPACIDAD_CERRADO = 0.4;
-const TAMANO_PUNTO = 5;
-const UMBRAL_MUCHOS = 8;
-const UMBRAL_MEDIOS = 3;
-
-// Umbrales de puntos en Reserva Premium (D-110): 3 si ≥ 8, 2 si 3–7, 1 si 1–2, 0 sin puntos.
-export function puntosDeDisponibilidad(libres: number): 0 | 1 | 2 | 3 {
-  if (libres >= UMBRAL_MUCHOS) return 3;
-  if (libres >= UMBRAL_MEDIOS) return 2;
-  if (libres >= 1) return 1;
-  return 0;
-}
+// D-145: hasta esta cantidad de horas libres el día avisa «N libres»; con más no dice nada.
+const MAXIMO_POCOS = 4;
 
 // Día de la tira semanal (Reserva y Bloquear, T8.58; variante Premium en D-110): día de la semana y
 // número en Fraunces. D-26: baja a 0,97 con resorte firme y da un toque; con "reducir movimiento"
@@ -68,6 +61,7 @@ export function DiaCalendario({
   variante = 'compacto',
   libres,
   cerrado = false,
+  textoCerrado = textos.reserva.fechaHora.cerrado,
   soloCruzaConTusCitas = false,
   nota,
   alPresionar,
@@ -82,8 +76,7 @@ export function DiaCalendario({
   const esPremium = variante === 'premium';
   const usaNota = nota !== undefined;
   const deshabilitado = esPremium && cerrado;
-  const libresReales = libres ?? (disponible ? UMBRAL_MUCHOS : 0);
-  const puntos = esPremium && !usaNota && !cerrado ? puntosDeDisponibilidad(libresReales) : 0;
+  const libresReales = libres ?? (disponible ? MAXIMO_POCOS + 1 : 0);
   const esLleno = esPremium && !usaNota && !cerrado && libresReales === 0;
 
   const animarA = (valor: number) => {
@@ -102,12 +95,6 @@ export function DiaCalendario({
         : disponible
           ? colores.colorTinta
           : colores.colorBorde;
-
-  const colorPunto = seleccionado
-    ? seleccion.texto
-    : puntos === 1
-      ? colores.colorAviso
-      : colores.colorTinta;
 
   const colorNota = seleccionado && !deshabilitado ? seleccion.texto : colores.colorTextoSecundario;
 
@@ -173,10 +160,12 @@ export function DiaCalendario({
             ) : null
           ) : cerrado ? (
             <Text
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
               numberOfLines={1}
               style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}
             >
-              {textos.reserva.fechaHora.cerrado}
+              {textoCerrado}
             </Text>
           ) : esLleno ? (
             <Text
@@ -190,17 +179,20 @@ export function DiaCalendario({
                 ? textos.reserva.fechaHora.diaTuCita
                 : textos.reserva.fechaHora.lleno}
             </Text>
-          ) : (
-            <View style={estilos.filaPuntos} testID={testID ? `${testID}-puntos` : undefined}>
-              {Array.from({ length: puntos }, (_, indice) => (
-                <View
-                  key={indice}
-                  style={[estilos.punto, { backgroundColor: colorPunto }]}
-                  testID={testID ? `${testID}-punto-${indice}` : undefined}
-                />
-              ))}
-            </View>
-          )}
+          ) : libresReales <= MAXIMO_POCOS ? (
+            <Text
+              adjustsFontSizeToFit
+              minimumFontScale={0.85}
+              numberOfLines={1}
+              style={[
+                tipografia.ayuda,
+                { color: seleccionado ? seleccion.texto : colores.colorAviso },
+              ]}
+              testID={testID ? `${testID}-libres` : undefined}
+            >
+              {textos.reserva.fechaHora.libresBloque(libresReales)}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </Presionable>
@@ -241,17 +233,6 @@ const estilos = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     textAlign: 'center',
-  },
-  filaPuntos: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacio1,
-    justifyContent: 'center',
-  },
-  punto: {
-    borderRadius: radios.radioTotal,
-    height: TAMANO_PUNTO,
-    width: TAMANO_PUNTO,
   },
   bloqueado: { opacity: OPACIDAD_BLOQUEADO },
   lleno: { opacity: OPACIDAD_LLENO },

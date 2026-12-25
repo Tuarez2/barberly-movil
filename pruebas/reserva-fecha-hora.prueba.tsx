@@ -14,6 +14,7 @@ import type {
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import { usosDeLaton } from './usos-de-laton';
+import { barberiaAtiende } from '@/reserva/reglas-reserva';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
@@ -154,6 +155,8 @@ interface OpcionesApi {
   dias?: DiaDisponible[];
   // Respuesta forzada de /disponibilidad (sin /dias).
   horarios?: (fecha: string) => Promise<Response>;
+  // Lo que cambia del detalle de la barbería (horarios y cierres, D-145).
+  extra?: Partial<DetalleBarberia>;
   // Cita devuelta por GET /citas/:id en modo reprogramar.
   cita?: { id: string; iniciaEn: string; barbero: { id: string; nombreVisible: string } };
 }
@@ -162,6 +165,7 @@ function api({
   zona = 'America/Guayaquil',
   dias = diasDiciembre(),
   horarios,
+  extra,
   cita,
 }: OpcionesApi = {}) {
   fetchSimulado.mockImplementation(async (url) => {
@@ -178,7 +182,8 @@ function api({
         datos: { fecha, horarios: lista.map((iniciaEn) => ({ iniciaEn })) },
       });
     }
-    if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: detalle(zona) });
+    if (ruta === `/api/v1/barberias/${ID}`)
+      return respuesta(200, { datos: { ...detalle(zona), ...extra } });
     return errorApi(404, 'NO_ENCONTRADO');
   });
 }
@@ -236,8 +241,9 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     const hoy = await screen.findByTestId(`dia-${HOY}`);
     expect(screen.getByRole('progressbar', { name: 'Paso 3 de 4' })).toBeTruthy();
     expect(screen.getByTestId('tarjeta-tu-reserva')).toBeTruthy();
-    expect(screen.getByText('Corte · 30 min')).toBeTruthy();
-    expect(screen.getByText('con quien esté disponible · La Navaja')).toBeTruthy();
+    expect(screen.getByText('Corte')).toBeTruthy();
+    expect(screen.getByText('30 min · con quien esté disponible')).toBeTruthy();
+    expect(screen.getByText('La Navaja')).toBeTruthy();
     expect(screen.getByText('Diciembre')).toBeTruthy();
 
     const [dias] = llamadas('/disponibilidad/dias');
@@ -284,7 +290,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     });
 
     const manana = within(screen.getByTestId('bloque-manana'));
-    expect(manana.getByText('Mañana')).toBeTruthy();
+    expect(manana.getByText('Por la mañana')).toBeTruthy();
     expect(manana.getByText('09:00')).toBeTruthy();
     expect(manana.getByText('09:15')).toBeTruthy();
     expect(within(screen.getByTestId('bloque-tarde')).getByText('13:00')).toBeTruthy();
@@ -297,8 +303,8 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(await screen.findByText('09:00')).toBeTruthy();
-    expect(screen.getByText('Corte · 30 min')).toBeTruthy();
-    expect(screen.getByText('con Luis · La Navaja')).toBeTruthy();
+    expect(screen.getByText('30 min · con Luis')).toBeTruthy();
+    expect(screen.getByText('La Navaja')).toBeTruthy();
     expect(consulta(llamadas('/disponibilidad/dias')[0])).toEqual({
       servicioId: CORTE.id,
       considerarMisCitas: 'true',
@@ -554,10 +560,10 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     });
     await renderConConsultas(<ReservaFechaHora />);
 
-    // Presente «Lo más pronto» y la leyenda de puntos.
+    // Presente «Lo más pronto»; D-145: sin leyenda de puntos.
     const pronto = await screen.findByTestId('lo-mas-pronto');
     expect(within(pronto).getByText('Mañana, 09:00')).toBeTruthy();
-    expect(screen.getByTestId('leyenda-dias')).toBeTruthy();
+    expect(screen.queryByTestId('leyenda-dias')).toBeNull();
     expect(
       screen.getByLabelText('jueves 3 de diciembre, cerrado').props.accessibilityState,
     ).toEqual({ selected: false, disabled: true });
@@ -792,6 +798,163 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     expect(within(chipActual).getByText('Actual')).toBeTruthy();
     expect(within(chipActual).queryByText('Tu cita')).toBeNull();
     expect(chipActual.props.accessibilityState).toEqual({ selected: false, disabled: true });
+  });
+});
+
+describe('T10.319: días que dicen la verdad (D-145)', () => {
+  const BYRON: BarberoBarberia = { ...LUIS, nombreVisible: 'Byron Chiluisa' };
+  // Atiende de lunes a sábado, 09:00 a 19:00; el domingo 6 no tiene horario.
+  const HORARIO_SEMANA = [1, 2, 3, 4, 5, 6].map((diaSemana) => ({
+    diaSemana,
+    horaApertura: '09:00',
+    horaCierre: '19:00',
+    inicioPausa: null,
+    finPausa: null,
+  }));
+  // Cierre especial: el lunes 7 entero, de 00:00 a 24:00 en Guayaquil.
+  const CIERRE_LUNES = {
+    iniciaEn: '2026-12-07T05:00:00.000Z',
+    terminaEn: '2026-12-08T05:00:00.000Z',
+  };
+  const CERRADOS = ['2026-12-05', '2026-12-06', '2026-12-07'];
+
+  function prepararDias(cerrados: string[] = CERRADOS) {
+    api({
+      extra: { horarios: HORARIO_SEMANA, cierres: [CIERRE_LUNES] },
+      dias: diasDiciembre().map((dia) =>
+        cerrados.includes(dia.fecha)
+          ? { ...dia, disponible: false, libres: 0, cerrado: true, primerInicio: null }
+          : dia,
+      ),
+    });
+    const anterior = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation(async (url, opciones) =>
+      new URL(url).pathname.endsWith('/barberos')
+        ? respuesta(200, { datos: [BYRON, MARIO] })
+        : anterior(url, opciones),
+    );
+  }
+
+  beforeAll(() => {
+    jest.useFakeTimers({ now: AHORA, advanceTimers: true });
+  });
+
+  afterAll(() => jest.useRealTimers());
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: BYRON.id };
+  });
+
+  it('barbería abierta y barbero que no atiende: «No está», no se elige y lo dice el lector', async () => {
+    prepararDias();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    const sabado = await screen.findByLabelText('sábado 5 de diciembre, Byron Chiluisa no atiende');
+    expect(within(sabado).getByText('No está')).toBeTruthy();
+    expect(sabado.props.accessibilityState).toEqual({ selected: false, disabled: true });
+    expect(screen.getByText('Byron no atiende algunos días.')).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole('link', { name: 'Puedes elegir otro barbero' }));
+    expect(mockDescartarHasta).toHaveBeenCalledWith({
+      pathname: '/(cliente)/barberias/[id]/reserva/barbero',
+      params: { id: ID, servicioId: CORTE.id, barberoId: BYRON.id },
+    });
+  });
+
+  it('sin horario ese día de la semana o con un cierre especial dice «Cerrado»', async () => {
+    prepararDias(['2026-12-06', '2026-12-07']);
+    await renderConConsultas(<ReservaFechaHora />);
+
+    const domingo = await screen.findByLabelText('domingo 6 de diciembre, cerrado');
+    expect(within(domingo).getByText('Cerrado')).toBeTruthy();
+    expect(screen.getByLabelText('lunes 7 de diciembre, cerrado')).toBeTruthy();
+    expect(screen.queryByTestId('nota-barbero-ausente')).toBeNull();
+  });
+
+  it('hoy con el horario ya terminado dice «Cerrado», no que el barbero falte', async () => {
+    jest.setSystemTime(new Date('2026-12-02T00:00:00.000Z')); // 1 de diciembre, 19:00.
+    prepararDias(['2026-12-01']);
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByLabelText('martes 1 de diciembre, cerrado')).toBeTruthy();
+    expect(screen.queryByText('No está')).toBeNull();
+    jest.setSystemTime(AHORA);
+  });
+
+  it.each([
+    [30, true],
+    [40, false],
+  ])(
+    'RN-10: a las 18:16, un servicio de %i minutos cabe antes de las 19:00: %s',
+    (minutos, cabe) => {
+      const barberia = { ...detalle('America/Guayaquil'), horarios: HORARIO_SEMANA };
+      // 1 de diciembre, 18:16 en Guayaquil: el primer bloque es el de las 18:30.
+      const desde = new Date('2026-12-01T23:16:00.000Z');
+
+      expect(barberiaAtiende(barberia, HOY, minutos, desde)).toBe(cabe);
+    },
+  );
+
+  it('sin barbero elegido sigue diciendo «Cerrado»', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    prepararDias();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByLabelText('sábado 5 de diciembre, cerrado')).toBeTruthy();
+    expect(screen.queryByText('No está')).toBeNull();
+    expect(screen.queryByTestId('nota-barbero-ausente')).toBeNull();
+  });
+
+  it('con el barbero fijo por enlace la nota va sin enlace', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, barberoId: BYRON.id, barberoFijo: '1' };
+    prepararDias();
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('Byron no atiende algunos días.')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Puedes elegir otro barbero' })).toBeNull();
+  });
+});
+
+describe('T10.320: horas claras (D-145)', () => {
+  // El reloj del teléfono, en minutos al oeste de UTC (300 = Guayaquil).
+  let telefono: jest.SpyInstance;
+
+  beforeAll(() => {
+    jest.useFakeTimers({ now: AHORA, advanceTimers: true });
+    telefono = jest.spyOn(Date.prototype, 'getTimezoneOffset');
+  });
+
+  afterAll(() => {
+    telefono.mockRestore();
+    jest.useRealTimers();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    api();
+  });
+
+  it('con el teléfono en la misma hora no dice «Horas de la barbería»', async () => {
+    telefono.mockReturnValue(300);
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('Por la mañana')).toBeTruthy();
+    expect(screen.getByText('Por la tarde')).toBeTruthy();
+    expect(screen.getByText('Por la noche')).toBeTruthy();
+    expect(screen.queryByText('Horas de la barbería')).toBeNull();
+  });
+
+  it('con el teléfono en otra zona sí lo dice', async () => {
+    telefono.mockReturnValue(-60);
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('Horas de la barbería')).toBeTruthy();
   });
 });
 
