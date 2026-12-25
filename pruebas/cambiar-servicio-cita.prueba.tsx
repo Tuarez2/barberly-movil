@@ -404,7 +404,11 @@ describe('D-143: cambiar servicio sin sorpresas', () => {
   const consultasDeHorarios = () =>
     fetchSimulado.mock.calls.filter(([url]) => new URL(url).pathname.endsWith('/disponibilidad'));
 
-  async function abrirServicios(horarios: Horarios, minutosMinAnticipacion = 60) {
+  async function abrirServicios(
+    horarios: Horarios,
+    minutosMinAnticipacion = 60,
+    diasMaxAnticipacion = 30,
+  ) {
     const cita = citaCliente('CONFIRMADA', { anticipoPagado: null });
     fetchSimulado.mockImplementation(async (url) => {
       const ruta = new URL(url).pathname;
@@ -421,7 +425,7 @@ describe('D-143: cambiar servicio sin sorpresas', () => {
       if (ruta.endsWith('/barberos')) return respuesta(200, { datos: BARBEROS });
       if (ruta.endsWith(`/barberias/${BARBERIA_ID}`)) {
         return respuesta(200, {
-          datos: { id: BARBERIA_ID, reglas: { minutosMinAnticipacion } },
+          datos: { id: BARBERIA_ID, reglas: { minutosMinAnticipacion, diasMaxAnticipacion } },
         });
       }
       return respuesta(200, { datos: cita });
@@ -499,10 +503,13 @@ describe('D-143: cambiar servicio sin sorpresas', () => {
   });
 
   it.each([
-    ['más corto', SERVICIO_BARATO_ID, 60],
-    ['dentro de la anticipación mínima', SERVICIO_COMBO_ID, 2000],
-  ])('%s: no consulta ni afirma nada', async (_caso, servicio, anticipacion) => {
-    await abrirServicios('no-cabe', anticipacion);
+    ['más corto', SERVICIO_BARATO_ID, 60, 30],
+    ['dentro de la anticipación mínima', SERVICIO_COMBO_ID, 2000, 30],
+    // La cita es en 24 h: a 3 minutos del mínimo, dentro de la holgura.
+    ['al borde de la anticipación mínima', SERVICIO_COMBO_ID, 1437, 30],
+    ['más allá de los días de reserva', SERVICIO_COMBO_ID, 60, 0],
+  ])('%s: no consulta ni afirma nada', async (_caso, servicio, anticipacion, dias) => {
+    await abrirServicios('no-cabe', anticipacion, dias);
     await elegir(servicio);
 
     await listo();

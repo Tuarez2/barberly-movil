@@ -60,15 +60,16 @@ export function BarraCita({
       <BarraInferior
         testID="barra-pago"
         nota={
-          !enLinea ? (
-            <NotaSinConexion />
-          ) : fueraDePlazo ? (
-            <Aviso
-              tipo="espera"
-              mensaje={t.fueraDePlazo(numeroParaLlamar(telefono) !== null)}
-              testID="aviso-fuera-de-plazo"
-            />
-          ) : undefined
+          <>
+            {!enLinea ? <NotaSinConexion /> : null}
+            {fueraDePlazo ? (
+              <Aviso
+                tipo="espera"
+                mensaje={t.fueraDePlazo(numeroParaLlamar(telefono) !== null)}
+                testID="aviso-fuera-de-plazo"
+              />
+            ) : null}
+          </>
         }
       >
         <View style={estilos.pago}>

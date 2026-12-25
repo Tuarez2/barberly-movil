@@ -196,11 +196,16 @@ export async function listarBarberosBarberia(
   return datos;
 }
 
-export function useBarberia(id: string, { activa = true }: { activa?: boolean } = {}) {
+export function useBarberia(
+  id: string,
+  // `reintentar: false` cuando un botón espera la respuesta.
+  { activa = true, reintentar = true }: { activa?: boolean; reintentar?: boolean } = {},
+) {
   return useQuery({
     queryKey: claveBarberia(id),
     queryFn: () => obtenerBarberia(id),
     enabled: activa,
+    ...(reintentar ? {} : { retry: false }),
   });
 }
 

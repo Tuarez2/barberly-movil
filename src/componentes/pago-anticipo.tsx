@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { openBrowserAsync, warmUpAsync, coolDownAsync } from 'expo-web-browser';
 import { AppState, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
@@ -34,6 +34,8 @@ export function useAnticipo(cita: Cita) {
   const tienePolitica = Boolean(cita.politicaAnticipo);
   const venceMs = cita.politicaAnticipo ? Date.parse(cita.politicaAnticipo.venceEn) : null;
   const vigente = pendiente && venceMs !== null && venceMs > ahora;
+  // Freno síncrono contra el doble toque: isPending llega un render tarde.
+  const enviando = useRef(false);
   const pago = useMutation({
     mutationFn: async () => {
       const prepararNavegador =
@@ -48,6 +50,9 @@ export function useAnticipo(cita: Cita) {
     },
     gcTime: 0,
     retry: false,
+    onSettled: () => {
+      enviando.current = false;
+    },
   });
 
   useEffect(() => {
@@ -57,7 +62,8 @@ export function useAnticipo(cita: Cita) {
       return;
     }
     const falta = venceMs === null ? 0 : venceMs - Date.now();
-    const temporizador = falta > 0 ? setTimeout(() => setAhora(Date.now()), falta) : undefined;
+    // Con margen: un temporizador puede dispararse un instante antes.
+    const temporizador = falta > 0 ? setTimeout(() => setAhora(Date.now()), falta + 50) : undefined;
     const escucha = AppState.addEventListener('change', (estado) => {
       if (estado === 'active') {
         setAhora(Date.now());
@@ -82,6 +88,8 @@ export function useAnticipo(cita: Cita) {
       setSinAceptar(true);
       return;
     }
+    if (enviando.current) return;
+    enviando.current = true;
     pago.mutate();
   };
 

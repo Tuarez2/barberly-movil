@@ -148,6 +148,30 @@ describe('D-143: la barra del detalle con el anticipo pendiente', () => {
     expect(pagos()).toHaveLength(1);
   });
 
+  it('un doble toque abre el pago una sola vez', async () => {
+    await abrir(cita());
+    await fireEvent.press(casilla());
+
+    // Los dos toques llegan antes de que la pantalla se vuelva a dibujar.
+    await act(async () => {
+      void fireEvent.press(pagar());
+      void fireEvent.press(pagar());
+    });
+
+    await waitFor(() => expect(navegador).toHaveBeenCalledTimes(1));
+    expect(pagos()).toHaveLength(1);
+  });
+
+  it('fuera de plazo y sin conexión conserva las dos explicaciones', async () => {
+    await abrir(cita({ puedeCancelar: false, cancelableHastaEn: null }));
+
+    await act(async () => onlineManager.setOnline(false));
+
+    const barra = within(screen.getByTestId('barra-pago'));
+    expect(barra.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(barra.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
+  });
+
   it('sin conexión el botón se apaga', async () => {
     await abrir(cita());
 
