@@ -4,10 +4,7 @@ import { Text, View } from 'react-native';
 
 import { Aviso } from '@/componentes/aviso';
 import { ALTO_CHIP_HORA, ChipHora } from '@/componentes/chip-hora';
-import {
-  DiaCalendario,
-  OPACIDAD_BLOQUEADO,
-} from '@/componentes/dia-calendario';
+import { DiaCalendario, OPACIDAD_BLOQUEADO } from '@/componentes/dia-calendario';
 import { FilaDato } from '@/componentes/fila-dato';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { OpcionTarjeta } from '@/componentes/opcion-tarjeta';

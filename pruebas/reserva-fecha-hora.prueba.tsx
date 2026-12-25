@@ -181,7 +181,8 @@ function api({
         datos: { fecha, horarios: lista.map((iniciaEn) => ({ iniciaEn })) },
       });
     }
-    if (ruta === `/api/v1/barberias/${ID}`) return respuesta(200, { datos: { ...detalle(zona), ...extra } });
+    if (ruta === `/api/v1/barberias/${ID}`)
+      return respuesta(200, { datos: { ...detalle(zona), ...extra } });
     return errorApi(404, 'NO_ENCONTRADO');
   });
 }
