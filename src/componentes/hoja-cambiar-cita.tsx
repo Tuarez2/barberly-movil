@@ -12,8 +12,8 @@ import { espacios, tipografia } from '@/tema';
 import { Boton } from './boton';
 import { ContenidoCambiarServicio } from './hoja-cambiar-servicio';
 import { HojaInferior } from './hoja-inferior';
-import { ListaOpcionesBarbero } from './lista-opciones-barbero';
 import { TituloDestacado } from './titulo-destacado';
+import { VistaCambiarBarbero } from './vista-cambiar-barbero';
 
 const t = textos.detalleCita;
 
@@ -24,6 +24,10 @@ interface PropiedadesHojaCambiarCita {
   citaId: string;
   barberiaId: string;
   barberoId: string;
+  // La cita tal como está, para «Cambiar de barbero».
+  barberoActual: { nombreVisible: string; urlFoto: string | null };
+  iniciaEn: string;
+  zona: string;
   servicioActualId: string;
   anticipoPagado: string | null;
   puedeCambiarServicio?: boolean;
@@ -66,6 +70,9 @@ function Contenido({
   otrosBarberos = [],
   validandoBarbero,
   alCambiarValidandoBarbero,
+  barberoActual,
+  iniciaEn,
+  zona,
   ...servicio
 }: Omit<PropiedadesHojaCambiarCita, 'visible'> & {
   validandoBarbero: boolean;
@@ -103,21 +110,20 @@ function Contenido({
 
   if (vista === 'barbero') {
     return (
-      <View style={estilos.opciones} testID="hoja-cambiar-barbero-detalle">
-        <TituloDestacado
-          tramos={[
-            t.reprogramar.elegirBarberoTitulo[0],
-            { texto: t.reprogramar.elegirBarberoTitulo[1] },
-          ]}
-          estilo={tipografia.tituloHoja}
-        />
-        <ListaOpcionesBarbero
-          barberos={otrosBarberos}
-          seleccionadoId={barberoValidandoId}
-          deshabilitado={!enLinea || validandoBarbero}
-          alElegir={(barbero) => void elegirBarbero(barbero)}
-        />
-      </View>
+      <VistaCambiarBarbero
+        cita={{
+          citaId: servicio.citaId,
+          barberiaId: servicio.barberiaId,
+          servicioId: servicio.servicioActualId,
+          iniciaEn,
+          zona,
+        }}
+        actual={barberoActual}
+        barberos={otrosBarberos}
+        validandoId={barberoValidandoId}
+        deshabilitado={!enLinea || validandoBarbero}
+        alElegir={(barbero) => void elegirBarbero(barbero)}
+      />
     );
   }
 

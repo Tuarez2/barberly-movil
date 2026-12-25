@@ -437,6 +437,7 @@ export default function ReservaFechaHora() {
                 visible={hojaBarbero}
                 alCerrar={() => setHojaBarbero(false)}
                 etiquetaCerrar={tReprogramar.elegirBarberoCerrar}
+                desplazable
                 testID="hoja-cambiar-barbero"
               >
                 <TituloDestacado

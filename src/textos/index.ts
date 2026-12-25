@@ -1126,6 +1126,14 @@ export const textos = {
     etiquetaWhatsapp: 'WhatsApp',
     paraTuBarbero: 'Para tu barbero',
     etiquetaCalendario: 'Calendario',
+    cambiarBarbero: {
+      titulo: ['Cambiar de\n', 'barbero.'] as const,
+      ayuda: 'Verás el cambio antes de confirmarlo.',
+      ahora: 'Ahora',
+      libre: (hora: string) => `Libre a las ${hora}`,
+      otraHora: (hora: string, otra: string) => `${hora} no disponible · ${otra} sí`,
+      sinHoras: 'Sin horas ese día',
+    },
     cambiarCita: {
       boton: 'Cambiar cita',
       titulo: ['¿Qué quieres\n', 'cambiar?'] as const,
