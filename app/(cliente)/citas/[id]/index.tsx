@@ -48,6 +48,7 @@ import { EstadoError } from '@/componentes/estado-error';
 import { EstadoVacio } from '@/componentes/estado-vacio';
 import { ZONA_CITAS } from '@/componentes/fila-cita';
 import { HojaCambiarCita } from '@/componentes/hoja-cambiar-cita';
+import { consultaOtroBarbero } from '@/componentes/vista-cambiar-barbero';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { ParaTuBarbero } from '@/componentes/para-tu-barbero';
 import { TarjetaBarberiaCita } from '@/componentes/tarjeta-barberia-cita';
@@ -343,18 +344,24 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   // considerarMisCitas. Libre → directo a confirmación; no libre → Fecha y hora con aviso; error de
   // red o servidor → Fecha y hora con la hora preseleccionada y sin aviso.
   const elegirBarberoDesdeHoja = async (barbero: BarberoBarberia) => {
-    const fechaCita = fechaLocal(new Date(cita.iniciaEn), zona);
+    const consulta = consultaOtroBarbero(
+      {
+        citaId: cita.id,
+        barberiaId: cita.barberia.id,
+        servicioId: cita.servicio.id,
+        iniciaEn: cita.iniciaEn,
+        zona,
+      },
+      barbero.id,
+    );
+    const fechaCita = consulta.fecha;
+    // D-141: la hora pudo ocuparse desde que se abrió la hoja.
     const resultado = await validarHoraDisponible(
       clienteConsultas,
       cita.barberia.id,
-      {
-        servicioId: cita.servicio.id,
-        barberoId: barbero.id,
-        fecha: fechaCita,
-        excluirCitaId: cita.id,
-        considerarMisCitas: true,
-      },
+      consulta,
       cita.iniciaEn,
+      { releer: true },
     );
     setHojaCambioAbierta(false);
     if (resultado === 'libre') {
@@ -550,6 +557,9 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         citaId={cita.id}
         barberiaId={cita.barberia.id}
         barberoId={cita.barbero.id}
+        barberoActual={cita.barbero}
+        iniciaEn={cita.iniciaEn}
+        zona={zona}
         servicioActualId={cita.servicio.id}
         anticipoPagado={cita.anticipoPagado ?? null}
         puedeCambiarServicio={puedeCambiarServicio}

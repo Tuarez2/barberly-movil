@@ -810,6 +810,7 @@ export const textos = {
       posicionAccesible: (actual: number, total: number) => `Barbero ${actual} de ${total}`,
       cualquiera: 'Cualquiera disponible',
       cualquieraDetalle: 'Te asignamos uno al confirmar.',
+      susTrabajos: 'Sus trabajos',
       pista: 'Elige este barbero',
       sinBarberos: 'Ningún barbero ofrece este servicio por ahora. Elige otro.',
       servicioNoDisponible: 'Este servicio ya no está disponible. Elige otro.',
@@ -1125,6 +1126,14 @@ export const textos = {
     etiquetaWhatsapp: 'WhatsApp',
     paraTuBarbero: 'Para tu barbero',
     etiquetaCalendario: 'Calendario',
+    cambiarBarbero: {
+      titulo: ['Cambiar de\n', 'barbero.'] as const,
+      ayuda: 'Verás el cambio antes de confirmarlo.',
+      ahora: 'Ahora',
+      libre: (hora: string) => `Libre a las ${hora}`,
+      otraHora: (hora: string, otra: string) => `${hora} no disponible · ${otra} sí`,
+      sinHoras: 'Sin horas ese día',
+    },
     cambiarCita: {
       boton: 'Cambiar cita',
       titulo: ['¿Qué quieres\n', 'cambiar?'] as const,

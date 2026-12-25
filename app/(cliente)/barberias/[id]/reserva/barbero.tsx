@@ -95,8 +95,11 @@ function SeleccionarBarbero() {
   const aviso = useAvisoReserva();
   const { estado, servicios, barberos, servicio, ofrecen } = useSeleccionReserva(true);
   const claveInicial = `${estado.cambiar ?? ''}:${estado.barberoId ?? ''}`;
+  // D-141: «Cualquiera disponible» sale marcada al entrar, salvo que se vuelva con «Cambiar» o que el
+  // barbero anterior ya no esté. Quien vuelve a cambiar de barbero con «Cualquiera» la ve como estaba.
+  const sinEleccionPrevia = !estado.cambiar && aviso !== 'barbero-no-disponible';
   const inicialBarbero =
-    estado.cambiar === 'barbero' && estado.barberoId === null ? CUALQUIERA : estado.barberoId;
+    estado.barberoId ?? (sinEleccionPrevia || estado.cambiar === 'barbero' ? CUALQUIERA : null);
   const [seleccion, setSeleccion] = useState<{ clave: string; valor: string | null } | null>(null);
   const elegido = seleccion?.clave === claveInicial ? seleccion.valor : inicialBarbero;
   const setElegido = (valor: string | null) => setSeleccion({ clave: claveInicial, valor });
@@ -253,7 +256,18 @@ function SeleccionarBarbero() {
                   testID="aviso-barbero-no-disponible"
                 />
               ) : null}
-              <Entrada estilo={margenCarrusel}>
+              <Entrada>
+                <OpcionTarjeta
+                  titulo={t.cualquiera}
+                  estiloVisual="cualquiera"
+                  detalle={t.cualquieraDetalle}
+                  avatar={<AvatarCualquiera />}
+                  seleccionada={cualquiera}
+                  alPresionar={() => setElegido(CUALQUIERA)}
+                  testID="fila-cualquiera"
+                />
+              </Entrada>
+              <Entrada indice={1} estilo={margenCarrusel}>
                 <CarruselBarberos
                   key={anchoVentana}
                   barberos={ofrecen}
@@ -263,17 +277,6 @@ function SeleccionarBarbero() {
                   indiceInicial={indiceInicial}
                   anchoVentana={anchoVentana}
                   anchoTarjeta={anchoTarjeta}
-                />
-              </Entrada>
-              <Entrada indice={1}>
-                <OpcionTarjeta
-                  titulo={t.cualquiera}
-                  estiloVisual="cualquiera"
-                  detalle={t.cualquieraDetalle}
-                  avatar={<AvatarCualquiera />}
-                  seleccionada={cualquiera}
-                  alPresionar={() => setElegido(CUALQUIERA)}
-                  testID="fila-cualquiera"
                 />
               </Entrada>
             </>
@@ -462,6 +465,11 @@ function OpcionBarbero({
               </View>
             ) : null}
             {miniaturas.length > 0 ? (
+              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                {t.susTrabajos}
+              </Text>
+            ) : null}
+            {miniaturas.length > 0 ? (
               <View style={estilos.filaMiniaturas} testID={`miniaturas-barbero-${barbero.id}`}>
                 {miniaturas.map((foto) => (
                   <Image
@@ -525,11 +533,11 @@ function EsqueletoBarberos({
       testID="esqueleto-reserva"
       style={estilos.esqueleto}
     >
+      <Esqueleto alto={ALTO_OPCION_CUALQUIERA} radio={radios.radioOpcion} />
       <View style={[estilos.filaEsqueletos, margenCarrusel]}>
         <Esqueleto ancho={ancho} alto={alto} radio={radios.radioOpcion} />
         <Esqueleto ancho={ancho} alto={alto} radio={radios.radioOpcion} />
       </View>
-      <Esqueleto alto={ALTO_OPCION_CUALQUIERA} radio={radios.radioOpcion} />
     </View>
   );
 }

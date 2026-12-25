@@ -3,6 +3,7 @@ import {
   type InfiniteData,
   useInfiniteQuery,
   useMutation,
+  useMutationState,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -205,16 +206,37 @@ export function usePreferenciasNotificaciones() {
   });
 }
 
+// D-141: los cambios se guardan de uno en uno y en orden, así dos seguidos no se pisan.
+const CLAVE_GUARDAR_PREFERENCIAS = ['guardar-preferencias-notificaciones'] as const;
+
 export function useActualizarPreferenciasNotificaciones() {
   const cliente = useQueryClient();
   return useMutation({
+    mutationKey: CLAVE_GUARDAR_PREFERENCIAS,
+    scope: { id: CLAVE_GUARDAR_PREFERENCIAS[0] },
     mutationFn: actualizarPreferenciasNotificaciones,
-    onSuccess: (actualizadas) => {
+    onSuccess: async (actualizadas) => {
+      // Una lectura en curso podría traer los valores de antes de este cambio.
+      await cliente.cancelQueries({ queryKey: CLAVE_PREFERENCIAS_NOTIFICACIONES });
       cliente.setQueryData<PreferenciasNotificaciones>(
         CLAVE_PREFERENCIAS_NOTIFICACIONES,
         actualizadas,
       );
+    },
+    onSettled: () => {
+      // Solo tras el último: releer entre dos cambios traería el valor de antes del segundo.
+      if (cliente.isMutating({ mutationKey: CLAVE_GUARDAR_PREFERENCIAS }) > 1) return;
       void cliente.invalidateQueries({ queryKey: CLAVE_PREFERENCIAS_NOTIFICACIONES });
     },
   });
+}
+
+// Lo elegido que aún no responde, por preferencia: manda el último toque.
+export function usePreferenciasPendientes(): EntradaActualizarPreferenciasNotificaciones {
+  const pendientes = useMutationState({
+    filters: { mutationKey: CLAVE_GUARDAR_PREFERENCIAS, status: 'pending' },
+    select: (mutacion) =>
+      mutacion.state.variables as EntradaActualizarPreferenciasNotificaciones | undefined,
+  });
+  return Object.assign({}, ...pendientes) as EntradaActualizarPreferenciasNotificaciones;
 }

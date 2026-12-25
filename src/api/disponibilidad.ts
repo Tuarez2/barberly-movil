@@ -1,6 +1,6 @@
 // Disponibilidad de una barbería (RES-03, RES-04, T3.8): días del calendario con horario libre y
 // horarios libres de una fecha. Sin barberoId = Cualquiera disponible (RES-02). Exigen sesión (Pub).
-import { type QueryClient, useQuery } from '@tanstack/react-query';
+import { type QueryClient, useQueries, useQuery } from '@tanstack/react-query';
 
 import { CLAVE_BARBERIAS, claveBarberia } from './barberias';
 import { pedir } from './cliente';
@@ -76,6 +76,19 @@ export function useDisponibilidad(barberiaId: string, consulta: ConsultaDisponib
   });
 }
 
+// Una consulta por barbero (D-141, «Cambiar de barbero»), con la misma clave que las demás.
+export function useDisponibilidadDeBarberos(
+  barberiaId: string,
+  consultas: readonly ConsultaDisponibilidad[],
+) {
+  return useQueries({
+    queries: consultas.map((consulta) => ({
+      queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
+      queryFn: () => obtenerDisponibilidad(barberiaId, consulta),
+    })),
+  });
+}
+
 export type ResultadoValidacionHora = 'libre' | 'no-disponible' | 'error';
 
 // Valida si una hora previamente elegida sigue libre y sin cruce propio (D-112, T10.132).
@@ -87,14 +100,20 @@ export async function validarHoraDisponible(
   barberiaId: string,
   consulta: ConsultaDisponibilidad,
   iniciaEn: string,
+  // Vuelve a leer: ni la respuesta guardada ni la lectura que esté en curso.
+  { releer = false }: { releer?: boolean } = {},
 ): Promise<ResultadoValidacionHora> {
+  const queryKey = [...claveDisponibilidad(barberiaId), 'horarios', consulta];
   try {
+    // Sin cancelarla, se uniría a ella con sus reintentos y su pausa sin red.
+    if (releer) await clienteConsultas.cancelQueries({ queryKey, exact: true });
     const respuesta = await clienteConsultas.fetchQuery({
-      queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
+      queryKey,
       queryFn: () => obtenerDisponibilidad(barberiaId, consulta),
       // D-140: un botón espera esta respuesta: sin reintento ni pausa por falta de red.
       retry: false,
       networkMode: 'always',
+      ...(releer ? { staleTime: 0 } : {}),
     });
     const sigueLibre = respuesta.horarios.some(
       (horario) => horario.iniciaEn === iniciaEn && !horario.cruzaConTuCita,

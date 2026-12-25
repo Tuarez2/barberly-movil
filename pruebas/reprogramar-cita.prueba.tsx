@@ -827,6 +827,49 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
     expect(screen.queryByTestId(`opcion-barbero-${CARLOS_ID}`)).toBeNull();
   });
 
+  it.each(['CONFIRMADA', 'PENDIENTE'] as const)(
+    'D-141: con la cita %s, «Cambiar de barbero» dice quién está libre y lleva a confirmar',
+    async (estado) => {
+      configurarApi({
+        citaInicial: crearCitaActual({ estado }),
+        alPedirHorarios: () => [{ iniciaEn: HORA_ORIGINAL }],
+      });
+      const router = await montarApp(`/citas/${CITA_ID}`);
+      await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+      await fireEvent.press(await screen.findByTestId('boton-cambiar-barbero'));
+
+      expect(within(screen.getByTestId('barbero-actual')).getByText('Carlos')).toBeTruthy();
+      expect(await screen.findByText('Libre a las 10:00')).toBeTruthy();
+      await fireEvent.press(screen.getByTestId(`opcion-barbero-${LUIS_ID}`));
+
+      await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}/reprogramar`));
+    },
+  );
+
+  it('D-141: si la hora se ocupa entre abrir la hoja y tocar, va a Fecha y hora con el aviso', async () => {
+    let horarios = [{ iniciaEn: HORA_ORIGINAL }];
+    configurarApi({ alPedirHorarios: () => horarios });
+    const router = await montarApp(`/citas/${CITA_ID}`);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-barbero'));
+    expect(await screen.findByText('Libre a las 10:00')).toBeTruthy();
+
+    horarios = [{ iniciaEn: HORA_NUEVA_LEJANA }];
+    await fireEvent.press(screen.getByTestId(`opcion-barbero-${LUIS_ID}`));
+
+    await waitFor(() =>
+      expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),
+    );
+    expect(await screen.findByTestId('selector-barbero-reprogramar')).toBeTruthy();
+
+    // En Fecha y hora la hoja sigue siendo una selección, con el actual marcado y desplazable.
+    await fireEvent.press(screen.getByTestId('boton-cambiar-barbero'));
+    expect(await screen.findByTestId(`opcion-barbero-${LUIS_ID}`)).toBeChecked();
+    expect(screen.getByTestId(`opcion-barbero-${CARLOS_ID}`)).not.toBeChecked();
+    expect(screen.getAllByRole('radio').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTestId('hoja-cambiar-barbero-desplazable')).toBeTruthy();
+  });
+
   it('T10.133: oculta «Cambiar barbero» si ningún otro barbero ofrece el servicio', async () => {
     configurarApi({
       barberosRespuesta: () =>
@@ -964,11 +1007,12 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
   });
 
   it('T10.133: «Cambiar barbero» ante error de red o servidor abre Fecha y hora con la hora preseleccionada y sin aviso', async () => {
-    let falloUnaVez = false;
+    // D-141: la primera lectura es la de abrir la hoja; la segunda, la del toque.
+    let fallos = 0;
     configurarApi({
       alPedirHorarios: (fecha, barberoId) => {
-        if (fecha === MANANA && barberoId === LUIS_ID && !falloUnaVez) {
-          falloUnaVez = true;
+        if (fecha === MANANA && barberoId === LUIS_ID && fallos < 2) {
+          fallos += 1;
           return respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'Error temporal' } });
         }
         return [{ iniciaEn: HORA_ORIGINAL, cruzaConTuCita: false }];
@@ -978,7 +1022,12 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
 
     await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
     await fireEvent.press(await screen.findByTestId('boton-cambiar-barbero'));
-    await fireEvent.press(await screen.findByTestId(`opcion-barbero-${LUIS_ID}`));
+    await screen.findByTestId(`opcion-barbero-${LUIS_ID}`);
+    await waitFor(() => expect(fallos).toBe(1));
+    await waitFor(() =>
+      expect(screen.queryByTestId('renglon-esqueleto', { includeHiddenElements: true })).toBeNull(),
+    );
+    await fireEvent.press(screen.getByTestId(`opcion-barbero-${LUIS_ID}`));
 
     await waitFor(() =>
       expect(router.getPathname()).toBe(`/barberias/${BARBERIA_ID}/reserva/fecha-hora`),

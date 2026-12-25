@@ -408,7 +408,8 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
           },
         });
         expect(posicion).toHaveTextContent('2 / 2');
-        expect(screen.getByRole('button', { name: 'Continuar' })).toBeDisabled();
+        // D-141: «Cualquiera disponible» ya viene marcada.
+        expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
 
         const tarjeta = screen.getByTestId(`fila-barbero-${LUIS.id}`);
         const titulo = within(tarjeta).getByText(nombre);
@@ -427,7 +428,7 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
           expect(miniatura.width).toBeCloseTo((anchoTarjeta - 26 - 12) / 3);
         }
         await fireEvent.press(tarjeta);
-        expect(capaVisual(tarjeta)).toHaveStyle({ borderColor: colores[modo].colorPrimario });
+        expect(capaVisual(tarjeta)).toHaveStyle({ borderColor: colores[modo].colorTinta });
         expect(
           within(tarjeta).getByTestId('marca-seleccion', { includeHiddenElements: true }),
         ).toBeTruthy();
@@ -441,6 +442,66 @@ describe('T3.7: reserva, pasos 1 y 2', () => {
       }
     },
   );
+
+  it('D-141: al entrar, «Cualquiera disponible» va encima de los barberos y sale marcada', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    api();
+    await renderConConsultas(<ReservaBarbero />);
+
+    const cualquiera = await screen.findByTestId('fila-cualquiera');
+    expect(cualquiera).toBeChecked();
+    const orden = screen
+      .getAllByTestId(/^(fila-cualquiera|carrusel-barberos)$/)
+      .map((elemento) => elemento.props.testID as string);
+    expect(orden).toEqual(['fila-cualquiera', 'carrusel-barberos']);
+    expect(
+      within(screen.getByTestId('barra-barbero')).getByText('Cualquiera disponible'),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Continuar' })).toBeEnabled();
+  });
+
+  it.each([
+    ['con un barbero ya elegido', { barberoId: MARIO.id }],
+    ['al volver con «Cambiar» el barbero', { barberoId: MARIO.id, cambiar: 'barbero' }],
+    ['al volver con «Cambiar» el servicio', { cambiar: 'servicio' }],
+    ['con el aviso de barbero no disponible', { aviso: 'barbero-no-disponible' }],
+  ])('D-141: %s, «Cualquiera» no se marca', async (_, parametros) => {
+    mockParametros = { id: ID, servicioId: CORTE.id, ...parametros };
+    api();
+    await renderConConsultas(<ReservaBarbero />);
+
+    expect(await screen.findByTestId('fila-cualquiera')).not.toBeChecked();
+  });
+
+  it('D-141: al volver a cambiar de barbero con «Cualquiera» elegida, sigue marcada', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id, cambiar: 'barbero' };
+    api();
+    await renderConConsultas(<ReservaBarbero />);
+
+    expect(await screen.findByTestId('fila-cualquiera')).toBeChecked();
+  });
+
+  it('D-141: «Sus trabajos» sale sobre las miniaturas, y solo si las hay', async () => {
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    const foto = {
+      id: '00000000-0000-4000-8000-000000000001',
+      url: 'https://archivos.prueba/trabajo-1.jpg',
+      estilo: 'taper' as const,
+    };
+    api(undefined, [{ ...LUIS, miniaturasPortafolio: [foto] }, MARIO]);
+    await renderConConsultas(<ReservaBarbero />);
+
+    const conFotos = await screen.findByTestId(`fila-barbero-${LUIS.id}`);
+    expect(within(conFotos).getByText('Sus trabajos')).toHaveStyle({
+      color: colores.claro.colorTextoSecundario,
+    });
+    expect(
+      within(screen.getByTestId(`fila-barbero-${MARIO.id}`)).queryByText('Sus trabajos'),
+    ).toBeNull();
+    // Tocar la tarjeta, también sobre las miniaturas, elige al barbero.
+    await fireEvent.press(within(conFotos).getByTestId(`miniatura-barbero-${foto.id}`));
+    expect(screen.getByTestId(`fila-barbero-${LUIS.id}`)).toBeChecked();
+  });
 
   it('RN-23: ignora el barbero de un enlace si no ofrece el servicio', async () => {
     mockParametros = { id: ID, servicioId: BARBA.id, barberoId: MARIO.id };

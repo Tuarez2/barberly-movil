@@ -335,7 +335,7 @@ describe('T2.18: Editar mi día (79:1363; ADM-06, RN-05, RN-10, D-44)', () => {
     await fireEvent.press(screen.getByTestId('boton-confirmar-hora'));
 
     // Encender pausa y elegir 12:30 a 13:30 con HojaSelectorHora.
-    await fireEvent(screen.getByTestId('interruptor-pausa'), 'valueChange', true);
+    await fireEvent.press(screen.getByTestId('interruptor-pausa'));
     await fireEvent.press(screen.getByTestId('campo-inicioPausa'));
     await fireEvent.press(await screen.findByTestId('hora-base-12'));
     await fireEvent.press(screen.getByTestId('minuto-30'));
@@ -389,7 +389,7 @@ describe('T2.18: Editar mi día (79:1363; ADM-06, RN-05, RN-10, D-44)', () => {
     await renderConConsultas(<EditarMiDia />);
 
     await screen.findByTestId('pantalla-editar-dia');
-    await fireEvent(screen.getByTestId('interruptor-trabaja'), 'valueChange', false);
+    await fireEvent.press(screen.getByTestId('interruptor-trabaja'));
     await fireEvent.press(screen.getByTestId('boton-guardar-horario'));
 
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());

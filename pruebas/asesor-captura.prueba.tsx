@@ -1544,7 +1544,7 @@ describe('D-136: cómo salió cada foto, en la revisión', () => {
     await waitFor(() => expect(llamadasConsulta()).toHaveLength(1));
   });
 
-  it.each(ESTADOS.filter((estado) => estado !== 'sinRostro'))(
+  it.each(ESTADOS.filter((estado) => estado !== 'sinRostro' && estado !== 'variasPersonas'))(
     'de lado, «%s»: lo dice y no bloquea',
     async (estado) => {
       await revisar(null, estado);
@@ -1561,6 +1561,14 @@ describe('D-136: cómo salió cada foto, en la revisión', () => {
     expect(screen.queryByTestId('estado-perfil')).toBeNull();
     expect(screen.queryByText('No vemos bien tu cara')).toBeNull();
     expect(screen.getByTestId('estado-frente')).toHaveTextContent('Se ve bien');
+  });
+
+  it('D-141: de lado con varios rostros no dice nada, y de frente sigue avisando', async () => {
+    await revisar('variasPersonas', 'variasPersonas');
+
+    expect(screen.queryByTestId('estado-perfil')).toBeNull();
+    expect(screen.getByTestId('estado-frente')).toHaveTextContent('Se ve más de una persona');
+    expect(screen.getByTestId('boton-analizar-fotos')).toBeEnabled();
   });
 
   it('repetir una foto actualiza su estado y deja el de las demás', async () => {

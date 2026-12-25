@@ -260,9 +260,9 @@ describe('NOT-07, D-68: categoría volver en Preferencias de notificaciones', ()
     await renderConConsultas(<PantallaPreferenciasNotificaciones />);
 
     const interruptor = await screen.findByTestId('switch-volver');
-    expect(interruptor.props.value).toBe(false);
+    expect(interruptor.props.accessibilityState.checked).toBe(false);
 
-    await fireEvent(interruptor, 'valueChange', true);
+    await fireEvent.press(interruptor);
     await waitFor(() => expect(patches).toEqual([{ volver: true }]));
   });
 });

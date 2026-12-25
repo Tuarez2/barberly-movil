@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
-import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { horaDeMinutos, minutosDeHora } from '@/agenda/agenda';
 import { agruparHorasValidas, marcasHoraBloqueo } from '@/agenda/bloqueos';
@@ -54,6 +54,7 @@ import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { FranjaDia } from '@/componentes/franja-dia';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
 import { Icono } from '@/componentes/icono';
+import { Interruptor } from '@/componentes/interruptor';
 import { PantallaCarga } from '@/componentes/pantalla-carga';
 import { ParHoras } from '@/componentes/par-horas';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -632,20 +633,17 @@ function FormularioDiaBarbero({
                         {interruptorBloqueado ? t.barberiaCerradaNoActivar : t.ayudaTrabaja}
                       </Text>
                     </View>
-                    <Switch
-                      accessibilityLabel={t.trabaja}
-                      accessibilityState={{ disabled: interruptorBloqueado }}
-                      disabled={interruptorBloqueado}
-                      value={field.value}
-                      onValueChange={(valor) => {
+                    <Interruptor
+                      etiqueta={t.trabaja}
+                      deshabilitado={interruptorBloqueado}
+                      valor={field.value}
+                      alCambiar={(valor) => {
                         if (!filaGeneral && valor) return;
                         haptica.toque();
                         setErrorGuardado(null);
                         guardar.reset();
                         field.onChange(valor);
                       }}
-                      trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
-                      thumbColor={colores.colorFondo}
                       testID="interruptor-trabaja"
                     />
                   </View>
@@ -704,15 +702,13 @@ function FormularioDiaBarbero({
                       {t.ayudaPausa}
                     </Text>
                   </View>
-                  <Switch
-                    accessibilityLabel={t.conPausa}
-                    value={conPausa}
-                    onValueChange={(valor) => {
+                  <Interruptor
+                    etiqueta={t.conPausa}
+                    valor={conPausa}
+                    alCambiar={(valor) => {
                       haptica.toque();
                       cambiarInterruptorPausa(valor);
                     }}
-                    trackColor={{ false: colores.colorBorde, true: colores.colorTinta }}
-                    thumbColor={colores.colorFondo}
                     testID="interruptor-pausa"
                   />
                 </View>

@@ -63,23 +63,28 @@ export function Boton({
   const esTinta = tipo === 'tinta';
   const esTexto =
     tipo === 'texto' || tipo === 'textoPeligro' || tipo === 'textoNeutro' || tipo === 'textoTinta';
+  // D-141: los botones con relleno o borde de color se apagan en gris; en espera conservan su color.
+  const apagado = inactivo && !cargando;
+  const apagadoEnGris = apagado && (esPrimario || esTinta || tipo === 'peligro');
   const enCurso =
     etiquetaEnCurso ??
     (etiqueta === textos.sinConexion.reintentar ? textos.enCurso.reintentando : etiqueta);
 
   useAnunciarEspera(cargando, enCurso);
 
-  const colorTexto = esPrimario
-    ? colores.colorSobrePrimario
-    : esTinta
-      ? colores.colorFondo
-      : tipo === 'texto'
-        ? colores.colorTextoPrimario
-        : tipo === 'textoNeutro'
-          ? colores.colorTextoSecundario
-          : tipo === 'peligro' || tipo === 'textoPeligro'
-            ? colores.colorError
-            : colores.colorTinta;
+  const colorTexto = apagadoEnGris
+    ? colores.colorTextoSecundario
+    : esPrimario
+      ? colores.colorSobrePrimario
+      : esTinta
+        ? colores.colorFondo
+        : tipo === 'texto'
+          ? colores.colorTextoPrimario
+          : tipo === 'textoNeutro'
+            ? colores.colorTextoSecundario
+            : tipo === 'peligro' || tipo === 'textoPeligro'
+              ? colores.colorError
+              : colores.colorTinta;
 
   return (
     <Animated.View style={[estilos.envoltorio, esTexto && estilos.envoltorioTexto]}>
@@ -109,7 +114,11 @@ export function Boton({
             borderColor: tipo === 'peligro' ? colores.colorError : colores.colorBordeSecundario,
             borderWidth: 1,
           },
-          inactivo && !cargando && estilos.inactivo,
+          apagadoEnGris && {
+            backgroundColor: colores.colorBorde,
+            borderColor: colores.colorBorde,
+          },
+          apagado && !apagadoEnGris && estilos.inactivo,
         ]}
       >
         <TonoPresion

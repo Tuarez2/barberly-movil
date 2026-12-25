@@ -294,7 +294,11 @@ export default function ReservaFechaHora() {
                 horaEfectiva ? horaEfectiva.etiquetaAccesible : t.etiquetaContinuarSinHora
               }
               iconoDerecho={
-                <Icono nombre="flechaDerecha" color={colores.colorSobrePrimario} tamano={18} />
+                <Icono
+                  nombre="flechaDerecha"
+                  color={horaEfectiva ? colores.colorSobrePrimario : colores.colorTextoSecundario}
+                  tamano={18}
+                />
               }
               deshabilitado={!horaEfectiva}
               alPresionar={() => {
@@ -433,6 +437,7 @@ export default function ReservaFechaHora() {
                 visible={hojaBarbero}
                 alCerrar={() => setHojaBarbero(false)}
                 etiquetaCerrar={tReprogramar.elegirBarberoCerrar}
+                desplazable
                 testID="hoja-cambiar-barbero"
               >
                 <TituloDestacado

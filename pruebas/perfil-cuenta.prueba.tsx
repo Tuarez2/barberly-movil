@@ -145,9 +145,13 @@ jest.mock('@/api/notificaciones', () => {
         queryKey: ['notificaciones', 'preferencias'],
         queryFn: consultarPreferenciasNotificaciones,
       }),
+    usePreferenciasPendientes:
+      jest.requireActual<typeof import('@/api/notificaciones')>('@/api/notificaciones')
+        .usePreferenciasPendientes,
     useActualizarPreferenciasNotificaciones: () => {
       const cliente = useQueryClient();
       return useMutation({
+        mutationKey: ['guardar-preferencias-notificaciones'],
         mutationFn: actualizarPreferenciasNotificaciones,
         onSuccess: (datos: PreferenciasNotificaciones) => {
           cliente.setQueryData(['notificaciones', 'preferencias'], datos);
@@ -374,12 +378,12 @@ describe('T8.14 (E4B.E, NOT-07): Preferencias de notificaciones', () => {
     await renderConConsultas(<PantallaPreferenciasNotificaciones />);
 
     const switchRecordatorios = await screen.findByTestId('switch-recordatorios');
-    expect(switchRecordatorios.props.value).toBe(true);
-    expect(screen.getByTestId('switch-lista-espera').props.value).toBe(true);
-    expect(screen.getByTestId('switch-resenas').props.value).toBe(true);
+    expect(switchRecordatorios.props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('switch-lista-espera').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('switch-resenas').props.accessibilityState.checked).toBe(true);
     expect(screen.getByTestId('nota-notificaciones-obligatorias')).toBeTruthy();
 
-    await fireEvent(switchRecordatorios, 'valueChange', false);
+    await fireEvent.press(switchRecordatorios);
     await waitFor(() => expect(actualizarPreferenciasNotificaciones).toHaveBeenCalled());
     expect(jest.mocked(actualizarPreferenciasNotificaciones).mock.calls[0]?.[0]).toEqual({
       recordatorios: false,
