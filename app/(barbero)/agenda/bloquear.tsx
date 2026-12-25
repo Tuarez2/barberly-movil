@@ -173,14 +173,16 @@ interface Conflicto {
 
 export default function Bloquear() {
   const { activa, puedeEditarHorario } = useSesion();
-  // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  // El layout ya exige una membresía de barbero con barberoId (AUT-09, D-150).
+  if (!activa || !activa.barberoId) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  const barberoId = activa.barberoId;
   return (
     <ConZona barberiaId={activa.barberia.id}>
       {(zona) => (
         <FormularioBloquear
           barberiaId={activa.barberia.id}
-          barberoId={activa.barberoId}
+          barberoId={barberoId}
+          esPropietario={activa.rol === 'PROPIETARIO'}
           puedeEditarHorario={puedeEditarHorario}
           zona={zona}
         />
@@ -192,11 +194,13 @@ export default function Bloquear() {
 function FormularioBloquear({
   barberiaId,
   barberoId,
+  esPropietario,
   puedeEditarHorario,
   zona,
 }: {
   barberiaId: string;
-  barberoId: string | null;
+  barberoId: string;
+  esPropietario: boolean;
   puedeEditarHorario: boolean;
   zona: string;
 }) {
@@ -275,7 +279,7 @@ function FormularioBloquear({
   // Una sola consulta para toda la tira (máx. 31 días), sin persistir en caché de disco.
   const agendaRango = useAgenda(
     barberiaId,
-    { desde: desdeRango, hasta: hastaRango },
+    { desde: desdeRango, hasta: hastaRango, barberoId },
     { otraSemana: true },
   );
   const horarios = useHorariosBarbero(barberiaId);
@@ -284,7 +288,9 @@ function FormularioBloquear({
     queryFn: () => obtenerBarberia(barberiaId),
     retry: false,
   });
+  // D-150: los bloqueos del propietario nacen aprobados, nunca piden aprobación.
   const requiereAprobacion = Boolean(
+    !esPropietario &&
     barberia.data?.reglas &&
     'modoBloqueos' in barberia.data.reglas &&
     barberia.data.reglas.modoBloqueos === 'APROBAR',
@@ -319,7 +325,7 @@ function FormularioBloquear({
 
   const consultasMeses = useQueries({
     queries: mesesAConsultar.map((mes) => {
-      const rango = rangoMesCalendario(mes.anio, mes.mes);
+      const rango = { ...rangoMesCalendario(mes.anio, mes.mes), barberoId };
       return {
         queryKey: claveAgenda(barberiaId, rango, { otraSemana: true }),
         queryFn: () => consultarAgenda(barberiaId, rango),
@@ -705,7 +711,7 @@ function FormularioBloquear({
             : t.diaCompleto;
 
     setAvisoEnvio(null);
-    crear.mutate(cuerpoBloqueo(formulario, zona, rango), {
+    crear.mutate(cuerpoBloqueo(formulario, zona, barberoId, rango), {
       onSuccess: (bloqueo) => {
         haptica.exito();
         avisoBreve.mostrar(

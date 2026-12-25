@@ -82,11 +82,19 @@ function esIdValido(valor: unknown): valor is string {
 function esConsultaAgenda(valor: unknown): boolean {
   if (!esObjetoPlano(valor)) return false;
   const claves = Object.keys(valor);
-  if (claves.length === 1 && typeof valor.fecha === 'string' && valor.fecha.length > 0) {
+  const tieneBarbero = 'barberoId' in valor;
+  if (tieneBarbero && !esIdValido(valor.barberoId)) return false;
+  const esperadasFecha = tieneBarbero ? 2 : 1;
+  if (
+    claves.length === esperadasFecha &&
+    typeof valor.fecha === 'string' &&
+    valor.fecha.length > 0
+  ) {
     return true;
   }
+  const esperadasRango = tieneBarbero ? 3 : 2;
   return (
-    claves.length === 2 &&
+    claves.length === esperadasRango &&
     typeof valor.desde === 'string' &&
     valor.desde.length > 0 &&
     typeof valor.hasta === 'string' &&

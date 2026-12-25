@@ -379,8 +379,16 @@ describe('D-73: adaptador de archivo por usuarioId, buster y archivos dañados',
   });
 
   it('D-73 / D-113 (T10.136): otra semana no se persiste en disco y usa gcTime de 5 min aunque aplicarDefaultsPersistencia fije 7 días', async () => {
-    const rangoActual = { desde: '2026-12-21', hasta: '2026-12-27' };
-    const rangoOtra = { desde: '2026-12-28', hasta: '2027-01-03' };
+    const rangoActual = {
+      desde: '2026-12-21',
+      hasta: '2026-12-27',
+      barberoId: '00000000-0000-4000-8000-0000000000a1',
+    };
+    const rangoOtra = {
+      desde: '2026-12-28',
+      hasta: '2027-01-03',
+      barberoId: '00000000-0000-4000-8000-0000000000a1',
+    };
 
     const claveActual = claveAgenda(BARBERIA_ID, rangoActual);
     const claveOtra = claveAgenda(BARBERIA_ID, rangoOtra, { otraSemana: true });

@@ -182,15 +182,13 @@ export function posicionarTramos(
 export function jornadaHabitualDia(
   fecha: string,
   horarios: readonly HorarioAtencion[] | undefined,
-  barberoId: string | null,
+  barberoId: string,
 ): Tramo | null {
   if (!Array.isArray(horarios) || horarios.length === 0) return null;
   const diaSemana = new Date(`${fecha}T12:00:00Z`).getUTCDay();
   const general = horarios.find((fila) => fila.barberoId === null && fila.diaSemana === diaSemana);
   const propio = horarios.find(
-    (fila) =>
-      fila.diaSemana === diaSemana &&
-      (barberoId ? fila.barberoId === barberoId : fila.barberoId !== null),
+    (fila) => fila.diaSemana === diaSemana && fila.barberoId === barberoId,
   );
   if (!general || !propio) return null;
 

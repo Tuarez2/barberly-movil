@@ -10,9 +10,17 @@ export const ELECCION_CLIENTE = 'cliente';
 // null = rol cliente; si no, la membresía BARBERO con su barberia.id y barberoId (rutas con :id).
 export type MembresiaActiva = MembresiaUsuario | null;
 
-// D-18: se respeta el orden de la API, que ya las entrega por el nombre de la barbería.
+// D-150: una membresía sirve para el modo barbero si su rol es BARBERO o si tiene PerfilBarbero
+// activo (`barberoId` no nulo, como un PROPIETARIO que también atiende).
+export function esMembresiaBarbero(
+  membresia: Pick<MembresiaUsuario, 'rol' | 'barberoId'>,
+): boolean {
+  return membresia.rol === 'BARBERO' || Boolean(membresia.barberoId);
+}
+
+// D-18, D-150: se respeta el orden de la API, que ya las entrega por el nombre de la barbería.
 export function membresiasElegibles(perfil: PerfilUsuario): MembresiaUsuario[] {
-  return perfil.membresias.filter((membresia) => membresia.rol === 'BARBERO');
+  return perfil.membresias.filter(esMembresiaBarbero);
 }
 
 // Con al menos una membresía BARBERO hay dos opciones o más (ella y Cliente): se ofrece el cambio.

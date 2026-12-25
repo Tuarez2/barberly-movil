@@ -125,7 +125,10 @@ beforeEach(() => {
             datos: {
               ...(invitacion ?? INV_CENTRO),
               estado: aceptada ? 'ACTIVO' : 'INACTIVO',
-              barberoId: aceptada ? '00000000-0000-4000-8000-000000000301' : null,
+              barberoId:
+                aceptada && (invitacion ?? INV_CENTRO).rol === 'BARBERO'
+                  ? '00000000-0000-4000-8000-000000000301'
+                  : null,
             },
           }),
       } as unknown as Response;

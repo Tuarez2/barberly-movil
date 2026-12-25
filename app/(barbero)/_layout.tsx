@@ -17,6 +17,6 @@ export default function LayoutBarbero() {
   if (perfilNecesitaCompletar(perfil)) return <Redirect href="/completar-perfil" />;
   if (!perfil.terminosVigentes) return <Redirect href="/aceptar-terminos" />;
   if (activa === undefined) return <PantallaCarga mensaje={textos.cargaAgenda} />;
-  if (!activa) return <Redirect href="/explorar" />;
+  if (!activa || !activa.barberoId) return <Redirect href="/explorar" />;
   return <Stack screenOptions={{ headerShown: false, animation: reducir ? 'none' : 'default' }} />;
 }

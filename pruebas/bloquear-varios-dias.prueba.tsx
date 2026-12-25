@@ -267,7 +267,11 @@ describe('Lógica pura de varios días (D-113, T10.138)', () => {
     for (const m of meses) {
       const rango = rangoMesCalendario(m.anio, m.mes);
       expect(contarDiasInclusivos(rango.desde, rango.hasta)).toBeLessThanOrEqual(31);
-      expect(esClavePersistible(claveAgenda(BARBERIA_ID, rango, { otraSemana: true }))).toBe(false);
+      expect(
+        esClavePersistible(
+          claveAgenda(BARBERIA_ID, { ...rango, barberoId: BARBERO_ID }, { otraSemana: true }),
+        ),
+      ).toBe(false);
     }
     expect(contarDiasInclusivos('2026-12-28', '2027-01-27')).toBe(31);
     expect(contarDiasInclusivos('2026-12-28', '2027-01-28')).toBe(32);
@@ -364,6 +368,7 @@ describe('Bloquear varios días (pantalla, T10.138)', () => {
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
     expect(ultimoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-12-28T05:00:00.000Z',
       terminaEn: '2027-01-04T05:00:00.000Z',
     });
@@ -530,6 +535,7 @@ describe('Bloquear varios días (pantalla, T10.138)', () => {
     await fireEvent.press(screen.getByTestId('boton-guardar-bloqueo'));
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
     expect(ultimoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-12-24T02:15:00.000Z',
       terminaEn: '2026-12-28T05:00:00.000Z',
     });
@@ -604,6 +610,7 @@ describe('Bloquear varios días (pantalla, T10.138)', () => {
     // activa en curso (14:05-14:30), así que el POST arranca a las 14:30 (19:30 UTC), nunca 14:15.
     expect(llamadas('PATCH')).toHaveLength(2);
     expect(ultimoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-12-23T19:30:00.000Z',
       terminaEn: '2026-12-25T05:00:00.000Z',
     });

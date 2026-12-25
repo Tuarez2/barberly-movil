@@ -24,7 +24,11 @@ const MILISEGUNDOS_MINUTO = 60_000;
 const BLOQUE_MINUTOS = 15;
 const FORMATO_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
-export type ConsultaAgenda = { fecha: string } | { desde: string; hasta: string };
+// D-150: barberoId es obligatorio en la app porque para un PROPIETARIO que atiende la API sin
+// barberoId devolvería la agenda de toda la barbería.
+export type ConsultaAgenda = ({ fecha: string } | { desde: string; hasta: string }) & {
+  barberoId: string;
+};
 
 export interface OpcionesAgenda {
   // true para semanas distintas a la actual: clave de 5 segmentos fuera de esClavePersistible

@@ -238,6 +238,7 @@ describe('T10.4: Pausa rápida en Hoy', () => {
 
       await waitFor(() => expect(cuerposEnviados).toHaveLength(1));
       expect(cuerposEnviados[0]).toEqual({
+        barberoId: BARBERO_ID,
         iniciaEn: '2026-11-30T15:15:00.000Z',
         terminaEn: '2026-11-30T15:45:00.000Z',
         motivo: 'Pausa',

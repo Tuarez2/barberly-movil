@@ -26,7 +26,9 @@ import { textosRedesSociales as t } from '@/textos/redes-sociales';
 import { radios } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 
-const rutaRedes = (id: string) => `/barberias/${encodeURIComponent(id)}/mis-redes`;
+// D-150: ?perfil=barbero asegura que un propietario que atiende edite las redes de su
+// PerfilBarbero sin pisar sus redes de propietario.
+const rutaRedes = (id: string) => `/barberias/${encodeURIComponent(id)}/mis-redes?perfil=barbero`;
 const claveRedes = (barberiaId: string, perfilId: string) =>
   ['mis-redes', barberiaId, perfilId] as const;
 

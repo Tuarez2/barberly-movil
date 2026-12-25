@@ -418,9 +418,13 @@ describe('D-73 (T10.19): banda Sin conexión y acciones deshabilitadas', () => {
       ],
     };
     cliente.setQueryData(claveBarberia(BARBERIA_ID), DETALLE_BARBERIA, { updatedAt: horaDatos });
-    cliente.setQueryData(claveAgenda(BARBERIA_ID, { fecha: fechaHoy }), agendaHoy, {
-      updatedAt: horaDatos,
-    });
+    cliente.setQueryData(
+      claveAgenda(BARBERIA_ID, { fecha: fechaHoy, barberoId: BARBERO_ID }),
+      agendaHoy,
+      {
+        updatedAt: horaDatos,
+      },
+    );
     reportarSinConexion();
 
     await renderConConsultas(<Hoy />, cliente);

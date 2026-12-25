@@ -17,6 +17,7 @@ import { Entrada } from '@/componentes/entrada';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { HojaConfirmar } from '@/componentes/hoja-confirmar';
+import { esMembresiaBarbero } from '@/sesion/barberia-activa';
 import { useSesion } from '@/sesion/proveedor-sesion';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
@@ -159,7 +160,7 @@ export default function Invitaciones() {
               mensaje={t.porRol[aceptada.rol].aceptada(aceptada.barberia.nombre)}
               testID="aviso-resultado-invitacion"
             />
-            {aceptada.rol === 'BARBERO' ? (
+            {esMembresiaBarbero(aceptada) ? (
               <Boton
                 etiqueta={t.irACambiarRol}
                 tipo="secundario"

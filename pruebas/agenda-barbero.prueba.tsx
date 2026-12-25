@@ -16,6 +16,7 @@ import Semana from '../app/(barbero)/agenda/(pestanas)/semana';
 import { capaVisual, crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const BARBERIA_ID = '00000000-0000-4000-8000-0000000000b1';
+const BARBERO_ID = '00000000-0000-4000-8000-0000000000a1';
 const mockEmpujar = jest.fn();
 const mockReemplazar = jest.fn();
 const mockFijarParametros = jest.fn();
@@ -50,7 +51,10 @@ jest.mock('@/sesion/proveedor-sesion', () => ({
   CLAVE_PERFIL: ['perfil'],
   useSesion: () => ({
     perfil: { nombre: 'Andrés Salazar', notificacionesNoLeidas: 0 },
-    activa: { barberia: { id: '00000000-0000-4000-8000-0000000000b1' } },
+    activa: {
+      barberia: { id: '00000000-0000-4000-8000-0000000000b1' },
+      barberoId: '00000000-0000-4000-8000-0000000000a1',
+    },
   }),
 }));
 
@@ -257,7 +261,7 @@ describe('T4.6: Hoy del barbero', () => {
     const [pedido] = pedidos();
     expect(pedido?.pathname).toMatch(new RegExp(`/barberias/${BARBERIA_ID}/agenda$`));
     expect(pedido?.searchParams.get('fecha')).toBe('2026-11-30');
-    expect(pedido?.searchParams.has('barberoId')).toBe(false);
+    expect(pedido?.searchParams.get('barberoId')).toBe(BARBERO_ID);
 
     expect(screen.getByTestId('titulo-agenda').props.accessibilityLabel).toBe('Hoy, Andrés');
     expect(screen.getByTestId('boton-notificaciones')).toBeTruthy();
@@ -370,7 +374,12 @@ describe('T4.6: Hoy del barbero', () => {
     );
     await waitFor(() =>
       expect(
-        cliente.getQueryData(['barberias', BARBERIA_ID, 'agenda', { fecha: '2026-12-01' }]),
+        cliente.getQueryData([
+          'barberias',
+          BARBERIA_ID,
+          'agenda',
+          { fecha: '2026-12-01', barberoId: BARBERO_ID },
+        ]),
       ).toBeDefined(),
     );
   });
@@ -934,13 +943,16 @@ describe('T10.110: Hoy en lista, lo pasado plegado y el desplazamiento', () => {
       const cliente = crearClienteConsultas();
       // Caché anterior al registro: la cita aún no está.
       const anterior = dia('2026-11-30', { totalCitas: 2, citas: [HECHA, EN_CURSO], huecos: [] });
-      cliente.setQueryData(claveAgenda(BARBERIA_ID, { fecha: '2026-11-30' }), {
-        desde: '2026-11-30',
-        hasta: '2026-11-30',
-        completadas: 0,
-        ingresos: '0.00',
-        dias: [anterior],
-      });
+      cliente.setQueryData(
+        claveAgenda(BARBERIA_ID, { fecha: '2026-11-30', barberoId: BARBERO_ID }),
+        {
+          desde: '2026-11-30',
+          hasta: '2026-11-30',
+          completadas: 0,
+          ingresos: '0.00',
+          dias: [anterior],
+        },
+      );
       const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
       try {
         await renderConConsultas(<Hoy />, cliente);
