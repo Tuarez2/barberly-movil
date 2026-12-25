@@ -41,7 +41,8 @@ export interface PropiedadesHojaCambiarServicio {
   zona: string;
   duracionActual: number;
   puedeReprogramar?: boolean;
-  alReprogramar?: () => void;
+  // D-146: Fecha y hora con el servicio elegido, para cambiar los dos a la vez.
+  alReprogramar?: (servicioId: string) => void;
   alCambiar?: () => void;
   alCerrar: () => void;
 }
@@ -106,10 +107,27 @@ export function ContenidoCambiarServicio({
     mutacion.error instanceof ErrorApi &&
     CODIGOS_NO_CABE.has(mutacion.error.codigo);
 
+  // El cliente puede llevarse el servicio a otra hora; al personal solo se le dice que no cabe.
+  const ofreceOtraHora =
+    puedeReprogramar && Boolean(alReprogramar) && Boolean(elegido) && (noCabe || Boolean(encaje));
+  const textoNoCabe = (motivo: 'cruce' | 'no-cabe') =>
+    elegido
+      ? (motivo === 'cruce' ? t.cruceHora : t.noCabeHora)(
+          textos.detalleBarberia.duracion(elegido.duracionMinutos),
+          horaLocal(iniciaEn, zona),
+        )
+      : null;
   const mensajeError = mutacion.isError
     ? noCabe
       ? puedeReprogramar
-        ? t.noCabeCliente
+        ? // Si la disponibilidad ya lo dice, no se repite.
+          encaje
+          ? null
+          : textoNoCabe(
+              mutacion.error instanceof ErrorApi && mutacion.error.codigo === 'CRUCE_DEL_CLIENTE'
+                ? 'cruce'
+                : 'no-cabe',
+            )
         : t.noCabePersonal
       : mensajeDeError(mutacion.error, t.mensajes)
     : null;
@@ -197,14 +215,7 @@ export function ContenidoCambiarServicio({
       ) : null}
 
       {encaje && elegido ? (
-        <Aviso
-          tipo="espera"
-          mensaje={(encaje === 'cruce' ? t.cruceHora : t.noCabeHora)(
-            textos.detalleBarberia.duracion(elegido.duracionMinutos),
-            horaLocal(iniciaEn, zona),
-          )}
-          testID="aviso-encaje-servicio"
-        />
+        <Aviso tipo="espera" mensaje={textoNoCabe(encaje)!} testID="aviso-encaje-servicio" />
       ) : null}
 
       {mensajeError ? (
@@ -215,13 +226,13 @@ export function ContenidoCambiarServicio({
         />
       ) : null}
 
-      {(noCabe || encaje) && puedeReprogramar && alReprogramar ? (
+      {ofreceOtraHora ? (
         <Boton
-          etiqueta={noCabe ? t.reprogramar : t.cambiarLaHora}
+          etiqueta={t.elegirOtraHora}
           deshabilitado={!enLinea || mutacion.isPending}
           alPresionar={() => {
             alCerrar();
-            alReprogramar();
+            alReprogramar!(elegido!.id);
           }}
           testID="boton-ir-reprogramar"
         />

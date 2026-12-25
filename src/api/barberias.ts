@@ -228,11 +228,12 @@ function porPrecio(servicios: ServicioBarberia[]): ServicioBarberia[] {
   );
 }
 
-export function useServiciosBarberia(id: string) {
+export function useServiciosBarberia(id: string, habilitado = true) {
   return useQuery({
     queryKey: claveServicios(id),
     queryFn: () => listarServiciosBarberia(id),
     select: porPrecio,
+    enabled: habilitado,
   });
 }
 

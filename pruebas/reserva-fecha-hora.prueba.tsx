@@ -34,6 +34,9 @@ jest.mock('expo-router', () => ({
     dismissTo: mockDescartarHasta,
     canGoBack: () => true,
   }),
+  // El Resumen renueva el anticipo al volver a la pantalla (D-146).
+  useFocusEffect: (efecto: () => void | (() => void)) =>
+    jest.requireActual<typeof import('react')>('react').useEffect(efecto, [efecto]),
 }));
 // T8.27: el botón de lista de espera consulta GET /lista-espera/mias solo con sesión.
 jest.mock('@/sesion/proveedor-sesion', () => ({
@@ -158,7 +161,12 @@ interface OpcionesApi {
   // Lo que cambia del detalle de la barbería (horarios y cierres, D-145).
   extra?: Partial<DetalleBarberia>;
   // Cita devuelta por GET /citas/:id en modo reprogramar.
-  cita?: { id: string; iniciaEn: string; barbero: { id: string; nombreVisible: string } };
+  cita?: {
+    id: string;
+    iniciaEn: string;
+    barbero: { id: string; nombreVisible: string };
+    servicio?: { id: string; nombre: string };
+  };
 }
 
 function api({
@@ -780,6 +788,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
         id: citaId,
         iniciaEn: '2026-12-02T15:00:00.000Z',
         barbero: { id: LUIS.id, nombreVisible: LUIS.nombreVisible },
+        servicio: { id: CORTE.id, nombre: CORTE.nombre },
       },
       horarios: async (fecha) =>
         respuesta(200, {

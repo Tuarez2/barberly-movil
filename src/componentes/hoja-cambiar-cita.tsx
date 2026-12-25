@@ -33,7 +33,8 @@ interface PropiedadesHojaCambiarCita {
   anticipoPagado: string | null;
   puedeCambiarServicio?: boolean;
   otrosBarberos?: readonly BarberoBarberia[];
-  alCambiarHora: () => void;
+  // Con servicioId (D-146), Fecha y hora abre con ese servicio.
+  alCambiarHora: (servicioId?: string) => void;
   alElegirBarbero?: (barbero: BarberoBarberia) => Promise<void> | void;
   // El servicio se cambió.
   alCambiar: () => void;

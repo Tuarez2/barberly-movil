@@ -319,6 +319,8 @@ const CODIGOS_RECHAZO_REPROGRAMAR = new Set([
   ...CODIGOS_RECHAZO,
   'TRANSICION_INVALIDA',
   'CANCELACION_TARDIA',
+  // D-146: al cambiar también el servicio.
+  'ANTICIPO_SUPERA_PRECIO',
 ]);
 
 export function useReprogramarCita() {

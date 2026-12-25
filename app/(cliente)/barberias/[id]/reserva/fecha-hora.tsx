@@ -235,10 +235,14 @@ export default function ReservaFechaHora() {
     esReprogramar && !barbero && ofrecen.length === 1 ? ofrecen[0] : barbero;
   const barberoActivo = esReprogramar ? barberoReprogramar : barbero;
   const citaReprogramada = consultaCitaReprogramada.data;
+  // D-146: con otro servicio, la hora que ya tiene la cita vuelve a ser una opción.
+  const servicioReservado = citaReprogramada?.servicio?.id;
+  const cambiaServicioCita = Boolean(
+    servicioId && servicioReservado && servicioReservado !== servicioId,
+  );
+  const horaActualCita = cambiaServicioCita ? null : (citaReprogramada?.iniciaEn ?? null);
   const horaActualMismoBarbero =
-    esReprogramar && citaReprogramada && barberoActivo?.id === citaReprogramada.barbero.id
-      ? citaReprogramada.iniciaEn
-      : null;
+    esReprogramar && barberoActivo?.id === citaReprogramada?.barbero.id ? horaActualCita : null;
   const horaEfectiva =
     hora &&
     horaActualMismoBarbero &&
@@ -313,6 +317,8 @@ export default function ReservaFechaHora() {
                         id,
                         barberoId: barberoActivo?.id ?? estado.barberoId ?? '',
                         iniciaEn: horaEfectiva.iniciaEn,
+                        // D-146: «Confirma el cambio» lo compara con el de la cita.
+                        servicioId: servicio?.id ?? '',
                       },
                     }),
                   );
@@ -420,7 +426,7 @@ export default function ReservaFechaHora() {
                   barberoId={barberoActivo?.id ?? null}
                   barberoNombre={barberoActivo?.nombreVisible ?? null}
                   reprogramarCitaId={estado.reprogramarCitaId ?? null}
-                  horaActualCita={citaReprogramada?.iniciaEn ?? null}
+                  horaActualCita={horaActualCita}
                   horaActualMismoBarbero={horaActualMismoBarbero}
                   hora={horaEfectiva}
                   alElegirHora={setHora}
