@@ -26,6 +26,7 @@ import {
   CLAVE_BARBERIAS,
   LIMITE_BARBERIAS,
   useAlternarFavorita,
+  useAnticiparBarberia,
   useBarberias,
 } from '@/api/barberias';
 import { CLAVE_MIS_CITAS, ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
@@ -107,6 +108,7 @@ export default function Explorar() {
   const pedirCuenta = usePedirCuenta();
   const router = useRouter();
   const frenar = useFreno();
+  const anticipar = useAnticiparBarberia();
   const { colores, modo } = useTema();
   const margenes = useSafeAreaInsets();
   const margenNav = useMargenNavFlotante();
@@ -673,6 +675,7 @@ export default function Explorar() {
                       ancho={anchoTarjeta}
                       portadaRecta
                       alAlternarFavorita={alternarFavorita}
+                      alApoyar={() => anticipar(item.id)}
                       alPresionar={() =>
                         frenar(() =>
                           router.push({

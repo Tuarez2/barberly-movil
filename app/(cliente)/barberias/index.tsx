@@ -7,7 +7,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
 import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
-import { CLAVE_BARBERIAS, useAlternarFavorita, useBarberias } from '@/api/barberias';
+import {
+  CLAVE_BARBERIAS,
+  useAlternarFavorita,
+  useAnticiparBarberia,
+  useBarberias,
+} from '@/api/barberias';
 import type { BarberiaListada } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
@@ -41,6 +46,7 @@ const CONSULTAS_AL_VOLVER = [{ queryKey: [...CLAVE_BARBERIAS, 'lista'] }] as con
 export default function VerTodasBarberias() {
   const router = useRouter();
   const frenar = useFreno();
+  const anticipar = useAnticiparBarberia();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const filtros = useFiltrosExplorar();
@@ -167,6 +173,7 @@ export default function VerTodasBarberias() {
             ancho="100%"
             portadaRecta
             alAlternarFavorita={alternarFavorita}
+            alApoyar={() => anticipar(item.id)}
             alPresionar={() =>
               frenar(() =>
                 router.push({ pathname: '/(cliente)/barberias/[id]', params: { id: item.id } }),

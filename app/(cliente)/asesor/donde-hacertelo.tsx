@@ -21,6 +21,7 @@ import {
   LIMITE_BARBERIAS_ESTILO,
   useBarberiasPorEstilo,
 } from '@/api/asesor';
+import { useAnticiparBarberia } from '@/api/barberias';
 import { esCodigoEstiloCorte, ESTILOS_CORTE } from '@/api/contrato';
 import { avisoCercania, seccionCercania } from '@/asesor/cercania';
 import { SimulacionPequena } from '@/asesor/simulacion-pequena';
@@ -62,6 +63,7 @@ export default function DondeHacertelo() {
 
   const router = useRouter();
   const frenar = useFreno();
+  const anticipar = useAnticiparBarberia();
   const navegacion = useNavigation();
   const abriendoExplorar = useRef(false);
   useFocusEffect(
@@ -352,6 +354,7 @@ export default function DondeHacertelo() {
                 <TarjetaBarberiaEstilo
                   opcion={item}
                   alAbrir={() => abrirBarberia(item)}
+                  alApoyar={() => anticipar(item.barberia.id)}
                   alReservar={() => abrirReserva(item)}
                 />
               </View>

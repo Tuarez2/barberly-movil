@@ -7,6 +7,7 @@ import type { BarberiaListada } from '@/api/contrato';
 import { estadoBarberia, estaDisponibleAhora, etiquetaAccesibleBarberia } from '@/explorar/tarjeta';
 import { textos } from '@/textos';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
+import { useAlApoyar } from '@/utilidades/al-apoyar';
 import { haptica } from '@/utilidades/haptica';
 
 import { Esqueleto } from './esqueleto';
@@ -18,6 +19,8 @@ import { Presionable, useEscalaResorte } from './presion';
 interface PropiedadesTarjetaBarberia {
   barberia: BarberiaListada;
   alPresionar: () => void;
+  // D-142: empieza a pedir los datos de la barbería al apoyar el dedo.
+  alApoyar?: () => void;
   ancho?: DimensionValue;
   portadaRecta?: boolean;
   // Corazón de favorita (BUS-09); sin esta función no se muestra (p. ej. "Dónde hacértelo").
@@ -40,6 +43,7 @@ const CORTE = { alto: 60, ancho: 320, izquierda: -17, arriba: 125, giro: '-9deg'
 export function TarjetaBarberia({
   barberia,
   alPresionar,
+  alApoyar,
   ancho = ANCHO_TARJETA_BARBERIA,
   portadaRecta = false,
   alAlternarFavorita,
@@ -47,6 +51,7 @@ export function TarjetaBarberia({
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const presion = useEscalaResorte();
+  const apoyo = useAlApoyar(alApoyar);
   const urlPortada = barberia.urlPortada;
   const estado = estadoBarberia(barberia);
   const etiquetaFavorita = barberia.esFavorita
@@ -61,10 +66,17 @@ export function TarjetaBarberia({
         accessibilityLabel={etiquetaAccesibleBarberia(barberia, estado)}
         accessibilityHint={textos.explorar.pistaFila}
         testID={`tarjeta-barberia-${barberia.id}`}
-        onPressIn={presion.alEntrar}
-        onPressOut={presion.alSalir}
+        onPressIn={() => {
+          presion.alEntrar();
+          apoyo.apoyar();
+        }}
+        onPressOut={() => {
+          presion.alSalir();
+          apoyo.soltar();
+        }}
         onPress={() => {
           haptica.toque();
+          apoyo.pulsar();
           if (portadaRecta && urlPortada) {
             void Image.prefetch(urlArchivo(urlPortada), 'disk').catch(() => undefined);
           }
