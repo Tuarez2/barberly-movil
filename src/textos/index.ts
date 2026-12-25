@@ -30,11 +30,14 @@ export const textos = {
     verCondiciones: 'Ver condiciones',
     ocultarCondiciones: 'Ocultar condiciones',
     abriendo: 'Abriendo el pago…',
-    prueba: (minutos: number, segundos: number) =>
-      `MODO DE PRUEBA · Te quedan ${minutos}:${String(segundos).padStart(2, '0')} para pagar. Se abrirá el navegador.`,
+    prueba: 'MODO DE PRUEBA · Se abrirá el navegador.',
+    // D-143: el plazo, la casilla y el botón van en la barra inferior del detalle.
+    teQuedan: (minutos: number, segundos: number) =>
+      `Te quedan ${minutos}:${String(segundos).padStart(2, '0')} para pagar`,
+    faltaAceptar: 'Acepta la política para continuar',
     acepto: 'Acepto la política de devolución',
     aceptada: 'Política aceptada',
-    pagar: 'Pagar anticipo',
+    pagar: (monto: string) => `Pagar $${monto} de anticipo`,
     vencido: 'Terminó el plazo de pago. Estamos consultando el estado de la cita.',
   },
   bienvenida: {
@@ -990,6 +993,14 @@ export const textos = {
       cargando: 'Cargando tu cita',
       estados: {
         PENDIENTE: 'Pendiente',
+        CONFIRMADA: 'Confirmada',
+        COMPLETADA: 'Completada',
+        CANCELADA: 'Cancelada',
+        AUSENTE: 'Ausente',
+      },
+      // D-143: para el cliente, PENDIENTE es que falta el anticipo. El barbero sigue con `estados`.
+      estadosCliente: {
+        PENDIENTE: 'Falta pagar',
         CONFIRMADA: 'Confirmada',
         COMPLETADA: 'Completada',
         CANCELADA: 'Cancelada',

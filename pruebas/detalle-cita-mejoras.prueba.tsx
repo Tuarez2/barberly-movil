@@ -442,7 +442,7 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
   });
 
   it.each([
-    ['PENDIENTE', 'Pendiente'],
+    ['PENDIENTE', 'Falta pagar'],
     ['CONFIRMADA', 'Confirmada'],
     ['COMPLETADA', 'Completada'],
     ['CANCELADA', 'Cancelada'],

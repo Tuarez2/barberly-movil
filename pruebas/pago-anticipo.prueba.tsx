@@ -1,0 +1,189 @@
+// E4D.BJ (D-143, T10.309): pagar el anticipo es lo principal de la barra del detalle.
+import { onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import * as WebBrowser from 'expo-web-browser';
+
+import type { CitaConFoto } from '@/api/contrato';
+import { textos } from '@/textos';
+import { haptica } from '@/utilidades/haptica';
+
+import DetalleCita from '../app/(cliente)/citas/[id]';
+import { renderConConsultas } from './utilidades';
+
+const ID = '00000000-0000-4000-8000-000000000001';
+const AHORA = Date.parse('2026-12-01T12:00:00.000Z');
+
+jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000001' }),
+  useRouter: () => ({
+    push: jest.fn(),
+    back: jest.fn(),
+    replace: jest.fn(),
+    canGoBack: () => true,
+  }),
+}));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
+}));
+jest.mock('@/utilidades/haptica', () => ({
+  haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
+}));
+
+function cita(cambios: Partial<CitaConFoto> = {}, venceEn = '2026-12-01T12:58:59.000Z') {
+  return {
+    id: ID,
+    estado: 'PENDIENTE',
+    iniciaEn: '2026-12-02T15:30:00.000Z',
+    terminaEn: '2026-12-02T16:15:00.000Z',
+    duracionReserva: 45,
+    precioReserva: '18.00',
+    notas: null,
+    anticipoVenceEn: venceEn,
+    barberia: {
+      id: '00000000-0000-4000-8000-0000000000b1',
+      nombre: 'Barbería Urdesa',
+      direccion: 'Av. Estrada 123',
+      telefono: '+593991234567',
+      urlPortada: null,
+      zonaHoraria: 'America/Guayaquil',
+      latitud: -2.17,
+      longitud: -79.9,
+    },
+    servicio: { id: '00000000-0000-4000-8000-000000000051', nombre: 'Degradado' },
+    barbero: {
+      id: '00000000-0000-4000-8000-0000000000a1',
+      nombreVisible: 'Andrés',
+      urlFoto: null,
+    },
+    canceladaEn: null,
+    motivoCancelacion: null,
+    cancelacionTardia: false,
+    puedeCancelar: true,
+    cancelableHastaEn: '2026-12-02T13:30:00.000Z',
+    anticipoPagado: null,
+    urlFotoReferencia: null,
+    tieneResena: false,
+    puedeResenar: false,
+    resena: null,
+    politicaAnticipo: {
+      monto: '3.00',
+      venceEn,
+      zonaHoraria: 'America/Guayaquil',
+      minutosMinCancelacion: 120,
+      devolucionHastaEn: '2026-12-02T13:30:00.000Z',
+      condiciones: 'Si no llegas pierdes el anticipo.',
+    },
+    ...cambios,
+  } as CitaConFoto;
+}
+
+const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
+const pagos = () => fetchSimulado.mock.calls.filter(([url]) => url.endsWith('/anticipo'));
+
+async function abrir(servida: CitaConFoto) {
+  fetchSimulado.mockImplementation(async (url) => {
+    const datos = url.endsWith('/anticipo')
+      ? { url: `${process.env.EXPO_PUBLIC_URL_API}/pagos/prueba?firma=prueba` }
+      : url.endsWith(`/citas/${ID}`)
+        ? servida
+        : [];
+    return { ok: true, status: 200, json: () => Promise.resolve({ datos }) } as unknown as Response;
+  });
+  await renderConConsultas(<DetalleCita />);
+  await screen.findByTestId('detalle-cita');
+}
+
+const casilla = () => screen.getByRole('checkbox', { name: textos.anticipo.acepto });
+const pagar = () => screen.getByTestId('boton-pagar-anticipo');
+
+let navegador: jest.SpyInstance;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.useFakeTimers({ now: AHORA, advanceTimers: true });
+  fetchSimulado.mockReset();
+  globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  navegador = jest
+    .spyOn(WebBrowser, 'openBrowserAsync')
+    .mockResolvedValue({ type: WebBrowser.WebBrowserResultType.OPENED });
+});
+
+afterEach(() => {
+  onlineManager.setOnline(true);
+  navegador.mockRestore();
+  jest.useRealTimers();
+});
+
+describe('D-143: la barra del detalle con el anticipo pendiente', () => {
+  it('muestra el plazo, la casilla, el botón con el monto y cambiar o cancelar debajo', async () => {
+    await abrir(cita());
+
+    const barra = within(screen.getByTestId('barra-pago'));
+    expect(barra.getByTestId('tiempo-para-pagar')).toHaveTextContent(/Te quedan 58:5\d para pagar/);
+    expect(barra.getByRole('checkbox', { name: textos.anticipo.acepto })).toBeTruthy();
+    expect(barra.getByRole('button', { name: 'Pagar $3.00 de anticipo' })).toBeEnabled();
+    expect(barra.getByTestId('boton-cambiar-cita')).toBeTruthy();
+    expect(barra.getByTestId('boton-cancelar')).toBeTruthy();
+    // La tarjeta conserva montos, condiciones y el aviso de prueba, sin casilla ni botón.
+    const tarjeta = within(screen.getByTestId('anticipo-cita'));
+    expect(tarjeta.getByText('Anticipo de $3.00')).toBeTruthy();
+    expect(tarjeta.getByText(textos.anticipo.prueba)).toBeTruthy();
+    expect(tarjeta.queryByRole('checkbox')).toBeNull();
+    expect(tarjeta.queryByTestId('boton-pagar-anticipo')).toBeNull();
+  });
+
+  it('sin aceptar no paga y marca la casilla; aceptando, paga', async () => {
+    await abrir(cita());
+
+    await fireEvent.press(pagar());
+    expect(screen.getByText('Acepta la política para continuar')).toBeTruthy();
+    expect(haptica.error).toHaveBeenCalledTimes(1);
+    expect(pagos()).toHaveLength(0);
+
+    await fireEvent.press(casilla());
+    expect(screen.queryByText('Acepta la política para continuar')).toBeNull();
+    await fireEvent.press(pagar());
+
+    await waitFor(() => expect(navegador).toHaveBeenCalledTimes(1));
+    expect(pagos()).toHaveLength(1);
+  });
+
+  it('sin conexión el botón se apaga', async () => {
+    await abrir(cita());
+
+    await act(async () => onlineManager.setOnline(false));
+
+    expect(pagar()).toBeDisabled();
+    expect(pagos()).toHaveLength(0);
+  });
+
+  it('al vencer el plazo, la barra deja de ofrecer el pago', async () => {
+    await abrir(cita({}, '2026-12-01T12:00:30.000Z'));
+    expect(pagar()).toBeTruthy();
+
+    await act(async () => jest.advanceTimersByTime(31_000));
+
+    expect(screen.queryByTestId('boton-pagar-anticipo')).toBeNull();
+    expect(screen.queryByTestId('tiempo-para-pagar')).toBeNull();
+    expect(screen.getByTestId('barra-activa')).toBeTruthy();
+    expect(screen.getByText(textos.anticipo.vencido)).toBeTruthy();
+  });
+
+  it('fuera del plazo para cambiar o cancelar, pagar sigue junto al contacto', async () => {
+    await abrir(cita({ puedeCancelar: false, cancelableHastaEn: null }));
+
+    const barra = within(screen.getByTestId('barra-pago'));
+    expect(barra.getByTestId('boton-pagar-anticipo')).toBeTruthy();
+    expect(barra.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
+    expect(barra.getByRole('button', { name: /Llamar/ })).toBeTruthy();
+    expect(barra.queryByTestId('boton-cambiar-cita')).toBeNull();
+    expect(barra.queryByTestId('boton-cancelar')).toBeNull();
+  });
+
+  it('una cita confirmada no ofrece pagar', async () => {
+    await abrir(cita({ estado: 'CONFIRMADA' }));
+
+    expect(screen.queryByTestId('boton-pagar-anticipo')).toBeNull();
+    expect(screen.getByTestId('barra-activa')).toBeTruthy();
+  });
+});

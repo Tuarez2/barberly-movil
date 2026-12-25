@@ -533,12 +533,16 @@ describe('E4B.A (T8.4): navegación con rutas reales (renderRouter)', () => {
       expect(screen.queryByText('Si no llegas pierdes el anticipo.')).toBeNull();
       await fireEvent.press(screen.getByRole('button', { name: 'Ver condiciones' }));
       expect(screen.getByText('Si no llegas pierdes el anticipo.')).toBeTruthy();
-      const pagar = screen.getByRole('button', { name: 'Pagar anticipo' });
-      expect(pagar).toBeDisabled();
+      const pagar = screen.getByRole('button', { name: 'Pagar $4.00 de anticipo' });
+      // D-143: el botón no nace apagado; sin aceptar no paga y lo señala en la casilla.
+      expect(pagar).toBeEnabled();
+      await fireEvent.press(pagar);
+      expect(screen.getByText('Acepta la política para continuar')).toBeTruthy();
       expect(navegador).not.toHaveBeenCalled();
       await fireEvent.press(
         screen.getByRole('checkbox', { name: 'Acepto la política de devolución' }),
       );
+      expect(screen.queryByText('Acepta la política para continuar')).toBeNull();
       await fireEvent.press(pagar);
       await waitFor(() =>
         expect(navegador).toHaveBeenCalledWith(

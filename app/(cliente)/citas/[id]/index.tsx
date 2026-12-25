@@ -23,7 +23,7 @@ import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
 import { useFreno } from '@/utilidades/freno';
 import { claveBarberia, useBarberosBarberia } from '@/api/barberias';
 import { DevolucionAnticipo } from '@/componentes/devolucion-anticipo';
-import { PagoAnticipo } from '@/componentes/pago-anticipo';
+import { AccionesAnticipo, PagoAnticipo, useAnticipo } from '@/componentes/pago-anticipo';
 import { releerCita, useCancelarCita, useCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -117,6 +117,7 @@ export default function DetalleCita() {
   if (consulta.data) {
     return (
       <Contenido
+        key={consulta.data.id}
         cita={consulta.data}
         actualizadoEn={consulta.dataUpdatedAt}
         alVolver={volver}
@@ -263,6 +264,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   });
 
   const activa = esActiva(cita);
+  const anticipo = useAnticipo(cita);
   const cancelada = cita.estado === 'CANCELADA';
   const limiteMs = cita.cancelableHastaEn ? Date.parse(cita.cancelableHastaEn) : null;
   const vencido = limiteMs !== null && limiteMs <= ahora;
@@ -502,7 +504,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         ) : null}
         {cita.politicaAnticipo ? (
           <View style={estilos.anticipo} testID="anticipo-cita">
-            <PagoAnticipo key={cita.id} cita={cita} />
+            <PagoAnticipo cita={cita} anticipo={anticipo} />
             {cancelada ? <DevolucionAnticipo citaId={cita.id} /> : null}
           </View>
         ) : null}
@@ -537,6 +539,15 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
 
       <BarraCita
         activa={activa}
+        pago={
+          anticipo.vigente && cita.politicaAnticipo ? (
+            <AccionesAnticipo
+              anticipo={anticipo}
+              monto={cita.politicaAnticipo.monto}
+              enLinea={enLinea}
+            />
+          ) : undefined
+        }
         fueraDePlazo={fueraDePlazo}
         telefono={telefono}
         enLinea={enLinea}

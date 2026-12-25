@@ -292,7 +292,7 @@ describe('Estado visible solo con «Todas» (D-121)', () => {
 
     await screen.findByTestId(`cita-${PENDIENTE.id}`);
     expect(screen.getByText('Confirmada')).toBeTruthy();
-    expect(screen.getByText('Pendiente')).toBeTruthy();
+    expect(screen.getByText('Falta pagar')).toBeTruthy();
   });
 
   it('con «Todas» cada tarjeta lleva su etiqueta de estado y el precio solo la completada', async () => {
