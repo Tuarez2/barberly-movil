@@ -65,6 +65,7 @@ export function VisorFotoReferencia({ uri, alRenovar, alCerrar }: PropiedadesVis
     <Modal
       visible
       animationType="fade"
+      backdropColor={colores.colorVelo}
       statusBarTranslucent
       // Atrás de Android y gesto de accesibilidad (TalkBack) cierran el visor.
       onRequestClose={alCerrar}

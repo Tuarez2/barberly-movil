@@ -6,23 +6,36 @@ import { useSyncExternalStore } from 'react';
 import type { FiltrosBarberias, OrdenBarberias } from '@/api/barberias';
 import { type Coordenadas, olvidarUbicacion } from '@/utilidades/ubicacion';
 
+// D-144: una sola opción de «Cuándo» a la vez.
+export type Cuando = 'abierta' | 'hoy' | 'manana';
+
+// D-144: distancias de la hoja; «Cerca» de la fila es la mayor.
+export const RADIOS_KM = [5, 10, 25] as const;
+export const RADIO_CERCA_KM = 25;
+
 export interface EstadoFiltros {
   texto: string;
   servicio?: string;
-  abierta: boolean;
-  libreHoy: boolean;
+  cuando?: Cuando;
+  radioKm?: number;
+  // Calificación 4 o más.
+  cuatroMas: boolean;
   favoritas: boolean;
   orden: OrdenBarberias;
   ubicacion?: Coordenadas;
 }
 
-const INICIAL: EstadoFiltros = {
-  texto: '',
-  abierta: false,
-  libreHoy: false,
+// Lo que se quita con «Todo», «Limpiar» y «Quitar filtros».
+const SIN_FILTROS = {
+  servicio: undefined,
+  cuando: undefined,
+  radioKm: undefined,
+  cuatroMas: false,
   favoritas: false,
-  orden: 'nombre',
-};
+  orden: 'recomendado',
+} as const;
+
+const INICIAL: EstadoFiltros = { texto: '', ...SIN_FILTROS };
 
 let estado: EstadoFiltros = INICIAL;
 const oyentes = new Set<() => void>();
@@ -43,14 +56,20 @@ export function filtrosActuales(): EstadoFiltros {
   return estado;
 }
 
+// D-144: la posición que llegó con la lista ya deslizada o tocada; no la reordena y espera al
+// siguiente cambio de filtro o a deslizar para actualizar.
+let enEspera: Coordenadas | undefined;
+
 export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
-  estado = { ...estado, ...cambios };
+  estado = { ...estado, ...(enEspera ? { ubicacion: enEspera } : {}), ...cambios };
+  enEspera = undefined;
   oyentes.forEach((oyente) => oyente());
 }
 
 export function reiniciarFiltros(): void {
   olvidarUbicacion();
   cancelarBusquedaUbicacion();
+  enEspera = undefined;
   estado = INICIAL;
   oyentes.forEach((oyente) => oyente());
 }
@@ -94,73 +113,71 @@ export function cancelarBusquedaUbicacion(): void {
   if (buscando) terminarBusquedaUbicacion();
 }
 
-// D-118: la posición que llega sin que nadie toque «Cerca de ti». No cambia el orden ni marca chips,
-// y si es la misma que ya había no avisa a nadie (la consulta no se repite).
-export function fijarUbicacionPasiva(coordenadas: Coordenadas): void {
+// D-118: la posición que llega sin que nadie toque «Cerca». No marca chips, y si es la misma que ya
+// había no avisa a nadie (la consulta no se repite).
+export function fijarUbicacionPasiva(coordenadas: Coordenadas, listaTocada = false): void {
   const actual = estado.ubicacion;
   if (actual && actual.lat === coordenadas.lat && actual.lng === coordenadas.lng) return;
+  // Con «Mejor valoradas» y sin radio solo añade la distancia: no mueve nada.
+  if (listaTocada && (estado.orden !== 'valoracion' || estado.radioKm !== undefined)) {
+    enEspera = coordenadas;
+    return;
+  }
+  enEspera = undefined;
   cambiarFiltros({ ubicacion: coordenadas });
+}
+
+export function aplicarUbicacionEnEspera(): void {
+  if (enEspera) cambiarFiltros({});
 }
 
 // «Quitar filtros»: vacía texto, filtros y orden, pero conserva la ubicación que ya se tenía para que
 // las tarjetas sigan mostrando la distancia (D-118). Al cerrar sesión se usa reiniciarFiltros.
 export function quitarFiltros(): void {
   cancelarBusquedaUbicacion();
-  estado = { ...INICIAL, ubicacion: estado.ubicacion };
+  estado = { ...INICIAL, ubicacion: enEspera ?? estado.ubicacion };
+  enEspera = undefined;
   oyentes.forEach((oyente) => oyente());
 }
 
-// D-118: «Todo» está elegido cuando no hay servicio, abierta, libre hoy, favoritas ni un orden
-// distinto del de nombre. El texto del buscador y la ubicación no cuentan.
-export function esTodo(filtros: EstadoFiltros): boolean {
-  return (
-    filtros.servicio === undefined &&
-    !filtros.abierta &&
-    !filtros.libreHoy &&
-    !filtros.favoritas &&
-    filtros.orden === 'nombre'
-  );
+// Cuántos filtros hay puestos (ni el texto ni el orden cuentan): el número del ícono (D-144).
+export function contarFiltros(filtros: EstadoFiltros): number {
+  return [
+    filtros.servicio,
+    filtros.cuando,
+    filtros.radioKm,
+    filtros.cuatroMas,
+    filtros.favoritas,
+  ].filter(Boolean).length;
 }
 
-// Toque en «Todo»: quita servicio, abierta, libre hoy, favoritas y el orden, y conserva el texto y la
-// ubicación. Devuelve false si ya estaba elegido (no hace nada).
+// D-118, D-144: «Todo» está elegido sin filtros y con «Recomendadas».
+export function esTodo(filtros: EstadoFiltros): boolean {
+  return contarFiltros(filtros) === 0 && filtros.orden === 'recomendado';
+}
+
+// «Todo» y «Limpiar»: quitan los filtros y el orden, y conservan el texto y la ubicación. Cancelan la
+// ubicación que se esté buscando, cuyo filtro aún no está puesto. Devuelve false si no había nada
+// que quitar.
 export function mostrarTodo(): boolean {
-  if (esTodo(estado)) return false;
   cancelarBusquedaUbicacion();
-  cambiarFiltros({
-    servicio: undefined,
-    abierta: false,
-    libreHoy: false,
-    favoritas: false,
-    orden: 'nombre',
-  });
+  if (esTodo(estado)) return false;
+  cambiarFiltros(SIN_FILTROS);
   return true;
 }
 
-// Hay algo que quitar: texto, un filtro o un orden distinto del de nombre.
-export function hayFiltrosActivos(
-  filtros: EstadoFiltros,
-  busqueda = filtros.texto.trim(),
-): boolean {
-  return (
-    busqueda !== '' ||
-    filtros.servicio !== undefined ||
-    filtros.abierta ||
-    filtros.libreHoy ||
-    filtros.favoritas ||
-    filtros.orden !== 'nombre'
-  );
-}
-
-// Consulta de GET /barberias. Con la ubicación se mandan lat y lng aun con orden por nombre, para
-// que cada tarjeta muestre la distancia.
+// Consulta de GET /barberias. Con la ubicación se mandan lat y lng aun sin radio, para que cada
+// tarjeta muestre la distancia.
 export function aConsulta(filtros: EstadoFiltros, busqueda: string): FiltrosBarberias {
   return {
     q: busqueda || undefined,
     servicio: filtros.servicio,
-    abierta: filtros.abierta,
-    libreHoy: filtros.libreHoy,
+    abierta: filtros.cuando === 'abierta',
+    libreHoy: filtros.cuando === 'hoy',
+    libreManana: filtros.cuando === 'manana',
     favoritas: filtros.favoritas,
+    radioKm: filtros.ubicacion ? filtros.radioKm : undefined,
+    calificacionMinima: filtros.cuatroMas ? 4 : undefined,
     orden: filtros.orden,
     lat: filtros.ubicacion?.lat,
     lng: filtros.ubicacion?.lng,

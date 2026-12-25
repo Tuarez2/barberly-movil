@@ -264,11 +264,29 @@ export const textos = {
     cerrada: 'Cerrada',
     pistaFila: 'Abre el detalle de la barbería',
     cargando: 'Cargando barberías',
-    sinResultadosTitulo: 'No encontramos barbería ni servicio',
-    sinResultados: (busqueda: string) =>
-      busqueda
-        ? `Ninguna barbería ni servicio coincide con «${busqueda}». Prueba con otras palabras o quita los filtros.`
-        : 'No encontramos barberías con esos filtros. Prueba quitando alguno.',
+    sinResultadosTitulo: 'No encontramos barberías',
+    // D-144: se nombra la combinación que no dio nada.
+    sinCoincidencias: (busqueda: string) =>
+      `Ninguna barbería ni servicio coincide con «${busqueda}».`,
+    sinCoincidenciasFiltradas: (busqueda: string) =>
+      `Nada coincide con «${busqueda}» con estos filtros.`,
+    sinFavoritas: 'Aún no tienes barberías favoritas.',
+    sinFavoritasFiltradas: 'Ninguna de tus favoritas cumple estos filtros.',
+    conCalificacion: ' con 4+',
+    queOfrece: (servicio: string, plural: boolean) =>
+      ` que ${plural ? 'ofrezcan' : 'ofrezca'} ${servicio}`,
+    aLoSumo: (km: number) => ` a ${km} km o menos`,
+    estaLibreHoy: 'está libre hoy',
+    estaLibreManana: 'está libre mañana',
+    estaAbierta: 'está abierta ahora',
+    ningunaBarberia: (detalle: string, estado: string) => `Ninguna barbería${detalle} ${estado}.`,
+    noHayBarberias: (detalle: string) => `No hay barberías${detalle}.`,
+    salidas: {
+      'ver-manana': 'Ver mañana',
+      'cualquier-distancia': 'Cualquier distancia',
+      'quitar-filtros': 'Quitar filtros',
+    },
+    todasLejos: 'Aún no hay barberías cerca de ti. Estas son las más próximas.',
     sinBarberias: 'Aún no hay barberías para reservar. Vuelve pronto.',
     quitarFiltros: 'Quitar filtros',
     reintentar: 'Reintentar',
@@ -276,19 +294,42 @@ export const textos = {
     // App 2.0 (56:20, D-58).
     accesos: 'Accesos rápidos',
     accesoTodo: 'Todo',
-    accesoCerca: 'Cerca de ti',
+    accesoCerca: 'Cerca',
+    accesoHastaKm: (km: number) => `Hasta ${km} km`,
     accesoLibreHoy: 'Libre hoy',
-    accesoMejorValoradas: 'Mejor valoradas',
+    accesoLibreManana: 'Libre mañana',
+    accesoCuatroMas: '★ 4+',
+    cuatroMasAccesible: 'Calificación 4 o más',
     accesoFavoritas: 'Favoritas',
     verTodas: 'Ver todas',
     etiquetaVerTodas: 'Ver todas las barberías',
     abrirFiltros: 'Abrir filtros',
-    abrirFiltrosActivos: 'Abrir filtros, hay filtros activos',
+    abrirFiltrosActivos: (n: number) =>
+      `Abrir filtros, ${n} ${n === 1 ? 'filtro activo' : 'filtros activos'}`,
     tituloFiltros: 'Filtros',
+    limpiarFiltros: 'Limpiar',
+    distanciaFiltro: 'Distancia',
+    radioKm: (km: number) => `${km} km`,
+    radioCualquiera: 'Cualquiera',
+    cuandoFiltro: 'Cuándo',
+    cuandoCualquiera: 'Cualquier momento',
+    soloMostrarFiltro: 'Solo mostrar',
+    cuatroMasHoja: '★ 4 o más',
     servicioFiltro: 'Servicio',
-    aplicarFiltros: 'Ver resultados',
+    misFavoritas: 'Mis favoritas',
+    ordenFiltro: 'Orden',
+    ordenRecomendadas: 'Recomendadas',
+    ordenCercanas: 'Más cercanas',
+    ordenValoradas: 'Mejor valoradas',
+    // Sin total todavía (cargando): «Ver barberías».
+    verBarberias: (total?: number) => {
+      if (total === undefined) return 'Ver barberías';
+      if (total === 0) return 'Ninguna coincide';
+      return total === 1 ? 'Ver 1 barbería' : `Ver ${total} barberías`;
+    },
     cerrarFiltros: 'Cerrar filtros',
     libreHoyHora: (hora: string) => `Libre hoy ${hora}`,
+    libreMananaHora: (hora: string) => `Libre mañana ${hora}`,
     cerradaTemporalmente: 'Cerrada temporalmente',
     // D-118: línea y estado de las tarjetas.
     distanciaMetros: (metros: number) => `A ${metros} m`,
@@ -304,12 +345,13 @@ export const textos = {
     quitarFavorita: 'Quitar de favoritas',
     errorFavorita: 'No pudimos actualizar tus favoritas. Inténtalo de nuevo.',
     ubicacionNegada:
-      'Sin tu ubicación no podemos ordenar por cercanía. Puedes activarla en los ajustes del teléfono.',
+      'Sin tu ubicación no podemos mostrarte las cercanas. Puedes activarla en los ajustes del teléfono.',
     ubicacionNoDisponible:
-      'Esta versión de la app aún no puede usar tu ubicación. Actualízala para ordenar por cercanía.',
+      'Esta versión de la app aún no puede usar tu ubicación. Actualízala para mostrarte las cercanas.',
     ubicacionTiempo:
       'Tu ubicación está tardando demasiado. Revisa tu señal o el GPS e inténtalo otra vez.',
-    ubicacionApagada: 'La ubicación del teléfono está apagada. Actívala para ordenar por cercanía.',
+    ubicacionApagada:
+      'La ubicación del teléfono está apagada. Actívala para mostrarte las cercanas.',
     ubicacionError: 'No pudimos ubicarte. Revisa tu señal e inténtalo otra vez.',
     buscandoUbicacion: 'Buscando tu ubicación',
     asesor: {

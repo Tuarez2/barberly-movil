@@ -4,8 +4,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
-import { quitarFiltros, reiniciarFiltros } from '@/explorar/filtros';
-import { filtrosActuales } from '@/explorar/filtros';
+import { filtrosActuales, quitarFiltros, reiniciarFiltros } from '@/explorar/filtros';
 
 import Explorar from '../app/(cliente)/(pestanas)/explorar';
 import { renderConConsultas } from './utilidades';
@@ -191,11 +190,12 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
     await abrir();
     await screen.findByText('A 800 m');
 
-    expect(consultas().at(-1)?.has('orden')).toBe(false);
-    expect(filtrosActuales().orden).toBe('nombre');
+    expect(consultas().at(-1)?.get('orden')).toBe('recomendado');
+    expect(consultas().at(-1)?.has('radioKm')).toBe(false);
+    expect(filtrosActuales().orden).toBe('recomendado');
     expect(seleccionado('chip-todo')).toBe(true);
     expect(seleccionado('chip-cerca')).toBe(false);
-    expect(screen.getByText('Cerca de ti')).toBeTruthy();
+    expect(screen.getByText('Cerca')).toBeTruthy();
   });
 
   it('si la posición falla, sigue sin avisos ni coordenadas', async () => {
@@ -246,13 +246,14 @@ describe('D-118: con el permiso ya concedido la distancia llega sola', () => {
 });
 
 describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', () => {
-  it('al tocarlo pide el permiso, ordena por cercanía y marca el chip', async () => {
+  it('al tocarlo pide el permiso, limita a 25 km y marca el chip', async () => {
     mockPermisoActual.mockResolvedValue({ status: 'undetermined' });
     await abrir();
 
     await fireEvent.press(screen.getByTestId('chip-cerca'));
 
-    await waitFor(() => expect(consultas().at(-1)?.get('orden')).toBe('cercania'));
+    await waitFor(() => expect(consultas().at(-1)?.get('radioKm')).toBe('25'));
+    expect(consultas().at(-1)?.get('orden')).toBe('recomendado');
     expect(mockPedirPermiso).toHaveBeenCalledTimes(1);
     expect(seleccionado('chip-cerca')).toBe(true);
     expect(seleccionado('chip-todo')).toBe(false);
@@ -276,7 +277,7 @@ describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', 
     await waitFor(() => expect(seleccionado('chip-cerca')).toBe(true));
     await act(async () => resolverPasiva?.(POSICION));
 
-    await waitFor(() => expect(consultas().at(-1)?.get('orden')).toBe('cercania'));
+    await waitFor(() => expect(consultas().at(-1)?.get('radioKm')).toBe('25'));
     expect(filtrosActuales().ubicacion).toEqual({ lat: -2.1, lng: -79.9 });
     // Una sola consulta con coordenadas: la de «Cerca de ti».
     expect(consultas().filter((c) => c.has('lat'))).toHaveLength(1);
@@ -300,7 +301,8 @@ describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', 
     expect(screen.queryByText('Buscando tu ubicación')).toBeNull();
     await act(async () => resolver?.(POSICION));
 
-    expect(filtrosActuales().orden).toBe('nombre');
+    expect(filtrosActuales().radioKm).toBeUndefined();
+    expect(filtrosActuales().ubicacion).toBeUndefined();
   });
 
   it.each([
@@ -341,7 +343,7 @@ describe('RN-BUS-A, D-118: «Cerca de ti» sigue siendo lo único que lo pide', 
     expect(filtrosActuales().ubicacion).toEqual({ lat: -2.171, lng: -79.922 });
     await waitFor(() => {
       const ultima = consultas().at(-1);
-      expect(ultima?.has('orden')).toBe(false);
+      expect(ultima?.has('radioKm')).toBe(false);
       expect(ultima?.get('lat')).toBe('-2.171');
     });
   });
@@ -364,7 +366,7 @@ describe('D-118: «Todo», «Quitar filtros» y deslizar para actualizar', () =>
       jest.requireActual<typeof import('@/explorar/filtros')>('@/explorar/filtros');
     cambiarFiltros({
       texto: 'norte',
-      abierta: true,
+      cuando: 'abierta',
       orden: 'valoracion',
       ubicacion: { lat: -2.171, lng: -79.922 },
     });
@@ -373,8 +375,8 @@ describe('D-118: «Todo», «Quitar filtros» y deslizar para actualizar', () =>
 
     expect(filtrosActuales()).toMatchObject({
       texto: '',
-      abierta: false,
-      orden: 'nombre',
+      cuando: undefined,
+      orden: 'recomendado',
       ubicacion: { lat: -2.171, lng: -79.922 },
     });
   });

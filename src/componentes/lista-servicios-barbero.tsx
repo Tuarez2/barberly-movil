@@ -1,14 +1,14 @@
 // Servicios activos que ofrece un barbero, para elegir uno (sin disponibilidad). La comparten
 // «Cambiar servicio» (O6, D-83) y el servicio realizado al completar (RN-CS-C, D-105).
-import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useBarberosBarberia, useServiciosBarberia } from '@/api/barberias';
 import { centavos } from '@/api/citas';
 import type { ServicioBarberia } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
+import { DesplazamientoDesvanecido } from '@/componentes/desplazamiento-desvanecido';
 import { Esqueleto } from '@/componentes/esqueleto';
 import { Icono } from '@/componentes/icono';
 import { textos } from '@/textos';
@@ -19,7 +19,6 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.detalleCita.cambiarServicio;
 // D-143: la lista usa hasta esta parte del alto de la ventana.
 const PARTE_DE_VENTANA = 0.45;
-const ALTO_DESVANECIDO = 40;
 const TAMANO_MARCA = 18;
 
 export interface OpcionesServicio {
@@ -82,11 +81,6 @@ export function ListaServiciosBarbero({
   const anticipoCentavos = anticipoPagado ? centavos(anticipoPagado) : 0;
   const { height: altoVentana } = useWindowDimensions();
   const seleccion = coloresDeSeleccion(colores);
-  const [medidas, setMedidas] = useState({ visible: 0, contenido: 0, desplazado: 0 });
-  const medir = (nuevas: Partial<typeof medidas>) =>
-    setMedidas((antes) => ({ ...antes, ...nuevas }));
-  // Queda algo por debajo de lo que se ve.
-  const hayMas = medidas.contenido - medidas.visible - medidas.desplazado > 1;
 
   if (estado.cargando) {
     return (
@@ -125,113 +119,93 @@ export function ListaServiciosBarbero({
     );
   }
   return (
-    <View>
-      <ScrollView
-        // Va dentro del desplazamiento de la hoja: en Android hay que pedirlo.
-        nestedScrollEnabled
-        style={{ maxHeight: altoVentana * PARTE_DE_VENTANA }}
-        contentContainerStyle={estilos.lista}
-        scrollEventThrottle={16}
-        onScroll={({ nativeEvent }) => medir({ desplazado: nativeEvent.contentOffset.y })}
-        onLayout={({ nativeEvent }) => medir({ visible: nativeEvent.layout.height })}
-        onContentSizeChange={(_ancho, contenido) => medir({ contenido })}
-        testID="lista-servicios-barbero"
-      >
-        {estado.opciones.map((servicio) => {
-          const esActual = servicio.id === servicioActualId;
-          const superaAnticipo =
-            anticipoCentavos > 0 && centavos(servicio.precio) < anticipoCentavos;
-          const deshabilitado = (esActual && !permitirActual) || superaAnticipo || bloqueado;
-          const marcado = elegidoId === servicio.id;
-          const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
-          const precio = textos.detalleBarberia.precio(servicio.precio);
+    <DesplazamientoDesvanecido
+      testIDDesvanecido="desvanecido-servicios"
+      // Va dentro del desplazamiento de la hoja: en Android hay que pedirlo.
+      nestedScrollEnabled
+      style={{ maxHeight: altoVentana * PARTE_DE_VENTANA }}
+      contentContainerStyle={estilos.lista}
+      testID="lista-servicios-barbero"
+    >
+      {estado.opciones.map((servicio) => {
+        const esActual = servicio.id === servicioActualId;
+        const superaAnticipo = anticipoCentavos > 0 && centavos(servicio.precio) < anticipoCentavos;
+        const deshabilitado = (esActual && !permitirActual) || superaAnticipo || bloqueado;
+        const marcado = elegidoId === servicio.id;
+        const duracion = textos.detalleBarberia.duracion(servicio.duracionMinutos);
+        const precio = textos.detalleBarberia.precio(servicio.precio);
 
-          return (
-            <Pressable
-              key={servicio.id}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: marcado, disabled: deshabilitado }}
-              disabled={deshabilitado}
-              onPress={() => {
-                haptica.toque();
-                alElegir(servicio);
-              }}
-              testID={`opcion-servicio-${servicio.id}`}
-              style={[
-                estilos.opcion,
-                {
-                  backgroundColor: colores.colorSuperficie,
-                  borderColor: marcado ? seleccion.borde : colores.colorBorde,
-                  opacity: deshabilitado ? 0.55 : 1,
-                },
-                // D-141: lo elegido va en tinta; el borde de 2 no mueve el contenido.
-                marcado && estilos.opcionElegida,
-              ]}
-            >
-              <View style={estilos.filaOpcion}>
-                <Text
-                  style={[
-                    tipografia.cuerpoFuerte,
-                    estilos.nombreOpcion,
-                    { color: colores.colorTinta },
-                  ]}
-                >
-                  {servicio.nombre}
-                </Text>
-                {esActual ? (
-                  <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
-                    {etiquetaActual}
-                  </Text>
-                ) : null}
-                {marcado ? (
-                  <Icono
-                    nombre="check"
-                    color={seleccion.borde}
-                    tamano={TAMANO_MARCA}
-                    testID="marca-seleccion"
-                  />
-                ) : null}
-              </View>
+        return (
+          <Pressable
+            key={servicio.id}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: marcado, disabled: deshabilitado }}
+            disabled={deshabilitado}
+            onPress={() => {
+              haptica.toque();
+              alElegir(servicio);
+            }}
+            testID={`opcion-servicio-${servicio.id}`}
+            style={[
+              estilos.opcion,
+              {
+                backgroundColor: colores.colorSuperficie,
+                borderColor: marcado ? seleccion.borde : colores.colorBorde,
+                opacity: deshabilitado ? 0.55 : 1,
+              },
+              // D-141: lo elegido va en tinta; el borde de 2 no mueve el contenido.
+              marcado && estilos.opcionElegida,
+            ]}
+          >
+            <View style={estilos.filaOpcion}>
               <Text
                 style={[
-                  tipografia.textoChico,
-                  estilos.cifra,
-                  { color: colores.colorTextoSecundario },
+                  tipografia.cuerpoFuerte,
+                  estilos.nombreOpcion,
+                  { color: colores.colorTinta },
                 ]}
               >
-                {textos.detalleBarberia.precioDuracion(precio, duracion)}
+                {servicio.nombre}
               </Text>
-              {superaAnticipo && anticipoPagado ? (
-                <Text
-                  style={[tipografia.ayuda, { color: colores.colorError }]}
-                  testID={`nota-anticipo-${servicio.id}`}
-                >
-                  {notaAnticipo(anticipoPagado)}
+              {esActual ? (
+                <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
+                  {etiquetaActual}
                 </Text>
               ) : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-      {hayMas ? (
-        <View pointerEvents="none" style={estilos.desvanecido} testID="desvanecido-servicios">
-          <Svg width="100%" height="100%">
-            <Defs>
-              <LinearGradient id="desvanecido-inferior" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={colores.colorFondo} stopOpacity={0} />
-                <Stop offset="1" stopColor={colores.colorFondo} stopOpacity={1} />
-              </LinearGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#desvanecido-inferior)" />
-          </Svg>
-        </View>
-      ) : null}
-    </View>
+              {marcado ? (
+                <Icono
+                  nombre="check"
+                  color={seleccion.borde}
+                  tamano={TAMANO_MARCA}
+                  testID="marca-seleccion"
+                />
+              ) : null}
+            </View>
+            <Text
+              style={[
+                tipografia.textoChico,
+                estilos.cifra,
+                { color: colores.colorTextoSecundario },
+              ]}
+            >
+              {textos.detalleBarberia.precioDuracion(precio, duracion)}
+            </Text>
+            {superaAnticipo && anticipoPagado ? (
+              <Text
+                style={[tipografia.ayuda, { color: colores.colorError }]}
+                testID={`nota-anticipo-${servicio.id}`}
+              >
+                {notaAnticipo(anticipoPagado)}
+              </Text>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </DesplazamientoDesvanecido>
   );
 }
 
 const estilos = StyleSheet.create({
-  desvanecido: { bottom: 0, height: ALTO_DESVANECIDO, left: 0, position: 'absolute', right: 0 },
   lista: { gap: espacios.espacio2 },
   opcion: {
     borderRadius: radios.radioOpcion,

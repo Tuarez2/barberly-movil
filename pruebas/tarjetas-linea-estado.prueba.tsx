@@ -224,6 +224,9 @@ describe('D-118: etiqueta accesible', () => {
 
 describe('D-118, D-140: tarjeta y fila', () => {
   const linea = (testID: string) => screen.getByTestId(testID);
+  // D-144: la etiqueta de la hora sale de su fecha, así que el reloj es ese mismo día.
+  beforeEach(() => jest.useFakeTimers({ now: AHORA }));
+  afterEach(() => jest.useRealTimers());
 
   it.each([
     ['la tarjeta', TarjetaBarberia],

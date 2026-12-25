@@ -74,12 +74,27 @@ export function lineasBarberia(barberia: BarberiaListada): {
   };
 }
 
-// Estado en este orden: pausada, libre hoy, abierta, abre (hoy, mañana o día) y cerrada. Las horas
-// van en la zona de la barbería; si abreEn falta o ya pasó, «Cerrada».
+// D-144: la hora libre que se muestra (la de mañana si llegó con «Libre mañana», si no la de hoy) y
+// cuántos días faltan según su fecha en la zona de la barbería, no según el filtro: una lista abierta
+// antes de medianoche no dice «mañana» al día siguiente. Las de días pasados se descartan.
+function horaLibre(barberia: BarberiaListada, ahora: Date): { iso: string; dias: number } | null {
+  const zona = barberia.zonaHoraria;
+  for (const iso of [barberia.proximoHorarioManana, barberia.proximoHorarioHoy]) {
+    if (!iso) continue;
+    const dias = diferenciaDias(fechaLocal(ahora, zona), fechaLocal(new Date(iso), zona));
+    if (dias === 0 || dias === 1) return { iso, dias };
+  }
+  return null;
+}
+
+// Estado en este orden: pausada, libre (hoy o mañana), abierta, abre (hoy, mañana o día) y cerrada.
+// Las horas van en la zona de la barbería; si abreEn falta o ya pasó, «Cerrada».
 export function estadoBarberia(barberia: BarberiaListada, ahora: Date = new Date()): string {
   if (!barberia.visibleParaClientes) return t.cerradaTemporalmente;
-  if (barberia.proximoHorarioHoy) {
-    return t.libreHoyHora(horaLocal(barberia.proximoHorarioHoy, barberia.zonaHoraria));
+  const libre = horaLibre(barberia, ahora);
+  if (libre) {
+    const hora = horaLocal(libre.iso, barberia.zonaHoraria);
+    return libre.dias === 0 ? t.libreHoyHora(hora) : t.libreMananaHora(hora);
   }
   if (barberia.abierta) return t.abierta;
   if (!barberia.abreEn) return t.cerrada;
@@ -99,8 +114,9 @@ export function estadoBarberia(barberia: BarberiaListada, ahora: Date = new Date
 }
 
 // El punto del estado va en verde si está abierta o con horario libre hoy; «Cerrada temporalmente» no.
-export function estaDisponibleAhora(barberia: BarberiaListada): boolean {
-  return barberia.visibleParaClientes && (barberia.abierta || Boolean(barberia.proximoHorarioHoy));
+export function estaDisponibleAhora(barberia: BarberiaListada, ahora: Date = new Date()): boolean {
+  if (!barberia.visibleParaClientes) return false;
+  return barberia.abierta || horaLibre(barberia, ahora)?.dias === 0;
 }
 
 // Lo que lee el lector de pantalla: estado, calificación, distancia, precio y dirección.

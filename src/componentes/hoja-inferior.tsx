@@ -22,6 +22,8 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { conAlfa, espacios, movimiento, radios, sombras, useTema } from '@/tema';
 
+import { DesplazamientoDesvanecido } from './desplazamiento-desvanecido';
+
 interface PropiedadesHojaInferior {
   visible: boolean;
   // Velo, botón atrás de Android y gesto de escape de VoiceOver.
@@ -32,6 +34,8 @@ interface PropiedadesHojaInferior {
   etiquetaCerrar: string;
   // Permite desplazar el contenido cuando la hoja tiene campos y el teclado reduce el alto útil.
   desplazable?: boolean;
+  // D-144: queda fijo bajo el contenido, que entonces siempre se desplaza.
+  pie?: ReactNode;
   children: ReactNode;
   testID?: string;
 }
@@ -56,6 +60,7 @@ export function HojaInferior({
   alCerrada,
   etiquetaCerrar,
   desplazable = false,
+  pie,
   children,
   testID = 'hoja-inferior',
 }: PropiedadesHojaInferior) {
@@ -214,7 +219,23 @@ export function HojaInferior({
               testID={`${testID}-asa`}
             />
           </View>
-          {desplazable ? (
+          {pie ? (
+            <>
+              {/* Solo se encoge el desplazamiento: con poco contenido la hoja sigue baja. */}
+              <DesplazamientoDesvanecido
+                estiloContenedor={estilos.encogible}
+                testIDDesvanecido={`${testID}-desvanecido`}
+                bounces={false}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={estilos.contenidoDesplazable}
+                testID={`${testID}-desplazable`}
+              >
+                {children}
+              </DesplazamientoDesvanecido>
+              <View testID={`${testID}-pie`}>{pie}</View>
+            </>
+          ) : desplazable ? (
             <ScrollView
               bounces={false}
               keyboardShouldPersistTaps="handled"
@@ -251,6 +272,7 @@ const estilos = StyleSheet.create({
     paddingTop: espacios.espacio3,
   },
   contenidoDesplazable: { gap: espacios.espacioOpcion },
+  encogible: { flexShrink: 1 },
   asa: {
     alignSelf: 'center',
     borderRadius: ASA.radio,

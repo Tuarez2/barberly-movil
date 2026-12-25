@@ -3,14 +3,14 @@
 // D-115: el invitado ve las mismas cuatro pestañas; Mis citas, Asesor y Perfil abren la hoja de crear
 // cuenta sin cambiar de pestaña. Sin consentimiento de «volver» y sin consultas privadas.
 import { Tabs } from 'expo-router';
-import { useReducedMotion } from 'react-native-reanimated';
 
 import { MarcoNavFlotante, ProveedorAlturaNav } from '@/componentes/marco-nav-flotante';
 import { PESTANAS_CLIENTE } from '@/componentes/pestanas-por-rol';
+import { useTransicionPestanas } from '@/componentes/transicion-pestanas';
 import { ConsentimientoVolver } from '@/notificaciones/consentimiento-volver';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
-import { movimiento, useTema } from '@/tema';
+import { useTema } from '@/tema';
 
 export const unstable_settings = {
   anchor: 'explorar',
@@ -18,7 +18,7 @@ export const unstable_settings = {
 
 export default function LayoutPestanasCliente() {
   const { colores } = useTema();
-  const reducir = useReducedMotion();
+  const transicion = useTransicionPestanas();
   const { invitado } = useSesion();
   const pedirCuenta = usePedirCuenta();
 
@@ -40,17 +40,11 @@ export default function LayoutPestanasCliente() {
             }
           />
         )}
-        screenOptions={{
+        screenOptions={({ route }) => ({
           headerShown: false,
-          animation: reducir ? 'none' : 'fade',
-          transitionSpec: reducir
-            ? undefined
-            : {
-                animation: 'timing',
-                config: { duration: movimiento.duracionRapida },
-              },
           sceneStyle: { backgroundColor: colores.colorFondo },
-        }}
+          ...transicion(route.name),
+        })}
       >
         <Tabs.Screen name="explorar" />
         <Tabs.Screen name="citas" />

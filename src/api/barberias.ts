@@ -35,15 +35,21 @@ export interface FiltrosBarberias {
   abierta?: boolean;
   // BUS-03, D-58: solo con un horario libre hoy / solo las favoritas del usuario.
   libreHoy?: boolean;
+  // D-144: lo mismo para mañana; no va junto con libreHoy.
+  libreManana?: boolean;
   favoritas?: boolean;
-  // BUS-04: nombre (defecto), cercania (exige lat y lng) o valoracion (mejor valoradas).
+  // D-144: hasta esta distancia; solo se envía con lat y lng.
+  radioKm?: number;
+  // D-144: promedio mínimo, con 3 reseñas o más.
+  calificacionMinima?: number;
+  // BUS-04: nombre (defecto de la API), recomendado, cercania (exige lat y lng) o valoracion.
   orden?: OrdenBarberias;
   // RN-BUS-A: solo viajan en la consulta; se redondean a 3 decimales (~110 m) y no se guardan.
   lat?: number;
   lng?: number;
 }
 
-export type OrdenBarberias = 'nombre' | 'cercania' | 'valoracion';
+export type OrdenBarberias = 'nombre' | 'recomendado' | 'cercania' | 'valoracion';
 
 // Coordenada aproximada a 3 decimales (RN-BUS-A): la API no necesita más precisión.
 export function redondearCoordenada(valor: number): number {
@@ -61,7 +67,11 @@ function consulta(filtros: FiltrosBarberias, pagina: number, limite: number): st
   if (servicio) parametros.push(['servicio', servicio]);
   if (filtros.abierta) parametros.push(['abierta', 'true']);
   if (filtros.libreHoy) parametros.push(['libreHoy', 'true']);
+  if (filtros.libreManana) parametros.push(['libreManana', 'true']);
   if (filtros.favoritas) parametros.push(['favoritas', 'true']);
+  if (filtros.calificacionMinima !== undefined) {
+    parametros.push(['calificacionMinima', String(filtros.calificacionMinima)]);
+  }
   if (filtros.orden && filtros.orden !== 'nombre') parametros.push(['orden', filtros.orden]);
   // lat y lng siempre juntos (D-58).
   if (filtros.lat !== undefined && filtros.lng !== undefined) {
@@ -69,6 +79,7 @@ function consulta(filtros: FiltrosBarberias, pagina: number, limite: number): st
       ['lat', String(redondearCoordenada(filtros.lat))],
       ['lng', String(redondearCoordenada(filtros.lng))],
     );
+    if (filtros.radioKm !== undefined) parametros.push(['radioKm', String(filtros.radioKm)]);
   }
   parametros.push(['pagina', String(pagina)], ['limite', String(limite)]);
   return parametros.map(([clave, valor]) => `${clave}=${encodeURIComponent(valor)}`).join('&');

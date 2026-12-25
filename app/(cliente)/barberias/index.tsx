@@ -8,12 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAtrasSinHistorial } from '@/utilidades/usar-atras-sin-historial';
 import { useRefrescoDeViejas } from '@/utilidades/usar-refresco-de-viejas';
 import { useFreno } from '@/utilidades/freno';
-import {
-  CLAVE_BARBERIAS,
-  useAlternarFavorita,
-  useAnticiparBarberia,
-  useBarberias,
-} from '@/api/barberias';
+import { CLAVE_BARBERIAS, useAlternarFavorita, useAnticiparBarberia } from '@/api/barberias';
 import { useEnLinea } from '@/api/conexion';
 import type { BarberiaListada } from '@/api/contrato';
 import { EstadoVacio } from '@/componentes/estado-vacio';
@@ -24,12 +19,9 @@ import { BotonCircular } from '@/componentes/boton-circular';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import {
-  aConsulta,
-  hayFiltrosActivos,
-  quitarFiltros,
-  useFiltrosExplorar,
-} from '@/explorar/filtros';
+import { cambiarFiltros, quitarFiltros } from '@/explorar/filtros';
+import { sinResultados, todasQuedanLejos } from '@/explorar/sin-resultados';
+import { useConsultaExplorar } from '@/explorar/usar-consulta-explorar';
 import { barberiasUnicas } from '@/explorar/tarjeta';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -38,10 +30,9 @@ import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { volverORespaldo } from '@/utilidades/navegacion';
-import { useValorConRetardo } from '@/utilidades/retardo';
+import { useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 
-const RETARDO_BUSQUEDA = 300;
 const ESQUELETOS = [0, 1, 2];
 const t = textos.explorar;
 
@@ -54,20 +45,16 @@ export default function VerTodasBarberias() {
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
   const enLinea = useEnLinea();
-  const filtros = useFiltrosExplorar();
-  const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
   const { invitado } = useSesion();
   const pedirCuenta = usePedirCuenta();
-  // D-115: sin cuenta no hay favoritas; un filtro que quedó de otra sesión no se envía.
-  const consulta = useBarberias(
-    aConsulta(invitado ? { ...filtros, favoritas: false } : filtros, busqueda),
-  );
+  const { aplicados, desactualizada, consulta } = useConsultaExplorar(invitado);
+  const ahora = useAhoraVisible();
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const favorita = useAlternarFavorita();
   // D-140: al volver, en silencio.
   useRefrescoDeViejas(CONSULTAS_AL_VOLVER);
   const barberias =
-    consulta.desactualizada && consulta.fetchStatus === 'paused'
+    desactualizada && consulta.fetchStatus === 'paused'
       ? []
       : barberiasUnicas(consulta.data?.pages);
   const lista = useRef<FlatList<BarberiaListada>>(null);
@@ -107,7 +94,7 @@ export default function VerTodasBarberias() {
         />
       );
     }
-    if (consulta.isPending || consulta.desactualizada) {
+    if (consulta.isPending || desactualizada) {
       return (
         <View
           accessibilityLabel={t.cargando}
@@ -135,22 +122,29 @@ export default function VerTodasBarberias() {
         </View>
       );
     }
+    const vacioActual = sinResultados(aplicados);
+    const accionDe = {
+      'ver-manana': () => cambiarFiltros({ cuando: 'manana' }),
+      'cualquier-distancia': () => cambiarFiltros({ radioKm: undefined }),
+      'quitar-filtros': quitarFiltros,
+    };
     return (
       <View style={estilos.estado} testID="sin-resultados-todas">
         <Text style={[tipografia.tituloEstado, { color: colores.colorTinta }]}>
           {t.sinResultadosTitulo}
         </Text>
         <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-          {hayFiltrosActivos(filtros, busqueda) ? t.sinResultados(busqueda) : t.sinBarberias}
+          {vacioActual.mensaje}
         </Text>
-        {hayFiltrosActivos(filtros, busqueda) ? (
+        {vacioActual.salidas.map((salida) => (
           <Boton
-            etiqueta={t.quitarFiltros}
+            key={salida}
+            etiqueta={t.salidas[salida]}
             tipo="texto"
-            alPresionar={quitarFiltros}
-            testID="boton-quitar-filtros"
+            alPresionar={accionDe[salida]}
+            testID={`boton-${salida}`}
           />
-        ) : null}
+        ))}
       </View>
     );
   };
@@ -181,6 +175,9 @@ export default function VerTodasBarberias() {
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
+            {!desactualizada && todasQuedanLejos(aplicados, barberias[0]) ? (
+              <Aviso tipo="informacion" mensaje={t.todasLejos} testID="aviso-lejos" />
+            ) : null}
             {mostrarErrorRefresco ? (
               <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
             ) : null}
@@ -193,9 +190,10 @@ export default function VerTodasBarberias() {
           </View>
         }
         renderItem={({ item }) => (
-          <Atenuado activo={consulta.desactualizada}>
+          <Atenuado activo={desactualizada}>
             <TarjetaBarberia
               barberia={item}
+              ahora={ahora}
               ancho="100%"
               portadaRecta
               alAlternarFavorita={alternarFavorita}

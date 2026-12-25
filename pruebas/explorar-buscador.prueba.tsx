@@ -73,7 +73,7 @@ it('con texto se ocultan la próxima cita y el asesor, y «×» las devuelve', a
 
   expect(screen.queryByTestId('tarjeta-asesor')).toBeNull();
   expect(screen.queryByTestId('ticket-proxima-cita')).toBeNull();
-  expect(await screen.findByText(textos.explorar.sinResultados('corte manta'))).toBeTruthy();
+  expect(await screen.findByText(textos.explorar.sinCoincidencias('corte manta'))).toBeTruthy();
 
   await fireEvent.press(screen.getByRole('button', { name: 'Borrar la búsqueda' }));
 

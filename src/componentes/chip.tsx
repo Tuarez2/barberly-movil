@@ -10,6 +10,8 @@ interface PropiedadesChip {
   seleccionado: boolean;
   alPresionar: () => void;
   testID?: string;
+  // Cuando la etiqueta visible no se entiende leída («4+»).
+  etiquetaAccesible?: string;
 }
 
 export const ALTURA_CHIP = 44;
@@ -17,7 +19,13 @@ export const ALTURA_CHIP = 44;
 const BORDE_ACTIVO = 1.5;
 
 // Filtro que se activa y desactiva (App 2.0, Figma 3:25 y 3:27): el activo lleva borde de tinta. D-26: baja a 0,97 con resorte firme y da un toque.
-export function Chip({ etiqueta, seleccionado, alPresionar, testID }: PropiedadesChip) {
+export function Chip({
+  etiqueta,
+  seleccionado,
+  alPresionar,
+  testID,
+  etiquetaAccesible,
+}: PropiedadesChip) {
   const { colores } = useTema();
   const presion = usePresion();
   const colorActivo = colores.colorTinta;
@@ -25,7 +33,7 @@ export function Chip({ etiqueta, seleccionado, alPresionar, testID }: Propiedade
   return (
     <Presionable
       accessibilityRole="button"
-      accessibilityLabel={etiqueta}
+      accessibilityLabel={etiquetaAccesible ?? etiqueta}
       accessibilityState={{ selected: seleccionado }}
       testID={testID}
       onPressIn={presion.alEntrar}

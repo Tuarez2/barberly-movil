@@ -148,7 +148,7 @@ describe.each([
     const liberar = pausarRespuestas(fetchSimulado);
     alInicio.mockClear();
 
-    await act(async () => cambiarFiltros({ abierta: true }));
+    await act(async () => cambiarFiltros({ cuando: 'abierta' }));
 
     expect(atenuada()?.props.pointerEvents).toBe('none');
     expect(atenuada()?.props.importantForAccessibility).toBe('no-hide-descendants');
@@ -168,7 +168,7 @@ describe.each([
   it('si falla, la lista anterior no queda como resultado', async () => {
     await montar();
 
-    await act(async () => cambiarFiltros({ libreHoy: true }));
+    await act(async () => cambiarFiltros({ cuando: 'hoy' }));
 
     expect(await screen.findByTestId('boton-reintentar')).toBeTruthy();
     expect(screen.queryByText('Clásica Norte', { includeHiddenElements: true })).toBeNull();
@@ -181,7 +181,7 @@ describe.each([
     expect(await screen.findByText(textos.explorar.sinResultadosTitulo)).toBeTruthy();
 
     const liberar = pausarRespuestas(fetchSimulado);
-    await act(async () => cambiarFiltros({ texto: 'zzz', abierta: true }));
+    await act(async () => cambiarFiltros({ texto: 'zzz', cuando: 'abierta' }));
     expect(screen.getByTestId(/esqueleto-(barberias|todas)/)).toBeTruthy();
     expect(screen.queryByText(textos.explorar.sinResultadosTitulo)).toBeNull();
     await liberar();
