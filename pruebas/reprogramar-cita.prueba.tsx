@@ -224,6 +224,12 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+interface CuerpoReprogramar {
+  iniciaEn: string;
+  barberoId?: string;
+  servicioId?: string;
+}
+
 function configurarApi({
   citaInicial = crearCitaActual(),
   alReprogramar,
@@ -232,10 +238,7 @@ function configurarApi({
   alPedirHorarios,
 }: {
   citaInicial?: CitaConFoto;
-  alReprogramar?: (cuerpo: {
-    iniciaEn: string;
-    barberoId?: string;
-  }) => Response | Promise<Response>;
+  alReprogramar?: (cuerpo: CuerpoReprogramar) => Response | Promise<Response>;
   primerInicioHoy?: string;
   barberosRespuesta?: () => Response;
   alPedirHorarios?: (
@@ -245,7 +248,7 @@ function configurarApi({
 } = {}) {
   let citaActual = citaInicial;
   const urlsDisponibilidad: string[] = [];
-  const cuerposReprogramar: { iniciaEn: string; barberoId?: string }[] = [];
+  const cuerposReprogramar: CuerpoReprogramar[] = [];
 
   fetchSimulado.mockImplementation(async (url, init) => {
     const parsed = new URL(url);
@@ -310,10 +313,7 @@ function configurarApi({
       return respuesta(200, { datos: citaActual });
     }
     if (ruta === `/api/v1/citas/${CITA_ID}/reprogramar` && metodo === 'PATCH') {
-      const cuerpo = JSON.parse(String(init?.body ?? '{}')) as {
-        iniciaEn: string;
-        barberoId?: string;
-      };
+      const cuerpo = JSON.parse(String(init?.body ?? '{}')) as CuerpoReprogramar;
       cuerposReprogramar.push(cuerpo);
       if (alReprogramar) return alReprogramar(cuerpo);
 
@@ -327,6 +327,13 @@ function configurarApi({
         iniciaEn: cuerpo.iniciaEn,
         terminaEn: esNoCancelable ? FIN_NUEVA_NO_CANCELABLE : FIN_NUEVA_LEJANA,
         barbero: nuevoBarbero,
+        ...(cuerpo.servicioId === SERVICIO_DOS_ID
+          ? {
+              servicio: { id: SERVICIO_DOS_ID, nombre: 'Corte y barba' },
+              duracionReserva: 60,
+              precioReserva: '20.00',
+            }
+          : {}),
         puedeCancelar: !esNoCancelable,
         cancelableHastaEn: esNoCancelable ? '2026-12-01T13:00:00.000Z' : '2026-12-02T17:00:00.000Z',
       };
@@ -1039,5 +1046,129 @@ describe('E4D.C (T10.10, RES-11, D-71): reprogramar cita en rutas reales', () =>
           .accessibilityState,
       ).toMatchObject({ disabled: false }),
     );
+  });
+});
+
+describe('D-146: cambiar servicio y hora a la vez', () => {
+  const rutaConfirmar = (servicioId: string) =>
+    `/citas/${CITA_ID}/reprogramar?barberoId=${CARLOS_ID}&iniciaEn=${encodeURIComponent(HORA_NUEVA_LEJANA)}&servicioId=${servicioId}`;
+  const citaLarga = () =>
+    crearCitaActual({
+      servicio: { id: SERVICIO_DOS_ID, nombre: 'Corte y barba' },
+      duracionReserva: 60,
+      precioReserva: '20.00',
+    });
+
+  const sinRespuesta = async () => {
+    const confirmar = await screen.findByTestId('boton-confirmar-reprogramar');
+    jest.useFakeTimers();
+    await fireEvent.press(confirmar);
+    await act(() => jest.advanceTimersByTimeAsync(25_000));
+    await act(() => jest.advanceTimersByTimeAsync(1_000));
+    jest.useRealTimers();
+  };
+
+  it('Fecha y hora usa el servicio nuevo, deja la hora actual libre y volver atrás no cambia nada', async () => {
+    const { urlsDisponibilidad, cuerposReprogramar } = configurarApi();
+    const router = await montarApp(
+      `/barberias/${BARBERIA_ID}/reserva/fecha-hora?servicioId=${SERVICIO_DOS_ID}&barberoId=${CARLOS_ID}&reprogramarCitaId=${CITA_ID}`,
+    );
+
+    await fireEvent.press(await screen.findByTestId(`dia-${MANANA}`));
+    await fireEvent.press(await screen.findByTestId(`hora-${HORA_ORIGINAL}`));
+    expect(screen.queryByText('Actual')).toBeNull();
+    expect(screen.getByText('Corte y barba')).toBeTruthy();
+    expect(
+      urlsDisponibilidad.every(
+        (u) => new URL(u).searchParams.get('servicioId') === SERVICIO_DOS_ID,
+      ),
+    ).toBe(true);
+
+    await fireEvent.press(screen.getByTestId('boton-continuar'));
+    await waitFor(() => expect(router.getPathname()).toBe(`/citas/${CITA_ID}/reprogramar`));
+    expect(await screen.findByTestId('reprogramar-despues')).toHaveTextContent(/Corte y barba/);
+    expect(cuerposReprogramar).toEqual([]);
+  });
+
+  it('muestra antes y después de servicio y precio, envía servicioId y avisa «Cita actualizada»', async () => {
+    const { cuerposReprogramar } = configurarApi();
+    await montarApp(rutaConfirmar(SERVICIO_DOS_ID));
+
+    const antes = await screen.findByTestId('reprogramar-antes');
+    const despues = screen.getByTestId('reprogramar-despues');
+    expect(antes).toHaveTextContent(/Corte clásico.*30 min.*\$10/);
+    expect(despues).toHaveTextContent(/Corte y barba.*\$20/);
+
+    await fireEvent.press(screen.getByTestId('boton-confirmar-reprogramar'));
+
+    await screen.findByTestId('detalle-cita');
+    expect(cuerposReprogramar).toEqual([
+      { iniciaEn: HORA_NUEVA_LEJANA, servicioId: SERVICIO_DOS_ID },
+    ]);
+    expect(await screen.findByTestId('aviso-breve')).toHaveTextContent('Cita actualizada');
+  });
+
+  it('un servicio nuevo que dura menos también se cambia', async () => {
+    const { cuerposReprogramar } = configurarApi({ citaInicial: citaLarga() });
+    await montarApp(rutaConfirmar(SERVICIO_ID));
+
+    expect(await screen.findByTestId('reprogramar-despues')).toHaveTextContent(
+      /Corte clásico.*30 min.*\$10/,
+    );
+    await fireEvent.press(screen.getByTestId('boton-confirmar-reprogramar'));
+
+    await screen.findByTestId('detalle-cita');
+    expect(cuerposReprogramar).toEqual([{ iniciaEn: HORA_NUEVA_LEJANA, servicioId: SERVICIO_ID }]);
+  });
+
+  it('sin respuesta a tiempo con hora y servicio cambiados, lo confirma', async () => {
+    const citaInicial = crearCitaActual();
+    configurarApi({
+      citaInicial,
+      alReprogramar: ({ iniciaEn }) => {
+        citaInicial.iniciaEn = iniciaEn;
+        citaInicial.servicio = { id: SERVICIO_DOS_ID, nombre: 'Corte y barba' };
+        return new Promise<Response>(() => undefined);
+      },
+    });
+    await montarApp(rutaConfirmar(SERVICIO_DOS_ID));
+    await sinRespuesta();
+
+    await screen.findByTestId('detalle-cita');
+    expect(screen.getByText('Cita actualizada')).toBeTruthy();
+  });
+
+  it('sin respuesta a tiempo con la hora movida pero el servicio anterior, no dice que cambió', async () => {
+    const citaInicial = crearCitaActual();
+    configurarApi({
+      citaInicial,
+      alReprogramar: ({ iniciaEn }) => {
+        citaInicial.iniciaEn = iniciaEn;
+        return new Promise<Response>(() => undefined);
+      },
+    });
+    await montarApp(rutaConfirmar(SERVICIO_DOS_ID));
+    await sinRespuesta();
+
+    expect(await screen.findByTestId('error-reprogramar')).toBeTruthy();
+    expect(haptica.exito).not.toHaveBeenCalled();
+    expect(screen.queryByText('Cita actualizada')).toBeNull();
+  });
+
+  it('si el anticipo supera el precio nuevo, lo explica y solo deja volver a la cita', async () => {
+    configurarApi({
+      citaInicial: citaLarga(),
+      alReprogramar: () =>
+        respuesta(409, { error: { codigo: 'ANTICIPO_SUPERA_PRECIO', mensaje: 'x' } }),
+    });
+    await montarApp(rutaConfirmar(SERVICIO_ID));
+
+    await fireEvent.press(await screen.findByTestId('boton-confirmar-reprogramar'));
+
+    expect(await screen.findByTestId('error-reprogramar')).toHaveTextContent(
+      textos.detalleCita.cambiarServicio.mensajes.ANTICIPO_SUPERA_PRECIO!,
+    );
+    expect(screen.getByTestId('boton-volver-cita')).toBeTruthy();
+    expect(screen.queryByTestId('boton-otra-hora')).toBeNull();
   });
 });

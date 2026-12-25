@@ -103,7 +103,7 @@ function esActiva(cita: Cita): boolean {
 }
 
 export default function DetalleCita() {
-  const parametros = useLocalSearchParams<{ id: string }>();
+  const parametros = useLocalSearchParams<{ id: string; cambio?: string }>();
   const router = useRouter();
   const frenar = useFreno();
   const { colores } = useTema();
@@ -122,6 +122,8 @@ export default function DetalleCita() {
         actualizadoEn={consulta.dataUpdatedAt}
         alVolver={volver}
         errorRefresco={consulta.isRefetchError ? consulta.error : null}
+        // D-146: llega del Resumen cuando el importe que se cobra no es el que mostró.
+        anticipoCambio={unico(parametros.cambio)}
       />
     );
   }
@@ -215,9 +217,17 @@ interface PropiedadesContenido {
   alVolver: () => void;
   actualizadoEn: number;
   errorRefresco: unknown;
+  // D-146: '1' cambió el importe; 'nuevo' no se había pedido.
+  anticipoCambio: string | undefined;
 }
 
-function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: PropiedadesContenido) {
+function Contenido({
+  cita,
+  actualizadoEn,
+  alVolver,
+  errorRefresco,
+  anticipoCambio,
+}: PropiedadesContenido) {
   const router = useRouter();
   const frenar = useFreno();
   const { colores } = useTema();
@@ -330,12 +340,13 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
   };
   const abrirResenar = () =>
     frenar(() => router.push(`/citas/${encodeURIComponent(cita.id)}/resenar`));
-  const abrirReprogramar = () =>
+  const abrirReprogramar = (servicioId?: string) =>
     frenar(() =>
       router.push(
         rutaPaso('fecha-hora', {
           barberiaId: cita.barberia.id,
-          servicioId: cita.servicio.id,
+          // D-146: desde «Cambiar servicio» llega el servicio nuevo.
+          servicioId: servicioId ?? cita.servicio.id,
           barberoId: cita.barbero.id,
           reprogramarCitaId: cita.id,
         }),
@@ -504,6 +515,16 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         ) : null}
         {cita.politicaAnticipo ? (
           <View style={estilos.anticipo} testID="anticipo-cita">
+            {(anticipoCambio === '1' || anticipoCambio === 'nuevo') &&
+            cita.estado === 'PENDIENTE' ? (
+              <Aviso
+                tipo="informacion"
+                mensaje={(anticipoCambio === 'nuevo'
+                  ? textos.anticipo.seRequiere
+                  : textos.anticipo.cambio)(cita.politicaAnticipo.monto)}
+                testID="aviso-anticipo-cambio"
+              />
+            ) : null}
             <PagoAnticipo cita={cita} anticipo={anticipo} />
             {cancelada ? <DevolucionAnticipo citaId={cita.id} /> : null}
           </View>
@@ -557,7 +578,9 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         puedeResenar={Boolean(cita.puedeResenar)}
         tieneResena={Boolean(cita.tieneResena || cita.resena)}
         reservando={reserva.cargandoId === cita.id}
-        alCambiarCita={puedeAbrirHojaCambio ? () => setHojaCambioAbierta(true) : abrirReprogramar}
+        alCambiarCita={
+          puedeAbrirHojaCambio ? () => setHojaCambioAbierta(true) : () => abrirReprogramar()
+        }
         alCancelar={abrirHoja}
         alResenar={abrirResenar}
         alReservarDeNuevo={reservarDeNuevo}

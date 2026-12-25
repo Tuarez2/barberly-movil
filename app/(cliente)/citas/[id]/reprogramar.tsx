@@ -14,7 +14,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFreno } from '@/utilidades/freno';
-import { useBarberia, useBarberosBarberia } from '@/api/barberias';
+import { useBarberia, useBarberosBarberia, useServiciosBarberia } from '@/api/barberias';
 import { CODIGOS_RECHAZO, releerCita, useCita, useReprogramarCita } from '@/api/citas';
 import { ErrorApi } from '@/api/cliente';
 import { esquemaReprogramarCita } from '@/api/contrato';
@@ -80,10 +80,12 @@ export default function PantallaReprogramarCita() {
     id: string;
     barberoId?: string;
     iniciaEn?: string;
+    servicioId?: string;
   }>();
   const citaId = unico(parametros.id);
   const barberoParam = unico(parametros.barberoId);
   const iniciaEn = unico(parametros.iniciaEn);
+  const servicioParam = unico(parametros.servicioId);
 
   const router = useRouter();
   const frenar = useFreno();
@@ -96,6 +98,12 @@ export default function PantallaReprogramarCita() {
   const barberiaId = cita?.barberia.id ?? '';
   const consultaBarberia = useBarberia(barberiaId);
   const consultaBarberos = useBarberosBarberia(barberiaId);
+  // D-146: llega otro servicio cuando se cambia junto con la hora.
+  const cambiaServicio = Boolean(cita && servicioParam && servicioParam !== cita.servicio.id);
+  const consultaServicios = useServiciosBarberia(barberiaId, cambiaServicio);
+  const servicioNuevo = cambiaServicio
+    ? consultaServicios.data?.find((s) => s.id === servicioParam)
+    : undefined;
   const mutacion = useReprogramarCita();
   const clienteConsultas = useQueryClient();
   const enviando = useRef(false);
@@ -158,7 +166,7 @@ export default function PantallaReprogramarCita() {
     }
     const destino = rutaPaso('fecha-hora', {
       barberiaId: cita.barberia.id,
-      servicioId: cita.servicio.id,
+      servicioId: servicioParam || cita.servicio.id,
       barberoId: barberoParam || cita.barbero.id,
       reprogramarCitaId: cita.id,
     });
@@ -215,6 +223,48 @@ export default function PantallaReprogramarCita() {
     );
   }
 
+  if (cambiaServicio && !servicioNuevo) {
+    return (
+      <View
+        style={[
+          estilos.pantalla,
+          { backgroundColor: colores.colorFondo, paddingTop: margenes.top + espacios.espacio5 },
+        ]}
+        testID="pantalla-reprogramar"
+      >
+        <View style={estilos.contenido}>
+          {encabezado}
+          {consultaServicios.isPending ? (
+            <View
+              accessibilityLabel={t.cargando}
+              accessibilityRole="progressbar"
+              style={estilos.bloqueEstado}
+              testID="esqueleto-reprogramar"
+            >
+              <Esqueleto ancho="65%" alto={34} />
+              <Esqueleto alto={160} radio={radios.radioOpcion} />
+            </View>
+          ) : consultaServicios.isError ? (
+            <View style={estilos.bloqueEstado}>
+              <Aviso mensaje={mensajeDeError(consultaServicios.error)} />
+              <Boton
+                etiqueta={tDetalle.reintentar}
+                tipo="secundario"
+                cargando={consultaServicios.isFetching}
+                alPresionar={() => void consultaServicios.refetch()}
+              />
+            </View>
+          ) : (
+            <View style={estilos.bloqueEstado}>
+              <Aviso mensaje={t.servicioNoDisponible} />
+              <Boton etiqueta={t.volverCita} tipo="secundario" alPresionar={volverAlDetalle} />
+            </View>
+          )}
+        </View>
+      </View>
+    );
+  }
+
   if (!esInicioValido(iniciaEn)) {
     return (
       <View
@@ -244,6 +294,14 @@ export default function PantallaReprogramarCita() {
   const despuesCuando = formatearCuando(iniciaEn, zona);
   const duracion = textos.detalleBarberia.duracion(cita.duracionReserva);
   const precio = textos.detalleBarberia.precio(cita.precioReserva);
+  const servicioAntes = t.servicioConservado(cita.servicio.nombre, duracion, precio);
+  const servicioDespues = servicioNuevo
+    ? t.servicioConservado(
+        servicioNuevo.nombre,
+        textos.detalleBarberia.duracion(servicioNuevo.duracionMinutos),
+        textos.detalleBarberia.precio(servicioNuevo.precio),
+      )
+    : null;
 
   // Agregado D-71: si la hora nueva ya cae dentro del plazo de cancelación (iniciaEn nuevo -
   // minutosMinCancelacion <= ahora), se permite reprogramar pero se advierte antes de confirmar.
@@ -259,14 +317,19 @@ export default function PantallaReprogramarCita() {
   const confirmar = () => {
     if (enviando.current || mutacion.isPending) return;
     enviando.current = true;
-    const entrada = cambioBarbero ? { iniciaEn, barberoId: barberoDestinoId } : { iniciaEn };
+    const entrada = {
+      iniciaEn,
+      ...(cambioBarbero ? { barberoId: barberoDestinoId } : {}),
+      ...(servicioNuevo ? { servicioId: servicioNuevo.id } : {}),
+    };
+    const avisoExito = servicioNuevo ? t.avisoExitoServicio : t.avisoExito;
     mutacion.mutate(
       { id: cita.id, barberiaId: cita.barberia.id, entrada },
       {
         onSuccess: () => {
           enviando.current = false;
           haptica.exito();
-          avisoBreve.mostrar(t.avisoExito);
+          avisoBreve.mostrar(avisoExito);
           volverAlDetalle();
         },
         onError: async (error) => {
@@ -278,10 +341,12 @@ export default function PantallaReprogramarCita() {
             if (!montada.current) return;
             setComprobando(false);
             const movida = data && Date.parse(data.iniciaEn) === Date.parse(iniciaEn);
-            if (movida && data.barbero.id === barberoDestinoId) {
+            // D-146: con servicio nuevo, la cita solo cambió si también lo tiene.
+            const conServicio = !servicioNuevo || data?.servicio.id === servicioNuevo.id;
+            if (movida && data.barbero.id === barberoDestinoId && conServicio) {
               enviando.current = false;
               haptica.exito();
-              avisoBreve.mostrar(t.avisoExito);
+              avisoBreve.mostrar(avisoExito);
               volverAlDetalle();
               return;
             }
@@ -297,6 +362,10 @@ export default function PantallaReprogramarCita() {
             irAElegirOtraHora('cruce');
             return;
           }
+          // D-146: el inactivo puede ser el barbero o el servicio; si es el servicio, al releer
+          // la lista la pantalla lo dice.
+          if (error.codigo === 'RECURSO_INACTIVO' && servicioNuevo)
+            void consultaServicios.refetch();
           if (error.codigo === 'CANCELACION_TARDIA') {
             setTelefonoTardio(telefonoDe(error) ?? cita.barberia.telefono);
           }
@@ -313,7 +382,13 @@ export default function PantallaReprogramarCita() {
   const esTransicionONoEncontrada =
     errorActual instanceof ErrorApi &&
     (errorActual.codigo === 'TRANSICION_INVALIDA' || errorActual.codigo === 'NO_ENCONTRADO');
+  // D-146: si el problema es el servicio nuevo, otra hora no lo arregla.
+  const falloServicio =
+    cambiaServicio &&
+    errorActual instanceof ErrorApi &&
+    ['ANTICIPO_SUPERA_PRECIO', 'SERVICIO_NO_OFRECIDO'].includes(errorActual.codigo);
   const requiereOtraHora =
+    !falloServicio &&
     errorActual instanceof ErrorApi &&
     errorActual.codigo !== 'HORARIO_OCUPADO' &&
     errorActual.codigo !== 'CRUCE_DEL_CLIENTE' &&
@@ -367,6 +442,17 @@ export default function PantallaReprogramarCita() {
               >
                 {cita.barbero.nombreVisible}
               </Text>
+              {servicioDespues ? (
+                <Text
+                  style={[
+                    tipografia.detalle,
+                    estilos.tachado,
+                    { color: colores.colorTextoSecundario },
+                  ]}
+                >
+                  {servicioAntes}
+                </Text>
+              ) : null}
             </View>
 
             <View style={estilos.separador}>
@@ -390,14 +476,21 @@ export default function PantallaReprogramarCita() {
               <Text style={[tipografia.cuerpoMedio, { color: colores.colorTinta }]}>
                 {nombreBarberoNuevo}
               </Text>
+              {servicioDespues ? (
+                <Text style={[tipografia.cuerpoMedio, { color: colores.colorTinta }]}>
+                  {servicioDespues}
+                </Text>
+              ) : null}
             </View>
 
             <View style={[estilos.linea, { backgroundColor: colores.colorBorde }]} />
 
             <View style={estilos.resumenConservado}>
-              <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
-                {t.servicioConservado(cita.servicio.nombre, duracion, precio)}
-              </Text>
+              {servicioDespues ? null : (
+                <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+                  {servicioAntes}
+                </Text>
+              )}
               <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
                 {cita.barberia.nombre}
               </Text>
@@ -428,12 +521,18 @@ export default function PantallaReprogramarCita() {
             <ContactoBarberia telefono={telefonoContacto} />
           </>
         ) : errorActual ? (
-          <Aviso mensaje={mensajeDeError(errorActual, MENSAJES_CITA)} testID="error-reprogramar" />
+          <Aviso
+            mensaje={mensajeDeError(
+              errorActual,
+              falloServicio ? textos.detalleCita.cambiarServicio.mensajes : MENSAJES_CITA,
+            )}
+            testID="error-reprogramar"
+          />
         ) : null}
       </ScrollView>
 
       <BarraInferior>
-        {esFueraDePlazo || esTransicionONoEncontrada ? (
+        {esFueraDePlazo || esTransicionONoEncontrada || falloServicio ? (
           <Boton
             etiqueta={t.volverCita}
             tipo="secundario"

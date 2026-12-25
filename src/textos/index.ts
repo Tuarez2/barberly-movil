@@ -34,6 +34,8 @@ export const textos = {
     // D-143: el plazo, la casilla y el botón van en la barra inferior del detalle.
     teQuedan: (reloj: string) => `Te quedan ${reloj} para pagar`,
     faltaAceptar: 'Acepta la política para continuar',
+    cambio: (monto: string) => `El anticipo cambió: ahora es $${monto}.`,
+    seRequiere: (monto: string) => `Para esta cita se pide un anticipo de $${monto}.`,
     acepto: 'Acepto la política de devolución',
     aceptada: 'Política aceptada',
     pagar: (monto: string) => `Pagar $${monto} de anticipo`,
@@ -1030,6 +1032,22 @@ export const textos = {
       pagoPorConfirmar:
         'Si tu reserva requiere anticipo, verás el importe y las condiciones antes de pagar.',
       pagoEnBarberia: 'Pagas en la barbería al terminar tu corte.',
+      // T10.323, D-146: con anticipo, los importes van en el ticket y hay un solo texto de plazo.
+      pagasAhora: 'Pagas ahora',
+      enBarberia: 'En la barbería',
+      reservarYPagar: 'Reservar y pagar',
+      etiquetaReservarYPagar: (monto: string) => `Reservar y pagar $${monto}`,
+      tendrasMinutos: (minutos: number) =>
+        minutos === 1 ? 'Tendrás 1 minuto para pagar.' : `Tendrás ${minutos} minutos para pagar.`,
+      devolucionHoy: (hora: string) => `Devolución completa si cancelas hasta hoy, ${hora}`,
+      devolucionManana: (hora: string) => `Devolución completa si cancelas hasta mañana, ${hora}`,
+      devolucionDiaHora: (dia: string, hora: string) =>
+        `Devolución completa si cancelas hasta el ${dia}, ${hora}`,
+      soloDevolucionHasta: (hora: string) =>
+        `Solo puedes cancelar y recuperar tu anticipo hasta las ${hora}`,
+      yaNoHayDevolucion:
+        'Con esta hora ya no podrás cancelar ni cambiarla desde la app, y el anticipo no se devuelve si no puedes ir.',
+      calculandoPago: 'Calculando el pago',
     },
     exito: {
       // App 2.0 (70:566): "¡*Cita* lista!".
@@ -1062,6 +1080,7 @@ export const textos = {
       anadirCalendario: 'Añadir al calendario',
       sello: 'RESERVADO',
       fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
+      sinAnticipo: 'Al final no se te pide anticipo: pagas en la barbería.',
       verMiCita: 'Ver mi cita',
       volverExplorar: 'Volver a Explorar',
       // Sin la cita en la caché: el éxito no la pide; "Ver mi cita" abre su detalle.
@@ -1225,6 +1244,9 @@ export const textos = {
       otraHora: 'Elegir otra hora',
       volverCita: 'Volver a la cita',
       avisoExito: 'Cita reprogramada',
+      // D-146: cambió también el servicio.
+      avisoExitoServicio: 'Cita actualizada',
+      servicioNoDisponible: 'Este servicio ya no está disponible.',
       // T8.29: el número va en los botones "Llamar" y "WhatsApp", no en el texto.
       fueraDePlazo: (conContacto: boolean) =>
         conContacto
@@ -1262,11 +1284,11 @@ export const textos = {
       subtitulo: (barbero: string) => `Elige otro servicio de ${barbero}.`,
       nuevoHorario: (desde: string, hasta: string, precio: string) =>
         `De ${desde} a ${hasta} · ${precio}`,
-      noCabeHora: (duracion: string, hora: string) =>
-        `Con ${duracion} no cabe a las ${hora}. Cambia primero la hora y luego el servicio.`,
+      noCabeHora: (duracion: string, hora: string) => `Con ${duracion} no cabe a las ${hora}.`,
       cruceHora: (duracion: string, hora: string) =>
-        `Con ${duracion} choca con otra cita tuya a las ${hora}. Cambia primero la hora y luego el servicio.`,
-      cambiarLaHora: 'Cambiar la hora',
+        `Con ${duracion} choca con otra cita tuya a las ${hora}.`,
+      // D-146: abre Fecha y hora con el servicio elegido.
+      elegirOtraHora: 'Elegir otra hora',
       cargando: 'Cargando servicios disponibles',
       reintentar: 'Reintentar',
       sinOpciones: 'Este barbero no tiene otros servicios disponibles.',
@@ -1278,9 +1300,6 @@ export const textos = {
         `El anticipo pagado de $${anticipo} se descuenta del nuevo precio.`,
       confirmar: 'Confirmar cambio',
       cancelar: 'Cancelar',
-      reprogramar: 'Reprogramar cita',
-      noCabeCliente:
-        'Este servicio dura más y no cabe en tu horario actual. Puedes reprogramar tu cita para elegir otra hora.',
       noCabePersonal:
         'Este servicio no cabe en el horario actual porque choca con otra cita o cierre.',
       avisoExito: 'Servicio actualizado.',

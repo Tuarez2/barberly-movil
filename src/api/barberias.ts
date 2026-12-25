@@ -15,17 +15,18 @@ import { useListaAnterior } from './lista-anterior';
 
 import { almacenSesion } from './almacen-sesion';
 import { pedir } from './cliente';
-import type {
-  BarberiaListada,
-  BarberiaPorEstilo,
-  BarberoBarberia,
-  CodigoEstiloCorte,
-  DetalleBarberia,
-  MetaPaginacion,
-  PerfilBarberoReserva,
-  ProximoTurnoBarbero,
-  RespuestaListadoBarberias,
-  ServicioBarberia,
+import {
+  esquemaAnticipoPrevisto,
+  type BarberiaListada,
+  type BarberiaPorEstilo,
+  type BarberoBarberia,
+  type CodigoEstiloCorte,
+  type DetalleBarberia,
+  type MetaPaginacion,
+  type PerfilBarberoReserva,
+  type ProximoTurnoBarbero,
+  type RespuestaListadoBarberias,
+  type ServicioBarberia,
 } from './contrato';
 
 export interface FiltrosBarberias {
@@ -227,11 +228,12 @@ function porPrecio(servicios: ServicioBarberia[]): ServicioBarberia[] {
   );
 }
 
-export function useServiciosBarberia(id: string) {
+export function useServiciosBarberia(id: string, habilitado = true) {
   return useQuery({
     queryKey: claveServicios(id),
     queryFn: () => listarServiciosBarberia(id),
     select: porPrecio,
+    enabled: habilitado,
   });
 }
 
@@ -245,6 +247,34 @@ export function useBarberosBarberia(
     queryKey: claveBarberos(id, estilo, servicioId),
     queryFn: () => listarBarberosBarberia(id, estilo, servicioId),
     enabled: habilitado,
+  });
+}
+
+// T10.323, D-146: lo que se pedirá de anticipo si se reserva ahora. Depende de la hora: no se
+// guarda en disco (su clave no está en la lista de D-73) ni se conserva al salir de la pantalla.
+export function claveAnticipoPrevisto(id: string, servicioId: string, iniciaEn: string) {
+  return [...claveBarberia(id), 'anticipo-previsto', servicioId, iniciaEn] as const;
+}
+
+export function useAnticipoPrevisto(
+  id: string,
+  servicioId: string,
+  iniciaEn: string,
+  habilitado: boolean,
+) {
+  return useQuery({
+    queryKey: claveAnticipoPrevisto(id, servicioId, iniciaEn),
+    queryFn: async () => {
+      const consulta = `servicioId=${encodeURIComponent(servicioId)}&iniciaEn=${encodeURIComponent(iniciaEn)}`;
+      const { datos } = await pedir<unknown>(`${rutaBarberia(id)}/anticipo-previsto?${consulta}`, {
+        autenticado: true,
+      });
+      return esquemaAnticipoPrevisto.parse(datos);
+    },
+    enabled: habilitado,
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
   });
 }
 

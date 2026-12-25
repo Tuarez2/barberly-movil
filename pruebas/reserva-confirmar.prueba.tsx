@@ -14,9 +14,10 @@ import type {
 import ReservaExito from '../app/(cliente)/barberias/[id]/reserva/exito';
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import * as ubicacion from '@/utilidades/ubicacion';
+import { esClavePersistible } from '@/api/persistencia-cache';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import ReservaServicio from '../app/(cliente)/barberias/[id]/reserva/servicio';
-import { clavePerfilBarberoReserva } from '@/api/barberias';
+import { claveAnticipoPrevisto, clavePerfilBarberoReserva } from '@/api/barberias';
 import { descartarFlujoAsesor } from '@/asesor/flujo-asesor';
 import { descartarNotaAsesor, proponerNotaAsesor, textoDeSugerencia } from '@/asesor/notas-asesor';
 import {
@@ -1341,5 +1342,167 @@ describe('D-137: el latón del resumen', () => {
 
     expect(usos).toHaveLength(1);
     expect(usos[0]).toMatch(/^Text:color:.*2 de diciembre/i);
+  });
+});
+
+// E4D.BM (D-146, T10.323): el importe del anticipo se sabe antes de confirmar.
+describe('D-146: anticipo en el Resumen', () => {
+  // La hora de la prueba son las 10:00 en Guayaquil; la cita, el 2 de diciembre a las 13:00.
+  const PREVISTO = {
+    requiereAnticipo: true,
+    monto: '2.00',
+    saldo: '23.00',
+    minutosParaPagar: 15,
+    devolucionHastaEn: '2026-12-02T16:00:00.000Z',
+  };
+  const POLITICA = {
+    monto: '2.00',
+    venceEn: '2026-12-01T15:15:00.000Z',
+    devolucionHastaEn: PREVISTO.devolucionHastaEn,
+    zonaHoraria: 'America/Guayaquil',
+    condiciones: 'Condiciones de prueba',
+    minutosMinCancelacion: 120,
+  };
+
+  function conAnticipo(
+    consulta: () => Promise<Response> = async () => respuesta(200, { datos: PREVISTO }),
+    crear?: () => Promise<Response>,
+  ) {
+    api(crear);
+    const resto = fetchSimulado.getMockImplementation()!;
+    fetchSimulado.mockImplementation(async (url, opciones) => {
+      const ruta = new URL(url).pathname;
+      if (ruta.endsWith('/anticipo-previsto')) return consulta();
+      if (ruta === `/api/v1/barberias/${ID}`) {
+        return respuesta(200, { datos: { ...DETALLE, anticipoPosible: true } });
+      }
+      return resto(url, opciones);
+    });
+  }
+  const previsto = (cambios: Partial<typeof PREVISTO>) => async () =>
+    respuesta(200, { datos: { ...PREVISTO, ...cambios } });
+
+  it('pone los importes en el ticket, un solo plazo y el monto en la etiqueta del botón', async () => {
+    conAnticipo();
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByLabelText('Pagas ahora $2.00')).toBeTruthy();
+    expect(screen.getByLabelText('En la barbería $23.00')).toBeTruthy();
+    expect(screen.getByTestId('linea-pago-reserva')).toHaveTextContent(
+      'Tendrás 15 minutos para pagar.',
+    );
+    expect(screen.getByText('Devolución completa si cancelas hasta mañana, 11:00')).toBeTruthy();
+    expect(screen.queryByText(/Puedes cancelar hasta/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reservar y pagar $2.00' })).toBeTruthy();
+    expect(screen.getByText('Reservar y pagar')).toBeTruthy();
+  });
+
+  it('a menos de una hora del plazo lo dice con la hora', async () => {
+    conAnticipo(previsto({ devolucionHastaEn: '2026-12-01T15:30:00.000Z' }));
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(
+      await screen.findByText('Solo puedes cancelar y recuperar tu anticipo hasta las 10:30'),
+    ).toBeTruthy();
+  });
+
+  it('con el plazo vencido muestra un solo aviso', async () => {
+    conAnticipo(previsto({ devolucionHastaEn: '2026-12-01T14:00:00.000Z' }));
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(
+      await screen.findByText(
+        'Con esta hora ya no podrás cancelar ni cambiarla desde la app, y el anticipo no se devuelve si no puedes ir.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByTestId('nota-cancelacion')).toBeNull();
+    expect(screen.queryByText(/Devolución completa/)).toBeNull();
+    expect(screen.getAllByText(/ya no podrás cancelar/)).toHaveLength(1);
+  });
+
+  it('mientras carga deja el botón de siempre y no reserva filas', async () => {
+    conAnticipo(() => new Promise<Response>(() => {}));
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByTestId('esqueleto-pago-reserva')).toBeTruthy();
+    expect(screen.queryByTestId('importes-anticipo')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirmar cita' })).toBeTruthy();
+  });
+
+  it('sin anticipo dice que se paga en la barbería', async () => {
+    conAnticipo(async () => respuesta(200, { datos: { requiereAnticipo: false } }));
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByText('Pagas en la barbería al terminar tu corte.')).toBeTruthy();
+    expect(screen.queryByTestId('importes-anticipo')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirmar cita' })).toBeTruthy();
+  });
+
+  it('con ANTICIPO_NO_DISPONIBLE dice lo mismo que al confirmar, sin bloquear', async () => {
+    conAnticipo(async () => errorApi(409, 'ANTICIPO_NO_DISPONIBLE'));
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(
+      await screen.findByText('El pago en línea no está disponible. Inténtalo de nuevo.'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/requiere anticipo/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Confirmar cita' })).not.toBeDisabled();
+  });
+
+  it('si la consulta falla deja el texto de siempre y se puede reservar', async () => {
+    conAnticipo(async () => errorApi(500, 'INTERNO'));
+    await renderConConsultas(<ReservaResumen />);
+
+    expect(await screen.findByText(/Si tu reserva requiere anticipo/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole('button', { name: 'Confirmar cita' }));
+    await waitFor(() => expect(envios()).toHaveLength(1));
+  });
+
+  it.each([
+    { monto: '2.00', destino: `/citas/${CITA_ID}/anticipo` },
+    { monto: '3.00', destino: `/citas/${CITA_ID}/anticipo?cambio=1` },
+  ])('al crear con anticipo de $monto va a $destino', async ({ monto, destino }) => {
+    conAnticipo(undefined, async () =>
+      respuesta(201, {
+        datos: { ...CITA, estado: 'PENDIENTE', politicaAnticipo: { ...POLITICA, monto } },
+      }),
+    );
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByTestId('importes-anticipo');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith(destino));
+  });
+
+  it('si se dijo que se pagaba en la barbería y al final hay anticipo, el pago lo explica', async () => {
+    conAnticipo(
+      async () => respuesta(200, { datos: { requiereAnticipo: false } }),
+      async () =>
+        respuesta(201, { datos: { ...CITA, estado: 'PENDIENTE', politicaAnticipo: POLITICA } }),
+    );
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByText('Pagas en la barbería al terminar tu corte.');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(mockReemplazar).toHaveBeenCalledWith(`/citas/${CITA_ID}/anticipo?cambio=nuevo`),
+    );
+  });
+
+  it('si al final no se pide anticipo, la confirmación lo dice', async () => {
+    conAnticipo();
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByTestId('importes-anticipo');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(mockReemplazar).toHaveBeenCalledWith(
+        expect.objectContaining({ params: expect.objectContaining({ sinAnticipo: '1' }) }),
+      ),
+    );
+  });
+
+  it('la consulta no se guarda en disco', () => {
+    expect(esClavePersistible(claveAnticipoPrevisto(ID, CORTE.id, INICIA_EN))).toBe(false);
   });
 });

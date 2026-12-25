@@ -273,7 +273,7 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     await fireEvent.press(screen.getByTestId('boton-confirmar-cambio-servicio'));
 
     expect(await screen.findByTestId('aviso-cambiar-servicio')).toHaveTextContent(
-      /no cabe en tu horario actual/i,
+      /Con 60 min no cabe a las \d\d:\d\d\./,
     );
     const botonReprogramar = await screen.findByTestId('boton-ir-reprogramar');
     await fireEvent.press(botonReprogramar);
@@ -282,7 +282,8 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
       pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
       params: {
         id: BARBERIA_ID,
-        servicioId: SERVICIO_CORTE_ID,
+        // D-146: Fecha y hora abre con el servicio elegido.
+        servicioId: SERVICIO_COMBO_ID,
         barberoId: BARBERO_ID,
         reprogramarCitaId: CITA_ID,
       },
@@ -477,18 +478,22 @@ describe('D-143: cambiar servicio sin sorpresas', () => {
   });
 
   it.each([
-    ['no-cabe', /Con 60 min no cabe a las \d\d:\d\d\. Cambia primero la hora/],
+    ['no-cabe', /^Con 60 min no cabe a las \d\d:\d\d\.$/],
     ['cruce', /Con 60 min choca con otra cita tuya a las \d\d:\d\d\./],
-  ] as const)('más largo y %s: lo dice y ofrece cambiar la hora', async (caso, mensaje) => {
+  ] as const)('más largo y %s: lo dice y ofrece elegir otra hora', async (caso, mensaje) => {
     await abrirServicios(caso);
     await elegir(SERVICIO_COMBO_ID);
 
     expect(await screen.findByTestId('aviso-encaje-servicio')).toHaveTextContent(mensaje);
     expect(screen.queryByTestId('boton-confirmar-cambio-servicio')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Cambiar la hora' }));
+    await fireEvent.press(screen.getByRole('button', { name: 'Elegir otra hora' }));
     expect(mockEmpujar).toHaveBeenCalledWith(
       expect.objectContaining({
         pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+        params: expect.objectContaining({
+          servicioId: SERVICIO_COMBO_ID,
+          reprogramarCitaId: CITA_ID,
+        }),
       }),
     );
   });
