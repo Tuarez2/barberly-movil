@@ -173,9 +173,9 @@ export default function Explorar() {
     tocada.current = false;
   }, [consulta.clavePintada]);
 
-  // D-118, RN-BUS-A: si el permiso ya estaba concedido, la distancia llega sola y en segundo plano;
-  // nunca se pide aquí (solo «Cerca de ti»). No cambia el orden ni marca ningún chip, y si «Cerca de
-  // ti» está buscando o se toca mientras tanto, esa solicitud gana y esta se descarta sin avisos.
+  // D-118, D-144, RN-BUS-A: si el permiso ya estaba concedido, la ubicación llega sola y en segundo
+  // plano; nunca se pide aquí (solo al tocar un filtro que la necesita). No marca ningún chip, no
+  // reordena una lista ya deslizada o tocada y, si otra búsqueda está en curso, se descarta sin avisos.
   const actualizarUbicacionPasiva = useCallback(async () => {
     if (estaBuscandoUbicacion()) return;
     const antes = busquedasIniciadas();
