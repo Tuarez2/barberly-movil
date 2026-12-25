@@ -33,6 +33,7 @@ export function HojaServicioRealizado(propiedades: PropiedadesHojaServicioRealiz
       visible={propiedades.visible}
       alCerrar={propiedades.alCerrar}
       etiquetaCerrar={t.cerrar}
+      desplazable
       testID="hoja-servicio-realizado"
     >
       {propiedades.visible ? <ContenidoServicioRealizado {...propiedades} /> : null}

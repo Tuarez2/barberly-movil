@@ -1205,10 +1205,15 @@ export const textos = {
     cambiarServicio: {
       boton: 'Cambiar servicio',
       titulo: ['Cambiar el ', 'servicio.'] as const,
-      subtitulo:
-        'Elige otro servicio que ofrezca tu barbero. El precio y la duración se actualizan al confirmar.',
-      subtituloPersonal:
-        'Elige otro servicio ofrecido por este barbero. El precio y la duración se actualizan al confirmar.',
+      // D-143: el texto nombra al barbero.
+      subtitulo: (barbero: string) => `Elige otro servicio de ${barbero}.`,
+      nuevoHorario: (desde: string, hasta: string, precio: string) =>
+        `De ${desde} a ${hasta} · ${precio}`,
+      noCabeHora: (duracion: string, hora: string) =>
+        `Con ${duracion} no cabe a las ${hora}. Cambia primero la hora y luego el servicio.`,
+      cruceHora: (duracion: string, hora: string) =>
+        `Con ${duracion} choca con otra cita tuya a las ${hora}. Cambia primero la hora y luego el servicio.`,
+      cambiarLaHora: 'Cambiar la hora',
       cargando: 'Cargando servicios disponibles',
       reintentar: 'Reintentar',
       sinOpciones: 'Este barbero no tiene otros servicios disponibles.',
@@ -1219,7 +1224,7 @@ export const textos = {
       anticipoNotaPersonal: (anticipo: string) =>
         `El anticipo pagado de $${anticipo} se descuenta del nuevo precio.`,
       confirmar: 'Confirmar cambio',
-      cancelar: 'Cerrar',
+      cancelar: 'Cancelar',
       reprogramar: 'Reprogramar cita',
       noCabeCliente:
         'Este servicio dura más y no cabe en tu horario actual. Puedes reprogramar tu cita para elegir otra hora.',

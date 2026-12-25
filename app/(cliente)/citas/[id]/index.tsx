@@ -572,6 +572,7 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         iniciaEn={cita.iniciaEn}
         zona={zona}
         servicioActualId={cita.servicio.id}
+        duracionActual={cita.duracionReserva}
         anticipoPagado={cita.anticipoPagado ?? null}
         puedeCambiarServicio={puedeCambiarServicio}
         otrosBarberos={otrosBarberos}

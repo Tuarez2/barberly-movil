@@ -11,9 +11,11 @@ import { Boton } from '@/componentes/boton';
 import { HojaInferior } from '@/componentes/hoja-inferior';
 import { ListaServiciosBarbero, useOpcionesServicio } from '@/componentes/lista-servicios-barbero';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
+import { useEncajeServicio } from '@/reserva/encaje-servicio';
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
+import { horaLocal } from '@/utilidades/fechas';
 import { haptica } from '@/utilidades/haptica';
 
 const t = textos.detalleCita.cambiarServicio;
@@ -33,6 +35,11 @@ export interface PropiedadesHojaCambiarServicio {
   barberoId: string;
   servicioActualId: string;
   anticipoPagado: string | null;
+  barberoNombre: string;
+  // La cita tal como está, para decir cómo quedaría (D-143).
+  iniciaEn: string;
+  zona: string;
+  duracionActual: number;
   puedeReprogramar?: boolean;
   alReprogramar?: () => void;
   alCambiar?: () => void;
@@ -49,6 +56,7 @@ export function HojaCambiarServicio(propiedades: PropiedadesHojaCambiarServicio)
         if (!guardando) propiedades.alCerrar();
       }}
       etiquetaCerrar={t.cancelar}
+      desplazable
       testID="hoja-cambiar-servicio"
     >
       {propiedades.visible ? (
@@ -64,6 +72,10 @@ export function ContenidoCambiarServicio({
   barberoId,
   servicioActualId,
   anticipoPagado,
+  barberoNombre,
+  iniciaEn,
+  zona,
+  duracionActual,
   puedeReprogramar = false,
   alReprogramar,
   alCambiar,
@@ -76,6 +88,18 @@ export function ContenidoCambiarServicio({
   const mutacion = useCambiarServicioCita();
   const enviando = useRef(false);
   const [elegidoId, setElegidoId] = useState<string | null>(null);
+
+  const elegido = opciones.opciones.find((servicio) => servicio.id === elegidoId);
+  const { comprobando, encaje } = useEncajeServicio({
+    activo: puedeReprogramar,
+    barberiaId,
+    barberoId,
+    citaId,
+    iniciaEn,
+    zona,
+    duracionActual,
+    servicio: elegido,
+  });
 
   const noCabe =
     mutacion.isError &&
@@ -127,7 +151,7 @@ export function ContenidoCambiarServicio({
           estilo={tipografia.tituloHoja}
         />
         <Text style={[tipografia.textoChico, { color: colores.colorTextoSecundario }]}>
-          {puedeReprogramar ? t.subtitulo : t.subtituloPersonal}
+          {t.subtitulo(barberoNombre)}
         </Text>
       </View>
 
@@ -156,6 +180,33 @@ export function ContenidoCambiarServicio({
         bloqueado={mutacion.isPending}
       />
 
+      {elegido ? (
+        <Text
+          style={[tipografia.detalleFuerte, { color: colores.colorTinta }]}
+          testID="nuevo-horario-servicio"
+        >
+          {t.nuevoHorario(
+            horaLocal(iniciaEn, zona),
+            horaLocal(
+              new Date(Date.parse(iniciaEn) + elegido.duracionMinutos * 60_000).toISOString(),
+              zona,
+            ),
+            textos.detalleBarberia.precio(elegido.precio),
+          )}
+        </Text>
+      ) : null}
+
+      {encaje && elegido ? (
+        <Aviso
+          tipo="espera"
+          mensaje={(encaje === 'cruce' ? t.cruceHora : t.noCabeHora)(
+            textos.detalleBarberia.duracion(elegido.duracionMinutos),
+            horaLocal(iniciaEn, zona),
+          )}
+          testID="aviso-encaje-servicio"
+        />
+      ) : null}
+
       {mensajeError ? (
         <Aviso
           tipo={noCabe && puedeReprogramar ? 'espera' : 'error'}
@@ -164,9 +215,9 @@ export function ContenidoCambiarServicio({
         />
       ) : null}
 
-      {noCabe && puedeReprogramar && alReprogramar ? (
+      {(noCabe || encaje) && puedeReprogramar && alReprogramar ? (
         <Boton
-          etiqueta={t.reprogramar}
+          etiqueta={noCabe ? t.reprogramar : t.cambiarLaHora}
           deshabilitado={!enLinea || mutacion.isPending}
           alPresionar={() => {
             alCerrar();
@@ -177,8 +228,8 @@ export function ContenidoCambiarServicio({
       ) : (
         <Boton
           etiqueta={t.confirmar}
-          cargando={mutacion.isPending}
-          etiquetaEnCurso={textos.enCurso.guardando}
+          cargando={mutacion.isPending || comprobando}
+          etiquetaEnCurso={comprobando ? textos.enCurso.comprobando : textos.enCurso.guardando}
           deshabilitado={!elegidoId || !enLinea || opciones.cargando}
           alPresionar={confirmar}
           testID="boton-confirmar-cambio-servicio"
@@ -187,7 +238,7 @@ export function ContenidoCambiarServicio({
 
       <Boton
         etiqueta={t.cancelar}
-        tipo="secundario"
+        tipo="textoNeutro"
         deshabilitado={mutacion.isPending}
         alPresionar={cerrar}
         testID="boton-cerrar-cambio-servicio"

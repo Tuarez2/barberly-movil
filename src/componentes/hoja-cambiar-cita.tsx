@@ -29,6 +29,7 @@ interface PropiedadesHojaCambiarCita {
   iniciaEn: string;
   zona: string;
   servicioActualId: string;
+  duracionActual: number;
   anticipoPagado: string | null;
   puedeCambiarServicio?: boolean;
   otrosBarberos?: readonly BarberoBarberia[];
@@ -107,6 +108,9 @@ function Contenido({
       <ContenidoCambiarServicio
         alCambiarGuardando={alCambiarGuardando}
         {...servicio}
+        barberoNombre={barberoActual.nombreVisible}
+        iniciaEn={iniciaEn}
+        zona={zona}
         visible
         puedeReprogramar
         alReprogramar={alCambiarHora}

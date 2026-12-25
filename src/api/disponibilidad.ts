@@ -68,11 +68,17 @@ export function useDiasDisponibles(barberiaId: string, consulta: ConsultaDiasDis
   });
 }
 
-export function useDisponibilidad(barberiaId: string, consulta: ConsultaDisponibilidad | null) {
+export function useDisponibilidad(
+  barberiaId: string,
+  consulta: ConsultaDisponibilidad | null,
+  // Cuando un botón espera la respuesta, sin reintentos.
+  { reintentar = true }: { reintentar?: boolean } = {},
+) {
   return useQuery({
     queryKey: [...claveDisponibilidad(barberiaId), 'horarios', consulta],
     queryFn: () => obtenerDisponibilidad(barberiaId, consulta as ConsultaDisponibilidad),
     enabled: consulta !== null,
+    ...(reintentar ? {} : { retry: false }),
   });
 }
 

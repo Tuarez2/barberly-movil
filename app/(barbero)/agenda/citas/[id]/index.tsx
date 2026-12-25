@@ -552,6 +552,10 @@ function Contenido({ cita, alVolver, errorRefresco, abrirFicha }: PropiedadesCon
         barberoId={cita.barbero.id}
         servicioActualId={cita.servicio.id}
         anticipoPagado={anticipo}
+        barberoNombre={cita.barbero.nombreVisible}
+        iniciaEn={cita.iniciaEn}
+        zona={cita.barberia.zonaHoraria}
+        duracionActual={cita.duracionReserva}
         alCambiar={() => avisoBreve.mostrar(textos.agenda.avisosBreves.servicioCambiado)}
         alCerrar={() => setHojaServicioAbierta(false)}
       />

@@ -196,8 +196,12 @@ export async function listarBarberosBarberia(
   return datos;
 }
 
-export function useBarberia(id: string) {
-  return useQuery({ queryKey: claveBarberia(id), queryFn: () => obtenerBarberia(id) });
+export function useBarberia(id: string, { activa = true }: { activa?: boolean } = {}) {
+  return useQuery({
+    queryKey: claveBarberia(id),
+    queryFn: () => obtenerBarberia(id),
+    enabled: activa,
+  });
 }
 
 export function useServiciosBarberia(id: string) {
