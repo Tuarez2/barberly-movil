@@ -276,6 +276,45 @@ describe('E4D.AF (T10.145, D-114): Perfil Premium (cliente y barbero)', () => {
     ).toBeTruthy();
   });
 
+  it('D-142: «Contraseña» ocupa su sitio desde el inicio, con esqueleto y sin tocarse', async () => {
+    jest.mocked(useMetodosAcceso).mockReturnValue({
+      data: undefined,
+      isError: false,
+    } as unknown as MetodosSimulados);
+    mockPerfil = crearPerfil();
+    await renderConConsultas(<Perfil />);
+
+    const fila = screen.getByTestId('fila-contrasena-pendiente');
+    expect(within(fila).getByText(textos.perfil.contrasena)).toBeTruthy();
+    expect(fila.props.accessibilityRole).not.toBe('button');
+    expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
+  });
+
+  it('D-142: con solo Google dice «Entras con Google», sin flecha y sin tocarse', async () => {
+    conMetodos({ correo: false, google: true });
+    mockPerfil = crearPerfil();
+    await renderConConsultas(<Perfil />);
+
+    const fila = screen.getByTestId('fila-entra-con-google');
+    expect(within(fila).getByText('Entras con Google')).toBeTruthy();
+    expect(
+      within(fila).queryByTestId('icono-siguiente', { includeHiddenElements: true }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /Google/ })).toBeNull();
+    await fireEvent.press(fila);
+    expect(mockEmpujar).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('boton-abrir-cambiar-clave')).toBeNull();
+  });
+
+  it('D-142: si no se puede saber cómo entra, «Contraseña» se puede tocar', async () => {
+    conMetodos('sin-respuesta');
+    mockPerfil = crearPerfil();
+    await renderConConsultas(<Perfil />);
+
+    await fireEvent.press(screen.getByTestId('boton-abrir-cambiar-clave'));
+    expect(mockEmpujar).toHaveBeenCalledTimes(1);
+  });
+
   it('muestra Contraseña solo con proveedor correo y respeta nombres de una palabra y largos', async () => {
     conMetodos({ correo: true });
     mockPerfil = crearPerfil({ nombre: 'Kevin' });

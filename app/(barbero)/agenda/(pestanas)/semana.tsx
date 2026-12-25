@@ -113,7 +113,7 @@ function datoDerechoDeDia({
 export default function Semana() {
   const { activa } = useSesion();
   // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!activa) return <PantallaCarga />;
+  if (!activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
   return (
     <ConZona barberiaId={activa.barberia.id}>
       {(zona) => (

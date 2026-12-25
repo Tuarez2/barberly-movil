@@ -15,7 +15,7 @@ import { textos } from '@/textos';
 
 export default function LayoutRegistrarCita() {
   const { activa } = useSesion();
-  if (!activa?.barberoId) return <PantallaCarga />;
+  if (!activa?.barberoId) return <PantallaCarga mensaje={textos.cargaAgenda} />;
 
   return (
     <ProveedorRegistrarCita

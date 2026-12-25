@@ -2,6 +2,7 @@ import { Redirect, Stack } from 'expo-router';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { PantallaCarga } from '@/componentes/pantalla-carga';
+import { textos } from '@/textos';
 import { perfilNecesitaCompletar } from '@/sesion/perfil-requerido';
 import { useSesion } from '@/sesion/proveedor-sesion';
 
@@ -10,12 +11,12 @@ import { useSesion } from '@/sesion/proveedor-sesion';
 export default function LayoutBarbero() {
   const { estado, perfil, activa } = useSesion();
   const reducir = useReducedMotion();
-  if (estado === 'cargando') return <PantallaCarga />;
+  if (estado === 'cargando') return <PantallaCarga mensaje={textos.cargaAgenda} />;
   if (estado !== 'con-sesion') return <Redirect href="/bienvenida" />;
-  if (!perfil) return <PantallaCarga />;
+  if (!perfil) return <PantallaCarga mensaje={textos.cargaAgenda} />;
   if (perfilNecesitaCompletar(perfil)) return <Redirect href="/completar-perfil" />;
   if (!perfil.terminosVigentes) return <Redirect href="/aceptar-terminos" />;
-  if (activa === undefined) return <PantallaCarga />;
+  if (activa === undefined) return <PantallaCarga mensaje={textos.cargaAgenda} />;
   if (!activa) return <Redirect href="/explorar" />;
   return <Stack screenOptions={{ headerShown: false, animation: reducir ? 'none' : 'default' }} />;
 }

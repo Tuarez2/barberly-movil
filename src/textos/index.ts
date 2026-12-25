@@ -190,7 +190,9 @@ export const textos = {
   horaActualAccesible: (hora: string) => `${hora}, tu hora actual`,
   horaTuCita: 'Tu cita',
   horaTuCitaAccesible: (hora: string) => `${hora}, ya tienes una cita a esa hora`,
-  carga: 'Preparando tu agenda',
+  // D-142: el cliente ve «Un momento…»; el barbero, lo de su agenda.
+  carga: 'Un momento…',
+  cargaAgenda: 'Preparando tu agenda',
   // D-140: confirmación visible de las acciones que no la tenían.
   confirmaciones: {
     avisoVolverActivado: 'Listo, te avisaremos.',
@@ -2083,6 +2085,7 @@ export const textos = {
     editar: 'Editar perfil',
     cambiarClave: 'Cambiar contraseña',
     contrasena: 'Contraseña',
+    entrasConGoogle: 'Entras con Google',
     avisos: 'Avisos',
     listaEspera: 'Mi lista de espera',
     invitaciones: 'Invitaciones',

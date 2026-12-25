@@ -35,7 +35,7 @@ export function ConZona({ barberiaId, children }: PropiedadesConZona) {
       </View>
     );
   }
-  return <PantallaCarga />;
+  return <PantallaCarga mensaje={textos.cargaAgenda} />;
 }
 
 const estilos = StyleSheet.create({
