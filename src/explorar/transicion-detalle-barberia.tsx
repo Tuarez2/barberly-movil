@@ -12,7 +12,9 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { espacios, movimiento, useTema } from '@/tema';
 
-const DURACION = 240;
+const DURACION_ENTRADA = 240;
+// D-142: la salida es más corta que la entrada.
+const DURACION_SALIDA = movimiento.duracionRapida;
 const DESPLAZAMIENTO = espacios.espacio3;
 
 // Una sola escena anima la portada y también los estados de carga y error.
@@ -33,11 +35,11 @@ export function TransicionDetalleBarberia({ children }: { children: ReactNode })
     repetirSalida.current = repeat;
     // Se sale también si la animación se corta antes de terminar.
     progreso.set(
-      withTiming(0, { duration: DURACION, easing: movimiento.curvaSalida }, () => {
+      withTiming(0, { duration: DURACION_SALIDA, easing: movimiento.curvaSalida }, () => {
         scheduleOnRN(setSalidaTerminada, true);
       }),
     );
-    respaldo.current = setTimeout(() => setSalidaTerminada(true), DURACION * 2);
+    respaldo.current = setTimeout(() => setSalidaTerminada(true), DURACION_SALIDA * 2);
   });
 
   useEffect(() => () => clearTimeout(respaldo.current), []);
@@ -52,7 +54,7 @@ export function TransicionDetalleBarberia({ children }: { children: ReactNode })
   useEffect(() => {
     if (!repetirSalida.current && !salidaTerminada) {
       progreso.set(
-        reducir ? 1 : withTiming(1, { duration: DURACION, easing: movimiento.curvaSalida }),
+        reducir ? 1 : withTiming(1, { duration: DURACION_ENTRADA, easing: movimiento.curvaSalida }),
       );
     }
     return () => cancelAnimation(progreso);

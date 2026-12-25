@@ -127,7 +127,9 @@ export function HojaPausaRapida({
   return (
     <HojaInferior
       visible={visible}
-      alCerrar={alCerrar}
+      alCerrar={() => {
+        if (!crear.isPending) alCerrar();
+      }}
       etiquetaCerrar={t.cerrar}
       testID="hoja-pausa-rapida"
     >
