@@ -123,7 +123,7 @@ export default function DetalleCita() {
         alVolver={volver}
         errorRefresco={consulta.isRefetchError ? consulta.error : null}
         // D-146: llega del Resumen cuando el importe que se cobra no es el que mostró.
-        anticipoCambio={unico(parametros.cambio) === '1'}
+        anticipoCambio={unico(parametros.cambio)}
       />
     );
   }
@@ -217,7 +217,8 @@ interface PropiedadesContenido {
   alVolver: () => void;
   actualizadoEn: number;
   errorRefresco: unknown;
-  anticipoCambio: boolean;
+  // D-146: '1' cambió el importe; 'nuevo' no se había pedido.
+  anticipoCambio: string | undefined;
 }
 
 function Contenido({
@@ -514,10 +515,13 @@ function Contenido({
         ) : null}
         {cita.politicaAnticipo ? (
           <View style={estilos.anticipo} testID="anticipo-cita">
-            {anticipoCambio && cita.estado === 'PENDIENTE' ? (
+            {(anticipoCambio === '1' || anticipoCambio === 'nuevo') &&
+            cita.estado === 'PENDIENTE' ? (
               <Aviso
                 tipo="informacion"
-                mensaje={textos.anticipo.cambio(cita.politicaAnticipo.monto)}
+                mensaje={(anticipoCambio === 'nuevo'
+                  ? textos.anticipo.seRequiere
+                  : textos.anticipo.cambio)(cita.politicaAnticipo.monto)}
                 testID="aviso-anticipo-cambio"
               />
             ) : null}

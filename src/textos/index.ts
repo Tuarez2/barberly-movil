@@ -35,6 +35,7 @@ export const textos = {
     teQuedan: (reloj: string) => `Te quedan ${reloj} para pagar`,
     faltaAceptar: 'Acepta la política para continuar',
     cambio: (monto: string) => `El anticipo cambió: ahora es $${monto}.`,
+    seRequiere: (monto: string) => `Para esta cita se pide un anticipo de $${monto}.`,
     acepto: 'Acepto la política de devolución',
     aceptada: 'Política aceptada',
     pagar: (monto: string) => `Pagar $${monto} de anticipo`,

@@ -362,6 +362,10 @@ export default function PantallaReprogramarCita() {
             irAElegirOtraHora('cruce');
             return;
           }
+          // D-146: el inactivo puede ser el barbero o el servicio; si es el servicio, al releer
+          // la lista la pantalla lo dice.
+          if (error.codigo === 'RECURSO_INACTIVO' && servicioNuevo)
+            void consultaServicios.refetch();
           if (error.codigo === 'CANCELACION_TARDIA') {
             setTelefonoTardio(telefonoDe(error) ?? cita.barberia.telefono);
           }
@@ -382,9 +386,7 @@ export default function PantallaReprogramarCita() {
   const falloServicio =
     cambiaServicio &&
     errorActual instanceof ErrorApi &&
-    ['ANTICIPO_SUPERA_PRECIO', 'RECURSO_INACTIVO', 'SERVICIO_NO_OFRECIDO'].includes(
-      errorActual.codigo,
-    );
+    ['ANTICIPO_SUPERA_PRECIO', 'SERVICIO_NO_OFRECIDO'].includes(errorActual.codigo);
   const requiereOtraHora =
     !falloServicio &&
     errorActual instanceof ErrorApi &&

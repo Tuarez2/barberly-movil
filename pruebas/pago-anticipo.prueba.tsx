@@ -329,4 +329,11 @@ describe('D-146: el importe cambió desde el Resumen', () => {
 
     expect(screen.queryAllByText('El anticipo cambió: ahora es $3.00.')).toHaveLength(avisos);
   });
+
+  it('con cambio=nuevo dice que se pide anticipo', async () => {
+    mockCambio = 'nuevo';
+    await abrir(cita());
+
+    expect(screen.getByText('Para esta cita se pide un anticipo de $3.00.')).toBeTruthy();
+  });
 });

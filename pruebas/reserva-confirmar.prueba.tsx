@@ -1474,6 +1474,21 @@ describe('D-146: anticipo en el Resumen', () => {
     await waitFor(() => expect(mockReemplazar).toHaveBeenCalledWith(destino));
   });
 
+  it('si se dijo que se pagaba en la barbería y al final hay anticipo, el pago lo explica', async () => {
+    conAnticipo(
+      async () => respuesta(200, { datos: { requiereAnticipo: false } }),
+      async () =>
+        respuesta(201, { datos: { ...CITA, estado: 'PENDIENTE', politicaAnticipo: POLITICA } }),
+    );
+    await renderConConsultas(<ReservaResumen />);
+    await screen.findByText('Pagas en la barbería al terminar tu corte.');
+    await fireEvent.press(screen.getByTestId('boton-confirmar'));
+
+    await waitFor(() =>
+      expect(mockReemplazar).toHaveBeenCalledWith(`/citas/${CITA_ID}/anticipo?cambio=nuevo`),
+    );
+  });
+
   it('si al final no se pide anticipo, la confirmación lo dice', async () => {
     conAnticipo();
     await renderConConsultas(<ReservaResumen />);

@@ -461,12 +461,17 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
         }
         if (cita.estado === 'PENDIENTE') {
           // D-146: decide el servidor; si el importe no es el que se mostró, el pago lo avisa.
+          // 'nuevo': se había dicho que se pagaba en la barbería.
           const cambio =
-            anticipo !== null &&
-            cita.politicaAnticipo &&
-            cita.politicaAnticipo.monto !== anticipo.monto;
+            pago.tipo === 'en-barberia' && cita.politicaAnticipo
+              ? 'nuevo'
+              : anticipo !== null &&
+                  cita.politicaAnticipo &&
+                  cita.politicaAnticipo.monto !== anticipo.monto
+                ? '1'
+                : null;
           router.replace(
-            `/citas/${encodeURIComponent(cita.id)}/anticipo${cambio ? '?cambio=1' : ''}`,
+            `/citas/${encodeURIComponent(cita.id)}/anticipo${cambio ? `?cambio=${cambio}` : ''}`,
           );
           return;
         }
