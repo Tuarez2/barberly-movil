@@ -1,5 +1,6 @@
 // E4D.BI (D-142, T10.306): al cambiar un filtro se sigue viendo la lista anterior, atenuada y sin
 // poder tocarla; la nueva vuelve al inicio y, si falla, la anterior no queda como resultado.
+import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { FlatList, Text } from 'react-native';
 import { withDelay, withTiming } from 'react-native-reanimated';
@@ -184,6 +185,20 @@ describe.each([
     expect(screen.getByTestId(/esqueleto-(barberias|todas)/)).toBeTruthy();
     expect(screen.queryByText(textos.explorar.sinResultadosTitulo)).toBeNull();
     await liberar();
+  });
+});
+
+describe('D-143: Ver todas sin conexión y sin datos', () => {
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('muestra el mismo estado vacío de Explorar, no un esqueleto', async () => {
+    onlineManager.setOnline(false);
+
+    await renderConConsultas(<VerTodas />);
+
+    expect(screen.getByTestId('todas-sin-conexion')).toBeTruthy();
+    expect(screen.getByText(textos.sinConexion.explorarVacio)).toBeTruthy();
+    expect(screen.queryByTestId('esqueleto-todas')).toBeNull();
   });
 });
 

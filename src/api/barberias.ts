@@ -204,10 +204,18 @@ export function useBarberia(id: string, { activa = true }: { activa?: boolean } 
   });
 }
 
+// D-143: de menor a mayor precio y, con el mismo precio, por nombre.
+function porPrecio(servicios: ServicioBarberia[]): ServicioBarberia[] {
+  return [...servicios].sort(
+    (a, b) => Number(a.precio) - Number(b.precio) || a.nombre.localeCompare(b.nombre, 'es'),
+  );
+}
+
 export function useServiciosBarberia(id: string) {
   return useQuery({
     queryKey: claveServicios(id),
     queryFn: () => listarServiciosBarberia(id),
+    select: porPrecio,
   });
 }
 

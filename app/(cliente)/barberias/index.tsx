@@ -14,7 +14,9 @@ import {
   useAnticiparBarberia,
   useBarberias,
 } from '@/api/barberias';
+import { useEnLinea } from '@/api/conexion';
 import type { BarberiaListada } from '@/api/contrato';
+import { EstadoVacio } from '@/componentes/estado-vacio';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Atenuado } from '@/componentes/atenuado';
@@ -51,6 +53,7 @@ export default function VerTodasBarberias() {
   const anticipar = useAnticiparBarberia();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
+  const enLinea = useEnLinea();
   const filtros = useFiltrosExplorar();
   const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
   const { invitado } = useSesion();
@@ -94,6 +97,16 @@ export default function VerTodasBarberias() {
   };
 
   const vacio = () => {
+    // D-143: sin red y sin datos, lo mismo que Explorar; no un esqueleto sin fin.
+    if (!enLinea) {
+      return (
+        <EstadoVacio
+          icono="sinConexion"
+          mensaje={textos.sinConexion.explorarVacio}
+          testID="todas-sin-conexion"
+        />
+      );
+    }
     if (consulta.isPending || consulta.desactualizada) {
       return (
         <View
