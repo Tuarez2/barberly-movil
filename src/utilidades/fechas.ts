@@ -116,6 +116,15 @@ function mediodiaUtc(fecha: string): Date {
   return new Date(Date.UTC(anio, mes - 1, dia, 12));
 }
 
+// D-145: si en `fecha` el reloj de la barbería y el del teléfono marcan distinto.
+export function difiereDelTelefono(fecha: string, zona: string): boolean {
+  const mediodia = mediodiaUtc(fecha);
+  const [horas = 0, minutos = 0] = horaLocal(mediodia.toISOString(), zona).split(':').map(Number);
+  const dias = diferenciaDias(fecha, fechaLocal(mediodia, zona));
+  const enBarberia = (dias * 24 + horas - 12) * 60 + minutos;
+  return enBarberia !== -mediodia.getTimezoneOffset();
+}
+
 export function sumarDias(fecha: string, dias: number): string {
   const resultado = mediodiaUtc(fecha);
   resultado.setUTCDate(resultado.getUTCDate() + dias);

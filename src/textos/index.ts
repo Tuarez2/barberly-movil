@@ -876,8 +876,11 @@ export const textos = {
       subtitulo: (servicio: string, barbero: string, duracion: string) =>
         `${servicio} · con ${barbero} · ${duracion}`,
       servicioDuracion: (servicio: string, duracion: string) => `${servicio} · ${duracion}`,
-      conBarberoEn: (barbero: string, barberia: string) => `con ${barbero} · ${barberia}`,
-      conQuienDisponibleEn: (barberia: string) => `con quien esté disponible · ${barberia}`,
+      // D-145: la duración va con espacios que no parten y la barbería en su propia línea.
+      duracionConBarbero: (duracion: string, barbero: string) =>
+        `${duracion.replace(/ /g, '\u00a0')}\u00a0· con ${barbero}`,
+      duracionConQuienDisponible: (duracion: string) =>
+        `${duracion.replace(/ /g, '\u00a0')}\u00a0· con quien esté disponible`,
       loMasPronto: 'Lo más pronto',
       hoy: 'Hoy',
       manana: 'Mañana',
@@ -923,7 +926,7 @@ export const textos = {
       diaHora: (diaSemana: string, dia: string, hora: string) => `${diaSemana} ${dia}, ${hora}`,
       leyenda: { libre: 'Libre', eleccion: 'Tu elección' },
       // Bloques por la hora local de la barbería: antes de las 12, de 12 a 18 y desde las 18.
-      bloques: { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' },
+      bloques: { manana: 'Por la mañana', tarde: 'Por la tarde', noche: 'Por la noche' },
       libresBloque: (cantidad: number) =>
         cantidad === 0 ? 'Ninguna libre' : cantidad === 1 ? '1 libre' : `${cantidad} libres`,
       zona: 'Horas de la barbería.',

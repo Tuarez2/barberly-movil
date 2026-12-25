@@ -239,8 +239,9 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     const hoy = await screen.findByTestId(`dia-${HOY}`);
     expect(screen.getByRole('progressbar', { name: 'Paso 3 de 4' })).toBeTruthy();
     expect(screen.getByTestId('tarjeta-tu-reserva')).toBeTruthy();
-    expect(screen.getByText('Corte · 30 min')).toBeTruthy();
-    expect(screen.getByText('con quien esté disponible · La Navaja')).toBeTruthy();
+    expect(screen.getByText('Corte')).toBeTruthy();
+    expect(screen.getByText('30 min · con quien esté disponible')).toBeTruthy();
+    expect(screen.getByText('La Navaja')).toBeTruthy();
     expect(screen.getByText('Diciembre')).toBeTruthy();
 
     const [dias] = llamadas('/disponibilidad/dias');
@@ -287,7 +288,7 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     });
 
     const manana = within(screen.getByTestId('bloque-manana'));
-    expect(manana.getByText('Mañana')).toBeTruthy();
+    expect(manana.getByText('Por la mañana')).toBeTruthy();
     expect(manana.getByText('09:00')).toBeTruthy();
     expect(manana.getByText('09:15')).toBeTruthy();
     expect(within(screen.getByTestId('bloque-tarde')).getByText('13:00')).toBeTruthy();
@@ -300,8 +301,8 @@ describe('T3.8: reserva, paso 3 Fecha y hora', () => {
     await renderConConsultas(<ReservaFechaHora />);
 
     expect(await screen.findByText('09:00')).toBeTruthy();
-    expect(screen.getByText('Corte · 30 min')).toBeTruthy();
-    expect(screen.getByText('con Luis · La Navaja')).toBeTruthy();
+    expect(screen.getByText('30 min · con Luis')).toBeTruthy();
+    expect(screen.getByText('La Navaja')).toBeTruthy();
     expect(consulta(llamadas('/disponibilidad/dias')[0])).toEqual({
       servicioId: CORTE.id,
       considerarMisCitas: 'true',
@@ -898,6 +899,46 @@ describe('T10.319: días que dicen la verdad (D-145)', () => {
 
     expect(await screen.findByText('Byron no atiende algunos días.')).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'Puedes elegir otro barbero' })).toBeNull();
+  });
+});
+
+describe('T10.320: horas claras (D-145)', () => {
+  // El reloj del teléfono, en minutos al oeste de UTC (300 = Guayaquil).
+  let telefono: jest.SpyInstance;
+
+  beforeAll(() => {
+    jest.useFakeTimers({ now: AHORA, advanceTimers: true });
+    telefono = jest.spyOn(Date.prototype, 'getTimezoneOffset');
+  });
+
+  afterAll(() => {
+    telefono.mockRestore();
+    jest.useRealTimers();
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+    mockParametros = { id: ID, servicioId: CORTE.id };
+    api();
+  });
+
+  it('con el teléfono en la misma hora no dice «Horas de la barbería»', async () => {
+    telefono.mockReturnValue(300);
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('Por la mañana')).toBeTruthy();
+    expect(screen.getByText('Por la tarde')).toBeTruthy();
+    expect(screen.getByText('Por la noche')).toBeTruthy();
+    expect(screen.queryByText('Horas de la barbería')).toBeNull();
+  });
+
+  it('con el teléfono en otra zona sí lo dice', async () => {
+    telefono.mockReturnValue(-60);
+    await renderConConsultas(<ReservaFechaHora />);
+
+    expect(await screen.findByText('Horas de la barbería')).toBeTruthy();
   });
 });
 

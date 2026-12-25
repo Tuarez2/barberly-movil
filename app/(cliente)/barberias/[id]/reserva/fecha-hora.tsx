@@ -81,6 +81,7 @@ import {
 import { textos } from '@/textos';
 import { mensajeDeError } from '@/textos/errores';
 import {
+  difiereDelTelefono,
   esFechaLocalValida,
   fechaLocal,
   horaLocal,
@@ -527,12 +528,15 @@ function TarjetaTuReserva({ barberia, servicio, barbero }: PropiedadesTarjetaTuR
       )}
       <View style={estilos.reservaDatos}>
         <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>
-          {t.servicioDuracion(servicio.nombre, duracion)}
+          {servicio.nombre}
         </Text>
         <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
           {barbero
-            ? t.conBarberoEn(barbero.nombreVisible, barberia.nombre)
-            : t.conQuienDisponibleEn(barberia.nombre)}
+            ? t.duracionConBarbero(duracion, barbero.nombreVisible)
+            : t.duracionConQuienDisponible(duracion)}
+        </Text>
+        <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>
+          {barberia.nombre}
         </Text>
       </View>
       <Text style={[tipografia.precioTarjeta, { color: colores.colorTinta }]}>{precio}</Text>
@@ -953,12 +957,14 @@ function ElegirFechaHora({
             {mesCabecera}
           </Text>
           <View style={estilos.cabeceraDerecha}>
-            <View style={estilos.notaZona}>
-              <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={14} />
-              <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
-                {t.horasBarberia}
-              </Text>
-            </View>
+            {difiereDelTelefono(fecha, zona) ? (
+              <View style={estilos.notaZona}>
+                <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={14} />
+                <Text style={[tipografia.ayuda, { color: colores.colorTextoSecundario }]}>
+                  {t.horasBarberia}
+                </Text>
+              </View>
+            ) : null}
             {tramo.totalTramos > 1 ? (
               <View style={estilos.navegacionTramo}>
                 <Pressable
