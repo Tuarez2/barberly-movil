@@ -26,7 +26,7 @@ import {
   CLAVE_BARBERIAS,
   useAlternarFavorita,
   useAnticiparBarberia,
-  useBarberias,
+  type OrdenBarberias,
 } from '@/api/barberias';
 import { CLAVE_MIS_CITAS, ESTADOS_PROXIMAS, useMisCitas } from '@/api/citas';
 import { reintentarConRed, useEnLinea } from '@/api/conexion';
@@ -57,9 +57,11 @@ import {
 import { TicketProximaCita } from '@/componentes/ticket-proxima-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
-  aConsulta,
   cambiarFiltros,
-  hayFiltrosActivos,
+  contarFiltros,
+  type Cuando,
+  type EstadoFiltros,
+  RADIO_CERCA_KM,
   esTodo,
   fijarUbicacionPasiva,
   mostrarTodo,
@@ -70,8 +72,8 @@ import {
   iniciarBusquedaUbicacion,
   terminarBusquedaUbicacion,
   useBuscandoUbicacion,
-  useFiltrosExplorar,
 } from '@/explorar/filtros';
+import { useConsultaExplorar } from '@/explorar/usar-consulta-explorar';
 import { barberiasUnicas } from '@/explorar/tarjeta';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -81,13 +83,10 @@ import { mensajeDeError } from '@/textos/errores';
 import type { BarberiaListada } from '@/api/contrato';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
-import { useValorConRetardo } from '@/utilidades/retardo';
 import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 import { MENSAJES_UBICACION } from '@/explorar/mensajes-ubicacion';
 import { obtenerUbicacion, obtenerUbicacionSiHayPermiso } from '@/utilidades/ubicacion';
 
-// busqueda.md, Pantallas: se busca 300 ms después de la última tecla.
-const RETARDO_BUSQUEDA = 300;
 const LARGO_MAXIMO_BUSQUEDA = 80;
 const ESQUELETOS = [0, 1, 2];
 const ALTO_BUSCADOR = 52;
@@ -119,10 +118,12 @@ export default function Explorar() {
   const pasoEntrada = desdeSplash ? ESCALONADO_INICIO : undefined;
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
-  const filtros = useFiltrosExplorar();
+  // D-115: sin cuenta no hay favoritas. D-144: la búsqueda y los toques seguidos se agrupan.
+  const { filtros, busqueda, pendiente, desactualizada, consulta } = useConsultaExplorar(invitado);
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
-  // D-118: el punto del ícono de filtros avisa de lo que se elige en la hoja (servicio y abierta ahora).
-  const filtrosDeHojaActivos = Boolean(filtros.servicio) || filtros.abierta;
+  const activos = contarFiltros(filtros);
+  // Lo elegido mientras se busca la ubicación: se aplica junto al llegar.
+  const pendientes = useRef<Partial<EstadoFiltros>>({});
 
   // D-116: como invitado, atrás de Android en Explorar lleva a la Bienvenida en vez de cerrar la app.
   // Solo con Explorar enfocada (en una barbería, un perfil o Ver todas atrás funciona como siempre) y
@@ -151,11 +152,6 @@ export default function Explorar() {
   const deslizando = useRef(false);
   const montada = useRef(false);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
-  const busqueda = useValorConRetardo(filtros.texto.trim(), RETARDO_BUSQUEDA);
-  // D-115: sin cuenta no hay favoritas; un filtro que quedó de otra sesión no se envía.
-  const consulta = useBarberias(
-    aConsulta(invitado ? { ...filtros, favoritas: false } : filtros, busqueda),
-  );
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const proximas = useMisCitas({
     estados: ESTADOS_PROXIMAS,
@@ -198,10 +194,10 @@ export default function Explorar() {
 
   // D-142: sin red la lista anterior no se queda como si fuera el resultado.
   const barberias =
-    consulta.desactualizada && consulta.fetchStatus === 'paused'
+    desactualizada && consulta.fetchStatus === 'paused'
       ? []
       : barberiasUnicas(consulta.data?.pages);
-  const hayFiltros = hayFiltrosActivos(filtros, busqueda);
+  const hayFiltros = busqueda !== '' || !esTodo(filtros);
   const buscandoTexto = filtros.texto.trim() !== '';
   const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
@@ -225,20 +221,19 @@ export default function Explorar() {
     );
   };
 
-  // RN-BUS-A: el permiso se pide solo aquí, al tocar "Cerca de ti"; la posición queda en memoria.
-  const alternarCerca = async () => {
-    // D-140: un segundo toque mientras busca cancela la búsqueda.
-    if (estaBuscandoUbicacion()) {
-      cancelarBusquedaUbicacion();
-      return;
-    }
+  // RN-BUS-A: el permiso se pide solo al tocar «Cerca», una distancia o «Más cercanas»; la posición
+  // queda en memoria.
+  const conUbicacion = async (cambios: Partial<EstadoFiltros>) => {
     setAvisoUbicacion(undefined);
-    if (filtros.orden === 'cercania') {
-      // D-118: la ubicación se conserva; solo se quita el orden por cercanía.
-      cancelarBusquedaUbicacion();
-      cambiarFiltros({ orden: 'nombre' });
+    if (filtros.ubicacion) {
+      cambiarFiltros(cambios);
       return;
     }
+    if (estaBuscandoUbicacion()) {
+      pendientes.current = { ...pendientes.current, ...cambios };
+      return;
+    }
+    pendientes.current = cambios;
     const vigente = iniciarBusquedaUbicacion();
     const resultado = await obtenerUbicacion();
     // Cancelada o con los filtros quitados mientras tanto: la respuesta tardía se descarta.
@@ -248,9 +243,48 @@ export default function Explorar() {
       setAvisoUbicacion(MENSAJES_UBICACION[resultado.estado]);
       return;
     }
-    cambiarFiltros({ orden: 'cercania', ubicacion: resultado.coordenadas });
+    cambiarFiltros({ ...pendientes.current, ubicacion: resultado.coordenadas });
     const nueva = await resultado.actualizacion;
     if (nueva && vigente() && !deslizando.current) cambiarFiltros({ ubicacion: nueva });
+  };
+
+  const elegirRadio = (radioKm: number | undefined) => {
+    if (radioKm !== undefined) {
+      void conUbicacion({ radioKm });
+      return;
+    }
+    cancelarBusquedaUbicacion();
+    setAvisoUbicacion(undefined);
+    cambiarFiltros({ radioKm: undefined });
+  };
+
+  const alternarCerca = () => {
+    // D-140: un segundo toque mientras busca cancela la búsqueda.
+    if (estaBuscandoUbicacion()) {
+      cancelarBusquedaUbicacion();
+      return;
+    }
+    elegirRadio(filtros.radioKm === undefined ? RADIO_CERCA_KM : undefined);
+  };
+
+  const elegirOrden = (orden: OrdenBarberias) => {
+    if (orden === 'cercania') {
+      void conUbicacion({ orden });
+      return;
+    }
+    // Si se buscaba la ubicación para otra cosa, esa sigue (D-144: el orden no quita «Cerca»).
+    delete pendientes.current.orden;
+    cambiarFiltros({ orden });
+  };
+
+  const alternarCuando = (cuando: Cuando) =>
+    cambiarFiltros({ cuando: filtros.cuando === cuando ? undefined : cuando });
+
+  const alternarFavoritas = () => {
+    // D-115: las favoritas son de una cuenta; la hoja se cierra para que se vea la invitación.
+    if (invitado) setFiltrosAbiertos(false);
+    if (pedirCuenta('favoritas')) return;
+    cambiarFiltros({ favoritas: !filtros.favoritas });
   };
 
   // D-118: «Todo» quita los filtros de la fila, conserva el texto y la ubicación y vuelve al inicio.
@@ -271,12 +305,6 @@ export default function Explorar() {
     onScrollEndDrag: dejarDeDeslizar,
     onMomentumScrollBegin: empezarADeslizar,
     onMomentumScrollEnd: dejarDeDeslizar,
-  };
-
-  const alternarValoradas = () => {
-    // D-140: elegir otro orden descarta la búsqueda de ubicación que siguiera en camino.
-    cancelarBusquedaUbicacion();
-    cambiarFiltros({ orden: filtros.orden === 'valoracion' ? 'nombre' : 'valoracion' });
   };
 
   const cargarMas = () => {
@@ -310,7 +338,7 @@ export default function Explorar() {
       );
     }
     // Si antes no había nada que conservar, se carga como la primera vez.
-    if (consulta.isPending || consulta.desactualizada) return esqueletos('esqueleto');
+    if (consulta.isPending || desactualizada) return esqueletos('esqueleto');
     if (consulta.isError) {
       return (
         <EstadoError
@@ -514,7 +542,7 @@ export default function Explorar() {
               ) : null}
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={filtrosDeHojaActivos ? t.abrirFiltrosActivos : t.abrirFiltros}
+                accessibilityLabel={activos ? t.abrirFiltrosActivos(activos) : t.abrirFiltros}
                 onPress={() => {
                   haptica.toque();
                   setFiltrosAbiertos(true);
@@ -523,11 +551,18 @@ export default function Explorar() {
                 testID="boton-filtros"
               >
                 <Icono nombre="filtro" color={colores.colorTinta} tamano={20} />
-                {filtrosDeHojaActivos ? (
+                {activos ? (
                   <View
-                    style={[estilos.puntoFiltros, { backgroundColor: colores.colorPrimario }]}
-                    testID="punto-filtros"
-                  />
+                    style={[estilos.contadorFiltros, { backgroundColor: colores.colorPrimario }]}
+                    testID="contador-filtros"
+                  >
+                    <Text
+                      maxFontSizeMultiplier={1.2}
+                      style={[tipografia.ayuda, { color: colores.colorSobrePrimario }]}
+                    >
+                      {activos}
+                    </Text>
+                  </View>
                 ) : null}
               </Pressable>
             </View>
@@ -571,37 +606,46 @@ export default function Explorar() {
               testID="chip-todo"
             />
             <Chip
-              etiqueta={buscandoUbicacion ? t.buscandoUbicacion : t.accesoCerca}
-              seleccionado={filtros.orden === 'cercania'}
-              alPresionar={() => void alternarCerca()}
+              etiqueta={
+                buscandoUbicacion
+                  ? t.buscandoUbicacion
+                  : filtros.radioKm !== undefined && filtros.radioKm !== RADIO_CERCA_KM
+                    ? t.accesoHastaKm(filtros.radioKm)
+                    : t.accesoCerca
+              }
+              seleccionado={filtros.radioKm !== undefined}
+              alPresionar={alternarCerca}
               testID="chip-cerca"
             />
             <Chip
-              etiqueta={t.abiertaAhora}
-              seleccionado={filtros.abierta}
-              alPresionar={() => cambiarFiltros({ abierta: !filtros.abierta })}
-              testID="chip-abierta"
-            />
-            <Chip
               etiqueta={t.accesoLibreHoy}
-              seleccionado={filtros.libreHoy}
-              alPresionar={() => cambiarFiltros({ libreHoy: !filtros.libreHoy })}
+              seleccionado={filtros.cuando === 'hoy'}
+              alPresionar={() => alternarCuando('hoy')}
               testID="chip-libre-hoy"
             />
             <Chip
-              etiqueta={t.accesoMejorValoradas}
-              seleccionado={filtros.orden === 'valoracion'}
-              alPresionar={alternarValoradas}
-              testID="chip-valoradas"
+              etiqueta={t.abiertaAhora}
+              seleccionado={filtros.cuando === 'abierta'}
+              alPresionar={() => alternarCuando('abierta')}
+              testID="chip-abierta"
+            />
+            <Chip
+              etiqueta={t.accesoLibreManana}
+              seleccionado={filtros.cuando === 'manana'}
+              alPresionar={() => alternarCuando('manana')}
+              testID="chip-libre-manana"
+            />
+            <Chip
+              etiqueta={t.accesoCuatroMas}
+              etiquetaAccesible={t.cuatroMasAccesible}
+              seleccionado={filtros.cuatroMas}
+              alPresionar={() => cambiarFiltros({ cuatroMas: !filtros.cuatroMas })}
+              testID="chip-cuatro-mas"
             />
             <Chip
               etiqueta={t.accesoFavoritas}
               seleccionado={!invitado && filtros.favoritas}
-              alPresionar={() => {
-                // D-115: las favoritas son de una cuenta.
-                if (pedirCuenta('favoritas')) return;
-                cambiarFiltros({ favoritas: !filtros.favoritas });
-              }}
+              alPresionar={alternarFavoritas}
               testID="chip-favoritas"
             />
           </FilaHorizontalDesvanecida>
@@ -673,7 +717,7 @@ export default function Explorar() {
                   </Pressable>
                 </View>
               </Entrada>
-              <Atenuado activo={consulta.desactualizada}>
+              <Atenuado activo={desactualizada}>
                 <FlatList
                   ref={carrusel}
                   horizontal
@@ -720,10 +764,18 @@ export default function Explorar() {
       <HojaFiltrosExplorar
         visible={filtrosAbiertos}
         alCerrar={() => setFiltrosAbiertos(false)}
-        servicio={filtros.servicio}
-        abierta={filtros.abierta}
-        alElegirServicio={(servicio) => cambiarFiltros({ servicio })}
-        alCambiarAbierta={(abierta) => cambiarFiltros({ abierta })}
+        filtros={filtros}
+        total={
+          pendiente || desactualizada || consulta.isError
+            ? undefined
+            : consulta.data?.pages[0]?.meta.total
+        }
+        aviso={avisoUbicacion}
+        alCambiar={cambiarFiltros}
+        alElegirRadio={elegirRadio}
+        alElegirOrden={elegirOrden}
+        alAlternarFavoritas={alternarFavoritas}
+        alLimpiar={mostrarTodoEnLista}
       />
     </View>
   );
@@ -757,13 +809,15 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
     width: TAMANO_BOTON_FILTROS,
   },
-  puntoFiltros: {
+  contadorFiltros: {
+    alignItems: 'center',
     borderRadius: radios.radioTotal,
-    height: 8,
+    justifyContent: 'center',
+    minWidth: 18,
+    paddingHorizontal: 4,
     position: 'absolute',
-    right: 10,
-    top: 10,
-    width: 8,
+    right: 2,
+    top: 2,
   },
   entrada: { flex: 1, minHeight: TAMANO_BOTON_FILTROS, paddingVertical: espacios.espacio2 },
   tituloSeccion: {

@@ -167,8 +167,8 @@ describe('T2.12: Explorar', () => {
     await screen.findByText('Barber Sur');
 
     await fireEvent.press(screen.getByTestId('chip-abierta'));
+    await waitFor(() => expect(consultas().at(-1)?.get('abierta')).toBe('true'));
     await waitFor(() => expect(screen.queryByText('Barber Sur')).toBeNull());
-    expect(consultas().at(-1)?.get('abierta')).toBe('true');
     expect(screen.getByTestId('chip-abierta').props.accessibilityState).toMatchObject({
       selected: true,
     });

@@ -1,5 +1,5 @@
 // D-118, T10.169: en Explorar el rojo es el único acento; el latón queda solo en el ícono del asesor.
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 import type { BarberiaListada, CitaResumida, PerfilUsuario } from '@/api/contrato';
 import { Chip } from '@/componentes/chip';
@@ -10,7 +10,7 @@ import { TicketProximaCita } from '@/componentes/ticket-proxima-cita';
 import { conAlfa, colores, ForzarModo } from '@/tema';
 
 import Explorar from '../app/(cliente)/(pestanas)/explorar';
-import { reiniciarFiltros } from '../src/explorar/filtros';
+import { cambiarFiltros, reiniciarFiltros } from '../src/explorar/filtros';
 import { capaVisual, renderConConsultas } from './utilidades';
 
 jest.mock('expo-location', () => ({
@@ -239,23 +239,32 @@ describe('D-118: Explorar, enlace y filtros', () => {
     expect(estilo.backgroundColor).toBeUndefined();
   });
 
-  it('el punto rojo y la etiqueta accesible aparecen solo con servicio o «Abierta ahora»', async () => {
+  it('D-144: el número del ícono cuenta los filtros puestos, no el orden', async () => {
     await renderConConsultas(<Explorar />);
     await screen.findByText('Clásica Norte');
 
     expect(screen.getByTestId('boton-filtros').props.accessibilityLabel).toBe('Abrir filtros');
-    expect(screen.queryByTestId('punto-filtros')).toBeNull();
+    expect(screen.queryByTestId('contador-filtros')).toBeNull();
 
     await fireEvent.press(screen.getByTestId('chip-abierta'));
-    await waitFor(() => expect(screen.getByTestId('punto-filtros')).toBeTruthy());
-    expect(estiloPlano(screen.getByTestId('punto-filtros')).backgroundColor).toBe(
+    await waitFor(() => expect(screen.getByTestId('contador-filtros')).toHaveTextContent('1'));
+    expect(estiloPlano(screen.getByTestId('contador-filtros')).backgroundColor).toBe(
       colores.claro.colorPrimario,
     );
     expect(screen.getByTestId('boton-filtros').props.accessibilityLabel).toBe(
-      'Abrir filtros, hay filtros activos',
+      'Abrir filtros, 1 filtro activo',
     );
 
-    await fireEvent.press(screen.getByTestId('chip-abierta'));
-    await waitFor(() => expect(screen.queryByTestId('punto-filtros')).toBeNull());
+    await fireEvent.press(screen.getByTestId('chip-cuatro-mas'));
+    expect(screen.getByTestId('contador-filtros')).toHaveTextContent('2');
+    expect(screen.getByTestId('boton-filtros').props.accessibilityLabel).toBe(
+      'Abrir filtros, 2 filtros activos',
+    );
+
+    await act(async () => cambiarFiltros({ orden: 'valoracion' }));
+    expect(screen.getByTestId('contador-filtros')).toHaveTextContent('2');
+
+    await fireEvent.press(screen.getByTestId('chip-todo'));
+    await waitFor(() => expect(screen.queryByTestId('contador-filtros')).toBeNull());
   });
 });

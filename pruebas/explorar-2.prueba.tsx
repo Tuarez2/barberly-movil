@@ -110,7 +110,7 @@ describe('RN-BUS-A, BUS-04: ubicación de "Cerca de ti"', () => {
     expect(consultasBarberias().every((c) => !c.has('lat') && !c.has('lng'))).toBe(true);
   });
 
-  it('con permiso, ordena por cercanía y manda lat y lng a 3 decimales', async () => {
+  it('con permiso, limita a 25 km y manda lat y lng a 3 decimales', async () => {
     mockPermiso.mockResolvedValue({ status: 'granted' });
     mockPosicion.mockResolvedValue({ coords: { latitude: -2.170998, longitude: -79.922359 } });
     await renderConConsultas(<Explorar />);
@@ -118,7 +118,7 @@ describe('RN-BUS-A, BUS-04: ubicación de "Cerca de ti"', () => {
 
     await fireEvent.press(screen.getByTestId('chip-cerca'));
 
-    await waitFor(() => expect(consultasBarberias().at(-1)?.get('orden')).toBe('cercania'));
+    await waitFor(() => expect(consultasBarberias().at(-1)?.get('radioKm')).toBe('25'));
     expect(consultasBarberias().at(-1)?.get('lat')).toBe('-2.171');
     expect(consultasBarberias().at(-1)?.get('lng')).toBe('-79.922');
     expect(screen.getByTestId('chip-cerca').props.accessibilityState).toMatchObject({
@@ -134,9 +134,9 @@ describe('RN-BUS-A, BUS-04: ubicación de "Cerca de ti"', () => {
     await fireEvent.press(screen.getByTestId('chip-cerca'));
 
     expect(await screen.findByTestId('aviso-ubicacion')).toBeTruthy();
-    expect(screen.getByText(/Sin tu ubicación no podemos ordenar por cercanía/)).toBeTruthy();
+    expect(screen.getByText(/Sin tu ubicación no podemos mostrarte las cercanas/)).toBeTruthy();
     expect(mockPosicion).not.toHaveBeenCalled();
-    expect(consultasBarberias().every((c) => !c.has('lat') && !c.has('orden'))).toBe(true);
+    expect(consultasBarberias().every((c) => !c.has('lat') && !c.has('radioKm'))).toBe(true);
     expect(screen.getByText('Clásica Norte')).toBeTruthy();
   });
 
@@ -182,9 +182,7 @@ describe('Cerca de ti: solicitud en curso y tiempo límite', () => {
     await act(async () => liberar());
 
     expect(mockPermiso).toHaveBeenCalledTimes(1);
-    expect(consultasBarberias().every((consulta) => consulta.get('orden') !== 'cercania')).toBe(
-      true,
-    );
+    expect(consultasBarberias().every((consulta) => !consulta.has('radioKm'))).toBe(true);
     expect(screen.queryByTestId('aviso-ubicacion')).toBeNull();
   });
 
@@ -203,7 +201,7 @@ describe('Cerca de ti: solicitud en curso y tiempo límite', () => {
     await act(async () => liberar());
 
     await screen.findByText('Clásica Norte');
-    expect(consultasBarberias().every((c) => !c.has('lat') && !c.has('orden'))).toBe(true);
+    expect(consultasBarberias().every((c) => !c.has('lat') && !c.has('radioKm'))).toBe(true);
     expect(screen.getByTestId('chip-cerca').props.accessibilityState).toMatchObject({
       selected: false,
     });

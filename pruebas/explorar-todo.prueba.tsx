@@ -138,7 +138,8 @@ describe('D-118: chip «Todo»', () => {
   it.each([
     ['Abierta ahora', 'chip-abierta'],
     ['Libre hoy', 'chip-libre-hoy'],
-    ['Mejor valoradas', 'chip-valoradas'],
+    ['Libre mañana', 'chip-libre-manana'],
+    ['4+', 'chip-cuatro-mas'],
     ['Favoritas', 'chip-favoritas'],
   ])('deja de estar elegido con «%s» y vuelve al quitarlo con «Todo»', async (_nombre, id) => {
     await abrir();
@@ -169,8 +170,8 @@ describe('D-118: chip «Todo»', () => {
     await act(async () =>
       cambiarFiltros({
         servicio: 'corte',
-        abierta: true,
-        libreHoy: true,
+        cuando: 'abierta',
+        radioKm: 5,
         favoritas: true,
         orden: 'cercania',
         ubicacion: { lat: -2.171, lng: -79.922 },
@@ -182,18 +183,19 @@ describe('D-118: chip «Todo»', () => {
     expect(filtrosActuales()).toMatchObject({
       texto: 'norte',
       servicio: undefined,
-      abierta: false,
-      libreHoy: false,
+      cuando: undefined,
+      radioKm: undefined,
       favoritas: false,
-      orden: 'nombre',
+      orden: 'recomendado',
       ubicacion: { lat: -2.171, lng: -79.922 },
     });
     expect(screen.getByTestId('campo-buscar').props.value).toBe('norte');
     expect(seleccionado('chip-todo')).toBe(true);
-    // La ubicación guardada sigue yendo en la consulta (distancia en las tarjetas) con orden por nombre.
+    // La ubicación guardada sigue yendo en la consulta (distancia en las tarjetas), sin radio.
     await waitFor(() => {
       const ultima = consultas().at(-1);
-      expect(ultima?.get('orden')).not.toBe('cercania');
+      expect(ultima?.get('orden')).toBe('recomendado');
+      expect(ultima?.has('radioKm')).toBe(false);
       expect(ultima?.get('lat')).toBe('-2.171');
       expect(ultima?.has('abierta')).toBe(false);
     });
@@ -218,7 +220,7 @@ describe('D-118: chip «Todo»', () => {
 
   it('devuelve la fila de chips al inicio', async () => {
     await abrir();
-    await fireEvent.press(screen.getByTestId('chip-valoradas'));
+    await fireEvent.press(screen.getByTestId('chip-cuatro-mas'));
     const desplazar = jest.spyOn(ScrollView.prototype, 'scrollTo');
 
     await fireEvent.press(screen.getByTestId('chip-todo'));
