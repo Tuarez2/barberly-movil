@@ -57,6 +57,7 @@ import {
 import { TicketProximaCita } from '@/componentes/ticket-proxima-cita';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
 import {
+  aplicarUbicacionEnEspera,
   cambiarFiltros,
   contarFiltros,
   type Cuando,
@@ -74,6 +75,7 @@ import {
   useBuscandoUbicacion,
 } from '@/explorar/filtros';
 import { useConsultaExplorar } from '@/explorar/usar-consulta-explorar';
+import { sinResultados, todasQuedanLejos } from '@/explorar/sin-resultados';
 import { barberiasUnicas } from '@/explorar/tarjeta';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
 import { useSesion } from '@/sesion/proveedor-sesion';
@@ -83,6 +85,7 @@ import { mensajeDeError } from '@/textos/errores';
 import type { BarberiaListada } from '@/api/contrato';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
+import { useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 import { MENSAJES_UBICACION } from '@/explorar/mensajes-ubicacion';
 import { obtenerUbicacion, obtenerUbicacionSiHayPermiso } from '@/utilidades/ubicacion';
@@ -119,7 +122,9 @@ export default function Explorar() {
   const duracionEntrada = desdeSplash ? DURACION_ENTRADA_INICIO : undefined;
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   // D-115: sin cuenta no hay favoritas. D-144: la búsqueda y los toques seguidos se agrupan.
-  const { filtros, busqueda, pendiente, desactualizada, consulta } = useConsultaExplorar(invitado);
+  const { filtros, aplicados, pendiente, desactualizada, consulta } =
+    useConsultaExplorar(invitado);
+  const ahora = useAhoraVisible();
   const [filtrosAbiertos, setFiltrosAbiertos] = useState(false);
   const activos = contarFiltros(filtros);
   // Lo elegido mientras se busca la ubicación: se aplica junto al llegar.
@@ -148,8 +153,8 @@ export default function Explorar() {
   );
   const filaChips = useRef<ComponentRef<typeof ScrollView>>(null);
   const buscandoUbicacion = useBuscandoUbicacion();
-  // D-140: la posición nueva no reordena la lista mientras la persona la desliza.
-  const deslizando = useRef(false);
+  // D-144: la posición que llega sola no reordena una lista que la persona ya deslizó o tocó.
+  const tocada = useRef(false);
   const montada = useRef(false);
   const [avisoUbicacion, setAvisoUbicacion] = useState<string | undefined>();
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
@@ -165,6 +170,7 @@ export default function Explorar() {
   // D-142: los resultados nuevos se ven desde el principio.
   useEffect(() => {
     carrusel.current?.scrollToOffset({ offset: 0, animated: false });
+    tocada.current = false;
   }, [consulta.clavePintada]);
 
   // D-118, RN-BUS-A: si el permiso ya estaba concedido, la distancia llega sola y en segundo plano;
@@ -176,7 +182,7 @@ export default function Explorar() {
     const resultado = await obtenerUbicacionSiHayPermiso();
     if (resultado.estado !== 'ok') return;
     if (!montada.current || estaBuscandoUbicacion() || antes !== busquedasIniciadas()) return;
-    fijarUbicacionPasiva(resultado.coordenadas);
+    fijarUbicacionPasiva(resultado.coordenadas, tocada.current);
   }, []);
 
   useEffect(() => {
@@ -197,7 +203,6 @@ export default function Explorar() {
     desactualizada && consulta.fetchStatus === 'paused'
       ? []
       : barberiasUnicas(consulta.data?.pages);
-  const hayFiltros = busqueda !== '' || !esTodo(filtros);
   const buscandoTexto = filtros.texto.trim() !== '';
   const proxima = proximas.data?.pages[0]?.datos[0];
   const [linea1, te, haces, hoy] = t.titulo;
@@ -245,7 +250,7 @@ export default function Explorar() {
     }
     cambiarFiltros({ ...pendientes.current, ubicacion: resultado.coordenadas });
     const nueva = await resultado.actualizacion;
-    if (nueva && vigente() && !deslizando.current) cambiarFiltros({ ubicacion: nueva });
+    if (nueva && vigente()) fijarUbicacionPasiva(nueva, tocada.current);
   };
 
   const elegirRadio = (radioKm: number | undefined) => {
@@ -294,17 +299,14 @@ export default function Explorar() {
     filaChips.current?.scrollTo({ x: 0, animated: true });
   };
 
-  const empezarADeslizar = () => {
-    deslizando.current = true;
+  const tocarLista = () => {
+    tocada.current = true;
   };
-  const dejarDeDeslizar = () => {
-    deslizando.current = false;
-  };
-  const alDeslizar = {
-    onScrollBeginDrag: empezarADeslizar,
-    onScrollEndDrag: dejarDeDeslizar,
-    onMomentumScrollBegin: empezarADeslizar,
-    onMomentumScrollEnd: dejarDeDeslizar,
+  const vacioActual = sinResultados(aplicados);
+  const accionDe = {
+    'ver-manana': () => cambiarFiltros({ cuando: 'manana' }),
+    'cualquier-distancia': () => cambiarFiltros({ radioKm: undefined }),
+    'quitar-filtros': quitarFiltros,
   };
 
   const cargarMas = () => {
@@ -352,6 +354,7 @@ export default function Explorar() {
         />
       );
     }
+    const [primera, segunda] = vacioActual.salidas;
     return (
       <Entrada>
         <EstadoVacio
@@ -367,12 +370,15 @@ export default function Explorar() {
             </View>
           }
           titulo={t.sinResultadosTitulo}
-          mensaje={hayFiltros ? t.sinResultados(busqueda) : t.sinBarberias}
-          etiquetaAccion={hayFiltros ? t.quitarFiltros : undefined}
-          alAccionar={hayFiltros ? quitarFiltros : undefined}
+          mensaje={vacioActual.mensaje}
+          etiquetaAccion={primera ? t.salidas[primera] : undefined}
+          alAccionar={primera ? accionDe[primera] : undefined}
           tipoAccion="texto"
           testID="sin-resultados"
-          testIDAccion="boton-quitar-filtros"
+          testIDAccion={`boton-${primera}`}
+          etiquetaSegunda={segunda ? t.salidas[segunda] : undefined}
+          alAccionarSegunda={segunda ? accionDe[segunda] : undefined}
+          testIDSegunda={`boton-${segunda}`}
         />
       </Entrada>
     );
@@ -435,13 +441,16 @@ export default function Explorar() {
       <ScrollView
         ref={scrollRef}
         testID="explorar"
-        {...alDeslizar}
+        onScrollBeginDrag={tocarLista}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={refrescando}
             onRefresh={() => {
+              // D-144: actualizar aplica la ubicación que esperaba y vuelve a ordenar.
+              tocada.current = false;
+              aplicarUbicacionEnEspera();
               void actualizarUbicacionPasiva();
               alRefrescar();
             }}
@@ -681,7 +690,7 @@ export default function Explorar() {
           </Entrada>
         )}
 
-        <View style={estilos.seccion}>
+        <View style={estilos.seccion} onTouchStart={tocarLista}>
           {barberias.length > 0 ? (
             <>
               <Entrada
@@ -717,19 +726,25 @@ export default function Explorar() {
                   </Pressable>
                 </View>
               </Entrada>
+              {!desactualizada && todasQuedanLejos(aplicados, barberias[0]) ? (
+                <View style={estilos.margen}>
+                  <Aviso tipo="informacion" mensaje={t.todasLejos} testID="aviso-lejos" />
+                </View>
+              ) : null}
               <Atenuado activo={desactualizada}>
                 <FlatList
                   ref={carrusel}
                   horizontal
                   keyboardShouldPersistTaps="handled"
                   testID="lista-barberias"
-                  {...alDeslizar}
+                  onScrollBeginDrag={tocarLista}
                   data={barberias}
                   keyExtractor={(barberia) => barberia.id}
                   renderItem={({ item, index }) => (
                     <Entrada indice={index} animar={cascada}>
                       <TarjetaBarberia
                         barberia={item}
+                        ahora={ahora}
                         ancho={anchoTarjeta}
                         portadaRecta
                         alAlternarFavorita={alternarFavorita}

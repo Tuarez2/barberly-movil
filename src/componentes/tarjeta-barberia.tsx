@@ -25,6 +25,8 @@ interface PropiedadesTarjetaBarberia {
   portadaRecta?: boolean;
   // Corazón de favorita (BUS-09); sin esta función no se muestra (p. ej. "Dónde hacértelo").
   alAlternarFavorita?: (barberia: BarberiaListada) => void;
+  // D-144: reloj de la pantalla, para que «hoy» y «mañana» cambien a medianoche.
+  ahora?: Date;
 }
 
 export const ANCHO_TARJETA_BARBERIA = 240;
@@ -47,13 +49,14 @@ export function TarjetaBarberia({
   ancho = ANCHO_TARJETA_BARBERIA,
   portadaRecta = false,
   alAlternarFavorita,
+  ahora,
 }: PropiedadesTarjetaBarberia) {
   const { colores } = useTema();
   const reducir = useReducedMotion();
   const presion = useEscalaResorte();
   const apoyo = useAlApoyar(alApoyar);
   const urlPortada = barberia.urlPortada;
-  const estado = estadoBarberia(barberia);
+  const estado = estadoBarberia(barberia, ahora);
   const etiquetaFavorita = barberia.esFavorita
     ? textos.explorar.quitarFavorita
     : textos.explorar.agregarFavorita;
@@ -116,7 +119,7 @@ export function TarjetaBarberia({
               style={[
                 estilos.punto,
                 {
-                  backgroundColor: estaDisponibleAhora(barberia)
+                  backgroundColor: estaDisponibleAhora(barberia, ahora)
                     ? colores.colorExito
                     : colores.colorTextoSecundario,
                 },

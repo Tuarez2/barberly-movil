@@ -356,9 +356,13 @@ describe('BUS-09: corazón de favorita', () => {
 
 describe('D-58: "Libre hoy HH:MM" en la zona de la barbería', () => {
   const libre = barberia({ proximoHorarioHoy: '2026-12-04T20:30:00.000Z' });
+  // D-144: la etiqueta sale de la fecha de la hora, así que el reloj es ese mismo día.
+  const ahora = new Date('2026-12-04T15:00:00.000Z');
 
   it('en America/Guayaquil, 20:30 UTC es 15:30', async () => {
-    await renderConConsultas(<TarjetaBarberia barberia={libre} alPresionar={jest.fn()} />);
+    await renderConConsultas(
+      <TarjetaBarberia barberia={libre} ahora={ahora} alPresionar={jest.fn()} />,
+    );
 
     expect(screen.getByText('Libre hoy 15:30')).toBeTruthy();
   });
@@ -367,6 +371,7 @@ describe('D-58: "Libre hoy HH:MM" en la zona de la barbería', () => {
     await renderConConsultas(
       <TarjetaBarberia
         barberia={{ ...libre, zonaHoraria: 'Europe/Madrid' }}
+        ahora={ahora}
         alPresionar={jest.fn()}
       />,
     );

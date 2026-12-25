@@ -56,14 +56,20 @@ export function filtrosActuales(): EstadoFiltros {
   return estado;
 }
 
+// D-144: la posición que llegó con la lista ya deslizada o tocada; no la reordena y espera al
+// siguiente cambio de filtro o a deslizar para actualizar.
+let enEspera: Coordenadas | undefined;
+
 export function cambiarFiltros(cambios: Partial<EstadoFiltros>): void {
-  estado = { ...estado, ...cambios };
+  estado = { ...estado, ...(enEspera ? { ubicacion: enEspera } : {}), ...cambios };
+  enEspera = undefined;
   oyentes.forEach((oyente) => oyente());
 }
 
 export function reiniciarFiltros(): void {
   olvidarUbicacion();
   cancelarBusquedaUbicacion();
+  enEspera = undefined;
   estado = INICIAL;
   oyentes.forEach((oyente) => oyente());
 }
@@ -109,17 +115,28 @@ export function cancelarBusquedaUbicacion(): void {
 
 // D-118: la posición que llega sin que nadie toque «Cerca». No marca chips, y si es la misma que ya
 // había no avisa a nadie (la consulta no se repite).
-export function fijarUbicacionPasiva(coordenadas: Coordenadas): void {
+export function fijarUbicacionPasiva(coordenadas: Coordenadas, listaTocada = false): void {
   const actual = estado.ubicacion;
   if (actual && actual.lat === coordenadas.lat && actual.lng === coordenadas.lng) return;
+  // Con «Mejor valoradas» y sin radio solo añade la distancia: no mueve nada.
+  if (listaTocada && (estado.orden !== 'valoracion' || estado.radioKm !== undefined)) {
+    enEspera = coordenadas;
+    return;
+  }
+  enEspera = undefined;
   cambiarFiltros({ ubicacion: coordenadas });
+}
+
+export function aplicarUbicacionEnEspera(): void {
+  if (enEspera) cambiarFiltros({});
 }
 
 // «Quitar filtros»: vacía texto, filtros y orden, pero conserva la ubicación que ya se tenía para que
 // las tarjetas sigan mostrando la distancia (D-118). Al cerrar sesión se usa reiniciarFiltros.
 export function quitarFiltros(): void {
   cancelarBusquedaUbicacion();
-  estado = { ...INICIAL, ubicacion: estado.ubicacion };
+  estado = { ...INICIAL, ubicacion: enEspera ?? estado.ubicacion };
+  enEspera = undefined;
   oyentes.forEach((oyente) => oyente());
 }
 

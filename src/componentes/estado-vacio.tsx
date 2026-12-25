@@ -17,12 +17,17 @@ interface PropiedadesEstadoVacio {
   deshabilitadoAccion?: boolean;
   testID?: string;
   testIDAccion?: string;
+  // Segunda salida, siempre en texto (D-144).
+  etiquetaSegunda?: string;
+  alAccionarSegunda?: () => void;
+  testIDSegunda?: string;
   estilo?: StyleProp<ViewStyle>;
 }
 
 const TAMANO_ICONO = espacios.espacio6;
 
-// Estado vacío estándar: ícono o ilustración, título opcional, mensaje breve y una sola acción opcional (E4B.N).
+// Estado vacío estándar: ícono o ilustración, título opcional, mensaje breve y hasta dos acciones
+// (E4B.N, D-144).
 export function EstadoVacio({
   icono,
   ilustracion,
@@ -34,6 +39,9 @@ export function EstadoVacio({
   deshabilitadoAccion = false,
   testID,
   testIDAccion,
+  etiquetaSegunda,
+  alAccionarSegunda,
+  testIDSegunda,
   estilo,
 }: PropiedadesEstadoVacio) {
   const { colores } = useTema();
@@ -76,6 +84,14 @@ export function EstadoVacio({
             alPresionar={alAccionar}
             testID={testIDAccion}
           />
+          {etiquetaSegunda && alAccionarSegunda ? (
+            <Boton
+              etiqueta={etiquetaSegunda}
+              tipo="texto"
+              alPresionar={alAccionarSegunda}
+              testID={testIDSegunda}
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

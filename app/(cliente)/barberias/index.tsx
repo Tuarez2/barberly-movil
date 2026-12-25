@@ -19,7 +19,8 @@ import { BotonCircular } from '@/componentes/boton-circular';
 import { FondoBarraEstado } from '@/componentes/fondo-barra-estado';
 import { EsqueletoTarjetaBarberia, TarjetaBarberia } from '@/componentes/tarjeta-barberia';
 import { TituloDestacado } from '@/componentes/titulo-destacado';
-import { esTodo, quitarFiltros } from '@/explorar/filtros';
+import { cambiarFiltros, quitarFiltros } from '@/explorar/filtros';
+import { sinResultados, todasQuedanLejos } from '@/explorar/sin-resultados';
 import { useConsultaExplorar } from '@/explorar/usar-consulta-explorar';
 import { barberiasUnicas } from '@/explorar/tarjeta';
 import { usePedirCuenta } from '@/sesion/pedir-cuenta';
@@ -29,6 +30,7 @@ import { mensajeDeError } from '@/textos/errores';
 import { espacios, tipografia, useTema } from '@/tema';
 import { haptica } from '@/utilidades/haptica';
 import { volverORespaldo } from '@/utilidades/navegacion';
+import { useAhoraVisible } from '@/utilidades/usar-ahora-visible';
 import { useRefrescoManual } from '@/utilidades/usar-refresco-manual';
 
 const ESQUELETOS = [0, 1, 2];
@@ -45,7 +47,8 @@ export default function VerTodasBarberias() {
   const enLinea = useEnLinea();
   const { invitado } = useSesion();
   const pedirCuenta = usePedirCuenta();
-  const { filtros, busqueda, desactualizada, consulta } = useConsultaExplorar(invitado);
+  const { aplicados, desactualizada, consulta } = useConsultaExplorar(invitado);
+  const ahora = useAhoraVisible();
   const { refrescando, alRefrescar } = useRefrescoManual(consulta.refetch);
   const favorita = useAlternarFavorita();
   // D-140: al volver, en silencio.
@@ -119,22 +122,29 @@ export default function VerTodasBarberias() {
         </View>
       );
     }
+    const vacioActual = sinResultados(aplicados);
+    const accionDe = {
+      'ver-manana': () => cambiarFiltros({ cuando: 'manana' }),
+      'cualquier-distancia': () => cambiarFiltros({ radioKm: undefined }),
+      'quitar-filtros': quitarFiltros,
+    };
     return (
       <View style={estilos.estado} testID="sin-resultados-todas">
         <Text style={[tipografia.tituloEstado, { color: colores.colorTinta }]}>
           {t.sinResultadosTitulo}
         </Text>
         <Text style={[tipografia.cuerpoMedio, { color: colores.colorTextoSecundario }]}>
-          {busqueda !== '' || !esTodo(filtros) ? t.sinResultados(busqueda) : t.sinBarberias}
+          {vacioActual.mensaje}
         </Text>
-        {busqueda !== '' || !esTodo(filtros) ? (
+        {vacioActual.salidas.map((salida) => (
           <Boton
-            etiqueta={t.quitarFiltros}
+            key={salida}
+            etiqueta={t.salidas[salida]}
             tipo="texto"
-            alPresionar={quitarFiltros}
-            testID="boton-quitar-filtros"
+            alPresionar={accionDe[salida]}
+            testID={`boton-${salida}`}
           />
-        ) : null}
+        ))}
       </View>
     );
   };
@@ -165,6 +175,9 @@ export default function VerTodasBarberias() {
               testID="boton-atras"
             />
             <TituloDestacado tramos={[linea1, { texto: resto, resaltado: true }]} />
+            {!desactualizada && todasQuedanLejos(aplicados, barberias[0]) ? (
+              <Aviso tipo="informacion" mensaje={t.todasLejos} testID="aviso-lejos" />
+            ) : null}
             {mostrarErrorRefresco ? (
               <Aviso mensaje={mensajeDeError(consulta.error)} testID="error-refresco" />
             ) : null}
@@ -180,6 +193,7 @@ export default function VerTodasBarberias() {
           <Atenuado activo={desactualizada}>
             <TarjetaBarberia
               barberia={item}
+              ahora={ahora}
               ancho="100%"
               portadaRecta
               alAlternarFavorita={alternarFavorita}
