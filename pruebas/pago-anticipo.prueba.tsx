@@ -2,13 +2,14 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 import * as WebBrowser from 'expo-web-browser';
+import { AppState } from 'react-native';
 
 import type { CitaConFoto } from '@/api/contrato';
 import { textos } from '@/textos';
 import { haptica } from '@/utilidades/haptica';
 
 import DetalleCita from '../app/(cliente)/citas/[id]';
-import { renderConConsultas } from './utilidades';
+import { crearClienteConsultas, renderConConsultas } from './utilidades';
 
 const ID = '00000000-0000-4000-8000-000000000001';
 const AHORA = Date.parse('2026-12-01T12:00:00.000Z');
@@ -80,7 +81,10 @@ function cita(cambios: Partial<CitaConFoto> = {}, venceEn = '2026-12-01T12:58:59
 const fetchSimulado = jest.fn<Promise<Response>, [string, RequestInit]>();
 const pagos = () => fetchSimulado.mock.calls.filter(([url]) => url.endsWith('/anticipo'));
 
-async function abrir(servida: CitaConFoto) {
+// Devuelve cómo cambiar la cita en el servidor y releerla, como tras reprogramar.
+async function abrir(inicial: CitaConFoto) {
+  let servida = inicial;
+  const cliente = crearClienteConsultas();
   fetchSimulado.mockImplementation(async (url) => {
     const datos = url.endsWith('/anticipo')
       ? { url: `${process.env.EXPO_PUBLIC_URL_API}/pagos/prueba?firma=prueba` }
@@ -91,8 +95,12 @@ async function abrir(servida: CitaConFoto) {
           : [];
     return { ok: true, status: 200, json: () => Promise.resolve({ datos }) } as unknown as Response;
   });
-  await renderConConsultas(<DetalleCita />);
+  await renderConConsultas(<DetalleCita />, cliente);
   await screen.findByTestId('detalle-cita');
+  return async (cambios: Partial<CitaConFoto>) => {
+    servida = { ...servida, ...cambios };
+    await act(async () => cliente.invalidateQueries());
+  };
 }
 
 const casilla = () => screen.getByRole('checkbox', { name: textos.anticipo.acepto });
@@ -136,24 +144,67 @@ describe('D-143: la barra del detalle con el anticipo pendiente', () => {
     expect(tarjeta.queryByTestId('boton-pagar-anticipo')).toBeNull();
   });
 
-  it('si ya la aceptó, la casilla empieza marcada y se puede desmarcar', async () => {
+  it('empieza sin marcar aunque ya la hubiera aceptado antes', async () => {
     await abrir(cita({ anticipoAceptadoEn: '2026-12-01T12:00:00.000Z' }));
-    expect(casilla()).toBeChecked();
+
+    expect(casilla()).not.toBeChecked();
     // Con la casilla a la vista, la tarjeta no repite que está aceptada.
     expect(screen.queryByText(textos.anticipo.aceptada)).toBeNull();
+  });
 
+  it('reprogramar a otra hora cambia la fecha límite y se vuelve a pedir', async () => {
+    const releer = await abrir(cita());
     await fireEvent.press(casilla());
-    expect(casilla()).not.toBeChecked();
-    await fireEvent.press(pagar());
+    expect(casilla()).toBeChecked();
 
+    const devolucionHastaEn = '2026-12-03T13:30:00.000Z';
+    await releer({
+      iniciaEn: '2026-12-03T15:30:00.000Z',
+      terminaEn: '2026-12-03T16:15:00.000Z',
+      politicaAnticipo: { ...cita().politicaAnticipo!, devolucionHastaEn },
+    });
+
+    await waitFor(() => expect(casilla()).not.toBeChecked());
+    await fireEvent.press(pagar());
     expect(pagos()).toHaveLength(0);
     expect(screen.getByText(textos.anticipo.faltaAceptar)).toBeTruthy();
   });
 
-  it('sin aceptación previa la casilla empieza sin marcar', async () => {
-    await abrir(cita());
+  it('cambiar solo de barbero a la misma hora la deja marcada', async () => {
+    const releer = await abrir(cita());
+    await fireEvent.press(casilla());
 
-    expect(casilla()).not.toBeChecked();
+    await releer({
+      barbero: {
+        id: '00000000-0000-4000-8000-0000000000a2',
+        nombreVisible: 'Erick',
+        urlFoto: null,
+      },
+    });
+
+    expect((await screen.findAllByText(/Erick/)).length).toBeGreaterThan(0);
+    expect(casilla()).toBeChecked();
+  });
+
+  it('volver del navegador sin pagar no la desmarca', async () => {
+    navegador.mockResolvedValue({ type: WebBrowser.WebBrowserResultType.CANCEL });
+    const releer = await abrir(cita());
+    await fireEvent.press(casilla());
+    await fireEvent.press(pagar());
+    await waitFor(() => expect(navegador).toHaveBeenCalledTimes(1));
+    // Como la deja la API al iniciar el cobro: aceptada y todavía sin pagar.
+    await releer({ anticipoAceptadoEn: '2026-12-01T12:00:00.000Z' });
+    const lecturas = () =>
+      fetchSimulado.mock.calls.filter(([url]) => url.endsWith(`/citas/${ID}`)).length;
+    const antes = lecturas();
+
+    // La app vuelve al frente y relee la cita.
+    await act(async () => {
+      for (const [, avisar] of jest.mocked(AppState.addEventListener).mock.calls) avisar('active');
+    });
+
+    await waitFor(() => expect(lecturas()).toBeGreaterThan(antes));
+    expect(casilla()).toBeChecked();
   });
 
   it('ya pagado, la tarjeta dice que la política está aceptada', async () => {

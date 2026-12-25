@@ -28,9 +28,11 @@ const TAMANO_ALERTA = 14;
 export function useAnticipo(cita: Cita) {
   const { colores } = useTema();
   const consultas = useQueryClient();
-  // Si ya la aceptó antes, la casilla empieza marcada; desde ahí manda lo que toque.
-  const [eleccion, setEleccion] = useState<boolean | null>(null);
-  const acepto = eleccion ?? Boolean(cita.anticipoAceptadoEn);
+  // Lo aceptado vale solo para la fecha límite de devolución que se veía al marcar: si cambia (al
+  // reprogramar), se vuelve a pedir.
+  const limiteDevolucion = cita.politicaAnticipo?.devolucionHastaEn ?? null;
+  const [aceptadoPara, setAceptadoPara] = useState<string | null>(null);
+  const acepto = aceptadoPara !== null && aceptadoPara === limiteDevolucion;
   const [sinAceptar, setSinAceptar] = useState(false);
   const [ahora, setAhora] = useState(Date.now);
   const pendiente = cita.estado === 'PENDIENTE';
@@ -82,7 +84,7 @@ export function useAnticipo(cita: Cita) {
   const alternar = () => {
     haptica.toque();
     setSinAceptar(false);
-    setEleccion(!acepto);
+    setAceptadoPara(acepto ? null : limiteDevolucion);
   };
   // El botón no nace apagado: sin aceptar no paga y lo señala en la casilla.
   const pagar = () => {
