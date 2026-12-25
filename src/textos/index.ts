@@ -32,8 +32,7 @@ export const textos = {
     abriendo: 'Abriendo el pago…',
     prueba: 'MODO DE PRUEBA · Se abrirá el navegador.',
     // D-143: el plazo, la casilla y el botón van en la barra inferior del detalle.
-    teQuedan: (minutos: number, segundos: number) =>
-      `Te quedan ${minutos}:${String(segundos).padStart(2, '0')} para pagar`,
+    teQuedan: (reloj: string) => `Te quedan ${reloj} para pagar`,
     faltaAceptar: 'Acepta la política para continuar',
     acepto: 'Acepto la política de devolución',
     aceptada: 'Política aceptada',

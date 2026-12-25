@@ -1206,7 +1206,9 @@ describe('T10.110: Hoy en lista, lo pasado plegado y el desplazamiento', () => {
       ]);
       await renderConConsultas(<Hoy />);
       expect(await screen.findByTestId('cita-del-momento')).toBeTruthy();
-      expect(screen.getByTestId('cuenta-regresiva-agenda')).toHaveTextContent('En 3:00:00');
+      expect(screen.getByTestId('cuenta-regresiva-agenda').props.accessibilityLabel).toBe(
+        'En 3:00:00',
+      );
       expect(screen.getByLabelText('0 de 1 cita completada')).toHaveTextContent('0/1');
       expect(screen.getByLabelText('1 cita por atender')).toBeTruthy();
       expect(screen.getByTestId('cifra-ascendente')).toHaveTextContent('$0.00');

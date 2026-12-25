@@ -18,6 +18,7 @@ import { Boton } from './boton';
 import { CuadroCasilla } from './casilla-terminos';
 import { Icono } from './icono';
 import { Tarjeta } from './tarjeta';
+import { TextoConReloj } from './texto-con-reloj';
 
 const t = textos.anticipo;
 const TAMANO_RELOJ = 14;
@@ -27,7 +28,9 @@ const TAMANO_ALERTA = 14;
 export function useAnticipo(cita: Cita) {
   const { colores } = useTema();
   const consultas = useQueryClient();
-  const [acepto, setAcepto] = useState(false);
+  // Si ya la aceptó antes, la casilla empieza marcada; desde ahí manda lo que toque.
+  const [eleccion, setEleccion] = useState<boolean | null>(null);
+  const acepto = eleccion ?? Boolean(cita.anticipoAceptadoEn);
   const [sinAceptar, setSinAceptar] = useState(false);
   const [ahora, setAhora] = useState(Date.now);
   const pendiente = cita.estado === 'PENDIENTE';
@@ -79,7 +82,7 @@ export function useAnticipo(cita: Cita) {
   const alternar = () => {
     haptica.toque();
     setSinAceptar(false);
-    setAcepto((antes) => !antes);
+    setEleccion(!acepto);
   };
   // El botón no nace apagado: sin aceptar no paga y lo señala en la casilla.
   const pagar = () => {
@@ -107,16 +110,16 @@ function TiempoParaPagar({ venceMs }: { venceMs: number }) {
     return () => clearInterval(intervalo);
   }, []);
   const segundos = Math.max(0, Math.ceil((venceMs - ahora) / 1000));
+  const reloj = `${Math.floor(segundos / 60)}:${String(segundos % 60).padStart(2, '0')}`;
   return (
-    <View style={estilos.tiempo}>
-      <Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />
-      <Text
-        style={[tipografia.detalleFuerte, estilos.etiqueta, { color: colores.colorTinta }]}
-        testID="tiempo-para-pagar"
-      >
-        {t.teQuedan(Math.floor(segundos / 60), segundos % 60)}
-      </Text>
-    </View>
+    <TextoConReloj
+      frase={t.teQuedan}
+      reloj={reloj}
+      estilo={[tipografia.detalleFuerte, { color: colores.colorTinta }]}
+      icono={<Icono nombre="reloj" color={colores.colorTextoSecundario} tamano={TAMANO_RELOJ} />}
+      contenedor={estilos.tiempo}
+      testID="tiempo-para-pagar"
+    />
   );
 }
 
@@ -170,7 +173,13 @@ export function AccionesAnticipo({
 }
 
 // Tarjeta del anticipo: montos, devolución y condiciones. El pago está en la barra inferior.
-export function PagoAnticipo({ cita, anticipo }: { cita: Cita; anticipo: Anticipo }) {
+export function PagoAnticipo({
+  cita,
+  anticipo,
+}: {
+  cita: Cita & { anticipoPagado?: string | null };
+  anticipo: Anticipo;
+}) {
   const { colores } = useTema();
   const [expandida, setExpandida] = useState(false);
   const reducir = useReducedMotion();
@@ -221,7 +230,10 @@ export function PagoAnticipo({ cita, anticipo }: { cita: Cita; anticipo: Anticip
         </Pressable>
         {expandida ? <Text style={estilo}>{politica.condiciones}</Text> : null}
       </View>
-      {cita.anticipoAceptadoEn ? <Text style={estilo}>{t.aceptada}</Text> : null}
+      {/* Mientras se puede pagar manda la casilla de la barra; esto sale cuando ya se pagó. */}
+      {cita.anticipoAceptadoEn && cita.anticipoPagado ? (
+        <Text style={estilo}>{t.aceptada}</Text>
+      ) : null}
       {anticipo.pendiente && !anticipo.vigente ? <Aviso tipo="espera" mensaje={t.vencido} /> : null}
       {anticipo.vigente ? <Aviso tipo="informacion" mensaje={t.prueba} /> : null}
     </Tarjeta>
@@ -233,11 +245,6 @@ const estilos = StyleSheet.create({
   fila: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: espacios.espacio2 },
   etiqueta: { flexShrink: 1 },
   acciones: { gap: espacios.espacio2 },
-  tiempo: {
-    alignItems: 'center',
-    alignSelf: 'center',
-    flexDirection: 'row',
-    gap: espacios.espacioIcono,
-  },
+  tiempo: { alignSelf: 'stretch', justifyContent: 'center' },
   error: { alignItems: 'center', flexDirection: 'row', gap: espacios.espacioIcono },
 });

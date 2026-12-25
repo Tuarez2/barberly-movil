@@ -8,6 +8,7 @@ import type { CitaAgenda } from '@/api/contrato';
 import { Aviso } from '@/componentes/aviso';
 import { Boton } from '@/componentes/boton';
 import { Tarjeta } from '@/componentes/tarjeta';
+import { TextoConReloj } from '@/componentes/texto-con-reloj';
 import { textos } from '@/textos';
 import { espacios, radios, tipografia, useTema } from '@/tema';
 import { numeroParaLlamar } from '@/utilidades/contacto-barberia';
@@ -57,12 +58,12 @@ function TarjetaCitaDelMomento({
         <Text style={[tipografia.etiqueta, { color: colores.colorTextoSecundario }]}>
           {cuenta.enCurso ? t.ahora : t.siguiente}
         </Text>
-        <Text
-          style={[tipografia.hora, { color: colores.colorTinta }]}
+        <TextoConReloj
+          frase={cuenta.enCurso ? t.restante : t.empiezaEn}
+          reloj={reloj}
+          estilo={[tipografia.hora, { color: colores.colorTinta }]}
           testID="cuenta-regresiva-agenda"
-        >
-          {cuenta.enCurso ? t.restante(reloj) : t.empiezaEn(reloj)}
-        </Text>
+        />
       </View>
       <View style={estilos.cuerpo}>
         <View style={estilos.datos}>

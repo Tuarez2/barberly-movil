@@ -86,7 +86,9 @@ async function abrir(servida: CitaConFoto) {
       ? { url: `${process.env.EXPO_PUBLIC_URL_API}/pagos/prueba?firma=prueba` }
       : url.endsWith(`/citas/${ID}`)
         ? servida
-        : [];
+        : url.endsWith('/devolucion')
+          ? null
+          : [];
     return { ok: true, status: 200, json: () => Promise.resolve({ datos }) } as unknown as Response;
   });
   await renderConConsultas(<DetalleCita />);
@@ -119,7 +121,9 @@ describe('D-143: la barra del detalle con el anticipo pendiente', () => {
     await abrir(cita());
 
     const barra = within(screen.getByTestId('barra-pago'));
-    expect(barra.getByTestId('tiempo-para-pagar')).toHaveTextContent(/Te quedan 58:5\d para pagar/);
+    expect(barra.getByTestId('tiempo-para-pagar').props.accessibilityLabel).toMatch(
+      /^Te quedan 58:5\d para pagar$/,
+    );
     expect(barra.getByRole('checkbox', { name: textos.anticipo.acepto })).toBeTruthy();
     expect(barra.getByRole('button', { name: 'Pagar $3.00 de anticipo' })).toBeEnabled();
     expect(barra.getByTestId('boton-cambiar-cita')).toBeTruthy();
@@ -130,6 +134,40 @@ describe('D-143: la barra del detalle con el anticipo pendiente', () => {
     expect(tarjeta.getByText(textos.anticipo.prueba)).toBeTruthy();
     expect(tarjeta.queryByRole('checkbox')).toBeNull();
     expect(tarjeta.queryByTestId('boton-pagar-anticipo')).toBeNull();
+  });
+
+  it('si ya la aceptó, la casilla empieza marcada y se puede desmarcar', async () => {
+    await abrir(cita({ anticipoAceptadoEn: '2026-12-01T12:00:00.000Z' }));
+    expect(casilla()).toBeChecked();
+    // Con la casilla a la vista, la tarjeta no repite que está aceptada.
+    expect(screen.queryByText(textos.anticipo.aceptada)).toBeNull();
+
+    await fireEvent.press(casilla());
+    expect(casilla()).not.toBeChecked();
+    await fireEvent.press(pagar());
+
+    expect(pagos()).toHaveLength(0);
+    expect(screen.getByText(textos.anticipo.faltaAceptar)).toBeTruthy();
+  });
+
+  it('sin aceptación previa la casilla empieza sin marcar', async () => {
+    await abrir(cita());
+
+    expect(casilla()).not.toBeChecked();
+  });
+
+  it('ya pagado, la tarjeta dice que la política está aceptada', async () => {
+    await abrir(
+      cita({
+        estado: 'CONFIRMADA',
+        anticipoVenceEn: null,
+        anticipoAceptadoEn: '2026-12-01T12:00:00.000Z',
+        anticipoPagado: '3.00',
+      }),
+    );
+
+    expect(screen.getByText(textos.anticipo.aceptada)).toBeTruthy();
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
   it('sin aceptar no paga y marca la casilla; aceptando, paga', async () => {
@@ -170,6 +208,19 @@ describe('D-143: la barra del detalle con el anticipo pendiente', () => {
     const barra = within(screen.getByTestId('barra-pago'));
     expect(barra.getByTestId('aviso-fuera-de-plazo')).toBeTruthy();
     expect(barra.getByTestId('aviso-accion-sin-conexion')).toBeTruthy();
+  });
+
+  it('cancelada sin haber pagado no dice que la política está aceptada', async () => {
+    await abrir(
+      cita({
+        estado: 'CANCELADA',
+        anticipoVenceEn: null,
+        anticipoAceptadoEn: '2026-12-01T12:00:00.000Z',
+      }),
+    );
+
+    expect(screen.getByTestId('anticipo-cita')).toBeTruthy();
+    expect(screen.queryByText(textos.anticipo.aceptada)).toBeNull();
   });
 
   it('sin conexión el botón se apaga', async () => {
