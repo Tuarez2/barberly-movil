@@ -1,8 +1,10 @@
 // E4D.BK (D-144, T10.314): la fila rápida y la hoja comparten estado, cada filtro llega solo y
 // combinado a la consulta, los toques seguidos se agrupan y el botón de la hoja dice el total.
-import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react-native';
+import { Text } from 'react-native';
 
 import type { BarberiaListada, PerfilUsuario } from '@/api/contrato';
+import { HojaInferior } from '@/componentes/hoja-inferior';
 import { filtrosActuales, reiniciarFiltros } from '@/explorar/filtros';
 
 import Explorar from '../app/(cliente)/(pestanas)/explorar';
@@ -349,5 +351,60 @@ describe('D-144: mientras se busca la ubicación', () => {
 
     expect(filtrosActuales().radioKm).toBeUndefined();
     expect(filtrosActuales().orden).toBe('cercania');
+  });
+});
+
+describe('D-144: «Ver N barberías» queda siempre a la vista', () => {
+  async function medir(testID: string, visible: number, contenido: number) {
+    const desplazamiento = screen.getByTestId(testID);
+    await fireEvent(desplazamiento, 'layout', { nativeEvent: { layout: { height: visible } } });
+    await fireEvent(desplazamiento, 'contentSizeChange', 300, contenido);
+  }
+
+  it('el botón va en el pie, fuera del desplazamiento, y su número se actualiza ahí', async () => {
+    await abrir();
+    await tocar('boton-filtros');
+    const pie = () => within(screen.getByTestId('hoja-filtros-pie'));
+    const contenido = within(screen.getByTestId('hoja-filtros-desplazable'));
+
+    expect(contenido.queryByTestId('boton-aplicar-filtros')).toBeNull();
+    expect(contenido.getByTestId('boton-limpiar-filtros')).toBeTruthy();
+    expect(contenido.getByText('Solo mostrar')).toBeTruthy();
+    expect(pie().getByText('Ver 1 barbería')).toBeTruthy();
+
+    total = 8;
+    await tocar('filtro-cuatro-mas');
+
+    await waitFor(() => expect(pie().getByText('Ver 8 barberías')).toBeTruthy());
+  });
+
+  it('el desvanecido aparece solo mientras quede contenido por debajo', async () => {
+    await abrir();
+    await tocar('boton-filtros');
+    expect(screen.queryByTestId('hoja-filtros-desvanecido')).toBeNull();
+
+    await medir('hoja-filtros-desplazable', 400, 600);
+    expect(screen.getByTestId('hoja-filtros-desvanecido')).toBeTruthy();
+
+    await fireEvent.scroll(screen.getByTestId('hoja-filtros-desplazable'), {
+      nativeEvent: { contentOffset: { y: 200 } },
+    });
+    expect(screen.queryByTestId('hoja-filtros-desvanecido')).toBeNull();
+  });
+
+  it.each([
+    ['desplazable', true],
+    ['fija', false],
+  ])('una hoja %s sin pie queda como estaba', async (_, desplazable) => {
+    await renderConConsultas(
+      <HojaInferior visible alCerrar={jest.fn()} etiquetaCerrar="Cerrar" desplazable={desplazable}>
+        <Text>Contenido</Text>
+      </HojaInferior>,
+    );
+
+    expect(screen.queryByTestId('hoja-inferior-pie')).toBeNull();
+    expect(Boolean(screen.queryByTestId('hoja-inferior-desplazable'))).toBe(desplazable);
+    if (desplazable) await medir('hoja-inferior-desplazable', 100, 500);
+    expect(screen.queryByTestId('hoja-inferior-desvanecido')).toBeNull();
   });
 });

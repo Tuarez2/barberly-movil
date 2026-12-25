@@ -72,7 +72,13 @@ export function HojaFiltrosExplorar({
       visible={visible}
       alCerrar={alCerrar}
       etiquetaCerrar={t.cerrarFiltros}
-      desplazable
+      pie={
+        <Boton
+          etiqueta={t.verBarberias(total)}
+          alPresionar={alCerrar}
+          testID="boton-aplicar-filtros"
+        />
+      }
       testID="hoja-filtros"
     >
       <View style={estilos.contenido}>
@@ -122,13 +128,19 @@ export function HojaFiltrosExplorar({
             />
           ))}
         </Grupo>
-        <Grupo titulo={t.calificacionFiltro}>
+        <Grupo titulo={t.soloMostrarFiltro}>
           <Chip
-            etiqueta={t.accesoCuatroMas}
+            etiqueta={t.cuatroMasHoja}
             etiquetaAccesible={t.cuatroMasAccesible}
             seleccionado={filtros.cuatroMas}
             alPresionar={() => alCambiar({ cuatroMas: !filtros.cuatroMas })}
             testID="filtro-cuatro-mas"
+          />
+          <Chip
+            etiqueta={t.misFavoritas}
+            seleccionado={filtros.favoritas}
+            alPresionar={alAlternarFavoritas}
+            testID="filtro-favoritas"
           />
         </Grupo>
         <Grupo titulo={t.servicioFiltro}>
@@ -144,14 +156,6 @@ export function HojaFiltrosExplorar({
             />
           ))}
         </Grupo>
-        <Grupo titulo={t.favoritasFiltro}>
-          <Chip
-            etiqueta={t.soloFavoritas}
-            seleccionado={filtros.favoritas}
-            alPresionar={alAlternarFavoritas}
-            testID="filtro-favoritas"
-          />
-        </Grupo>
         <Grupo titulo={t.ordenFiltro}>
           {ORDENES.map(({ valor, etiqueta }) => (
             <Chip
@@ -163,11 +167,6 @@ export function HojaFiltrosExplorar({
             />
           ))}
         </Grupo>
-        <Boton
-          etiqueta={t.verBarberias(total)}
-          alPresionar={alCerrar}
-          testID="boton-aplicar-filtros"
-        />
       </View>
     </HojaInferior>
   );
