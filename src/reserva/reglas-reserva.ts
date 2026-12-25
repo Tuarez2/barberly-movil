@@ -1,8 +1,12 @@
 // Reglas públicas de la barbería en la reserva del cliente (T9.13, RN-06, RN-07, RN-09, RN-13):
 // mensajes de error con los valores configurados y navegación del calendario por tramos de hasta
 // MAXIMO_DIAS_DISPONIBILIDAD (31 días), sin exceder hoy + diasMaxAnticipacion.
-import { MAXIMO_DIAS_DISPONIBILIDAD, type ReglasPublicas } from '@/api/contrato';
-import { diferenciaDias, sumarDias } from '@/utilidades/fechas';
+import {
+  type DetalleBarberia,
+  MAXIMO_DIAS_DISPONIBILIDAD,
+  type ReglasPublicas,
+} from '@/api/contrato';
+import { diferenciaDias, fechaLocal, horaLocal, sumarDias } from '@/utilidades/fechas';
 
 // Minutos en palabras naturales ("30 minutos", "1 hora", "1 hora y 30 minutos", "1 día").
 export function formatearPlazoMinutos(minutos: number): string {
@@ -77,4 +81,51 @@ export function rangoTramoCalendario(
 export function tramoDeFecha(hoy: string, fecha: string): number {
   const dias = diferenciaDias(hoy, fecha);
   return dias <= 0 ? 0 : Math.floor(dias / MAXIMO_DIAS_DISPONIBILIDAD);
+}
+
+const MINUTOS_POR_DIA = 24 * 60;
+
+function minutosDeHora(hora: string): number {
+  const [horas = 0, minutos = 0] = hora.split(':').map(Number);
+  return horas * 60 + minutos;
+}
+
+// Minutos desde las 00:00 de `fecha` hasta un instante, en la zona de la barbería.
+function minutosDesde(fecha: string, iso: string, zona: string): number {
+  const dia = fechaLocal(new Date(iso), zona);
+  return diferenciaDias(fecha, dia) * MINUTOS_POR_DIA + minutosDeHora(horaLocal(iso, zona));
+}
+
+// D-145: `cerrado` de GET /disponibilidad/dias dice que ningún candidato atiende, no que la barbería
+// cierre. La barbería atiende `fecha` si, según `horarios` y `cierres` del detalle, todavía le queda
+// un hueco donde quepa el servicio a partir de `primerInicio` (ahora + anticipación mínima).
+export function barberiaAtiende(
+  barberia: Pick<DetalleBarberia, 'horarios' | 'cierres' | 'zonaHoraria'>,
+  fecha: string,
+  duracionMinutos: number,
+  primerInicio: Date,
+): boolean {
+  const diaSemana = new Date(`${fecha}T12:00:00Z`).getUTCDay();
+  const horario = barberia.horarios.find((h) => h.diaSemana === diaSemana);
+  if (!horario) return false;
+  const zona = barberia.zonaHoraria;
+  const quitar = barberia.cierres.map((cierre) => [
+    minutosDesde(fecha, cierre.iniciaEn, zona),
+    minutosDesde(fecha, cierre.terminaEn, zona),
+  ]);
+  if (horario.inicioPausa && horario.finPausa) {
+    quitar.push([minutosDeHora(horario.inicioPausa), minutosDeHora(horario.finPausa)]);
+  }
+  const apertura = Math.max(
+    minutosDeHora(horario.horaApertura),
+    minutosDesde(fecha, primerInicio.toISOString(), zona),
+  );
+  let libres = [[apertura, minutosDeHora(horario.horaCierre)]];
+  for (const [desde = 0, hasta = 0] of quitar) {
+    libres = libres.flatMap(([inicio = 0, fin = 0]) => [
+      [inicio, Math.min(fin, desde)],
+      [Math.max(inicio, hasta), fin],
+    ]);
+  }
+  return libres.some(([inicio = 0, fin = 0]) => fin - inicio >= duracionMinutos);
 }

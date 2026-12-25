@@ -81,13 +81,13 @@ afterEach(() => {
 });
 
 describe('T10.140: regresiones de componentes compartidos', () => {
-  it('DiaCalendario sin nota conserva los puntos de disponibilidad y no renderiza nota', async () => {
+  it('DiaCalendario sin nota avisa las pocas horas libres y no renderiza nota', async () => {
     await renderConConsultas(
       <DiaCalendario
         diaSemana="MIÉ"
         dia="23"
         disponible
-        libres={5}
+        libres={2}
         seleccionado={false}
         variante="premium"
         etiqueta="Miércoles 23 de diciembre, disponible"
@@ -97,9 +97,7 @@ describe('T10.140: regresiones de componentes compartidos', () => {
     );
 
     expect(screen.getByTestId('dia-cliente')).toBeTruthy();
-    expect(screen.getByTestId('dia-cliente-puntos')).toBeTruthy();
-    expect(screen.getByTestId('dia-cliente-punto-0')).toBeTruthy();
-    expect(screen.getByTestId('dia-cliente-punto-1')).toBeTruthy();
+    expect(screen.getByText('2 libres')).toBeTruthy();
     expect(screen.queryByTestId('dia-cliente-nota')).toBeNull();
   });
 
