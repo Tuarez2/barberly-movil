@@ -137,7 +137,7 @@ export function TicketConfirmado({
     cita.barbero.nombreVisible,
     textos.detalleBarberia.duracion(cita.duracionReserva),
   );
-  const estado = t.estados[cita.estado];
+  const estado = t.estadosCliente[cita.estado];
   const pago = enDetalle ? filasPago(cita) : [];
   const etiqueta = t.etiquetaTicket(estado, t.cuando(fecha, hora), detalle);
   // Detalle: el sello es el estado y usa la tabla única (D-120). «Cita lista»: RESERVADO es el sello de

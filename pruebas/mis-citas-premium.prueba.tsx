@@ -74,7 +74,7 @@ function cita(
 
 const ESTADOS: [EstadoCita, string, keyof (typeof colores)['claro']][] = [
   ['CONFIRMADA', 'Confirmada', 'colorExito'],
-  ['PENDIENTE', 'Pendiente', 'colorAviso'],
+  ['PENDIENTE', 'Falta pagar', 'colorAviso'],
   ['CANCELADA', 'Cancelada', 'colorError'],
   ['COMPLETADA', 'Completada', 'colorTextoSecundario'],
   ['AUSENTE', 'Ausente', 'colorTextoSecundario'],

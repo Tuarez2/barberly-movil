@@ -58,7 +58,7 @@ export function TarjetaProximaCita({
   const presion = useEscalaResorte();
   const instante = useAhoraVisible(INTERVALO_MINUTO_MS, ahora);
   const fecha = fechaCita(cita, zona);
-  const estado = tReserva.estados[cita.estado];
+  const estado = tReserva.estadosCliente[cita.estado];
   const detalle = t.enBarberia(
     cita.barberia.nombre,
     t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible),

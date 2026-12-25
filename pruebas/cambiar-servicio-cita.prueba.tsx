@@ -2,7 +2,7 @@
 // Cambiar el servicio de una cita CONFIRMADA desde la app del cliente (con aviso y botón a
 // reprogramar si no cabe, y oculto en PENDIENTE o fuera de plazo) y desde la app del barbero
 // (permitido incluso ya iniciada, oculto en PENDIENTE y estados finales).
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react-native';
 
 import type {
   BarberoBarberia,
@@ -15,6 +15,7 @@ import type {
 
 import DetalleCitaBarbero from '../app/(barbero)/agenda/citas/[id]';
 import DetalleCitaCliente from '../app/(cliente)/citas/[id]';
+import { horaLocal } from '@/utilidades/fechas';
 import { renderConConsultas } from './utilidades';
 
 const CITA_ID = '00000000-0000-4000-8000-000000000001';
@@ -389,5 +390,143 @@ describe('T10.41: O6 cambiar servicio de cita (cliente y barbero)', () => {
     await renderConConsultas(<DetalleCitaBarbero />);
     await screen.findByText('Corte clásico');
     expect(screen.queryByTestId('boton-cambiar-servicio')).toBeNull();
+  });
+});
+
+describe('D-143: cambiar servicio sin sorpresas', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    fetchSimulado.mockReset();
+    globalThis.fetch = fetchSimulado as unknown as typeof fetch;
+  });
+
+  type Horarios = 'cabe' | 'no-cabe' | 'cruce' | 'falla';
+  const consultasDeHorarios = () =>
+    fetchSimulado.mock.calls.filter(([url]) => new URL(url).pathname.endsWith('/disponibilidad'));
+
+  async function abrirServicios(
+    horarios: Horarios,
+    minutosMinAnticipacion = 60,
+    diasMaxAnticipacion = 30,
+  ) {
+    const cita = citaCliente('CONFIRMADA', { anticipoPagado: null });
+    fetchSimulado.mockImplementation(async (url) => {
+      const ruta = new URL(url).pathname;
+      if (ruta.endsWith('/disponibilidad')) {
+        if (horarios === 'falla') {
+          return respuesta(500, { error: { codigo: 'INTERNO', mensaje: 'x' } });
+        }
+        const libre = { iniciaEn: cita.iniciaEn, cruzaConTuCita: horarios === 'cruce' };
+        return respuesta(200, {
+          datos: { fecha: '2026-12-02', horarios: horarios === 'no-cabe' ? [] : [libre] },
+        });
+      }
+      if (ruta.endsWith('/servicios')) return respuesta(200, { datos: SERVICIOS });
+      if (ruta.endsWith('/barberos')) return respuesta(200, { datos: BARBEROS });
+      if (ruta.endsWith(`/barberias/${BARBERIA_ID}`)) {
+        return respuesta(200, {
+          datos: { id: BARBERIA_ID, reglas: { minutosMinAnticipacion, diasMaxAnticipacion } },
+        });
+      }
+      return respuesta(200, { datos: cita });
+    });
+    await renderConConsultas(<DetalleCitaCliente />);
+    await fireEvent.press(await screen.findByTestId('boton-cambiar-cita'));
+    await fireEvent.press(screen.getByTestId('boton-cambiar-servicio'));
+    await screen.findByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`);
+    return cita;
+  }
+
+  const elegir = (id: string) => fireEvent.press(screen.getByTestId(`opcion-servicio-${id}`));
+  const listo = () =>
+    waitFor(() => expect(screen.getByTestId('boton-confirmar-cambio-servicio')).toBeEnabled());
+
+  it('nombra al barbero, marca lo elegido con ✓ y dice cómo quedaría', async () => {
+    const cita = await abrirServicios('cabe');
+    expect(screen.getByText('Elige otro servicio de Carlos.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeTruthy();
+    expect(screen.queryByTestId('nuevo-horario-servicio')).toBeNull();
+
+    await elegir(SERVICIO_COMBO_ID);
+
+    const zona = 'America/Guayaquil';
+    const fin = new Date(Date.parse(cita.iniciaEn) + 60 * 60_000).toISOString();
+    expect(screen.getByTestId('nuevo-horario-servicio')).toHaveTextContent(
+      `De ${horaLocal(cita.iniciaEn, zona)} a ${horaLocal(fin, zona)} · $20`,
+    );
+    expect(
+      within(screen.getByTestId(`opcion-servicio-${SERVICIO_COMBO_ID}`)).getByTestId(
+        'marca-seleccion',
+        { includeHiddenElements: true },
+      ),
+    ).toBeTruthy();
+  });
+
+  it('más largo y cabe: consulta con la cita excluida y no avisa nada', async () => {
+    await abrirServicios('cabe');
+    await elegir(SERVICIO_COMBO_ID);
+    await waitFor(() => expect(consultasDeHorarios()).toHaveLength(1));
+    await listo();
+
+    const [url] = consultasDeHorarios()[0]!;
+    expect(url).toContain(`servicioId=${SERVICIO_COMBO_ID}`);
+    expect(url).toContain(`barberoId=${BARBERO_ID}`);
+    expect(url).toContain(`excluirCitaId=${CITA_ID}`);
+    expect(url).toContain('considerarMisCitas=true');
+    expect(screen.queryByTestId('aviso-encaje-servicio')).toBeNull();
+  });
+
+  it.each([
+    ['no-cabe', /Con 60 min no cabe a las \d\d:\d\d\. Cambia primero la hora/],
+    ['cruce', /Con 60 min choca con otra cita tuya a las \d\d:\d\d\./],
+  ] as const)('más largo y %s: lo dice y ofrece cambiar la hora', async (caso, mensaje) => {
+    await abrirServicios(caso);
+    await elegir(SERVICIO_COMBO_ID);
+
+    expect(await screen.findByTestId('aviso-encaje-servicio')).toHaveTextContent(mensaje);
+    expect(screen.queryByTestId('boton-confirmar-cambio-servicio')).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Cambiar la hora' }));
+    expect(mockEmpujar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pathname: '/(cliente)/barberias/[id]/reserva/fecha-hora',
+      }),
+    );
+  });
+
+  it('si la consulta falla, no afirma nada', async () => {
+    await abrirServicios('falla');
+    await elegir(SERVICIO_COMBO_ID);
+
+    await waitFor(() => expect(consultasDeHorarios()).toHaveLength(1));
+    await listo();
+    expect(screen.queryByTestId('aviso-encaje-servicio')).toBeNull();
+  });
+
+  it.each([
+    ['más corto', SERVICIO_BARATO_ID, 60, 30],
+    ['dentro de la anticipación mínima', SERVICIO_COMBO_ID, 2000, 30],
+    // La cita es en 24 h: a 3 minutos del mínimo, dentro de la holgura.
+    ['al borde de la anticipación mínima', SERVICIO_COMBO_ID, 1437, 30],
+    ['más allá de los días de reserva', SERVICIO_COMBO_ID, 60, 0],
+  ])('%s: no consulta ni afirma nada', async (_caso, servicio, anticipacion, dias) => {
+    await abrirServicios('no-cabe', anticipacion, dias);
+    await elegir(servicio);
+
+    await listo();
+    expect(consultasDeHorarios()).toHaveLength(0);
+    expect(screen.queryByTestId('aviso-encaje-servicio')).toBeNull();
+  });
+
+  it('la lista avisa con un desvanecido mientras haya más abajo', async () => {
+    await abrirServicios('cabe');
+    const lista = screen.getByTestId('lista-servicios-barbero');
+    expect(lista.props.nestedScrollEnabled).toBe(true);
+
+    await fireEvent(lista, 'layout', { nativeEvent: { layout: { height: 300 } } });
+    await fireEvent(lista, 'contentSizeChange', 300, 500);
+    expect(screen.getByTestId('desvanecido-servicios')).toBeTruthy();
+
+    await fireEvent.scroll(lista, { nativeEvent: { contentOffset: { y: 200 } } });
+    expect(screen.queryByTestId('desvanecido-servicios')).toBeNull();
   });
 });

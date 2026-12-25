@@ -196,14 +196,31 @@ export async function listarBarberosBarberia(
   return datos;
 }
 
-export function useBarberia(id: string) {
-  return useQuery({ queryKey: claveBarberia(id), queryFn: () => obtenerBarberia(id) });
+export function useBarberia(
+  id: string,
+  // `reintentar: false` cuando un botón espera la respuesta.
+  { activa = true, reintentar = true }: { activa?: boolean; reintentar?: boolean } = {},
+) {
+  return useQuery({
+    queryKey: claveBarberia(id),
+    queryFn: () => obtenerBarberia(id),
+    enabled: activa,
+    ...(reintentar ? {} : { retry: false }),
+  });
+}
+
+// D-143: de menor a mayor precio y, con el mismo precio, por nombre.
+function porPrecio(servicios: ServicioBarberia[]): ServicioBarberia[] {
+  return [...servicios].sort(
+    (a, b) => Number(a.precio) - Number(b.precio) || a.nombre.localeCompare(b.nombre, 'es'),
+  );
 }
 
 export function useServiciosBarberia(id: string) {
   return useQuery({
     queryKey: claveServicios(id),
     queryFn: () => listarServiciosBarberia(id),
+    select: porPrecio,
   });
 }
 

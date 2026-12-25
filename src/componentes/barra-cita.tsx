@@ -2,6 +2,7 @@
 // cita" relleno en tinta y "Cancelar cita" como texto neutro (D-119: el rojo queda para su hoja). Fuera de plazo (RN-13): aviso y el contacto que la tarjeta de la barbería no
 // muestra ("Llamar" cuando ella ofrece WhatsApp, D-101). Terminada o cancelada: reseña y reservar de
 // nuevo (RES-09).
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { textos } from '@/textos';
@@ -26,6 +27,7 @@ export function BarraCita({
   limite,
   cancelacionTardia,
   textoCancelada,
+  pago,
   puedeResenar,
   tieneResena,
   reservando,
@@ -43,6 +45,8 @@ export function BarraCita({
   // La barbería canceló con menos de 2 horas (E4B.L, D-80).
   cancelacionTardia: boolean;
   textoCancelada: string | null;
+  // Anticipo con plazo vigente (D-143): es lo primero de la barra.
+  pago?: ReactNode;
   puedeResenar: boolean;
   tieneResena: boolean;
   reservando: boolean;
@@ -51,6 +55,56 @@ export function BarraCita({
   alResenar: () => void;
   alReservarDeNuevo: () => void;
 }) {
+  if (activa && pago) {
+    return (
+      <BarraInferior
+        testID="barra-pago"
+        nota={
+          <>
+            {!enLinea ? <NotaSinConexion /> : null}
+            {fueraDePlazo ? (
+              <Aviso
+                tipo="espera"
+                mensaje={t.fueraDePlazo(numeroParaLlamar(telefono) !== null)}
+                testID="aviso-fuera-de-plazo"
+              />
+            ) : null}
+          </>
+        }
+      >
+        <View style={estilos.pago}>
+          {pago}
+          {!fueraDePlazo ? (
+            <View style={estilos.acciones} testID="acciones-barra-cita">
+              <View style={estilos.accion}>
+                <Boton
+                  etiqueta={t.cambiarCita.boton}
+                  tipo="textoNeutro"
+                  unaLinea
+                  deshabilitado={!enLinea}
+                  alPresionar={alCambiarCita}
+                  testID="boton-cambiar-cita"
+                />
+              </View>
+              <View style={estilos.accion}>
+                <Boton
+                  etiqueta={t.cancelar}
+                  tipo="textoNeutro"
+                  unaLinea
+                  deshabilitado={!enLinea}
+                  alPresionar={alCancelar}
+                  testID="boton-cancelar"
+                />
+              </View>
+            </View>
+          ) : urlWhatsappBarberia(telefono) ? (
+            <ContactoBarberia telefono={telefono} ocultarWhatsapp />
+          ) : null}
+        </View>
+      </BarraInferior>
+    );
+  }
+
   if (activa && fueraDePlazo) {
     return (
       <BarraInferior
@@ -171,4 +225,5 @@ const estilos = StyleSheet.create({
   textoNota: { flexShrink: 1 },
   acciones: { flexDirection: 'row', gap: espacios.espacio2 },
   accion: { flex: 1 },
+  pago: { gap: espacios.espacio2 },
 });

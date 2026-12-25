@@ -30,11 +30,13 @@ export const textos = {
     verCondiciones: 'Ver condiciones',
     ocultarCondiciones: 'Ocultar condiciones',
     abriendo: 'Abriendo el pago…',
-    prueba: (minutos: number, segundos: number) =>
-      `MODO DE PRUEBA · Te quedan ${minutos}:${String(segundos).padStart(2, '0')} para pagar. Se abrirá el navegador.`,
+    prueba: 'MODO DE PRUEBA · Se abrirá el navegador.',
+    // D-143: el plazo, la casilla y el botón van en la barra inferior del detalle.
+    teQuedan: (reloj: string) => `Te quedan ${reloj} para pagar`,
+    faltaAceptar: 'Acepta la política para continuar',
     acepto: 'Acepto la política de devolución',
     aceptada: 'Política aceptada',
-    pagar: 'Pagar anticipo',
+    pagar: (monto: string) => `Pagar $${monto} de anticipo`,
     vencido: 'Terminó el plazo de pago. Estamos consultando el estado de la cita.',
   },
   bienvenida: {
@@ -995,6 +997,14 @@ export const textos = {
         CANCELADA: 'Cancelada',
         AUSENTE: 'Ausente',
       },
+      // D-143: para el cliente, PENDIENTE es que falta el anticipo. El barbero sigue con `estados`.
+      estadosCliente: {
+        PENDIENTE: 'Falta pagar',
+        CONFIRMADA: 'Confirmada',
+        COMPLETADA: 'Completada',
+        CANCELADA: 'Cancelada',
+        AUSENTE: 'Ausente',
+      },
       anadirCalendario: 'Añadir al calendario',
       sello: 'RESERVADO',
       fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
@@ -1194,10 +1204,15 @@ export const textos = {
     cambiarServicio: {
       boton: 'Cambiar servicio',
       titulo: ['Cambiar el ', 'servicio.'] as const,
-      subtitulo:
-        'Elige otro servicio que ofrezca tu barbero. El precio y la duración se actualizan al confirmar.',
-      subtituloPersonal:
-        'Elige otro servicio ofrecido por este barbero. El precio y la duración se actualizan al confirmar.',
+      // D-143: el texto nombra al barbero.
+      subtitulo: (barbero: string) => `Elige otro servicio de ${barbero}.`,
+      nuevoHorario: (desde: string, hasta: string, precio: string) =>
+        `De ${desde} a ${hasta} · ${precio}`,
+      noCabeHora: (duracion: string, hora: string) =>
+        `Con ${duracion} no cabe a las ${hora}. Cambia primero la hora y luego el servicio.`,
+      cruceHora: (duracion: string, hora: string) =>
+        `Con ${duracion} choca con otra cita tuya a las ${hora}. Cambia primero la hora y luego el servicio.`,
+      cambiarLaHora: 'Cambiar la hora',
       cargando: 'Cargando servicios disponibles',
       reintentar: 'Reintentar',
       sinOpciones: 'Este barbero no tiene otros servicios disponibles.',
@@ -1208,7 +1223,7 @@ export const textos = {
       anticipoNotaPersonal: (anticipo: string) =>
         `El anticipo pagado de $${anticipo} se descuenta del nuevo precio.`,
       confirmar: 'Confirmar cambio',
-      cancelar: 'Cerrar',
+      cancelar: 'Cancelar',
       reprogramar: 'Reprogramar cita',
       noCabeCliente:
         'Este servicio dura más y no cabe en tu horario actual. Puedes reprogramar tu cita para elegir otra hora.',

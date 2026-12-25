@@ -442,7 +442,7 @@ describe('T10.65: el detalle muestra la cita como un ticket (D-101)', () => {
   });
 
   it.each([
-    ['PENDIENTE', 'Pendiente'],
+    ['PENDIENTE', 'Falta pagar'],
     ['CONFIRMADA', 'Confirmada'],
     ['COMPLETADA', 'Completada'],
     ['CANCELADA', 'Cancelada'],
@@ -538,7 +538,8 @@ describe('T10.65: acciones de la barra (D-101)', () => {
 describe('T10.65: tiempo que falta junto a la fecha (D-101, RES-07)', () => {
   // El reloj de la prueba arranca el 1 dic a las 07:00 de Guayaquil.
   it.each([
-    ['2026-12-02T15:30:00.000Z', 'Mañana'],
+    // D-143: mañana también se cuenta en horas.
+    ['2026-12-02T15:30:00.000Z', 'En 27 h'],
     ['2026-12-04T15:30:00.000Z', 'En 3 días'],
     ['2026-12-01T14:05:00.000Z', 'En 2 h'],
     ['2026-12-01T12:40:30.000Z', 'En 40 min'],

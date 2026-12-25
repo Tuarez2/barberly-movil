@@ -98,7 +98,7 @@ export function FilaCita({
 }: PropiedadesFilaCita) {
   const { colores } = useTema();
   const fecha = fechaCita(cita, zona);
-  const estado = tReserva.estados[cita.estado];
+  const estado = tReserva.estadosCliente[cita.estado];
   const conBarbero = t.conBarbero(cita.servicio.nombre, cita.barbero.nombreVisible);
   // D-121: la completada termina con lo que costó; las demás no llevan precio.
   const conPrecio =

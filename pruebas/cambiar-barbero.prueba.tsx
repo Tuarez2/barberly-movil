@@ -79,6 +79,7 @@ async function abrirHoja(alElegirBarbero = jest.fn<Promise<void>, [BarberoBarber
       iniciaEn={HORA}
       zona="America/Guayaquil"
       servicioActualId="servicio-1"
+      duracionActual={30}
       anticipoPagado={null}
       otrosBarberos={[LUIS, MARIO]}
       alCambiarHora={jest.fn()}
