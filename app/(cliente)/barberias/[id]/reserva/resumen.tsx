@@ -619,7 +619,6 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           estiloEtiqueta="bloque"
           valor={tFechaHora.cuandoRapido(diaDeLaBarra, horaInicioTexto)}
           varianteValor="marca"
-          accionExpandida
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton

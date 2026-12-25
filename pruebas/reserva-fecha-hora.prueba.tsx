@@ -14,6 +14,7 @@ import type {
 import ReservaFechaHora from '../app/(cliente)/barberias/[id]/reserva/fecha-hora';
 import ReservaResumen from '../app/(cliente)/barberias/[id]/reserva/resumen';
 import { usosDeLaton } from './usos-de-laton';
+import { barberiaAtiende } from '@/reserva/reglas-reserva';
 import { pausarRespuestas, renderConConsultas } from './utilidades';
 
 const ID = '7b0c1f9e-2c4d-4e8a-9f1b-3a5d6c7e8f90';
@@ -882,6 +883,20 @@ describe('T10.319: días que dicen la verdad (D-145)', () => {
     expect(screen.queryByText('No está')).toBeNull();
     jest.setSystemTime(AHORA);
   });
+
+  it.each([
+    [30, true],
+    [40, false],
+  ])(
+    'RN-10: a las 18:16, un servicio de %i minutos cabe antes de las 19:00: %s',
+    (minutos, cabe) => {
+      const barberia = { ...detalle('America/Guayaquil'), horarios: HORARIO_SEMANA };
+      // 1 de diciembre, 18:16 en Guayaquil: el primer bloque es el de las 18:30.
+      const desde = new Date('2026-12-01T23:16:00.000Z');
+
+      expect(barberiaAtiende(barberia, HOY, minutos, desde)).toBe(cabe);
+    },
+  );
 
   it('sin barbero elegido sigue diciendo «Cerrado»', async () => {
     mockParametros = { id: ID, servicioId: CORTE.id };

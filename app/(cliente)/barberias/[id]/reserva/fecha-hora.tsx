@@ -714,9 +714,6 @@ function ElegirFechaHora({
   // "Hoy" en la zona de la barbería, fijado al abrir el paso; los días se piden por tramos de hasta
   // 31 días (MAXIMO_DIAS_DISPONIBILIDAD) solo cuando el usuario avanza, sin pasar de diasMaxAnticipacion.
   const [hoy] = useState(() => fechaLocal(new Date(), zona));
-  const [primerInicioPosible] = useState(
-    () => new Date(Date.now() + barberia.reglas.minutosMinAnticipacion * 60_000),
-  );
   const maxFecha = sumarDias(hoy, barberia.reglas.diasMaxAnticipacion);
   const textoFechaParametro = Array.isArray(fechaParametro) ? fechaParametro[0] : fechaParametro;
   const fechaInicial =
@@ -920,7 +917,11 @@ function ElegirFechaHora({
 
   const partes = partesFecha(fecha);
   const mesCabecera = mesDesplazado ?? partes.mes;
-  // D-145: con un barbero elegido, un día cerrado para él en que la barbería sí atiende.
+  // D-145: con un barbero elegido, un día cerrado para él en que la barbería sí atiende. «Ahora» es
+  // el de la respuesta que dijo qué días están cerrados.
+  const primerInicioPosible = new Date(
+    dias.dataUpdatedAt + barberia.reglas.minutosMinAnticipacion * 60_000,
+  );
   const diasSinBarbero = new Set(
     barberoNombre
       ? dias.data
@@ -1071,7 +1072,13 @@ function ElegirFechaHora({
                 style={estilos.enlaceBarbero}
                 testID="enlace-elegir-otro-barbero"
               >
-                <Text style={[tipografia.textoChicoFuerte, { color: colores.colorAcentoTexto }]}>
+                <Text
+                  style={[
+                    tipografia.textoChicoFuerte,
+                    estilos.textoEnlace,
+                    { color: colores.colorTinta },
+                  ]}
+                >
                   {t.elegirOtroBarbero}
                 </Text>
               </Pressable>
@@ -1570,7 +1577,8 @@ const estilos = StyleSheet.create({
     width: TAMANO_BOTON_TRAMO,
   },
   calendario: { flexDirection: 'row', gap: espacios.espacio2 },
-  enlaceBarbero: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 44 },
+  enlaceBarbero: { alignSelf: 'flex-start', justifyContent: 'center', minHeight: 48 },
+  textoEnlace: { textDecorationLine: 'underline' },
   bloque: { gap: espacios.espacioCompacto },
   cabeceraBloque: {
     alignItems: 'center',

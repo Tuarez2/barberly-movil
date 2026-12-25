@@ -84,6 +84,8 @@ export function tramoDeFecha(hoy: string, fecha: string): number {
 }
 
 const MINUTOS_POR_DIA = 24 * 60;
+// RN-10: las citas empiezan en bloques de 15 minutos.
+const MINUTOS_BLOQUE = 15;
 
 function minutosDeHora(hora: string): number {
   const [horas = 0, minutos = 0] = hora.split(':').map(Number);
@@ -127,5 +129,8 @@ export function barberiaAtiende(
       [Math.max(inicio, hasta), fin],
     ]);
   }
-  return libres.some(([inicio = 0, fin = 0]) => fin - inicio >= duracionMinutos);
+  return libres.some(
+    ([inicio = 0, fin = 0]) =>
+      fin - Math.ceil(inicio / MINUTOS_BLOQUE) * MINUTOS_BLOQUE >= duracionMinutos,
+  );
 }
