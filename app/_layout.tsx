@@ -32,6 +32,7 @@ import {
   ProveedorInicio,
   useInicio,
 } from '@/componentes/inicio/contexto-inicio';
+import { TemaNavegacion } from '@/componentes/tema-navegacion';
 import {
   useAperturaAvisos,
   useRefrescoBandejaAlVolver,
@@ -120,13 +121,15 @@ function ContenidoLayout() {
               <RefrescoBandeja />
               {Platform.OS !== 'web' && <AperturaAvisos />}
               <StatusBar style={modo === 'oscuro' ? 'light' : 'dark'} />
-              <Stack
-                screenOptions={{
-                  headerShown: false,
-                  animation: reducir ? 'none' : 'fade_from_bottom',
-                  contentStyle: { backgroundColor: colores.colorFondo },
-                }}
-              />
+              <TemaNavegacion>
+                <Stack
+                  screenOptions={{
+                    headerShown: false,
+                    animation: reducir ? 'none' : 'fade_from_bottom',
+                    contentStyle: { backgroundColor: colores.colorFondo },
+                  }}
+                />
+              </TemaNavegacion>
               <OverlayCorte alOcultarNativo={ocultarSplashNativo} />
             </View>
           </ProveedorAvisoBreve>

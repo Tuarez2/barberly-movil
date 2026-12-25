@@ -18,6 +18,7 @@ import {
   radios,
   tipografia,
   useTema,
+  colores as coloresPorModo,
 } from '@/tema';
 import { textos } from '@/textos';
 
@@ -144,6 +145,7 @@ export function InstruccionesSobreCamara({
   return (
     <Modal
       animationType="fade"
+      backdropColor={coloresPorModo[modo].colorFondo}
       onRequestClose={alCerrar}
       statusBarTranslucent
       testID="modal-instrucciones"
