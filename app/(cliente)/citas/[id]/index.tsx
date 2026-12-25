@@ -103,7 +103,7 @@ function esActiva(cita: Cita): boolean {
 }
 
 export default function DetalleCita() {
-  const parametros = useLocalSearchParams<{ id: string }>();
+  const parametros = useLocalSearchParams<{ id: string; cambio?: string }>();
   const router = useRouter();
   const frenar = useFreno();
   const { colores } = useTema();
@@ -122,6 +122,8 @@ export default function DetalleCita() {
         actualizadoEn={consulta.dataUpdatedAt}
         alVolver={volver}
         errorRefresco={consulta.isRefetchError ? consulta.error : null}
+        // D-146: llega del Resumen cuando el importe que se cobra no es el que mostró.
+        anticipoCambio={unico(parametros.cambio) === '1'}
       />
     );
   }
@@ -215,9 +217,16 @@ interface PropiedadesContenido {
   alVolver: () => void;
   actualizadoEn: number;
   errorRefresco: unknown;
+  anticipoCambio: boolean;
 }
 
-function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: PropiedadesContenido) {
+function Contenido({
+  cita,
+  actualizadoEn,
+  alVolver,
+  errorRefresco,
+  anticipoCambio,
+}: PropiedadesContenido) {
   const router = useRouter();
   const frenar = useFreno();
   const { colores } = useTema();
@@ -504,6 +513,13 @@ function Contenido({ cita, actualizadoEn, alVolver, errorRefresco }: Propiedades
         ) : null}
         {cita.politicaAnticipo ? (
           <View style={estilos.anticipo} testID="anticipo-cita">
+            {anticipoCambio && cita.estado === 'PENDIENTE' ? (
+              <Aviso
+                tipo="informacion"
+                mensaje={textos.anticipo.cambio(cita.politicaAnticipo.monto)}
+                testID="aviso-anticipo-cambio"
+              />
+            ) : null}
             <PagoAnticipo cita={cita} anticipo={anticipo} />
             {cancelada ? <DevolucionAnticipo citaId={cita.id} /> : null}
           </View>

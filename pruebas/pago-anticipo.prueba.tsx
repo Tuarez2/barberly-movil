@@ -14,8 +14,12 @@ import { crearClienteConsultas, renderConConsultas } from './utilidades';
 const ID = '00000000-0000-4000-8000-000000000001';
 const AHORA = Date.parse('2026-12-01T12:00:00.000Z');
 
+let mockCambio: string | undefined;
 jest.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({ id: '00000000-0000-4000-8000-000000000001' }),
+  useLocalSearchParams: () => ({
+    id: '00000000-0000-4000-8000-000000000001',
+    cambio: mockCambio,
+  }),
   useRouter: () => ({
     push: jest.fn(),
     back: jest.fn(),
@@ -110,6 +114,7 @@ let navegador: jest.SpyInstance;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockCambio = undefined;
   jest.useFakeTimers({ now: AHORA, advanceTimers: true });
   fetchSimulado.mockReset();
   globalThis.fetch = fetchSimulado as unknown as typeof fetch;
@@ -311,5 +316,17 @@ describe('D-143: la barra del detalle con el anticipo pendiente', () => {
 
     expect(screen.queryByTestId('boton-pagar-anticipo')).toBeNull();
     expect(screen.getByTestId('barra-activa')).toBeTruthy();
+  });
+});
+
+describe('D-146: el importe cambió desde el Resumen', () => {
+  it.each([
+    { cambio: '1', avisos: 1 },
+    { cambio: undefined, avisos: 0 },
+  ])('con cambio=$cambio muestra $avisos aviso', async ({ cambio, avisos }) => {
+    mockCambio = cambio;
+    await abrir(cita());
+
+    expect(screen.queryAllByText('El anticipo cambió: ahora es $3.00.')).toHaveLength(avisos);
   });
 });

@@ -51,6 +51,8 @@ import { NotaSinConexion } from '@/componentes/banda-sin-conexion';
 import { BarraInferior } from '@/componentes/barra-inferior';
 import { Boton } from '@/componentes/boton';
 import { CampoTexto } from '@/componentes/campo-texto';
+import { Entrada } from '@/componentes/entrada';
+import { Esqueleto } from '@/componentes/esqueleto';
 import {
   descartarFoto,
   elegirFotoReferencia,
@@ -76,6 +78,7 @@ import {
 } from '@/reserva/estado-reserva';
 import { type NavegadorConReset, resetearPilaAtomica } from '@/reserva/navegacion-reserva';
 import { ContenidoConsultas, PantallaPaso, VolverAElegir } from '@/reserva/pantalla-paso';
+import { usePagoPrevisto } from '@/reserva/pago-previsto';
 import { mensajesReglasBarberia } from '@/reserva/reglas-reserva';
 import { useSeleccionReserva } from '@/reserva/seleccion-reserva';
 import { espacios, movimiento, radios, tipografia, useTema } from '@/tema';
@@ -282,6 +285,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
     guardarNotasBorrador(estado.barberiaId, nueva);
   }, [estado.consultaEstiloId, estado.barberiaId, notasBloqueadas, getValues, setValue]);
 
+  const pago = usePagoPrevisto(
+    estado.barberiaId,
+    servicio.id,
+    iniciaEn,
+    Boolean(barberia.anticipoPosible),
+  );
+  const anticipo = pago.tipo === 'anticipo' ? pago.datos : null;
+
   const uriFoto = fotoBorrador?.uri ?? fotoPruebatelo?.dataUri ?? null;
   const ocupado =
     mutacion.isPending || preparandoFoto || subirFoto.isPending || guardarTelefono.isPending;
@@ -449,7 +460,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           }
         }
         if (cita.estado === 'PENDIENTE') {
-          router.replace(`/citas/${encodeURIComponent(cita.id)}/anticipo`);
+          // D-146: decide el servidor; si el importe no es el que se mostró, el pago lo avisa.
+          const cambio =
+            anticipo !== null &&
+            cita.politicaAnticipo &&
+            cita.politicaAnticipo.monto !== anticipo.monto;
+          router.replace(
+            `/citas/${encodeURIComponent(cita.id)}/anticipo${cambio ? '?cambio=1' : ''}`,
+          );
           return;
         }
         router.replace({
@@ -458,6 +476,7 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
             id: estado.barberiaId,
             citaId: cita.id,
             ...(falloFoto ? { foto: 'fallo' } : {}),
+            ...(anticipo !== null ? { sinAnticipo: '1' } : {}),
           },
         });
       },
@@ -543,21 +562,39 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
   } as const;
 
   const mensajesReglas = mensajesReglasBarberia(barberia);
-  const limite = limiteCancelacion(iniciaEn, barberia.reglas.minutosMinCancelacion, zona);
+  // Con anticipo manda el plazo que devuelve la consulta: es el que quedará congelado.
+  const minutosCancelacion = anticipo
+    ? (Date.parse(iniciaEn) - Date.parse(anticipo.devolucionHastaEn)) / MS_POR_MINUTO
+    : barberia.reglas.minutosMinCancelacion;
+  const limite = limiteCancelacion(iniciaEn, minutosCancelacion, zona);
   const hoyLocal = fechaLocal(ahora, zona);
   const mananaLocal = sumarDias(hoyLocal, 1);
   // RN-13: justo en el límite todavía se puede.
   const faltaParaElPlazo =
-    Date.parse(iniciaEn) - barberia.reglas.minutosMinCancelacion * MS_POR_MINUTO - ahora.getTime();
+    Date.parse(iniciaEn) - minutosCancelacion * MS_POR_MINUTO - ahora.getTime();
   const plazoVencido = faltaParaElPlazo < 0;
+  // D-146: con anticipo, cancelar y recuperarlo tienen el mismo límite y se dicen en una frase.
+  const textosPlazo = anticipo
+    ? {
+        pronto: t.soloDevolucionHasta,
+        hoy: t.devolucionHoy,
+        manana: t.devolucionManana,
+        diaHora: t.devolucionDiaHora,
+      }
+    : {
+        pronto: t.soloPuedesCancelarHasta,
+        hoy: t.puedesCancelarHoy,
+        manana: t.puedesCancelarManana,
+        diaHora: t.puedesCancelarDiaHora,
+      };
   const textoCancelacion =
     faltaParaElPlazo < MS_POR_HORA
-      ? t.soloPuedesCancelarHasta(limite.hora)
+      ? textosPlazo.pronto(limite.hora)
       : limite.fecha === hoyLocal
-        ? t.puedesCancelarHoy(limite.hora)
+        ? textosPlazo.hoy(limite.hora)
         : limite.fecha === mananaLocal
-          ? t.puedesCancelarManana(limite.hora)
-          : t.puedesCancelarDiaHora(limite.dia, limite.hora);
+          ? textosPlazo.manana(limite.hora)
+          : textosPlazo.diaHora(limite.dia, limite.hora);
   // D-145: solo con la posición que ya se conoce (RN-BUS-A).
   const posicion = ubicacionConocida();
   const kmHastaBarberia =
@@ -565,7 +602,14 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
       ? metrosEntre(posicion, { lat: barberia.latitud, lng: barberia.longitud }) / 1000
       : null;
 
-  const textoPago = barberia.anticipoPosible ? t.pagoPorConfirmar : t.pagoEnBarberia;
+  const textoPago = anticipo
+    ? t.tendrasMinutos(anticipo.minutosParaPagar)
+    : pago.tipo === 'en-barberia'
+      ? t.pagoEnBarberia
+      : t.pagoPorConfirmar;
+  // El mismo mensaje que daría al confirmar; si ya se confirmó y falló, no se repite.
+  const mensajeRechazo =
+    pago.tipo === 'rechazo' && !mostrarAviso ? mensajeDeError(pago.error, mensajesReglas) : null;
 
   const termina = new Date(
     Date.parse(iniciaEn) + servicio.duracionMinutos * MS_POR_MINUTO,
@@ -622,7 +666,8 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
           nota={!enLinea ? <NotaSinConexion /> : undefined}
         >
           <Boton
-            etiqueta={t.confirmar}
+            etiqueta={anticipo ? t.reservarYPagar : t.confirmar}
+            {...(anticipo ? { etiquetaAccesible: t.etiquetaReservarYPagar(anticipo.monto) } : {})}
             cargando={ocupado}
             etiquetaEnCurso={textos.enCurso.reservando}
             deshabilitado={!enLinea || salida !== null}
@@ -825,12 +870,26 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
               {precioTexto}
             </Text>
           </View>
+
+          {anticipo ? (
+            // D-146: entra debajo del total, sin mover lo que se está leyendo.
+            <Entrada>
+              <View style={estilos.importes} testID="importes-anticipo">
+                <FilaImporte etiqueta={t.pagasAhora} monto={anticipo.monto} />
+                <FilaImporte etiqueta={t.enBarberia} monto={anticipo.saldo} />
+              </View>
+            </Entrada>
+          ) : null}
         </View>
       </View>
 
       <View style={estilos.avisos}>
         {plazoVencido ? (
-          <Aviso tipo="espera" mensaje={t.yaNoPodrasCancelar} testID="aviso-plazo-vencido" />
+          <Aviso
+            tipo="espera"
+            mensaje={anticipo ? t.yaNoHayDevolucion : t.yaNoPodrasCancelar}
+            testID="aviso-plazo-vencido"
+          />
         ) : (
           <View style={estilos.filaAviso} testID="nota-cancelacion">
             <Icono
@@ -849,22 +908,39 @@ function Confirmar({ barberia, servicio, barbero, iniciaEn }: PropiedadesConfirm
             </Text>
           </View>
         )}
-        <View style={estilos.filaAviso} testID="linea-pago-reserva">
-          <Icono
-            nombre="tarjeta"
-            color={colores.colorTextoSecundario}
-            tamano={TAMANO_ICONO_AVISO}
-          />
-          <Text
-            style={[
-              tipografia.detalle,
-              estilos.textoAviso,
-              { color: colores.colorTextoSecundario },
-            ]}
-          >
-            {textoPago}
-          </Text>
-        </View>
+        {pago.tipo === 'rechazo' ? (
+          mensajeRechazo ? (
+            <Aviso mensaje={mensajeRechazo} testID="aviso-pago-reserva" />
+          ) : null
+        ) : (
+          <View style={estilos.filaAviso} testID="linea-pago-reserva">
+            <Icono
+              nombre="tarjeta"
+              color={colores.colorTextoSecundario}
+              tamano={TAMANO_ICONO_AVISO}
+            />
+            {pago.tipo === 'cargando' ? (
+              <View
+                accessibilityLabel={t.calculandoPago}
+                accessibilityRole="progressbar"
+                style={estilos.textoAviso}
+                testID="esqueleto-pago-reserva"
+              >
+                <Esqueleto ancho="70%" alto={14} />
+              </View>
+            ) : (
+              <Text
+                style={[
+                  tipografia.detalle,
+                  estilos.textoAviso,
+                  { color: colores.colorTextoSecundario },
+                ]}
+              >
+                {textoPago}
+              </Text>
+            )}
+          </View>
+        )}
       </View>
 
       {pedirTelefono ? (
@@ -986,6 +1062,17 @@ interface PropiedadesEnlaceCambiar {
 }
 
 // Regla de contraste §2: sobre tarjetas el enlace va en tinta subrayada, con área táctil ≥ 48 dp.
+function FilaImporte({ etiqueta, monto }: { etiqueta: string; monto: string }) {
+  const { colores } = useTema();
+  const valor = tDetalle.precioExacto(monto);
+  return (
+    <View accessible accessibilityLabel={`${etiqueta} ${valor}`} style={estilos.filaImporte}>
+      <Text style={[tipografia.detalle, { color: colores.colorTextoSecundario }]}>{etiqueta}</Text>
+      <Text style={[tipografia.cuerpoFuerte, { color: colores.colorTinta }]}>{valor}</Text>
+    </View>
+  );
+}
+
 function EnlaceCambiar({
   etiquetaAccesible,
   deshabilitado,
@@ -1104,6 +1191,13 @@ const estilos = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingTop: espacios.espacio1,
+  },
+  importes: { gap: espacios.espacio1 },
+  filaImporte: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: espacios.espacio3,
+    justifyContent: 'space-between',
   },
   enlaceCambiar: {
     alignItems: 'center',

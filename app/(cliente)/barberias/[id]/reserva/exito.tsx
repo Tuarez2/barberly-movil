@@ -41,10 +41,17 @@ export default function ReservaExito() {
   const navegacion = useNavigation();
   const { colores } = useTema();
   const margenes = useSafeAreaInsets();
-  const parametros = useLocalSearchParams<{ id: string; citaId: string; foto?: string }>();
+  const parametros = useLocalSearchParams<{
+    id: string;
+    citaId: string;
+    foto?: string;
+    sinAnticipo?: string;
+  }>();
   const barberiaId = unico(parametros.id);
   const cita = useCitaEnCache(unico(parametros.citaId));
   const falloFoto = unico(parametros.foto) === 'fallo';
+  // D-146: el Resumen anunció un anticipo y la cita quedó confirmada sin pedirlo.
+  const sinAnticipo = unico(parametros.sinAnticipo) === '1';
 
   const citaId = unico(parametros.citaId);
   const volverExplorar = () => frenar(() => router.dismissTo(EXPLORAR));
@@ -110,7 +117,12 @@ export default function ReservaExito() {
         </Entrada>
         <View style={estilos.margen}>
           {cita ? (
-            <DetalleCitaConfirmada cita={cita} barberiaId={barberiaId} falloFoto={falloFoto} />
+            <DetalleCitaConfirmada
+              cita={cita}
+              barberiaId={barberiaId}
+              falloFoto={falloFoto}
+              sinAnticipo={sinAnticipo}
+            />
           ) : (
             <Aviso tipo="informacion" mensaje={t.sinDetalle} testID="aviso-sin-detalle" />
           )}
@@ -135,10 +147,12 @@ function DetalleCitaConfirmada({
   cita,
   barberiaId,
   falloFoto,
+  sinAnticipo,
 }: {
   cita: CitaEnCache;
   barberiaId: string;
   falloFoto: boolean;
+  sinAnticipo: boolean;
 }) {
   const { colores } = useTema();
   const barberia = useBarberia(barberiaId);
@@ -184,6 +198,9 @@ function DetalleCitaConfirmada({
           mensaje={textos.detalleCita.sinCalendario}
           testID="aviso-sin-calendario-exito"
         />
+      ) : null}
+      {sinAnticipo ? (
+        <Aviso tipo="informacion" mensaje={t.sinAnticipo} testID="aviso-sin-anticipo" />
       ) : null}
       {falloFoto ? (
         <Aviso tipo="informacion" mensaje={textos.fotoReferencia.falloAlReservar} />

@@ -34,6 +34,7 @@ export const textos = {
     // D-143: el plazo, la casilla y el botón van en la barra inferior del detalle.
     teQuedan: (reloj: string) => `Te quedan ${reloj} para pagar`,
     faltaAceptar: 'Acepta la política para continuar',
+    cambio: (monto: string) => `El anticipo cambió: ahora es $${monto}.`,
     acepto: 'Acepto la política de devolución',
     aceptada: 'Política aceptada',
     pagar: (monto: string) => `Pagar $${monto} de anticipo`,
@@ -1030,6 +1031,22 @@ export const textos = {
       pagoPorConfirmar:
         'Si tu reserva requiere anticipo, verás el importe y las condiciones antes de pagar.',
       pagoEnBarberia: 'Pagas en la barbería al terminar tu corte.',
+      // T10.323, D-146: con anticipo, los importes van en el ticket y hay un solo texto de plazo.
+      pagasAhora: 'Pagas ahora',
+      enBarberia: 'En la barbería',
+      reservarYPagar: 'Reservar y pagar',
+      etiquetaReservarYPagar: (monto: string) => `Reservar y pagar $${monto}`,
+      tendrasMinutos: (minutos: number) =>
+        minutos === 1 ? 'Tendrás 1 minuto para pagar.' : `Tendrás ${minutos} minutos para pagar.`,
+      devolucionHoy: (hora: string) => `Devolución completa si cancelas hasta hoy, ${hora}`,
+      devolucionManana: (hora: string) => `Devolución completa si cancelas hasta mañana, ${hora}`,
+      devolucionDiaHora: (dia: string, hora: string) =>
+        `Devolución completa si cancelas hasta el ${dia}, ${hora}`,
+      soloDevolucionHasta: (hora: string) =>
+        `Solo puedes cancelar y recuperar tu anticipo hasta las ${hora}`,
+      yaNoHayDevolucion:
+        'Con esta hora ya no podrás cancelar ni cambiarla desde la app, y el anticipo no se devuelve si no puedes ir.',
+      calculandoPago: 'Calculando el pago',
     },
     exito: {
       // App 2.0 (70:566): "¡*Cita* lista!".
@@ -1062,6 +1079,7 @@ export const textos = {
       anadirCalendario: 'Añadir al calendario',
       sello: 'RESERVADO',
       fotoLista: 'Tu foto de referencia ya quedó adjunta a esta cita.',
+      sinAnticipo: 'Al final no se te pide anticipo: pagas en la barbería.',
       verMiCita: 'Ver mi cita',
       volverExplorar: 'Volver a Explorar',
       // Sin la cita en la caché: el éxito no la pide; "Ver mi cita" abre su detalle.
