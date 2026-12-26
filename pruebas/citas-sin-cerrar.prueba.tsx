@@ -29,7 +29,12 @@ jest.mock('@/utilidades/haptica', () => ({
   haptica: { toque: jest.fn(), exito: jest.fn(), error: jest.fn() },
 }));
 jest.mock('@/sesion/proveedor-sesion', () => ({
-  useSesion: () => ({ activa: { barberia: { id: '00000000-0000-4000-8000-0000000000b1' } } }),
+  useSesion: () => ({
+    activa: {
+      barberia: { id: '00000000-0000-4000-8000-0000000000b1' },
+      barberoId: '00000000-0000-4000-8000-0000000000a1',
+    },
+  }),
 }));
 
 // Lunes 30 nov 2026, 10:00 en Guayaquil (UTC-5).
@@ -154,7 +159,7 @@ describe('T4.7: Citas sin cerrar (79:1421)', () => {
     expect(pedido.pathname).toBe(`/api/v1/barberias/${BARBERIA_ID}/agenda`);
     expect(pedido.searchParams.get('desde')).toBe('2026-10-31');
     expect(pedido.searchParams.get('hasta')).toBe('2026-11-30');
-    expect(pedido.searchParams.has('barberoId')).toBe(false);
+    expect(pedido.searchParams.get('barberoId')).toBe('00000000-0000-4000-8000-0000000000a1');
 
     expect(screen.getByText('Mar 24 nov · 17:00')).toBeTruthy();
     expect(screen.getByText('Mié 25 nov · 09:30')).toBeTruthy();

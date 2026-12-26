@@ -450,6 +450,7 @@ describe('Bloquear horario Premium (pantalla, T10.137)', () => {
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
     // 14:30 a 20:00 Guayaquil = 19:30 UTC a 01:00 UTC del día siguiente.
     expect(ultimoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-11-30T19:30:00.000Z',
       terminaEn: '2026-12-01T01:00:00.000Z',
     });
@@ -614,6 +615,7 @@ describe('Bloquear horario Premium (pantalla, T10.137)', () => {
     await waitFor(() => expect(llamadas('POST')).toHaveLength(1));
     // 14:45 Guayaquil = 19:45 UTC.
     expect(ultimoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-11-30T19:45:00.000Z',
       terminaEn: '2026-12-01T01:00:00.000Z',
     });
@@ -660,6 +662,7 @@ describe('Bloquear horario Premium (pantalla, T10.137)', () => {
 
     await waitFor(() => expect(llamadas('POST')).toHaveLength(1));
     expect(ultimoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-11-30T19:30:00.000Z',
       terminaEn: '2026-12-01T01:00:00.000Z',
     });

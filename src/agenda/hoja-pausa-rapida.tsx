@@ -34,6 +34,7 @@ interface PropiedadesHojaPausaRapida {
   visible: boolean;
   alCerrar: () => void;
   barberiaId: string;
+  barberoId: string;
   fecha: string;
   zona: string;
   ahora: Date;
@@ -46,6 +47,7 @@ export function HojaPausaRapida({
   visible,
   alCerrar,
   barberiaId,
+  barberoId,
   fecha,
   zona,
   ahora,
@@ -105,6 +107,7 @@ export function HojaPausaRapida({
     enviando.current = true;
     crear.mutate(
       {
+        barberoId,
         iniciaEn: pausa.iniciaEn,
         terminaEn: pausa.terminaEn,
         motivo: t.motivo,

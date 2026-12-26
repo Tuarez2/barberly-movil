@@ -36,7 +36,7 @@ interface BloqueoSeleccionado {
 
 interface PropiedadesListaBloqueos {
   barberiaId: string;
-  barberoId: string | null;
+  barberoId: string;
   desde: string;
   zona: string;
 }
@@ -45,7 +45,7 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
-  const consulta = useBloqueos(barberiaId, desde);
+  const consulta = useBloqueos(barberiaId, barberoId, desde);
   const borrar = useBorrarBloqueo(barberiaId);
   const [seleccionado, setSeleccionado] = useState<BloqueoSeleccionado | null>(null);
 
@@ -129,8 +129,8 @@ export function ListaBloqueos({ barberiaId, barberoId, desde, zona }: Propiedade
         {listaBloqueos.map((bloqueo, indice) => {
           const cuando = descripcionBloqueo(bloqueo, t, zona);
           const variosDias = esBloqueoVariosDias(bloqueo, zona);
-          // D-41: el barbero solo quita los suyos; los cierres de toda la barbería son del dueño.
-          const propio = barberoId !== null && bloqueo.barberoId === barberoId;
+          // D-41, D-150: solo se quitan los bloqueos propios; los cierres de toda la barbería se ven pero no se borran desde la app.
+          const propio = bloqueo.barberoId === barberoId;
           const detalle = [bloqueo.barberoId === null ? t.todaLaBarberia : null, bloqueo.motivo]
             .filter(Boolean)
             .join(' · ');

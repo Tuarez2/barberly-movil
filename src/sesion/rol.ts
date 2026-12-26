@@ -1,12 +1,12 @@
 // Entrada segun el rol (AUT-08, HU-AUT-02, D-10). El propietario no tiene pantallas en la app.
 import type { PerfilUsuario } from '@/api/contrato';
 
-import type { MembresiaActiva } from './barberia-activa';
+import { esMembresiaBarbero, type MembresiaActiva } from './barberia-activa';
 
 export type RutaInicial = '/explorar' | '/agenda/hoy';
 
 export function esBarbero(perfil: PerfilUsuario): boolean {
-  return perfil.membresias.some((membresia) => membresia.rol === 'BARBERO');
+  return perfil.membresias.some(esMembresiaBarbero);
 }
 
 export function esPropietario(perfil: PerfilUsuario): boolean {

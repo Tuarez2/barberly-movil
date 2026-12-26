@@ -33,24 +33,35 @@ const ALTO_ESQUELETO = 140;
 
 export default function CitasSinCerrar() {
   const { activa } = useSesion();
-  // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  // El layout ya exige una membresía de barbero con barberoId (AUT-09, D-150).
+  if (!activa || !activa.barberoId) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  const barberoId = activa.barberoId;
   // T8.45: fechas y horas en la zonaHoraria de la barbería; sin ella, carga o error (sin suponerla).
   return (
     <ConZona barberiaId={activa.barberia.id}>
-      {(zona) => <ListaSinCerrar barberiaId={activa.barberia.id} zona={zona} />}
+      {(zona) => (
+        <ListaSinCerrar barberiaId={activa.barberia.id} barberoId={barberoId} zona={zona} />
+      )}
     </ConZona>
   );
 }
 
-function ListaSinCerrar({ barberiaId, zona }: { barberiaId: string; zona: string }) {
+function ListaSinCerrar({
+  barberiaId,
+  barberoId,
+  zona,
+}: {
+  barberiaId: string;
+  barberoId: string;
+  zona: string;
+}) {
   const router = useRouter();
   const { colores } = useTema();
   const enLinea = useEnLinea();
   const avisoBreve = useAvisoBreve();
   const margenes = useSafeAreaInsets();
   const hoy = hoyLocal(useAhora(), zona);
-  const { consulta, citas } = useCitasSinCerrar(barberiaId, hoy);
+  const { consulta, citas } = useCitasSinCerrar(barberiaId, barberoId, hoy);
   const ausente = useCambiarEstadoCita();
   const marcando = ausente.isPending ? ausente.variables.id : null;
 

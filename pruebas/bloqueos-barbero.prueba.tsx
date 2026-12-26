@@ -212,8 +212,9 @@ describe('Bloquear horario (78:1200)', () => {
       expect(anunciar).toHaveBeenCalledWith('Horario bloqueado.');
       const [[url]] = llamadas('POST') as [[string, RequestInit]];
       expect(new URL(url).pathname).toBe(`/api/v1/barberias/${BARBERIA_ID}/bloqueos`);
-      // 16:00 a 17:00 en Guayaquil (UTC-5); sin barberoId: la API toma el del barbero.
+      // 16:00 a 17:00 en Guayaquil (UTC-5); D-150: la app siempre envía barberoId.
       expect(cuerpoPost()).toEqual({
+        barberoId: BARBERO_ID,
         iniciaEn: '2026-11-30T21:00:00.000Z',
         terminaEn: '2026-11-30T22:00:00.000Z',
         motivo: 'Cita médica',
@@ -364,6 +365,7 @@ describe('Bloquear horario (78:1200)', () => {
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
     // 20:00 a 21:00 en Guayaquil (UTC-5) = 2026-12-01T01:00:00Z a 02:00:00Z.
     expect(cuerpoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-12-01T01:00:00.000Z',
       terminaEn: '2026-12-01T02:00:00.000Z',
     });
@@ -442,6 +444,7 @@ describe('Bloquear horario (78:1200)', () => {
 
     await waitFor(() => expect(mockAtras).toHaveBeenCalled());
     expect(cuerpoPost()).toEqual({
+      barberoId: BARBERO_ID,
       iniciaEn: '2026-12-01T05:00:00.000Z',
       terminaEn: '2026-12-02T05:00:00.000Z',
     });

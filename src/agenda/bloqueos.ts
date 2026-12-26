@@ -325,7 +325,7 @@ export function estadoDiaTiraBloqueo({
   ahora: Date;
   zona: string;
   horarios: readonly HorarioAtencion[] | undefined;
-  barberoId: string | null;
+  barberoId: string;
 }): ResumenDiaTira {
   if (!dia) return { estado: 'cargando', cerrado: false, citasFuturas: 0 };
   if (dia.jornada === null) {
@@ -922,12 +922,17 @@ export function rangoBloqueoAEnviar(
   };
 }
 
-// Cuerpo del POST: el barbero omite `barberoId` (la API toma el suyo). Motivo vacío: se omite.
+// D-150: en la app `barberoId` es obligatorio al crear bloqueos para que un propietario que
+// atiende nunca cree por error un cierre de toda la barbería.
+export type EntradaCrearBloqueoApp = CrearBloqueo & { barberoId: string };
+
+// Cuerpo del POST con `barberoId` obligatorio (D-150). Motivo vacío: se omite.
 export function cuerpoBloqueo(
   formulario: FormularioBloqueo,
   zona: string,
+  barberoId: string,
   rangoResuelto?: Pick<RangoBloqueoResuelto, 'iniciaEn' | 'terminaEn'>,
-): CrearBloqueo {
+): EntradaCrearBloqueoApp {
   const motivo = formulario.motivo.trim();
   const [iniciaEn, terminaEn] = rangoResuelto
     ? [rangoResuelto.iniciaEn, rangoResuelto.terminaEn]
@@ -942,7 +947,7 @@ export function cuerpoBloqueo(
             ? instanteLocal(sumarDias(formulario.fecha, 1), '00:00', zona)
             : instanteLocal(formulario.fecha, formulario.hasta, zona),
         ];
-  return { iniciaEn, terminaEn, ...(motivo ? { motivo } : {}) };
+  return { barberoId, iniciaEn, terminaEn, ...(motivo ? { motivo } : {}) };
 }
 
 // Un bloqueo es de día completo si empieza y termina a medianoche local (D-42).
@@ -976,19 +981,24 @@ export function claveBloqueos(barberiaId: string) {
 const claveAgendaBarberia = (barberiaId: string) =>
   [...claveBarberia(barberiaId), 'agenda'] as const;
 
-// Los que tocan desde hoy en adelante: los pasados ya no se pueden quitar con sentido.
-export async function consultarBloqueos(barberiaId: string, desde: string): Promise<Bloqueo[]> {
+// Los que tocan desde hoy en adelante: `barberoId` filtra en la API para no mezclar bloqueos de
+// otros barberos cuando el usuario es propietario (D-150).
+export async function consultarBloqueos(
+  barberiaId: string,
+  barberoId: string,
+  desde: string,
+): Promise<Bloqueo[]> {
   const { datos } = await pedir<Bloqueo[]>(
-    `/barberias/${encodeURIComponent(barberiaId)}/bloqueos?desde=${desde}&pagina=1&limite=${LIMITE_BLOQUEOS}`,
+    `/barberias/${encodeURIComponent(barberiaId)}/bloqueos?desde=${desde}&barberoId=${encodeURIComponent(barberoId)}&pagina=1&limite=${LIMITE_BLOQUEOS}`,
     { autenticado: true },
   );
   return datos;
 }
 
-export function useBloqueos(barberiaId: string, desde: string) {
+export function useBloqueos(barberiaId: string, barberoId: string, desde: string) {
   return useQuery({
-    queryKey: [...claveBloqueos(barberiaId), desde],
-    queryFn: () => consultarBloqueos(barberiaId, desde),
+    queryKey: [...claveBloqueos(barberiaId), barberoId, desde],
+    queryFn: () => consultarBloqueos(barberiaId, barberoId, desde),
   });
 }
 
@@ -1004,7 +1014,7 @@ function useInvalidarAgenda(barberiaId: string) {
 export function useCrearBloqueo(barberiaId: string) {
   const invalidar = useInvalidarAgenda(barberiaId);
   return useMutation({
-    mutationFn: async (cuerpo: CrearBloqueo) => {
+    mutationFn: async (cuerpo: EntradaCrearBloqueoApp) => {
       const { datos } = await pedir<Bloqueo>(
         `/barberias/${encodeURIComponent(barberiaId)}/bloqueos`,
         { metodo: 'POST', cuerpo, autenticado: true },

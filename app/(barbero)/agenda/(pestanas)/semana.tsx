@@ -112,17 +112,12 @@ function datoDerechoDeDia({
 
 export default function Semana() {
   const { activa } = useSesion();
-  // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  // El layout ya exige una membresía de barbero con barberoId (AUT-09, D-150).
+  if (!activa || !activa.barberoId) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  const barberoId = activa.barberoId;
   return (
     <ConZona barberiaId={activa.barberia.id}>
-      {(zona) => (
-        <AgendaSemana
-          barberiaId={activa.barberia.id}
-          barberoId={activa.barberoId ?? null}
-          zona={zona}
-        />
-      )}
+      {(zona) => <AgendaSemana barberiaId={activa.barberia.id} barberoId={barberoId} zona={zona} />}
     </ConZona>
   );
 }
@@ -219,7 +214,7 @@ function AgendaSemana({
   zona,
 }: {
   barberiaId: string;
-  barberoId: string | null;
+  barberoId: string;
   zona: string;
 }) {
   const router = useRouter();
@@ -240,7 +235,7 @@ function AgendaSemana({
   const semana = semanaDesplazada(hoy, desplazamiento);
   const esSemanaActual = desplazamiento === 0;
   const esSemanaPasada = desplazamiento < 0;
-  const consulta = useAgenda(barberiaId, semana, { otraSemana: !esSemanaActual });
+  const consulta = useAgenda(barberiaId, { ...semana, barberoId }, { otraSemana: !esSemanaActual });
   // Horario habitual en segundo plano (D-113): si aún no carga o falla sin conexión, se respalda
   // con la regla de 24 h sin bloquear ni mostrar error.
   const consultaHorarios = useHorariosBarbero(barberiaId);

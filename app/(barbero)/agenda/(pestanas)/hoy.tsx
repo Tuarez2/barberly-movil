@@ -75,15 +75,17 @@ const ALTOS_ESQUELETO = [42, 66, 66, 42];
 
 export default function Hoy() {
   const { perfil, activa } = useSesion();
-  // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!perfil || !activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  // El layout ya exige una membresía de barbero (BARBERO o PROPIETARIO que atiende) con barberoId.
+  if (!perfil || !activa || !activa.barberoId)
+    return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  const barberoId = activa.barberoId;
   return (
     <ConZona barberiaId={activa.barberia.id}>
       {(zona) => (
         <AgendaDia
           nombre={primerNombre(perfil)}
           barberiaId={activa.barberia.id}
-          barberoId={activa.barberoId}
+          barberoId={barberoId}
           zona={zona}
         />
       )}
@@ -99,7 +101,7 @@ function AgendaDia({
 }: {
   nombre: string;
   barberiaId: string;
-  barberoId: string | null;
+  barberoId: string;
   zona: string;
 }) {
   const router = useRouter();
@@ -128,9 +130,9 @@ function AgendaDia({
   const fecha = esFechaValida(parametros.fecha) ? parametros.fecha : hoy;
   const esHoy = fecha === hoy;
   const pausaAbierta = esHoy && Boolean(parametros.pausa && parametros.pausa !== pausaCerrada);
-  const consulta = useAgenda(barberiaId, { fecha });
+  const consulta = useAgenda(barberiaId, { fecha, barberoId });
   // AGE-11, RN-20: acceso a Citas sin cerrar solo si hay alguna; abre la primera cita sin cerrar.
-  const consultaSinCerrar = useCitasSinCerrar(barberiaId, hoy);
+  const consultaSinCerrar = useCitasSinCerrar(barberiaId, barberoId, hoy);
   const sinCerrar = consultaSinCerrar.citas.length;
   const primeraSinCerrar = consultaSinCerrar.citas[0];
 
@@ -139,10 +141,10 @@ function AgendaDia({
     if (!esHoy || !enLinea || !consulta.isSuccess) return;
     const manana = sumarDias(hoy, 1);
     void clienteConsultas.prefetchQuery({
-      queryKey: claveAgenda(barberiaId, { fecha: manana }),
-      queryFn: () => consultarAgenda(barberiaId, { fecha: manana }),
+      queryKey: claveAgenda(barberiaId, { fecha: manana, barberoId }),
+      queryFn: () => consultarAgenda(barberiaId, { fecha: manana, barberoId }),
     });
-  }, [esHoy, enLinea, consulta.isSuccess, barberiaId, hoy, clienteConsultas]);
+  }, [esHoy, enLinea, consulta.isSuccess, barberiaId, barberoId, hoy, clienteConsultas]);
 
   const abrirCita = (cita: CitaAgenda, ficha = false) =>
     router.push({
@@ -546,6 +548,7 @@ function AgendaDia({
           visible={pausaAbierta}
           alCerrar={() => setPausaCerrada(parametros.pausa)}
           barberiaId={barberiaId}
+          barberoId={barberoId}
           fecha={fecha}
           zona={zona}
           ahora={ahora}

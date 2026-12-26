@@ -49,15 +49,16 @@ const ALTO_FRANJA_DISPONIBILIDAD = 8;
 
 export default function Disponibilidad() {
   const { activa, puedeEditarHorario } = useSesion();
-  // El layout ya exige una membresía BARBERO elegida (AUT-09).
-  if (!activa) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  // El layout ya exige una membresía de barbero con barberoId (AUT-09, D-150).
+  if (!activa || !activa.barberoId) return <PantallaCarga mensaje={textos.cargaAgenda} />;
+  const barberoId = activa.barberoId;
   // T8.45: fechas y horas en la zonaHoraria de la barbería; sin ella, carga o error (sin suponerla).
   return (
     <ConZona barberiaId={activa.barberia.id}>
       {(zona) => (
         <ContenidoDisponibilidad
           barberiaId={activa.barberia.id}
-          barberoId={activa.barberoId}
+          barberoId={barberoId}
           puedeEditarHorario={puedeEditarHorario}
           zona={zona}
         />
@@ -80,7 +81,7 @@ function ContenidoDisponibilidad({
   zona,
 }: {
   barberiaId: string;
-  barberoId: string | null;
+  barberoId: string;
   puedeEditarHorario: boolean;
   zona: string;
 }) {

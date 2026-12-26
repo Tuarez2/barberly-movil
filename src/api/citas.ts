@@ -681,7 +681,7 @@ export function citasSinCerrar(agenda: Agenda | undefined): CitaAgenda[] {
 }
 
 // `hoy` es la fecha local AAAA-MM-DD (hoyLocal): Hoy y Citas sin cerrar comparten la consulta.
-export function useCitasSinCerrar(barberiaId: string, hoy: string) {
-  const consulta = useAgenda(barberiaId, rangoSinCerrar(hoy));
+export function useCitasSinCerrar(barberiaId: string, barberoId: string, hoy: string) {
+  const consulta = useAgenda(barberiaId, { ...rangoSinCerrar(hoy), barberoId });
   return { consulta, citas: citasSinCerrar(consulta.data) };
 }

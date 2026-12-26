@@ -544,7 +544,10 @@ describe('Mi disponibilidad Premium (pantalla, T10.139)', () => {
       zonaHoraria: ZONA_GUAYAQUIL,
     });
     clienteConCache.setQueryData(claveHorarios(BARBERIA_ID), HORARIOS_MAQUETA);
-    clienteConCache.setQueryData([...claveBloqueos(BARBERIA_ID), '2026-12-23'], [bloqueoPropio]);
+    clienteConCache.setQueryData(
+      [...claveBloqueos(BARBERIA_ID), BARBERO_ID, '2026-12-23'],
+      [bloqueoPropio],
+    );
     await renderizar(<Disponibilidad />, clienteConCache);
 
     expect(await screen.findByTestId('lista-horario-semanal')).toBeTruthy();
