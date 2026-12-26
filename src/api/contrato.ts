@@ -4726,6 +4726,7 @@ export const esquemaConsultaResumen = z.strictObject(
 export type ConsultaResumen = z.infer<typeof esquemaConsultaResumen>;
 
 export const TIPOS_AVISO_RESUMEN = [
+  'DEVOLUCIONES_PENDIENTES',
   'CITAS_FUERA_DE_HORARIO',
   'CITAS_SIN_CERRAR',
   'INVITACION_PENDIENTE',
@@ -4756,11 +4757,41 @@ export const esquemaComparacionSemanaAnterior = z.object({
   citasAnterior: z.number().int().nonnegative(),
   ingresosActual: z.string().regex(/^\d+\.\d{2}$/),
   ingresosAnterior: z.string().regex(/^\d+\.\d{2}$/),
-  ocupacionActual: z.number().int().min(0).max(100),
-  ocupacionAnterior: z.number().int().min(0).max(100),
 });
 
 export type ComparacionSemanaAnterior = z.infer<typeof esquemaComparacionSemanaAnterior>;
+
+export const esquemaDineroResumen = z.object({
+  anticiposCobrados: z.string().regex(/^\d+\.\d{2}$/),
+  cobradoEnLocal: z.string().regex(/^\d+\.\d{2}$/),
+  porCobrar: z.string().regex(/^\d+\.\d{2}$/),
+  esperado: z.string().regex(/^\d+\.\d{2}$/),
+});
+
+export type DineroResumen = z.infer<typeof esquemaDineroResumen>;
+
+export const esquemaOcupacionMinutos = z.object({
+  reservados: z.number().int().nonnegative(),
+  laborables: z.number().int().nonnegative(),
+});
+
+export type OcupacionMinutos = z.infer<typeof esquemaOcupacionMinutos>;
+
+export const ESTADOS_ANTICIPO_RESUMEN = ['PAGADO', 'PENDIENTE'] as const;
+
+export const esquemaAnticipoCitaResumen = z.object({
+  estado: z.enum(ESTADOS_ANTICIPO_RESUMEN),
+  monto: z.string().regex(/^\d+\.\d{2}$/),
+  venceEn: z.iso.datetime().nullable(),
+});
+
+export const esquemaCitaProximaResumen = esquemaCitaAgenda.extend({
+  precioReserva: z.string().regex(/^\d+\.\d{2}$/),
+  anticipo: esquemaAnticipoCitaResumen.nullable(),
+});
+
+export type AnticipoCitaResumen = z.infer<typeof esquemaAnticipoCitaResumen>;
+export type CitaProximaResumen = z.infer<typeof esquemaCitaProximaResumen>;
 
 export const esquemaResumenDia = z.object({
   fecha: z.string().regex(FORMATO_FECHA_LOCAL),
@@ -4768,15 +4799,18 @@ export const esquemaResumenDia = z.object({
     total: z.number().int().nonnegative(),
     completadas: z.number().int().nonnegative(),
     porAtender: z.number().int().nonnegative(),
+    porCerrar: z.number().int().nonnegative(),
     canceladas: z.number().int().nonnegative(),
     ausentes: z.number().int().nonnegative(),
   }),
   ingresos: z.string().regex(/^\d+\.\d{2}$/), // RN-37
   ingresosEsperados: z.string().regex(/^\d+\.\d{2}$/), // cobrado + PENDIENTE vigente y CONFIRMADA del dia
+  dinero: esquemaDineroResumen,
   ocupacion: z.number().int().min(0).max(100),
+  ocupacionMinutos: esquemaOcupacionMinutos,
   serieSemanal: z.array(esquemaPuntoSerieSemanal).length(7),
   comparacionSemanaAnterior: esquemaComparacionSemanaAnterior,
-  proximas: z.array(esquemaCitaAgenda),
+  proximas: z.array(esquemaCitaProximaResumen),
   avisos: z.array(esquemaAvisoResumen),
 });
 
