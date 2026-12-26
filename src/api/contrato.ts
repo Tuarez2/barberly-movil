@@ -326,6 +326,22 @@ export const esquemaCerrarSesiones = z.strictObject(
 
 export type EntradaCerrarSesiones = z.infer<typeof esquemaCerrarSesiones>;
 
+// D-154 (T10.352): sesiones vigentes del usuario (GET /usuarios/yo/sesiones).
+// Nunca incluye tokens, hashes, IP ni ubicacion.
+export const CLIENTES_SESION = ['APP', 'PANEL'] as const;
+export const esquemaClienteSesion = z.enum(CLIENTES_SESION);
+export type ClienteSesion = z.infer<typeof esquemaClienteSesion>;
+
+export const esquemaSesionAbierta = z.object({
+  sesionId: z.uuid(),
+  cliente: esquemaClienteSesion,
+  dispositivo: z.string().nullable(),
+  iniciadaEn: z.iso.datetime(),
+  ultimoUsoEn: z.iso.datetime(),
+  esActual: z.boolean(),
+});
+export type SesionAbierta = z.infer<typeof esquemaSesionAbierta>;
+
 // D-14, D-40: la forma de la sesion que guardan la app y el panel.
 export interface DatosSesion {
   usuario: UsuarioSesion;
@@ -3090,13 +3106,19 @@ export const esquemaCuentaPagos = z.object({
   terminacionPayphone: z.string().length(4).nullable(),
 });
 export type CuentaPagos = z.infer<typeof esquemaCuentaPagos>;
+const esquemaIdTokenCuentaPagos = z
+  .string({ error: 'El ID token es obligatorio' })
+  .min(1, 'El ID token es obligatorio')
+  .max(4096, 'El ID token no es válido');
+
 export const esquemaEntradaCuentaPagos = z.discriminatedUnion('proveedor', [
-  z.strictObject({ proveedor: z.literal('simulada') }),
+  z.strictObject({ proveedor: z.literal('simulada'), idToken: esquemaIdTokenCuentaPagos }),
   z.strictObject({
     proveedor: z.literal('payphone'),
     token: z.string().regex(/^[!-~]{8,4096}$/),
     tienda: z.string().regex(/^[A-Za-z0-9_-]{5,120}$/),
     pruebas: z.literal(true),
+    idToken: esquemaIdTokenCuentaPagos,
   }),
 ]);
 export type EntradaCuentaPagos = z.infer<typeof esquemaEntradaCuentaPagos>;
