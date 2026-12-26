@@ -26,21 +26,68 @@ import { haptica } from '@/utilidades/haptica';
 const t = textos.verificarCorreo;
 
 export const INTERVALO_AUTO_COMPROBACION_MS = 5_000;
+export const ESPERA_REENVIO_SEGUNDOS = 60;
+
+function calcularEsperaHasta(envio?: string, ultimoEnvioEn?: string): number {
+  if (envio === 'fallo') return 0;
+  const marca = Number(ultimoEnvioEn);
+  if (Number.isFinite(marca) && marca > 0) {
+    const vence = marca + ESPERA_REENVIO_SEGUNDOS * 1_000;
+    return vence > Date.now() ? vence : 0;
+  }
+  return envio === 'enviado' ? Date.now() + ESPERA_REENVIO_SEGUNDOS * 1_000 : 0;
+}
+
+function segundosDesde(esperaHasta: number): number {
+  if (esperaHasta <= 0) return 0;
+  const restanteMs = esperaHasta - Date.now();
+  return restanteMs > 0 ? Math.min(ESPERA_REENVIO_SEGUNDOS, Math.ceil(restanteMs / 1_000)) : 0;
+}
 
 export default function VerificarCorreo() {
   const router = useRouter();
   const frenar = useFreno();
   const { colores } = useTema();
-  const { correo } = useLocalSearchParams<{ correo?: string }>();
+  const { correo, envio, ultimoEnvioEn } = useLocalSearchParams<{
+    correo?: string;
+    envio?: string;
+    ultimoEnvioEn?: string;
+  }>();
   const [sinVerificar, setSinVerificar] = useState(false);
+  const [envioInicialFallido, setEnvioInicialFallido] = useState(envio === 'fallo');
+  const [esperaHasta, setEsperaHasta] = useState(() => calcularEsperaHasta(envio, ultimoEnvioEn));
+  const [segundosRestantes, setSegundosRestantes] = useState(() => segundosDesde(esperaHasta));
   const esAutomaticaRef = useRef(false);
   const ultimaComprobacionRef = useRef(0);
   const estadoAppRef = useRef<string>(AppState.currentState ?? 'active');
 
+  useEffect(() => {
+    const actualizar = () => {
+      const restantes = segundosDesde(esperaHasta);
+      setSegundosRestantes(restantes);
+      if (restantes === 0 && esperaHasta > 0) setEsperaHasta(0);
+    };
+    actualizar();
+    if (esperaHasta <= 0) return;
+    const intervalo = setInterval(actualizar, 1_000);
+    return () => clearInterval(intervalo);
+  }, [esperaHasta]);
+
   const reenvio = useMutation({
     mutationFn: reenviarVerificacion,
-    onSuccess: () => haptica.exito(),
-    onError: () => haptica.error(),
+    onSuccess: () => {
+      setEnvioInicialFallido(false);
+      setEsperaHasta(Date.now() + ESPERA_REENVIO_SEGUNDOS * 1_000);
+      haptica.exito();
+    },
+    onError: (error) => {
+      if (esDemasiadosIntentos(error)) {
+        setEsperaHasta((actual) =>
+          actual > Date.now() ? actual : Date.now() + ESPERA_REENVIO_SEGUNDOS * 1_000,
+        );
+      }
+      haptica.error();
+    },
   });
   const comprobacion = useAcceso(comprobarVerificacion, {
     alFaltarVerificacion: () => {
@@ -84,10 +131,14 @@ export default function VerificarCorreo() {
       mensaje={mensajeDeError(ultimoError, MENSAJES_ACCESO)}
       testID="aviso-verificar-correo"
     />
+  ) : envioInicialFallido ? (
+    <Aviso tipo="error" mensaje={t.errorEnvio} testID="aviso-envio-fallido" />
   ) : sinVerificar ? (
     <Aviso mensaje={t.sinVerificar} testID="aviso-sin-verificar" />
   ) : reenvio.isSuccess ? (
     <Aviso tipo="informacion" mensaje={t.reenviado} testID="aviso-reenviado" />
+  ) : envio === 'reciente' ? (
+    <Aviso tipo="informacion" mensaje={t.yaEnviadoReciente} testID="aviso-ya-enviado" />
   ) : null;
 
   return (
@@ -117,12 +168,14 @@ export default function VerificarCorreo() {
         testID="boton-ya-verifique"
       />
       <Boton
-        etiqueta={t.reenviar}
+        etiqueta={segundosRestantes > 0 ? t.reenviarEn(segundosRestantes) : t.reenviar}
         tipo="secundario"
+        deshabilitado={ocupado || segundosRestantes > 0}
         cargando={reenvio.isPending}
         etiquetaEnCurso={textos.enCurso.enviando}
         alPresionar={() => {
           setSinVerificar(false);
+          setEnvioInicialFallido(false);
           comprobacion.reset();
           reenvio.mutate();
         }}

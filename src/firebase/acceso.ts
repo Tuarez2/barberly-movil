@@ -49,8 +49,16 @@ export class ErrorAcceso extends Error {
   }
 }
 
+export type EstadoEnvioVerificacion = 'enviado' | 'fallo' | 'reciente';
+
 export type ResultadoAcceso =
-  { tipo: 'sesion'; datos: DatosSesionFirebase } | { tipo: 'verificar-correo'; correo: string };
+  | { tipo: 'sesion'; datos: DatosSesionFirebase }
+  | {
+      tipo: 'verificar-correo';
+      correo: string;
+      envio?: EstadoEnvioVerificacion;
+      ultimoEnvioEn?: number | null;
+    };
 
 let auth: Auth | undefined;
 
@@ -110,24 +118,21 @@ async function ultimoEnvioVerificacion(correo: string): Promise<number | null> {
   return Number.isFinite(ms) && ms > 0 ? ms : null;
 }
 
-async function registrarEnvioVerificacion(correo: string): Promise<void> {
+async function registrarEnvioVerificacion(correo: string, ahora: number): Promise<void> {
   if (!correo.trim()) return;
-  await SecureStore.setItemAsync(claveEnvioVerificacion(correo), String(Date.now())).catch(
+  await SecureStore.setItemAsync(claveEnvioVerificacion(correo), String(ahora)).catch(
     () => undefined,
   );
 }
 
-async function debeEnviarVerificacionEnLogin(correo: string): Promise<boolean> {
-  const ultimo = await ultimoEnvioVerificacion(correo);
-  if (ultimo === null) return true;
-  return Date.now() - ultimo > INTERVALO_REENVIO_VERIFICACION_MS;
-}
-
-// D-81: la API genera el enlace con firebase-admin y envia el correo propio hacia /accion-cuenta.
-async function enviarVerificacionYRegistrar(usuario: User): Promise<void> {
-  const idToken = await usuario.getIdToken();
+// D-81, D-151: fuerza renovacion del token para incluir el displayName recien guardado antes de
+// enviar el correo propio hacia /accion-cuenta. Solo registra la marca de tiempo si el envio salio bien.
+async function enviarVerificacionYRegistrar(usuario: User): Promise<number> {
+  const idToken = await usuario.getIdToken(true);
   await solicitarCorreoVerificacion(idToken);
-  await registrarEnvioVerificacion(usuario.email ?? '');
+  const ahora = Date.now();
+  await registrarEnvioVerificacion(usuario.email ?? '', ahora);
+  return ahora;
 }
 
 interface OpcionesCanje {
@@ -155,9 +160,24 @@ async function canjear(usuario: User, opciones: OpcionesCanje = {}): Promise<Res
       const modo = opciones.modoVerificacion ?? 'nunca';
       // Evita invalidar enlaces recientes en cada intento de inicio de sesión.
       if (modo === 'siempre') {
-        await enviarVerificacionYRegistrar(usuario).catch(() => undefined);
-      } else if (modo === 'si-vencio' && (await debeEnviarVerificacionEnLogin(correo))) {
-        await enviarVerificacionYRegistrar(usuario).catch(() => undefined);
+        try {
+          const ultimoEnvioEn = await enviarVerificacionYRegistrar(usuario);
+          return { tipo: 'verificar-correo', correo, envio: 'enviado', ultimoEnvioEn };
+        } catch {
+          return { tipo: 'verificar-correo', correo, envio: 'fallo', ultimoEnvioEn: null };
+        }
+      }
+      if (modo === 'si-vencio') {
+        const ultimo = await ultimoEnvioVerificacion(correo);
+        if (ultimo !== null && Date.now() - ultimo <= INTERVALO_REENVIO_VERIFICACION_MS) {
+          return { tipo: 'verificar-correo', correo, envio: 'reciente', ultimoEnvioEn: ultimo };
+        }
+        try {
+          const ultimoEnvioEn = await enviarVerificacionYRegistrar(usuario);
+          return { tipo: 'verificar-correo', correo, envio: 'enviado', ultimoEnvioEn };
+        } catch {
+          return { tipo: 'verificar-correo', correo, envio: 'fallo', ultimoEnvioEn: null };
+        }
       }
       return { tipo: 'verificar-correo', correo };
     }
