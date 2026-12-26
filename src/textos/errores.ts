@@ -66,7 +66,11 @@ const MENSAJES: Record<string, string> = {
   REAUTENTICACION_REQUERIDA:
     'Tu confirmación venció. Vuelve a confirmar tu identidad e intenta de nuevo.',
   PROPIETARIO_CON_BARBERIA_ACTIVA:
-    'Eres propietario de una barbería activa. Ciérrala o transfiérela desde el panel web antes de eliminar tu cuenta.',
+    'Eres propietario activo de una barbería activa. Ciérrala o transfiere su propiedad desde Barbería en el panel web antes de eliminar tu cuenta.',
+  BARBERIA_CON_PENDIENTES:
+    'Hay citas vigentes, devoluciones o pagos pendientes que impiden completar esta acción.',
+  PLAZO_REAPERTURA_VENCIDO: 'Ya venció el plazo de 90 días para reabrir esta barbería.',
+  TRANSFERENCIA_PENDIENTE: 'Ya existe una solicitud de transferencia pendiente para esta barbería.',
   CUENTA_BARBERO_CON_CITAS:
     'Tienes citas futuras como barbero. Cancélalas o coordina con tu barbería antes de eliminar tu cuenta.',
   // Pausar barbería y cambiar servicio (E4D.H, D-83, RN-PAU-A, RN-CS-B).

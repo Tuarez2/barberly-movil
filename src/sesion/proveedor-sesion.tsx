@@ -22,6 +22,7 @@ import { debeElegirUso } from './perfil-requerido';
 import { CLAVE_PERFIL } from '@/api/claves-sesion';
 import {
   ErrorApi,
+  escucharBarberiaNoEncontrada,
   escucharSesionInvalida,
   escucharTerminosPendientes,
   renovarSesion,
@@ -104,6 +105,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [guardada, setGuardada] = useState<string | null | undefined>(undefined);
   // D-73: verdadero si se arrancó sin red con el perfil guardado y falta renovar el token.
   const renovacionPendienteRef = useRef(false);
+  // D-153 (T10.351): evita recargas repetidas si varias consultas devuelven 404 al perder membresia.
+  const recuperandoBarberiaRef = useRef<Set<string>>(new Set());
 
   // HU-AUT-02, D-73: con una sesion vigente, al reabrir la app sigue dentro. Si renovarSesion no
   // pudo saberlo (red, tiempo agotado, 429 o 500; D-140) pero hay token y perfil guardado de ese
@@ -215,9 +218,44 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       );
       void clienteConsultas.invalidateQueries({ queryKey: CLAVE_PERFIL });
     });
+    escucharBarberiaNoEncontrada((barberiaId) => {
+      const perfilActual = clienteConsultas.getQueryData<PerfilUsuario>(CLAVE_PERFIL);
+      const teniaMembresia = perfilActual?.membresias.some(
+        (m) => m.barberia.id.toLowerCase() === barberiaId,
+      );
+      if (!teniaMembresia || recuperandoBarberiaRef.current.has(barberiaId)) return;
+      recuperandoBarberiaRef.current.add(barberiaId);
+      void clienteConsultas
+        .fetchQuery({
+          queryKey: CLAVE_PERFIL,
+          queryFn: consultarPerfil,
+          staleTime: 0,
+        })
+        .then((actualizado) => {
+          const sigueActiva = actualizado.membresias.some(
+            (m) => m.barberia.id.toLowerCase() === barberiaId,
+          );
+          if (!sigueActiva) {
+            clienteConsultas.removeQueries({
+              predicate: (consulta) =>
+                Array.isArray(consulta.queryKey) && consulta.queryKey.includes(barberiaId),
+            });
+            const algunaBarbero = actualizado.membresias.some((m) => m.barberoId !== null);
+            if (!algunaBarbero) {
+              void almacenSesion.olvidarMembresiaActiva().catch(() => undefined);
+              setGuardada(null);
+            }
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          recuperandoBarberiaRef.current.delete(barberiaId);
+        });
+    });
     return () => {
       escucharSesionInvalida(undefined);
       escucharTerminosPendientes(undefined);
+      escucharBarberiaNoEncontrada(undefined);
     };
   }, [clienteConsultas]);
 

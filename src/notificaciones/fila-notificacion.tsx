@@ -36,6 +36,15 @@ export function presentacionIconoAviso(
   if (tipo === 'BLOQUEO_RECHAZADO') {
     return { icono: 'candado', color: colores.colorError };
   }
+  if (tipo === 'BARBERIA_CERRADA') {
+    return { icono: 'candado', color: colores.colorTextoSecundario };
+  }
+  if (tipo === 'BARBERIA_REABIERTA') {
+    return { icono: 'calendario', color: colores.colorTextoSecundario };
+  }
+  if (tipo === 'TRANSFERENCIA_PROPIEDAD') {
+    return { icono: 'intercambio', color: colores.colorTextoSecundario };
+  }
   if (tipo === 'RESENA_SOLICITADA') {
     return { icono: 'estrella', color: colores.colorAcentoTexto };
   }

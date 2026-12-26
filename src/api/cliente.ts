@@ -60,6 +60,9 @@ interface OpcionesPedido {
 
 let alSesionInvalida: (() => void) | undefined;
 let alTerminosPendientes: (() => void) | undefined;
+let alBarberiaNoEncontrada: ((barberiaId: string) => void) | undefined;
+
+const PATRON_BARBERIA_ACTIVA = /^\/barberias\/([0-9a-f-]{36})(?:\/|$|[?])/i;
 
 // El proveedor de sesion se entera cuando la renovacion falla y vuelve a la Bienvenida.
 export function escucharSesionInvalida(funcion: (() => void) | undefined): void {
@@ -70,6 +73,14 @@ export function escucharSesionInvalida(funcion: (() => void) | undefined): void 
 // las guardias lleven a "Aceptar terminos" sin mostrar el error ni borrar la sesion.
 export function escucharTerminosPendientes(funcion: (() => void) | undefined): void {
   alTerminosPendientes = funcion;
+}
+
+// D-153 (T10.351): si un barbero pierde su membresia o cierran su barberia con la app abierta,
+// un 404 en /barberias/:id/... dispara una recarga del perfil para salir limpio al modo cliente.
+export function escucharBarberiaNoEncontrada(
+  funcion: ((barberiaId: string) => void) | undefined,
+): void {
+  alBarberiaNoEncontrada = funcion;
 }
 
 async function enviar<T>(ruta: string, opciones: OpcionesPedido): Promise<RespuestaExito<T>> {
@@ -348,6 +359,19 @@ export async function pedir<T>(
     const terminosPendientes = error instanceof ErrorApi && error.codigo === 'TERMINOS_PENDIENTES';
     if (opciones.autenticado && terminosPendientes && !opciones.ignorarTerminosPendientes) {
       alTerminosPendientes?.();
+    }
+    // D-153 (T10.351): 404 en una ruta de barberia avisa para refrescar el perfil y salir limpio.
+    if (
+      opciones.autenticado &&
+      error instanceof ErrorApi &&
+      error.http === 404 &&
+      error.codigo === 'NO_ENCONTRADO' &&
+      almacenSesion.sesion() === sesion
+    ) {
+      const coincidencia = PATRON_BARBERIA_ACTIVA.exec(ruta);
+      if (coincidencia?.[1]) {
+        alBarberiaNoEncontrada?.(coincidencia[1].toLowerCase());
+      }
     }
     throw error;
   }

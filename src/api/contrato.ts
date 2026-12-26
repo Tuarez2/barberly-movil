@@ -397,9 +397,19 @@ export interface LimitesIa {
   simulacionesMensuales: number;
 }
 
+export interface BarberiaCerradaResumen {
+  id: string;
+  nombre: string;
+  cerradaEn: string;
+  reabrirHastaEn: string;
+}
+
 export interface PerfilUsuario extends UsuarioFirebase {
   consentimientoIaEn: string | null;
   membresias: MembresiaUsuario[];
+  // D-153 (T10.348): barberias cerradas voluntariamente por este propietario dentro del plazo de
+  // 90 dias para reabrir. Opcional para que versiones ya instaladas de la app no fallen.
+  barberiasCerradas?: BarberiaCerradaResumen[];
   // IA-07, D-76, D-102: simulaciones de "Pruebatelo" que le quedan este mes (sin bajar de 0) y el
   // inicio del mes siguiente en America/Guayaquil, en ISO UTC. El analisis no tiene contador.
   pruebasIaRestantes: number;
@@ -4435,6 +4445,9 @@ export const TIPOS_NOTIFICACION_PANEL = [
   'RESENA_REPORTADA',
   'CITAS_SIN_CERRAR',
   'BARBERIA_PAUSADA',
+  'BARBERIA_CERRADA', // D-153: cierre voluntario de la barberia
+  'BARBERIA_REABIERTA', // D-153: reapertura de la barberia
+  'TRANSFERENCIA_PROPIEDAD', // D-153: cambio o rechazo de transferencia de propiedad
   'RESUMEN_SEMANAL', // D-85: solo bandeja del panel
   'DEVOLUCION_ANTICIPO', // D-92: solo bandeja del panel
   'SUSCRIPCION', // D-94 a D-98: solo bandeja del panel
@@ -4456,6 +4469,9 @@ export const TIPOS_NOTIFICACION = [
   'RESENA_REPORTADA',
   'CITAS_SIN_CERRAR',
   'BARBERIA_PAUSADA',
+  'BARBERIA_CERRADA', // D-153: cierre voluntario de la barberia
+  'BARBERIA_REABIERTA', // D-153: reapertura de la barberia
+  'TRANSFERENCIA_PROPIEDAD', // D-153: cambio o rechazo de transferencia de propiedad
   'RESUMEN_SEMANAL', // D-85: solo bandeja del panel
   'DEVOLUCION_ANTICIPO', // D-92: solo bandeja del panel
   'SUSCRIPCION', // D-94 a D-98: solo bandeja del panel
@@ -5147,3 +5163,181 @@ export const esquemaRespuestaResumenSemanal = z.object({
 });
 
 export type RespuestaResumenSemanal = z.infer<typeof esquemaRespuestaResumenSemanal>;
+
+// ---------------------------------------------------------------------------------------------
+// Cerrar, reabrir y transferir propiedad de una barberia (E4D.BU, D-153, T10.348 a T10.351).
+
+export const DIAS_REAPERTURA_BARBERIA = 90;
+export const DIAS_VENCIMIENTO_TRANSFERENCIA = 7;
+export const CONFIRMACION_CERRAR_BARBERIA = 'CERRAR' as const;
+
+export const ESTADOS_TRANSFERENCIA = [
+  'PENDIENTE',
+  'ACEPTADA',
+  'RECHAZADA',
+  'CANCELADA',
+  'VENCIDA',
+] as const;
+
+export const esquemaTransferenciaBarberia = z.object({
+  id: z.uuid(),
+  barberiaId: z.uuid(),
+  correoDestino: z.string(),
+  seguirComoBarbero: z.boolean(),
+  estado: z.enum(ESTADOS_TRANSFERENCIA),
+  venceEn: z.iso.datetime(),
+  creadaEn: z.iso.datetime(),
+});
+
+export type TransferenciaBarberia = z.infer<typeof esquemaTransferenciaBarberia>;
+
+export const esquemaRespuestaTransferenciaBarberia = z.object({
+  datos: esquemaTransferenciaBarberia.nullable(),
+});
+
+export type RespuestaTransferenciaBarberia = z.infer<typeof esquemaRespuestaTransferenciaBarberia>;
+
+export const esquemaEstadoCierreBarberia = z.object({
+  puedeCerrar: z.boolean(),
+  puedeTransferir: z.boolean(),
+  puedeTransferirSinSeguirComoBarbero: z.boolean(),
+  propietarioAtiende: z.boolean(),
+  citasActivas: z.number().int().nonnegative(),
+  citasPasadasSinCerrar: z.number().int().nonnegative(),
+  devolucionesAbiertas: z.number().int().nonnegative(),
+  pagosSinConfirmar: z.number().int().nonnegative(),
+  citasConAnticipo: z.number().int().nonnegative(),
+  citasPropias: z.number().int().nonnegative(),
+  diasParaReabrir: z.number().int().positive(),
+  reabrirHastaEnSiCierraHoy: z.iso.datetime(),
+  transferenciaPendiente: esquemaTransferenciaBarberia.nullable(),
+});
+
+export type EstadoCierreBarberia = z.infer<typeof esquemaEstadoCierreBarberia>;
+
+export const esquemaRespuestaEstadoCierreBarberia = z.object({
+  datos: esquemaEstadoCierreBarberia,
+});
+
+export type RespuestaEstadoCierreBarberia = z.infer<typeof esquemaRespuestaEstadoCierreBarberia>;
+
+export const esquemaCerrarBarberia = z.strictObject(
+  {
+    idToken: z
+      .string({ error: 'Debes confirmar tu identidad para cerrar la barbería' })
+      .trim()
+      .min(1, 'Debes confirmar tu identidad para cerrar la barbería')
+      .max(4096, 'El token de confirmación no es válido'),
+    confirmacion: z.literal(CONFIRMACION_CERRAR_BARBERIA, {
+      error: 'Escribe CERRAR para confirmar',
+    }),
+  },
+  {
+    error: (problema) =>
+      problema.code === 'unrecognized_keys'
+        ? `Campos no permitidos: ${problema.keys.join(', ')}`
+        : 'Revisa los datos para cerrar la barbería',
+  },
+);
+
+export type EntradaCerrarBarberia = z.infer<typeof esquemaCerrarBarberia>;
+
+export const esquemaBarberiaCerrada = z.object({
+  id: z.uuid(),
+  nombre: z.string(),
+  cerradaEn: z.iso.datetime(),
+  reabrirHastaEn: z.iso.datetime(),
+});
+
+export type BarberiaCerrada = z.infer<typeof esquemaBarberiaCerrada>;
+
+export const esquemaRespuestaBarberiaCerrada = z.object({
+  datos: esquemaBarberiaCerrada,
+});
+
+export type RespuestaBarberiaCerrada = z.infer<typeof esquemaRespuestaBarberiaCerrada>;
+
+export const esquemaBarberiaReabierta = z.object({
+  id: z.uuid(),
+  nombre: z.string(),
+  publicada: z.boolean(),
+  activo: z.boolean(),
+});
+
+export type BarberiaReabierta = z.infer<typeof esquemaBarberiaReabierta>;
+
+export const esquemaRespuestaBarberiaReabierta = z.object({
+  datos: esquemaBarberiaReabierta,
+});
+
+export type RespuestaBarberiaReabierta = z.infer<typeof esquemaRespuestaBarberiaReabierta>;
+
+export const esquemaCrearTransferenciaBarberia = z.strictObject(
+  {
+    correoDestino: esquemaCorreo,
+    seguirComoBarbero: z.boolean({ error: 'Indica si quieres seguir como barbero' }).default(false),
+    idToken: z
+      .string({ error: 'Debes confirmar tu identidad para transferir la barbería' })
+      .trim()
+      .min(1, 'Debes confirmar tu identidad para transferir la barbería')
+      .max(4096, 'El token de confirmación no es válido'),
+  },
+  {
+    error: (problema) =>
+      problema.code === 'unrecognized_keys'
+        ? `Campos no permitidos: ${problema.keys.join(', ')}`
+        : 'Revisa los datos para transferir la barbería',
+  },
+);
+
+export type EntradaCrearTransferenciaBarberia = z.infer<typeof esquemaCrearTransferenciaBarberia>;
+
+export const esquemaTransferenciaRecibida = z.object({
+  id: z.uuid(),
+  barberia: z.object({ id: z.uuid(), nombre: z.string() }),
+  transferidaPor: z.object({ nombre: z.string() }),
+  venceEn: z.iso.datetime(),
+  creadaEn: z.iso.datetime(),
+});
+
+export type TransferenciaRecibida = z.infer<typeof esquemaTransferenciaRecibida>;
+
+export const esquemaRespuestaTransferenciasMias = z.object({
+  datos: z.array(esquemaTransferenciaRecibida),
+});
+
+export type RespuestaTransferenciasMias = z.infer<typeof esquemaRespuestaTransferenciasMias>;
+
+export const esquemaAceptarTransferencia = z.strictObject(
+  {
+    idToken: z
+      .string({ error: 'Debes confirmar tu identidad para aceptar la transferencia' })
+      .trim()
+      .min(1, 'Debes confirmar tu identidad para aceptar la transferencia')
+      .max(4096, 'El token de confirmación no es válido'),
+  },
+  {
+    error: (problema) =>
+      problema.code === 'unrecognized_keys'
+        ? `Campos no permitidos: ${problema.keys.join(', ')}`
+        : 'Revisa los datos para aceptar la transferencia',
+  },
+);
+
+export type EntradaAceptarTransferencia = z.infer<typeof esquemaAceptarTransferencia>;
+
+export const esquemaTransferenciaAceptada = z.object({
+  id: z.uuid(),
+  barberia: z.object({ id: z.uuid(), nombre: z.string() }),
+  membresiaId: z.uuid(),
+  publicada: z.boolean(),
+  anticipoDesactivado: z.boolean(),
+});
+
+export type TransferenciaAceptada = z.infer<typeof esquemaTransferenciaAceptada>;
+
+export const esquemaRespuestaTransferenciaAceptada = z.object({
+  datos: esquemaTransferenciaAceptada,
+});
+
+export type RespuestaTransferenciaAceptada = z.infer<typeof esquemaRespuestaTransferenciaAceptada>;

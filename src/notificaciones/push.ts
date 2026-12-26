@@ -46,13 +46,27 @@ export type DatosAviso =
       tipo: TipoAvisoBloqueo;
       barberiaId: string;
       bloqueoId: string;
+    }
+  | {
+      tipo: TipoAvisoPropiedad;
+      barberiaId: string;
     };
 
 export type TipoAvisoBloqueo = 'BLOQUEO_CREADO' | 'BLOQUEO_POR_APROBAR' | 'BLOQUEO_RECHAZADO';
+export type TipoAvisoPropiedad =
+  'BARBERIA_CERRADA' | 'BARBERIA_REABIERTA' | 'TRANSFERENCIA_PROPIEDAD';
 
 function esTipoBloqueo(tipo: unknown): tipo is TipoAvisoBloqueo {
   return (
     tipo === 'BLOQUEO_CREADO' || tipo === 'BLOQUEO_POR_APROBAR' || tipo === 'BLOQUEO_RECHAZADO'
+  );
+}
+
+function esTipoPropiedad(tipo: unknown): tipo is TipoAvisoPropiedad {
+  return (
+    tipo === 'BARBERIA_CERRADA' ||
+    tipo === 'BARBERIA_REABIERTA' ||
+    tipo === 'TRANSFERENCIA_PROPIEDAD'
   );
 }
 
@@ -200,6 +214,9 @@ function esDatosAviso(datos: unknown): datos is DatosAviso {
   if (esTipoBloqueo(tipo)) {
     return esUuid(registro.barberiaId) && esUuid(registro.bloqueoId);
   }
+  if (esTipoPropiedad(tipo)) {
+    return esUuid(registro.barberiaId);
+  }
   return false;
 }
 
@@ -243,7 +260,11 @@ export interface OpcionesAccionAviso {
 // datos válidos (reutiliza esDatosAviso sin duplicar validaciones). Para HORARIO_LIBERADO compara
 // contra el día local del dispositivo usando fechaLocal de @/utilidades/fechas (nunca UTC).
 export function accionDeAviso(datos: unknown, opciones: OpcionesAccionAviso): string | null {
-  if (opciones.comoBarbero || !esDatosAviso(datos)) return null;
+  if (!esDatosAviso(datos)) return null;
+  if (datos.tipo === 'BARBERIA_REABIERTA') {
+    return opciones.comoBarbero ? textos.notificaciones.acciones.verAgenda : null;
+  }
+  if (opciones.comoBarbero) return null;
   if (datos.tipo === 'HORARIO_LIBERADO') {
     const hoyLocal = fechaLocal(
       opciones.ahora ?? new Date(),
@@ -277,7 +298,17 @@ export function datosTocaVolver(datos: unknown): DatosTocaVolver | null {
 // (E4D.B, D-70). Los avisos de bloqueo al propietario abren el panel (abreElPanel), no una ruta.
 export function destinoDeAviso(datos: unknown, comoBarbero: boolean): Href | null {
   if (!esDatosAviso(datos)) return null;
-  if (datos.tipo === 'BLOQUEO_CREADO' || datos.tipo === 'BLOQUEO_POR_APROBAR') return null;
+  if (
+    datos.tipo === 'BLOQUEO_CREADO' ||
+    datos.tipo === 'BLOQUEO_POR_APROBAR' ||
+    datos.tipo === 'BARBERIA_CERRADA' ||
+    datos.tipo === 'TRANSFERENCIA_PROPIEDAD'
+  ) {
+    return null;
+  }
+  if (datos.tipo === 'BARBERIA_REABIERTA') {
+    return comoBarbero ? '/agenda/hoy' : null;
+  }
   if (comoBarbero) {
     if (
       datos.tipo === 'CITA_CREADA' ||

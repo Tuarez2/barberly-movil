@@ -2254,6 +2254,7 @@ export const textos = {
     sinLeer: 'Sin leer',
     acciones: {
       verHorarios: 'Ver horarios',
+      verAgenda: 'Ver agenda',
       calificarVisita: 'Calificar visita',
       abrirResena: 'Abrir reseña',
       reservarDeNuevo: 'Reservar de nuevo',
@@ -2559,7 +2560,7 @@ export const textos = {
     seConserva:
       'El historial de citas pasadas, los pagos y los registros de auditoría se conservan de forma anónima, sin tu nombre, correo ni teléfono.',
     condiciones:
-      'Si eres propietario de una barbería activa o tienes citas futuras asignadas como barbero, primero debes resolverlas.',
+      'Si eres propietario activo de una barbería activa, primero debes cerrar la barbería o transferir la propiedad a otro propietario desde Barbería en el panel web. Si cierras la barbería y luego eliminas tu cuenta sin que quede otro propietario activo, no se podrá reabrir. Si eres barbero con citas futuras asignadas, primero deben completarse, reasignarse o cancelarse con aviso a los clientes.',
     confirmacionEtiqueta: 'Escribe ELIMINAR para confirmar',
     confirmacionAyuda: 'Debe coincidir exactamente en mayúsculas.',
     confirmacionError: 'Escribe ELIMINAR en mayúsculas para continuar.',
