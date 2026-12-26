@@ -174,10 +174,83 @@ describe('T1.28: canje del ID token', () => {
 
     const resultado = await entrarConCorreo({ correo: 'ana@barberly.test', clave: 'Clave2026' });
 
-    expect(resultado).toEqual({ tipo: 'verificar-correo', correo: 'ana@barberly.test' });
+    expect(resultado).toEqual({
+      tipo: 'verificar-correo',
+      correo: 'ana@barberly.test',
+      envio: 'enviado',
+      ultimoEnvioEn: expect.any(Number),
+    });
+    expect(usuario.getIdToken).toHaveBeenLastCalledWith(true);
     expect(solicitarCorreoVerificacion).toHaveBeenCalledWith('id-token');
     expect(auth.sendEmailVerification).not.toHaveBeenCalled();
     expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it('D-151: tras updateProfile en el registro pide getIdToken(true) antes de enviar el correo de verificación', async () => {
+    const orden: string[] = [];
+    const usuario = usuarioFalso('nuevo@barberly.test');
+    usuario.getIdToken.mockImplementation(async (forzar?: boolean) => {
+      orden.push(`token:${Boolean(forzar)}`);
+      return forzar ? 'id-token-con-nombre' : 'id-token-viejo';
+    });
+    auth.createUserWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+    auth.updateProfile.mockImplementationOnce(async () => {
+      orden.push('updateProfile');
+    });
+    jest.mocked(canjearFirebase).mockImplementationOnce(async () => {
+      orden.push('canjear');
+      throw new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x');
+    });
+    jest.mocked(solicitarCorreoVerificacion).mockImplementationOnce(async (token) => {
+      orden.push(`enviar:${token}`);
+    });
+
+    const resultado = await registrarConCorreo({
+      nombre: 'Cristhian',
+      correo: 'nuevo@barberly.test',
+      clave: 'Clave2026',
+    });
+
+    expect(resultado).toEqual({
+      tipo: 'verificar-correo',
+      correo: 'nuevo@barberly.test',
+      envio: 'enviado',
+      ultimoEnvioEn: expect.any(Number),
+    });
+    expect(orden).toEqual([
+      'updateProfile',
+      'token:true',
+      'canjear',
+      'token:true',
+      'enviar:id-token-con-nombre',
+    ]);
+    olvidarRegistroPendiente();
+  });
+
+  it('D-151: si falla el envío inicial de verificación devuelve envio fallo y no guarda la marca de 10 min', async () => {
+    const usuario = usuarioFalso('fallo@barberly.test');
+    auth.createUserWithEmailAndPassword.mockImplementationOnce(entraCon(usuario));
+    jest
+      .mocked(canjearFirebase)
+      .mockRejectedValueOnce(new ErrorApi('CORREO_NO_VERIFICADO', 403, 'x'));
+    jest
+      .mocked(solicitarCorreoVerificacion)
+      .mockRejectedValueOnce(new ErrorApi('SIN_CONEXION', 0, 'sin red'));
+
+    const resultado = await registrarConCorreo({
+      nombre: 'Luis',
+      correo: 'fallo@barberly.test',
+      clave: 'Clave2026',
+    });
+
+    expect(resultado).toEqual({
+      tipo: 'verificar-correo',
+      correo: 'fallo@barberly.test',
+      envio: 'fallo',
+      ultimoEnvioEn: null,
+    });
+    expect(mockAlmacenamientoSeguro.size).toBe(0);
+    olvidarRegistroPendiente();
   });
 
   it('D-40: "Ya verifiqué" recarga, fuerza un ID token nuevo y canjea', async () => {
@@ -241,6 +314,8 @@ describe('T1.28: canje del ID token', () => {
       expect(reintentoRapido).toEqual({
         tipo: 'verificar-correo',
         correo: 'nuevo+demo@barberly.test',
+        envio: 'reciente',
+        ultimoEnvioEn: tiempoBase,
       });
       expect(solicitarCorreoVerificacion).toHaveBeenCalledTimes(1);
 

@@ -34,7 +34,14 @@ export function useAcceso<Variables = void>(
           opciones.alFaltarVerificacion(resultado.correo);
           return;
         }
-        router.push({ pathname: '/verificar-correo', params: { correo: resultado.correo } });
+        router.push({
+          pathname: '/verificar-correo',
+          params: {
+            correo: resultado.correo,
+            ...(resultado.envio ? { envio: resultado.envio } : {}),
+            ...(resultado.ultimoEnvioEn ? { ultimoEnvioEn: String(resultado.ultimoEnvioEn) } : {}),
+          },
+        });
         return;
       }
       haptica.exito();

@@ -34,6 +34,7 @@ const mockEmpujar = jest.fn();
 const mockEntrar = jest.fn();
 const mockRedirigir = jest.fn();
 let mockSesion: Record<string, unknown> = {};
+let mockParams: Record<string, string> = { correo: 'ana@barberly.test' };
 const mockAlmacen = new Map<string, string>();
 
 jest.mock('expo-secure-store', () => ({
@@ -53,7 +54,7 @@ jest.mock('expo-router', () => ({
     push: mockEmpujar,
     canGoBack: () => true,
   }),
-  useLocalSearchParams: () => ({ correo: 'ana@barberly.test' }),
+  useLocalSearchParams: () => mockParams,
   Redirect: ({ href }: { href: string }) => {
     mockRedirigir(href);
     return null;
@@ -143,6 +144,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAlmacen.clear();
   mockSesion = {};
+  mockParams = { correo: 'ana@barberly.test' };
 });
 
 describe('T1.28: Inicio de sesión con Firebase', () => {
@@ -488,13 +490,76 @@ describe('T1.28: Verifica tu correo', () => {
     expect(mockReemplazar).toHaveBeenCalledWith('/');
   });
 
-  it('"Reenviar correo" confirma el envío', async () => {
+  it('"Reenviar correo" confirma el envío e inicia cuenta regresiva de 60 s', async () => {
+    jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick', 'setImmediate'] });
+    try {
+      jest.mocked(reenviarVerificacion).mockResolvedValueOnce(undefined);
+      await renderConConsultas(<VerificarCorreo />);
+
+      await fireEvent.press(screen.getByTestId('boton-reenviar'));
+
+      expect(await screen.findByTestId('aviso-reenviado')).toBeTruthy();
+      expect(screen.getByTestId('boton-reenviar')).toBeDisabled();
+      expect(screen.getByText('Reenviar en 60 s')).toBeTruthy();
+
+      await act(async () => {
+        jest.advanceTimersByTime(60_000);
+      });
+      await waitFor(() => expect(screen.getByTestId('boton-reenviar')).toBeEnabled());
+      expect(screen.getByText('Reenviar correo')).toBeTruthy();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('D-151: cuenta regresiva de 60 s desde el primer envío', async () => {
+    jest.useFakeTimers({ doNotFake: ['queueMicrotask', 'nextTick', 'setImmediate'] });
+    try {
+      mockParams = { correo: 'ana@barberly.test', envio: 'enviado' };
+      await renderConConsultas(<VerificarCorreo />);
+
+      expect(screen.getByTestId('boton-reenviar')).toBeDisabled();
+      expect(screen.getByText('Reenviar en 60 s')).toBeTruthy();
+
+      await act(async () => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(screen.getByText('Reenviar en 50 s')).toBeTruthy();
+
+      await act(async () => {
+        jest.advanceTimersByTime(50_000);
+      });
+      await waitFor(() => expect(screen.getByTestId('boton-reenviar')).toBeEnabled());
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('D-151: si el envío inicial falló muestra "No pudimos enviarte el correo" y deja reenviar enseguida', async () => {
+    mockParams = { correo: 'ana@barberly.test', envio: 'fallo' };
     jest.mocked(reenviarVerificacion).mockResolvedValueOnce(undefined);
+    await renderConConsultas(<VerificarCorreo />);
+
+    expect(screen.getByTestId('aviso-envio-fallido')).toBeTruthy();
+    expect(screen.getByText('No pudimos enviarte el correo')).toBeTruthy();
+    expect(screen.getByTestId('boton-reenviar')).toBeEnabled();
+
+    await fireEvent.press(screen.getByTestId('boton-reenviar'));
+    expect(await screen.findByTestId('aviso-reenviado')).toBeTruthy();
+    expect(screen.queryByTestId('aviso-envio-fallido')).toBeNull();
+  });
+
+  it('D-151: si reenviar responde 429 muestra aviso de espera y activa la espera', async () => {
+    jest
+      .mocked(reenviarVerificacion)
+      .mockRejectedValueOnce(new ErrorApi('DEMASIADAS_SOLICITUDES', 429, 'limite'));
     await renderConConsultas(<VerificarCorreo />);
 
     await fireEvent.press(screen.getByTestId('boton-reenviar'));
 
-    expect(await screen.findByTestId('aviso-reenviado')).toBeTruthy();
+    const aviso = await screen.findByTestId('aviso-verificar-correo');
+    expect(aviso).toBeTruthy();
+    expect(screen.getByTestId('boton-reenviar')).toBeDisabled();
   });
 
   describe('T8.70 (D-81): autocomprobación al volver al primer plano', () => {
