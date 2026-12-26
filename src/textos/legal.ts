@@ -110,7 +110,7 @@ export const textosLegal = {
           titulo: '5. Plazos de conservación',
           parrafos: [
             'Foto del rostro del asesor y ubicación: 0 segundos tras la consulta. Foto de referencia de cita: eliminada al completarse, cancelarse o quedar ausente la cita. Bandeja de notificaciones: purgada a los 60 días.',
-            'Cuenta y perfil: mientras tu cuenta esté activa. Al eliminarla desde Perfil → Eliminar mi cuenta, tus datos identificativos se anonimizan y tus datos auxiliares se borran de inmediato.',
+            'Cuenta y perfil: mientras tu cuenta esté activa. Al eliminarla desde Perfil → Eliminar mi cuenta (o desde tu cuenta en el panel web), tus datos identificativos se anonimizan y tus datos auxiliares se borran de inmediato. Si eres propietario activo de una barbería activa, primero debes cerrar la barbería o transferir la propiedad a otro propietario desde Barbería en el panel web; si cierras la barbería y luego eliminas tu cuenta sin que quede otro propietario activo, no se podrá reabrir.',
           ],
         },
         {
